@@ -13,8 +13,10 @@ services:
         value: 8080
       - key: APP_URL
         sync: false
-      - key: FIREBASE_SERVICE_ACCOUNT_JSON
-        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: axitrades-db
+          property: connectionString
       - key: RESEND_API_KEY
         sync: false
       - key: RESEND_FROM_EMAIL
@@ -33,3 +35,10 @@ services:
         sync: false
       - key: TELEGRAM_CHAT_ID
         sync: false
+
+databases:
+  - name: axitrades-db
+    databaseName: axitrades
+    user: axitrades_user
+    plan: starter
+    postgresMajorVersion: 16
