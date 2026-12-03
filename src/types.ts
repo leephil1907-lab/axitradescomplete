@@ -1,5 +1,4 @@
-export type ViewType = 'cfds' | 'perpetuals' | 'spot' | 'home' | 'markets' | 'trading' | 'login' | 'platforms' | 'accounts' | 'tools' | 'about' | 'funds' | 'select' | 'blog' | 'support' | 'legal' | 'dashboard' | 'academy' | 'admin' | 'settings' | 'quick_deposit' | 'partners' | 'promotions' | 'forex_vps' | 'economic_calendar';
-
+export type ViewType = 'cfds' | 'perpetuals' | 'spot' | 'home' | 'markets' | 'trading' | 'login' | 'platforms' | 'accounts' | 'tools' | 'about' | 'funds' | 'select' | 'blog' | 'support' | 'legal' | 'dashboard' | 'academy' | 'admin' | 'settings' | 'quick_deposit' | 'partners' | 'promotions' | 'forex_vps' | 'economic_calendar' | 'deposit' | 'profile' | 'funding_history';
 export type DisplayCurrency = 'USD' | 'EUR' | 'GBP';
 
 export type KYCStatus = 'NOT_STARTED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
@@ -13,7 +12,6 @@ export interface UserPaymentMethod {
   createdAt: string;
   updatedAt?: string;
   details: {
-    // Bank Wire
     bankName?: string;
     accountHolder?: string;
     accountNumber?: string;
@@ -21,14 +19,11 @@ export interface UserPaymentMethod {
     swiftBic?: string;
     routingNumber?: string;
     bankCountry?: string;
-    // Skrill / Neteller
     walletEmail?: string;
     accountId?: string;
-    // Crypto
     cryptoAsset?: 'BTC' | 'ETH' | 'USDT' | 'USDC' | 'SOL';
     network?: string;
     walletAddress?: string;
-    // Card
     cardLast4?: string;
     cardBrand?: string;
     expiryMonth?: string;
@@ -84,7 +79,7 @@ export interface MarketQuote {
   bidDiff: number;
   askDiff: number;
   spread: number;
-  history: number[]; // For mini chart sparklines
+  history: number[];
   stale?: boolean;
   status?: 'live' | 'stale' | 'unavailable';
   lastUpdated?: number;
@@ -94,7 +89,7 @@ export interface MasterTrader {
   id: string;
   name: string;
   avatar: string;
-  roi: number; // Return on Investment
+  roi: number;
   winRate: number;
   copiers: number;
   riskScore: number;
@@ -108,7 +103,7 @@ export interface TradeOrder {
   type: 'BUY' | 'SELL';
   entryPrice: number;
   currentPrice: number;
-  volume: number; // Lot size (e.g., 0.1, 1.0)
+  volume: number;
   profit: number;
   timestamp: string;
   sl?: number;
@@ -169,7 +164,7 @@ export interface KYCDocument {
   fileSize?: string;
   submittedAt: string;
   status: 'Verified' | 'Under Review' | 'Action Required' | 'Not Uploaded';
-  reviewStep: 1 | 2 | 3 | 4; // 1: Received, 2: Security Scan, 3: Admin Audit, 4: Approved
+  reviewStep: 1 | 2 | 3 | 4;
   adminNote?: string;
   refCode: string;
 }
@@ -184,4 +179,3 @@ export interface ReferralInvite {
   refCode: string;
   claimed?: boolean;
 }
-
