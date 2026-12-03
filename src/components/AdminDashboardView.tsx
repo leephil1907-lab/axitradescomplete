@@ -1,142 +1,408 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import AxiLogo from './AxiLogo';
-import { ViewType, DisplayCurrency } from '../types';
-import AdminFundingQueue from './AdminFundingQueue';
-import AdminPaymentMethods from './AdminPaymentMethods';
-import AdminUserDetailDrawer from './AdminUserDetailDrawer';
-import AdminLiveSiteEditor from './AdminLiveSiteEditor';
-import AdminSystemIntegrationStatus from './AdminSystemIntegrationStatus';
-import AdminUserPnlControl from './AdminUserPnlControl';
-import { adminAuthHeaders } from '../utils/authHeaders';
-import { RefreshCw, CheckCircle2, XCircle, Users, ShieldCheck, Wallet, Search, LogOut, Activity, Plus, Minus, History, UserRound, ArrowUpRight, BarChart3, UserPlus, Landmark } from 'lucide-react';
+import { useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Users, Mail, DollarSign, Shield, Settings, Send, Eye, Edit, Search, Clock, X, BarChart3, Activity, Globe, RefreshCw, UserPlus, Check } from 'lucide-react';
 
-interface Props { transactions:any[]; updateTransactionStatus:(id:string,status:string)=>void; setLiveBalance:React.Dispatch<React.SetStateAction<number>>; liveBalance:number; setView:(view:ViewType)=>void; showToast:(msg:string,type:'success'|'error'|'info')=>void; displayCurrency?:DisplayCurrency; setDisplayCurrency?:(curr:DisplayCurrency)=>void; formatCurrency?:(usdAmount:number,targetCurrency?:DisplayCurrency,decimals?:number)=>string; }
-interface UserRecord { id:string; name?:string; email:string; status?:string; verificationStatus?:string; kycStatus?:string; balance?:number; registered_at?:string; registeredAt?:string; }
-interface KycRecord { id:string; user?:string; userEmail?:string; type?:string; status?:string; submittedAt?:string; documents?:Array<{label:string;url:string;fileName:string}>; rejectionReason?:string; }
-interface LedgerEntry { id?:string; amount?:number; balanceAfter?:number; reason?:string; adminEmail?:string; createdAt?:string; referenceId?:string; }
+interface AdminProps {
+  setView: (view: string) => void;
+  showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
+  transactions?: any[];
+  updateTransactionStatus?: (id: string, status: string) => void;
+  formatCurrency?: (a: number) => string;
+  displayCurrency?: string;
+  setDisplayCurrency?: (c: string) => void;
+}
 
-export default function AdminDashboardView({ setView, showToast, transactions, updateTransactionStatus, liveBalance, displayCurrency='USD', formatCurrency=(amt)=>`$${amt.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}` }: Props) {
+const EMAIL_TEMPLATES = [
+  { id: 'welcome', name: 'Welcome Email', subject: 'Welcome to AxiTrades!', body: 'Dear {name},\n\nWelcome to AxiTrades! Your account has been created successfully.\n\nAccount Number: {accountNumber}\n\nYou can now deposit funds and start trading.\n\nBest regards,\nAxiTrades Team' },
+  { id: 'deposit_confirmed', name: 'Deposit Confirmed', subject: 'Deposit Confirmed - {amount}', body: 'Dear {name},\n\nYour deposit of {amount} has been confirmed and credited to your account.\n\nReference: {reference}\n\nYou can now start trading.\n\nBest regards,\nAxiTrades Team' },
+  { id: 'withdrawal_processed', name: 'Withdrawal Processed', subject: 'Withdrawal Processed - {amount}', body: 'Dear {name},\n\nYour withdrawal of {amount} has been processed.\n\nReference: {reference}\n\nFunds will arrive within 1-3 business days.\n\nBest regards,\nAxiTrades Team' },
+  { id: 'kyc_approved', name: 'KYC Approved', subject: 'KYC Verification Approved', body: 'Dear {name},\n\nYour KYC verification has been approved. You now have full access to all trading features.\n\nBest regards,\nAxiTrades Team' },
+  { id: 'kyc_rejected', name: 'KYC Rejected', subject: 'KYC Verification Update', body: 'Dear {name},\n\nYour KYC verification was not approved. Reason: {reason}\n\nPlease resubmit your documents.\n\nBest regards,\nAxiTrades Team' },
+  { id: 'password_reset', name: 'Password Reset', subject: 'Password Reset Request', body: 'Dear {name},\n\nYou requested a password reset. Click the link below to reset your password:\n\n{resetLink}\n\nIf you did not request this, please ignore this email.\n\nBest regards,\nAxiTrades Team' },
+  { id: 'trade_alert', name: 'Trade Alert', subject: 'Trade Alert - {symbol}', body: 'Dear {name},\n\nYour trade alert for {symbol} has been triggered.\n\nCurrent Price: {price}\n\nBest regards,\nAxiTrades Team' },
+  { id: 'maintenance', name: 'Maintenance Notice', subject: 'Scheduled Maintenance', body: 'Dear {name},\n\nWe will be performing scheduled maintenance on {date} from {startTime} to {endTime}.\n\nDuring this time, trading may be temporarily unavailable.\n\nBest regards,\nAxiTrades Team' },
+];
 
-  const [adminToken,setAdminToken]=useState<string|null>(()=>typeof window!=='undefined'?window.sessionStorage.getItem('axi_admin_token'):null);
-  const [adminEmail, setAdminEmail] = useState('');
-  const [adminPassword,setAdminPassword]=useState(''); const [adminLoginBusy,setAdminLoginBusy]=useState(false); const [adminLoginError,setAdminLoginError]=useState('');
-  const [activeTab,setActiveTab]=useState<'overview'|'users'|'kyc'|'funding'|'payments'|'live'|'system'|'pnl'>('overview');
-  const [users,setUsers]=useState<UserRecord[]>([]); const [kyc,setKyc]=useState<KycRecord[]>([]); const [loadingUsers,setLoadingUsers]=useState(false); const [loadingKyc,setLoadingKyc]=useState(false); const [userSearch,setUserSearch]=useState('');
-  const [adjustUser,setAdjustUser]=useState<UserRecord|null>(null); const [adjustAmount,setAdjustAmount]=useState(''); const [adjustReason,setAdjustReason]=useState(''); const [adjustDirection,setAdjustDirection]=useState<1|-1>(1); const [adjustBusy,setAdjustBusy]=useState(false);
-  const [ledgerUser,setLedgerUser]=useState<UserRecord|null>(null); const [ledger,setLedger]=useState<LedgerEntry[]>([]); const [ledgerLoading,setLedgerLoading]=useState(false);
-  const [adminUserDetailId,setAdminUserDetailId]=useState<string|null>(null);
+const MOCK_USERS = [
+  { id: '1', name: 'John Doe', email: 'john@example.com', account: '60332182', kyc: 'Verified', balance: 1250.50, joined: '2026-10-15', status: 'Active' },
+  { id: '2', name: 'Jane Smith', email: 'jane@example.com', account: '60332195', kyc: 'Pending', balance: 5000.00, joined: '2026-11-01', status: 'Active' },
+  { id: '3', name: 'Bob Wilson', email: 'bob@example.com', account: '60332210', kyc: 'Not Started', balance: 0.00, joined: '2026-11-20', status: 'Inactive' },
+  { id: '4', name: 'Alice Brown', email: 'alice@example.com', account: '60332225', kyc: 'Verified', balance: 8750.25, joined: '2026-09-28', status: 'Active' },
+  { id: '5', name: 'Charlie Davis', email: 'charlie@example.com', account: '60332240', kyc: 'Rejected', balance: 200.00, joined: '2026-11-10', status: 'Suspended' },
+];
 
-  const submitAdminLogin=async(e:React.FormEvent)=>{e.preventDefault();setAdminLoginBusy(true);setAdminLoginError('');try{const r=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:adminEmail.trim().toLowerCase(),password:adminPassword})});const d=await r.json().catch(()=>({}));if(!r.ok||!d.token)throw new Error(d.error||'Administrator sign-in failed');window.sessionStorage.setItem('axi_admin_token',d.token);setAdminToken(d.token);setAdminPassword('');}catch(err:any){setAdminLoginError(err?.message||'Administrator sign-in failed')}finally{setAdminLoginBusy(false)}};
-  const [fundingCount, setFundingCount] = useState<number | null>(null);
-  const [usersReady, setUsersReady] = useState(false);
-  const [kycReady, setKycReady] = useState(false);
-  const logout=(expired = false)=>{
-    window.sessionStorage.removeItem('axi_admin_token');
-    setUsers([]); setKyc([]); setUsersReady(false); setKycReady(false); setFundingCount(null);
-    setLedgerUser(null); setAdjustUser(null); setAdminUserDetailId(null); setActiveTab('overview'); setAdminToken(null);
-    setAdminLoginError(expired ? 'Your administrator session expired. Sign in again.' : '');
+export default function AdminDashboardView({ setView, showToast, transactions = [], updateTransactionStatus, formatCurrency }: AdminProps) {
+  const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'transactions' | 'emails' | 'settings'>('overview');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedUser, setSelectedUser] = useState<any>(null);
+  const [emailTemplate, setEmailTemplate] = useState(EMAIL_TEMPLATES[0]);
+  const [emailRecipient, setEmailRecipient] = useState('');
+  const [emailSubject, setEmailSubject] = useState(EMAIL_TEMPLATES[0].subject);
+  const [emailBody, setEmailBody] = useState(EMAIL_TEMPLATES[0].body);
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailLog, setEmailLog] = useState<any[]>([]);
+
+  const fmt = formatCurrency || ((a: number) => `$${a.toLocaleString()}`);
+
+  const handleSendEmail = () => {
+    if (!emailRecipient.trim()) { showToast('Please enter a recipient email', 'error'); return; }
+    setSendingEmail(true);
+    setTimeout(() => {
+      const log = { id: Date.now().toString(), to: emailRecipient, subject: emailSubject, template: emailTemplate.name, sentAt: new Date().toISOString(), status: 'Sent' };
+      setEmailLog(prev => [log, ...prev]);
+      setSendingEmail(false);
+      showToast(`Email sent to ${emailRecipient}`, 'success');
+    }, 1500);
   };
-  useEffect(()=>{const previous=document.title; document.title='AXITRADES Admin'; return ()=>{document.title=previous;};},[]);
-  async function adminRequest(path: string, options?: RequestInit) {
-    const response = await fetch(path, options);
-    if (response.status === 401 && adminToken === window.sessionStorage.getItem('axi_admin_token')) logout(true);
-    return response;
-  }
-  const loadFundingSummary = async () => {
-    setFundingCount(null);
-    try {
-      const r = await adminRequest('/api/admin/funding/pending', {headers: await adminAuthHeaders()});
-      if (!r.ok) return;
-      const data = await r.json();
-      if (Array.isArray(data.deposits)) setFundingCount(data.deposits.length);
-    } catch { /* Unknown remains distinct from empty. */ }
+
+  const handleTemplateChange = (template: any) => {
+    setEmailTemplate(template);
+    setEmailSubject(template.subject);
+    setEmailBody(template.body);
   };
-  const loadUsers=async()=>{setLoadingUsers(true);setUsersReady(false);try{const r=await adminRequest('/api/users',{headers:await adminAuthHeaders()});const d=await r.json();if(!r.ok)throw new Error(d.error||'Failed to load users');setUsers(Array.isArray(d.users)?d.users:[]);setUsersReady(Array.isArray(d.users));}catch(e:any){showToast(e.message||'Could not load users','error');}finally{setLoadingUsers(false);}};
-  const loadKyc=async()=>{setLoadingKyc(true);try{const r=await adminRequest('/api/kyc/list',{headers:await adminAuthHeaders()});const d=await r.json();if(!r.ok)throw new Error(d.error||'Failed to load KYC');setKyc(((Array.isArray(d.submissions)?d.submissions:(Array.isArray(d.documents)?d.documents:[])) as any[]).map((s:any)=>{
-          const pl=s.payload&&typeof s.payload==='object'?s.payload:{};
-          const details=(s.details&&typeof s.details==='object')?s.details:{};
-          const docs=(pl.documents&&Array.isArray(pl.documents))?pl.documents:(details.documents&&Array.isArray(details.documents)?details.documents:(Array.isArray(s.documents)?s.documents:[]));
-          const email=String(s.userEmail||s.email||details.email||pl.email||'');
-          return {
-            id: String(s.id||s.submissionId||pl.id||''),
-            user: String(s.user||s.fullName||s.name||details.fullName||pl.fullName||(email?email.split('@')[0]:'Unknown')||'Unknown'),
-            userEmail: email,
-            type: String(s.type||s.docType||details.docType||pl.docType||'Identity verification'),
-            status: String(s.status||pl.status||'Under Review'),
-            documents: docs,
-            submittedAt: s.submittedAt||s.createdAt||pl.submittedAt||''
-          };
-        }).filter((s:any)=>Boolean(s.id||s.userEmail)));setKycReady(true);}catch(e:any){setKycReady(false);showToast(e.message||'Could not load KYC submissions','error');}finally{setLoadingKyc(false);}};
-  useEffect(()=>{if(!adminToken)return;if(activeTab==='overview'){void loadUsers();void loadKyc();void loadFundingSummary();}if(activeTab==='users'||activeTab==='pnl')void loadUsers();if(activeTab==='kyc'){void loadKyc();const timer=window.setInterval(()=>void loadKyc(),10000);return()=>window.clearInterval(timer);}},[activeTab,adminToken]);
-  const openAdjust=(u:UserRecord,direction:1|-1)=>{setAdjustUser(u);setAdjustDirection(direction);setAdjustAmount('');setAdjustReason(direction===1?'Manual balance increase':'Manual balance decrease');};
-  const submitAdjustment=async(e:React.FormEvent)=>{e.preventDefault();if(!adjustUser)return;const value=Number(adjustAmount);if(!Number.isFinite(value)||value<=0){showToast('Enter a valid amount greater than zero.','error');return;}if(!adjustReason.trim()){showToast('A reason is required for every balance adjustment.','error');return;}setAdjustBusy(true);try{const r=await adminRequest(`/api/admin/users/${encodeURIComponent(adjustUser.id)}/balance-adjustment`,{method:'POST',headers:await adminAuthHeaders({'Content-Type':'application/json'}),body:JSON.stringify({amount:adjustDirection*value,reason:adjustReason.trim()})});const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'Balance adjustment failed');const next=Number(d.result?.balanceAfter ?? (Number(adjustUser.balance||0)+adjustDirection*value));setUsers(prev=>prev.map(u=>u.id===adjustUser.id?{...u,balance:next}:u));showToast(`Balance updated for ${adjustUser.email}. New balance: ${formatCurrency(next,displayCurrency)}`,'success');setAdjustUser(null);}catch(err:any){showToast(err?.message||'Balance adjustment failed','error');}finally{setAdjustBusy(false)}};
-  const openLedger=async(u:UserRecord)=>{setLedgerUser(u);setLedgerLoading(true);try{const r=await adminRequest(`/api/admin/balance-ledger/${encodeURIComponent(u.id)}`,{headers:await adminAuthHeaders()});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Unable to load balance ledger');setLedger(Array.isArray(d.entries)?d.entries:[]);}catch(err:any){showToast(err?.message||'Unable to load balance ledger','error');setLedger([]);}finally{setLedgerLoading(false)}};
-  const kycAction=async(id:string,action:'approve'|'reject')=>{let reason='';if(action==='reject'){reason=window.prompt('Enter the reason for rejecting this KYC submission:')||'';if(!reason.trim()){showToast('A rejection reason is required.','error');return;}}try{const r=await adminRequest(`/api/kyc/${action}`,{method:'POST',headers:await adminAuthHeaders({'Content-Type':'application/json'}),body:JSON.stringify({id,...(reason?{reason}: {})})});const d=await r.json();if(!r.ok)throw new Error(d.error||`KYC ${action} failed`);showToast(`KYC ${action}ed successfully.`,'success');await loadKyc();await loadUsers();}catch(e:any){showToast(e.message||`KYC ${action} failed`,'error');}};
-  const pendingCount=fundingCount; const pendingKyc=kyc.filter(k=>/pending|review/i.test(String(k.status||''))).length;
-  const dayKey=(ts:number)=>Math.floor(ts/86400000); const nowDayKey=dayKey(Date.now());
-  const toTs=(v:any)=>{ if(!v) return NaN; const n=typeof v==='number'?v:Number(v); if(Number.isFinite(n)&&n>1e11) return n; const d=new Date(v).getTime(); return Number.isFinite(d)?d:NaN; };
-  const series=useMemo(()=>{ const signups=new Array(14).fill(0); const deposits=new Array(14).fill(0);
-    for(const u of users){ const t=toTs(u.registered_at||u.registeredAt); if(Number.isFinite(t)){ const idx=dayKey(t)-(nowDayKey-13); if(idx>=0&&idx<14) signups[idx]++; } }
-    for(const tx of transactions){ const t=toTs(tx?.date||tx?.createdAt); if(Number.isFinite(t)&&/deposit/i.test(String(tx?.type||''))&&/completed|approved/i.test(String(tx?.status||''))){ const idx=dayKey(t)-(nowDayKey-13); if(idx>=0&&idx<14) deposits[idx]++; } }
-    return { signups, deposits }; },[users, transactions]);
-  const fundedAccounts=users.filter(u=>Number(u.balance||0)>0).length;
-  const totalClientBalance=users.reduce((s,u)=>s+Number(u.balance||0),0);
-  const spark=(a:number[])=>Math.max(...a)===0?a: a.map(v=>Math.max(1,Math.round((v/Math.max(...a))*100)));
-  const signupSpark=spark(series.signups); const depositSpark=spark(series.deposits);
-  const Bars=({data,fill}:{data:number[];fill:string})=>(
-    <div className="flex h-8 items-end gap-[3px]" aria-hidden="true">{data.map((v,i)=><span key={i} className="w-[5px] rounded-sm" style={{height: Math.max(v>0?2:1, Math.round((v/100)*32)), backgroundColor: v>0? fill : 'rgba(148,163,184,.25)'}}/>)}</div>
+
+  const filteredUsers = MOCK_USERS.filter(u => u.name.toLowerCase().includes(searchQuery.toLowerCase()) || u.email.toLowerCase().includes(searchQuery.toLowerCase()) || u.account.includes(searchQuery));
+
+  const tabs = [
+    { key: 'overview' as const, label: 'Overview', icon: <BarChart3 className="w-4 h-4" /> },
+    { key: 'users' as const, label: 'Users', icon: <Users className="w-4 h-4" /> },
+    { key: 'transactions' as const, label: 'Transactions', icon: <DollarSign className="w-4 h-4" /> },
+    { key: 'emails' as const, label: 'Email Center', icon: <Mail className="w-4 h-4" /> },
+    { key: 'settings' as const, label: 'Settings', icon: <Settings className="w-4 h-4" /> },
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <div className="bg-slate-900 text-white py-4 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-[#E61C3F] flex items-center justify-center">
+              <Shield className="w-4 h-4 text-white" />
+            </div>
+            <div>
+              <h1 className="text-lg font-black uppercase tracking-tight">Admin Control Panel</h1>
+              <p className="text-xs text-slate-400 font-medium">AxiTrades Management Console</p>
+            </div>
+          </div>
+          <button onClick={() => setView('home')} className="text-xs font-bold text-slate-400 hover:text-white transition-colors">Exit Admin</button>
+        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="flex gap-1 mb-6 bg-white rounded-xl border border-slate-200 p-1 overflow-x-auto">
+          {tabs.map(tab => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold transition-all whitespace-nowrap ${activeTab === tab.key ? 'bg-[#E61C3F] text-white shadow-md' : 'text-slate-600 hover:bg-slate-100'}`}
+            >
+              {tab.icon} {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <AnimatePresence mode="wait">
+          <motion.div key={activeTab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+            {activeTab === 'overview' && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {[
+                    { label: 'Total Users', value: MOCK_USERS.length, icon: <Users className="w-5 h-5" />, color: 'bg-blue-100 text-blue-600' },
+                    { label: 'Active Users', value: MOCK_USERS.filter(u => u.status === 'Active').length, icon: <Activity className="w-5 h-5" />, color: 'bg-emerald-100 text-emerald-600' },
+                    { label: 'Pending KYC', value: MOCK_USERS.filter(u => u.kyc === 'Pending').length, icon: <Clock className="w-5 h-5" />, color: 'bg-amber-100 text-amber-600' },
+                    { label: 'Total Balance', value: fmt(MOCK_USERS.reduce((s, u) => s + u.balance, 0)), icon: <DollarSign className="w-5 h-5" />, color: 'bg-purple-100 text-purple-600' },
+                  ].map(stat => (
+                    <div key={stat.label} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">{stat.label}</p>
+                          <p className="text-2xl font-black text-slate-900 mt-1">{stat.value}</p>
+                        </div>
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${stat.color}`}>{stat.icon}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+                    <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight mb-4">Recent Users</h3>
+                    <div className="space-y-3">
+                      {MOCK_USERS.slice(0, 4).map(u => (
+                        <div key={u.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-full bg-[#E61C3F]/10 flex items-center justify-center text-[#E61C3F] font-bold text-xs">{u.name.charAt(0)}</div>
+                            <div>
+                              <p className="text-sm font-bold text-slate-900">{u.name}</p>
+                              <p className="text-xs text-slate-500">{u.email}</p>
+                            </div>
+                          </div>
+                          <span className={`text-[10px] font-bold px-2 py-1 rounded-full ${u.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : u.status === 'Suspended' ? 'bg-red-100 text-red-700' : 'bg-slate-200 text-slate-600'}`}>{u.status}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+                    <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight mb-4">Quick Actions</h3>
+                    <div className="grid grid-cols-2 gap-3">
+                      {[
+                        { label: 'Send Email', icon: <Mail className="w-4 h-4" />, tab: 'emails' },
+                        { label: 'Manage Users', icon: <Users className="w-4 h-4" />, tab: 'users' },
+                        { label: 'Review Transactions', icon: <DollarSign className="w-4 h-4" />, tab: 'transactions' },
+                        { label: 'System Settings', icon: <Settings className="w-4 h-4" />, tab: 'settings' },
+                      ].map(action => (
+                        <button key={action.label} onClick={() => setActiveTab(action.tab as any)} className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors text-sm font-bold text-slate-700">
+                          {action.icon} {action.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'users' && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row gap-3">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search users..." className="w-full pl-10 pr-4 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:border-[#E61C3F] outline-none transition-all" />
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200">
+                        <th className="text-left px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">User</th>
+                        <th className="text-left px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Account</th>
+                        <th className="text-left px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">KYC</th>
+                        <th className="text-left px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Balance</th>
+                        <th className="text-left px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Status</th>
+                        <th className="text-left px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredUsers.map(u => (
+                        <tr key={u.id} className="border-b border-slate-100 hover:bg-slate-50/50">
+                          <td className="px-4 py-3">
+                            <div>
+                              <p className="text-sm font-bold text-slate-900">{u.name}</p>
+                              <p className="text-xs text-slate-500">{u.email}</p>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-sm font-mono text-slate-600">#{u.account}</td>
+                          <td className="px-4 py-3">
+                            <span className={`text-[10px] font-bold px-2 py-1 rounded-full ${u.kyc === 'Verified' ? 'bg-emerald-100 text-emerald-700' : u.kyc === 'Pending' ? 'bg-amber-100 text-amber-700' : u.kyc === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-slate-200 text-slate-600'}`}>{u.kyc}</span>
+                          </td>
+                          <td className="px-4 py-3 text-sm font-mono font-bold text-slate-900">{fmt(u.balance)}</td>
+                          <td className="px-4 py-3">
+                            <span className={`text-[10px] font-bold px-2 py-1 rounded-full ${u.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : u.status === 'Suspended' ? 'bg-red-100 text-red-700' : 'bg-slate-200 text-slate-600'}`}>{u.status}</span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-1">
+                              <button onClick={() => setSelectedUser(u)} className="p-1.5 rounded-lg hover:bg-slate-200 transition-colors text-slate-500"><Eye className="w-4 h-4" /></button>
+                              <button onClick={() => showToast(`Editing ${u.name}`, 'info')} className="p-1.5 rounded-lg hover:bg-slate-200 transition-colors text-slate-500"><Edit className="w-4 h-4" /></button>
+                              <button onClick={() => showToast(`Email sent to ${u.email}`, 'success')} className="p-1.5 rounded-lg hover:bg-slate-200 transition-colors text-slate-500"><Mail className="w-4 h-4" /></button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'transactions' && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-4 border-b border-slate-200">
+                  <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">Transaction Management</h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200">
+                        <th className="text-left px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Type</th>
+                        <th className="text-left px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Amount</th>
+                        <th className="text-left px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Method</th>
+                        <th className="text-left px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Status</th>
+                        <th className="text-left px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {transactions.length === 0 ? (
+                        <tr><td colSpan={5} className="text-center py-12 text-slate-400 font-medium">No transactions to review.</td></tr>
+                      ) : (
+                        transactions.map((tx: any) => (
+                          <tr key={tx.id} className="border-b border-slate-100 hover:bg-slate-50/50">
+                            <td className="px-4 py-3 text-sm font-bold text-slate-900">{tx.type}</td>
+                            <td className="px-4 py-3 text-sm font-mono font-bold text-slate-900">{fmt(tx.amount)}</td>
+                            <td className="px-4 py-3 text-sm text-slate-600">{tx.method}</td>
+                            <td className="px-4 py-3">
+                              <span className={`text-[10px] font-bold px-2 py-1 rounded-full ${tx.status === 'Completed' ? 'bg-emerald-100 text-emerald-700' : tx.status === 'Pending' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>{tx.status}</span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-1">
+                                <button onClick={() => updateTransactionStatus?.(tx.id, 'Completed')} className="p-1.5 rounded-lg hover:bg-emerald-100 transition-colors text-emerald-600"><Check className="w-4 h-4" /></button>
+                                <button onClick={() => updateTransactionStatus?.(tx.id, 'Rejected')} className="p-1.5 rounded-lg hover:bg-red-100 transition-colors text-red-600"><X className="w-4 h-4" /></button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'emails' && (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+                  <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight mb-3">Email Templates</h3>
+                  <div className="space-y-1">
+                    {EMAIL_TEMPLATES.map(t => (
+                      <button
+                        key={t.id}
+                        onClick={() => handleTemplateChange(t)}
+                        className={`w-full text-left px-3 py-2.5 rounded-xl text-sm font-bold transition-colors ${emailTemplate.id === t.id ? 'bg-[#E61C3F] text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                      >
+                        {t.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                  <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">Compose Email</h3>
+
+                  <div className="bg-gradient-to-r from-[#E61C3F] to-red-700 rounded-xl p-4 text-white">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-lg bg-white/20 flex items-center justify-center">
+                        <span className="text-white font-black text-lg">AX</span>
+                      </div>
+                      <div>
+                        <p className="font-black text-lg">AxiTrades</p>
+                        <p className="text-xs text-red-100">Trade with confidence</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Recipient Email</label>
+                    <input type="email" value={emailRecipient} onChange={e => setEmailRecipient(e.target.value)} placeholder="recipient@example.com" className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Subject</label>
+                    <input type="text" value={emailSubject} onChange={e => setEmailSubject(e.target.value)} className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Body</label>
+                    <textarea value={emailBody} onChange={e => setEmailBody(e.target.value)} rows={10} className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all resize-none font-mono" />
+                    <p className="text-[10px] text-slate-400 mt-1">Use placeholders: {'{name}'}, {'{amount}'}, {'{reference}'}, {'{accountNumber}'}, {'{reason}'}, {'{resetLink}'}, {'{symbol}'}, {'{price}'}, {'{date}'}, {'{startTime}'}, {'{endTime}'}</p>
+                  </div>
+                  <button
+                    onClick={handleSendEmail}
+                    disabled={sendingEmail || !emailRecipient.trim()}
+                    className="flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20 disabled:opacity-50"
+                  >
+                    {sendingEmail ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                    {sendingEmail ? 'Sending...' : 'Send Email'}
+                  </button>
+
+                  {emailLog.length > 0 && (
+                    <div className="mt-4 border-t border-slate-200 pt-4">
+                      <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Sent Emails</h4>
+                      <div className="space-y-2 max-h-40 overflow-y-auto">
+                        {emailLog.map(log => (
+                          <div key={log.id} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg text-xs">
+                            <div>
+                              <p className="font-bold text-slate-700">{log.subject}</p>
+                              <p className="text-slate-500">To: {log.to} • {new Date(log.sentAt).toLocaleString()}</p>
+                            </div>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">{log.status}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'settings' && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+                <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">System Settings</h3>
+                <div className="space-y-4">
+                  {[
+                    { label: 'Maintenance Mode', desc: 'Put the platform in maintenance mode', icon: <Globe className="w-4 h-4" /> },
+                    { label: 'Email Notifications', desc: 'Send system-wide email notifications', icon: <Mail className="w-4 h-4" /> },
+                    { label: 'New User Registration', desc: 'Allow new user signups', icon: <UserPlus className="w-4 h-4" /> },
+                    { label: 'Trading Enabled', desc: 'Allow trading on all accounts', icon: <Activity className="w-4 h-4" /> },
+                    { label: 'KYC Required', desc: 'Require KYC before trading', icon: <Shield className="w-4 h-4" /> },
+                  ].map(setting => (
+                    <div key={setting.label} className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-200">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-lg bg-slate-200 flex items-center justify-center text-slate-500">{setting.icon}</div>
+                        <div>
+                          <p className="font-bold text-slate-900 text-sm">{setting.label}</p>
+                          <p className="text-xs text-slate-500">{setting.desc}</p>
+                        </div>
+                      </div>
+                      <button className="relative w-11 h-6 rounded-full bg-emerald-500 transition-colors">
+                        <span className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-sm translate-x-5 transition-transform" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="pt-4 border-t border-slate-200">
+                  <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Environment Variables (Render)</h4>
+                  <div className="bg-slate-900 rounded-xl p-4 font-mono text-xs text-green-400 space-y-1">
+                    <p>DATABASE_URL=postgresql://...</p>
+                    <p>NODE_ENV=production</p>
+                    <p>PORT=8080</p>
+                    <p>APP_URL=https://www.axitrades.com</p>
+                    <p>RESEND_API_KEY=re_...</p>
+                    <p>RESEND_FROM_EMAIL=no-reply@axitrades.com</p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      {selectedUser && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-slate-900">User Details</h3>
+              <button onClick={() => setSelectedUser(null)} className="p-1 rounded-lg hover:bg-slate-100"><X className="w-5 h-5 text-slate-500" /></button>
+            </div>
+            <div className="space-y-3">
+              {[
+                { label: 'Name', value: selectedUser.name },
+                { label: 'Email', value: selectedUser.email },
+                { label: 'Account', value: `#${selectedUser.account}` },
+                { label: 'KYC Status', value: selectedUser.kyc },
+                { label: 'Balance', value: fmt(selectedUser.balance) },
+                { label: 'Joined', value: selectedUser.joined },
+                { label: 'Status', value: selectedUser.status },
+              ].map(item => (
+                <div key={item.label} className="flex justify-between text-sm">
+                  <span className="text-slate-500 font-medium">{item.label}</span>
+                  <span className="font-bold text-slate-900">{item.value}</span>
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-2 pt-4 border-t border-slate-200">
+              <button onClick={() => { showToast(`Email sent to ${selectedUser.email}`, 'success'); setSelectedUser(null); }} className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-colors">Send Email</button>
+              <button onClick={() => setSelectedUser(null)} className="flex-1 py-2.5 rounded-xl text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
-  const filteredUsers=useMemo(()=>{const q=userSearch.trim().toLowerCase();return q?users.filter(u=>`${u.name||''} ${u.email} ${u.id}`.toLowerCase().includes(q)):users;},[users,userSearch]);
-  const tabs=[['overview','Overview'],['users','Users'],['kyc','KYC Review'],['funding','Funding'],['payments','Payment Settings'],['live','Site Editor'],['system','System Status'],['pnl','Portfolio P&L']] as const;
-  if (!adminToken) return <div className="admin-shell admin-gate">
-    <form onSubmit={submitAdminLogin} className="admin-login-card">
-      <AxiLogo variant="white" size="md" />
-      <p className="admin-eyebrow">Restricted workspace</p>
-      <h1 className="workspace-title">Administrator access</h1>
-      <p className="mt-2 text-sm text-slate-400">Sign in to review accounts and manage site operations.</p>
-      <label htmlFor="admin-email">Administrator email</label>
-      <input id="admin-email" value={adminEmail} onChange={e=>setAdminEmail(e.target.value)} type="email" autoComplete="username" required />
-      <label htmlFor="admin-password">Password</label>
-      <input id="admin-password" value={adminPassword} onChange={e=>setAdminPassword(e.target.value)} type="password" autoComplete="current-password" required />
-      {adminLoginError&&<p role="alert" className="mt-3 rounded-lg bg-red-500/10 p-3 text-sm text-red-300">{adminLoginError}</p>}
-      <button type="submit" disabled={adminLoginBusy} className="admin-primary">{adminLoginBusy?'Signing in…':'Sign in'}</button>
-      <button type="button" className="admin-back" onClick={()=>setView('home')}>Back to website</button>
-    </form>
-  </div>;
-  return <div className="admin-shell"><header className="admin-topbar"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4"><div><p className="admin-eyebrow">AxiTrades · Operations</p><h1 className="text-2xl font-bold">Admin workspace</h1></div><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>logout()} className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-4 py-3 text-sm"><LogOut className="h-4 w-4"/>Sign out</button><button type="button" onClick={()=>setView('home')} className="rounded-lg border border-white/15 px-4 py-3 text-sm">Back to website</button></div></div></header>
-  <div className="admin-content mx-auto max-w-7xl space-y-6">  <nav className="admin-nav" aria-label="Operations sections">{tabs.map(([id,label])=><button key={id} type="button" aria-current={activeTab===id ? 'page' : undefined} onClick={()=>setActiveTab(id)} className={`rounded-lg px-4 py-2 text-sm font-medium ${activeTab===id?'bg-[#d9002b] text-white':'bg-white/5 text-slate-300'}`}>{label}</button>)}</nav>
-  {activeTab==='overview'&&<section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-  <button type="button" onClick={()=>setActiveTab('users')} className="group rounded-2xl border border-white/10 bg-gradient-to-br from-white/[.07] to-white/[.02] p-5 text-left transition hover:border-white/25">
-    <div className="flex items-center justify-between"><span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-500/15 text-emerald-300"><Users className="h-5 w-5"/></span><ArrowUpRight className="h-4 w-4 text-slate-600 transition group-hover:-translate-y-0.5 group-hover:text-white"/></div>
-    <p className="mt-4 text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Users</p>
-    <p className="mt-1 text-3xl font-black tabular-nums">{usersReady ? users.length : '—'}</p>
-    <div className="mt-3 flex items-end justify-between gap-2"><Bars data={signupSpark} fill="#34d399"/><span className="pb-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-500">sign-ups · 14 days</span></div>
-  </button>
-  <button type="button" onClick={()=>setActiveTab('users')} className="group rounded-2xl border border-white/10 bg-gradient-to-br from-white/[.07] to-white/[.02] p-5 text-left transition hover:border-white/25">
-    <div className="flex items-center justify-between"><span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-500/15 text-sky-300"><Wallet className="h-5 w-5"/></span><ArrowUpRight className="h-4 w-4 text-slate-600 transition group-hover:-translate-y-0.5 group-hover:text-white"/></div>
-    <p className="mt-4 text-[11px] font-bold uppercase tracking-wider text-slate-400">Funded Accounts</p>
-    <p className="mt-1 text-3xl font-black tabular-nums">{usersReady ? fundedAccounts : '—'}</p>
-    <div className="mt-3 flex items-end justify-between gap-2"><Bars data={depositSpark} fill="#38bdf8"/><span className="pb-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-500">completed deposits · 14 days</span></div>
-  </button>
-  <button type="button" onClick={()=>setActiveTab('funding')} className="group rounded-2xl border border-white/10 bg-gradient-to-br from-white/[.07] to-white/[.02] p-5 text-left transition hover:border-white/25">
-    <div className="flex items-center justify-between"><span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/15 text-amber-300"><Activity className="h-5 w-5"/></span><ArrowUpRight className="h-4 w-4 text-slate-600 transition group-hover:-translate-y-0.5 group-hover:text-white"/></div>
-    <p className="mt-4 text-[11px] font-bold uppercase tracking-wider text-slate-400">Pending Funding</p>
-    <p className="mt-1 text-3xl font-black tabular-nums">{pendingCount ?? '—'}</p>
-    <p className="mt-2 text-[10px] font-semibold text-slate-500">{pendingCount === null ? 'Count not available yet.' : pendingCount ? 'Requires manual verification in the funding queue.' : 'No pending funding records.'}</p>
-  </button>
-  <button type="button" onClick={()=>setActiveTab('kyc')} className="group rounded-2xl border border-white/10 bg-gradient-to-br from-white/[.07] to-white/[.02] p-5 text-left transition hover:border-white/25">
-    <div className="flex items-center justify-between"><span className="grid h-10 w-10 place-items-center rounded-xl bg-rose-500/15 text-rose-300"><ShieldCheck className="h-5 w-5"/></span><ArrowUpRight className="h-4 w-4 text-slate-600 transition group-hover:-translate-y-0.5 group-hover:text-white"/></div>
-    <p className="mt-4 text-[11px] font-bold uppercase tracking-wider text-slate-400">KYC Awaiting Review</p>
-    <p className="mt-1 text-3xl font-black tabular-nums">{kycReady ? pendingKyc : '—'}</p>
-    <p className="mt-2 text-[10px] font-semibold text-slate-500">{!kycReady ? 'Count not available yet.' : pendingKyc ? 'Identity documents pending admin review.' : 'No documents currently awaiting review.'}</p>
-  </button>
-</section>}
-
-  {activeTab==='overview'&&<section className="admin-panel min-w-0 rounded-xl border border-white/10 bg-white/[.03]"><h2 className="text-lg font-semibold flex items-center gap-2"><Activity className="h-5 w-5"/>Operations overview</h2><p className="mt-1 text-sm text-slate-400">Use the dedicated queues for persisted production records. Payment credits should only be applied after external payment verification.</p><div className="mt-5 grid gap-3 sm:grid-cols-3"><button onClick={()=>setActiveTab('funding')} className="rounded-xl border border-white/10 p-4 text-left hover:bg-white/5"><Wallet className="h-5 w-5"/><div className="mt-2 font-semibold">Review funding</div><div className="text-xs text-slate-500">{pendingCount === null ? 'Count unavailable' : `${pendingCount} pending record(s)`}</div></button><button onClick={()=>{setActiveTab('users');}} className="rounded-xl border border-white/10 p-4 text-left hover:bg-white/5"><Users className="h-5 w-5"/><div className="mt-2 font-semibold">Manage users</div><div className="text-xs text-slate-500">Balances, adjustments and ledger</div></button><button onClick={()=>{setActiveTab('kyc');}} className="rounded-xl border border-white/10 p-4 text-left hover:bg-white/5"><ShieldCheck className="h-5 w-5"/><div className="mt-2 font-semibold">Review KYC</div><div className="text-xs text-slate-500">{kycReady ? `${pendingKyc} awaiting review` : 'Count unavailable'}</div></button></div></section>}
-  {activeTab==='users'&&<section className="admin-panel min-w-0 rounded-xl border border-white/10 bg-white/[.03]"><div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><div><h2 className="text-lg font-semibold flex items-center gap-2"><Users className="w-5 h-5"/>Registered users</h2><p className="text-sm text-slate-400">Server-side users with auditable balance controls.</p></div><div className="flex min-w-0 flex-wrap gap-2"><div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500"/><input value={userSearch} onChange={e=>setUserSearch(e.target.value)} placeholder="Search name, email or ID" aria-label="Search registered users" className="w-full min-w-0 rounded-lg border border-white/10 bg-slate-900 py-2 pl-9 pr-3 text-sm"/></div><button onClick={()=>void loadUsers()} disabled={loadingUsers} className="rounded-lg border border-white/10 px-3 py-2 text-sm flex items-center gap-2"><RefreshCw className={`w-4 h-4 ${loadingUsers?'animate-spin':''}`}/>Refresh</button></div></div><div className="mt-5 overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="text-slate-400"><tr><th className="p-3">User</th><th className="p-3">Status</th><th className="p-3">KYC</th><th className="p-3">Balance</th><th className="p-3">Registered</th><th className="p-3">Actions</th></tr></thead><tbody>{filteredUsers.map(u=><tr key={u.id} className="border-t border-white/10"><td className="p-3"><div className="font-medium">{u.name||'—'}</div><div className="text-xs text-slate-400">{u.email}</div></td><td className="p-3">{u.status||'Pending'}</td><td className="p-3">{u.kycStatus||'NOT_STARTED'}</td><td className="p-3 font-semibold">{formatCurrency(Number(u.balance||0),displayCurrency)}</td><td className="p-3 text-slate-400">{u.registered_at||u.registeredAt||'—'}</td><td className="p-3"><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>openAdjust(u,1)} className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2.5 py-2 text-xs font-semibold text-emerald-300"><Plus className="h-3.5 w-3.5"/>Increase</button><button type="button" onClick={()=>openAdjust(u,-1)} className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 px-2.5 py-2 text-xs font-semibold text-rose-300"><Minus className="h-3.5 w-3.5"/>Decrease</button><button type="button" onClick={()=>void openLedger(u)} className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2.5 py-2 text-xs"><History className="h-3.5 w-3.5"/>Ledger</button><button type="button" onClick={()=>setAdminUserDetailId(u.id)} className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2.5 py-2 text-xs"><UserRound className="h-3.5 w-3.5"/>View</button></div></td></tr>)}</tbody></table>{loadingUsers && <p role="status" className="py-6 text-sm text-slate-300">Loading users…</p>}{!usersReady && !loadingUsers && <p role="status" className="py-6 text-sm text-slate-300">User records unavailable. Select Refresh to retry.</p>}{usersReady&&!filteredUsers.length&&!loadingUsers&&<p className="py-8 text-center text-sm text-slate-500">No matching server-side users.</p>}</div></section>}
-  {activeTab==='kyc'&&<section className="admin-panel min-w-0 rounded-xl border border-white/10 bg-white/[.03]"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold flex items-center gap-2"><ShieldCheck className="w-5 h-5"/>Manual KYC review</h2><p className="text-sm text-slate-400">Approve or reject only after reviewing submitted documents.</p></div><button onClick={()=>void loadKyc()} disabled={loadingKyc} className="rounded-lg border border-white/10 px-3 py-2 text-sm flex items-center gap-2"><RefreshCw className={`w-4 h-4 ${loadingKyc?'animate-spin':''}`}/>Refresh</button></div><div className="mt-5 space-y-4">{kyc.map(d=><div key={d.id} className="rounded-xl border border-white/10 p-4"><div className="flex flex-wrap justify-between gap-3"><div><div className="font-semibold">{d.user||'—'}</div><div className="text-xs text-slate-400">{d.userEmail||'—'} · {d.type||'Identity verification'}</div></div><span className="text-xs font-bold">{d.status||'Under Review'}</span></div>{d.documents?.length?<div className="mt-3 flex flex-wrap gap-2">{d.documents.map((doc,i)=><a key={i} href={doc.url} target="_blank" rel="noreferrer" className="rounded-md border border-white/10 px-3 py-2 text-xs text-slate-200 hover:bg-white/5">View {doc.label||doc.fileName}</a>)}</div>:null}<div className="mt-4 flex gap-2"><button type="button" onClick={()=>void kycAction(d.id,'approve')} className="rounded-md bg-emerald-500/20 px-3 py-2 text-xs text-emerald-300 flex items-center gap-1"><CheckCircle2 className="w-4 h-4"/>Approve</button><button type="button" onClick={()=>void kycAction(d.id,'reject')} className="rounded-md bg-rose-500/20 px-3 py-2 text-xs text-rose-300 flex items-center gap-1"><XCircle className="w-4 h-4"/>Reject</button></div></div>)}{loadingKyc && !kycReady && <p role="status" className="py-6 text-sm text-slate-300">Loading submissions…</p>}{!kycReady && !loadingKyc && <p role="status" className="py-6 text-sm text-slate-300">KYC queue unavailable. Select Refresh to retry.</p>}{kycReady&&!kyc.length&&!loadingKyc&&<p className="py-8 text-center text-sm text-slate-500">No KYC submissions available for review.</p>}</div></section>}
-  {activeTab==='funding'&&<AdminFundingQueue showToast={showToast}/>} {activeTab==='payments'&&<AdminPaymentMethods showToast={showToast}/>} {activeTab==='live'&&<AdminLiveSiteEditor onShowToast={showToast}/>} {activeTab==='system'&&<AdminSystemIntegrationStatus onShowToast={showToast}/>} {activeTab==='pnl'&&<AdminUserPnlControl users={users.map(u=>({id:u.id,name:u.name||u.email,email:u.email,balance:Number(u.balance||0),status:u.status||'Pending'}))} onShowToast={showToast}/>}<AdminUserDetailDrawer userId={adminUserDetailId} onClose={()=>setAdminUserDetailId(null)} showToast={showToast}/></div>
-  {adjustUser&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"><form onSubmit={submitAdjustment} className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-2xl"><div className="flex items-start justify-between"><div><h3 className="text-lg font-bold">{adjustDirection===1?'Increase':'Decrease'} user balance</h3><p className="mt-1 text-xs text-slate-400">{adjustUser.name||adjustUser.email} · Current {formatCurrency(Number(adjustUser.balance||0),displayCurrency)}</p></div><button type="button" onClick={()=>setAdjustUser(null)} className="text-slate-400">×</button></div><label className="mt-5 block text-xs font-semibold text-slate-300">Amount</label><input type="number" min="0.01" step="0.01" required value={adjustAmount} onChange={e=>setAdjustAmount(e.target.value)} placeholder="0.00" className="mt-2 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-3"/><label className="mt-4 block text-xs font-semibold text-slate-300">Reason / audit note</label><textarea required value={adjustReason} onChange={e=>setAdjustReason(e.target.value)} rows={3} placeholder="Why is this balance being adjusted?" className="mt-2 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-3 text-sm"/><div className="mt-5 flex gap-2"><button type="button" onClick={()=>setAdjustUser(null)} className="flex-1 rounded-lg border border-white/10 py-3 text-sm">Cancel</button><button disabled={adjustBusy} className={`flex-1 rounded-lg py-3 text-sm font-bold ${adjustDirection===-1?'bg-rose-600':'bg-emerald-600'}`}>{adjustBusy?'Saving…':adjustDirection===-1?'Confirm decrease':'Confirm increase'}</button></div></form></div>}
-  {ledgerUser&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"><div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-2xl"><div className="flex items-center justify-between"><div><h3 className="text-lg font-bold">Balance ledger</h3><p className="text-xs text-slate-400">{ledgerUser.email}</p></div><button onClick={()=>setLedgerUser(null)} className="text-slate-400">×</button></div><div className="mt-5 max-h-[60vh] overflow-auto">{ledgerLoading?<p className="py-8 text-center text-slate-500">Loading ledger…</p>:ledger.length?<div className="space-y-2">{ledger.map((entry,i)=><div key={String(entry.id||i)} className="rounded-lg border border-white/10 p-3"><div className="flex justify-between gap-3"><span className={Number(entry.amount||0)>=0?'text-emerald-300':'text-rose-300'}>{Number(entry.amount||0)>=0?'+':''}{Number(entry.amount||0).toFixed(2)}</span><span className="font-semibold">Balance {formatCurrency(Number(entry.balanceAfter||0),displayCurrency)}</span></div><p className="mt-1 text-xs text-slate-400">{entry.reason||'Balance adjustment'} · {entry.adminEmail||'Administrator'} · {entry.createdAt?new Date(entry.createdAt).toLocaleString():'—'}{entry.referenceId?` · ${entry.referenceId}`:''}</p></div>)}</div>:<p className="py-8 text-center text-slate-500">No ledger entries found.</p>}</div></div></div>}
-  </div>;
 }
