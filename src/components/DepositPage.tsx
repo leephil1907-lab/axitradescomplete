@@ -1,46 +1,705 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { CreditCard, Banknote, Bitcoin, Wallet, DollarSign, ChevronRight, Check, AlertCircle, ArrowRight } from 'lucide-react';
+import {
+  Wallet, CreditCard, Building2, Bitcoin, CheckCircle2, XCircle,
+  ChevronRight, ChevronLeft, ArrowRight, ShieldCheck,
+  DollarSign, AlertCircle, Copy, Check, Loader2
+} from 'lucide-react';
 
-export default function DepositPage({ showToast, displayCurrency, formatCurrency, convertFromUSD }: { showToast: any; displayCurrency?: string; formatCurrency?: (a: number) => string; convertFromUSD?: (a: number) => number }) {
-  const [step, setStep] = useState(1);
-  const [selectedAccount, setSelectedAccount] = useState('60332182');
-  const [selectedMethod, setSelectedMethod] = useState('');
-  const [amount, setAmount] = useState('');
+type Step = 'account' | 'method' | 'amount' | 'details' | 'confirm' | 'status';
+
+interface TradingAccount {
+  id: string;
+  number: string;
+  type: string;
+  tier: string;
+  currency: string;
+  balance: number;
+  leverage: string;
+  platform: string;
+}
+
+interface PaymentMethod {
+  id: string;
+  name: string;
+  type: 'card' | 'bank' | 'crypto' | 'ewallet';
+  icon: React.ReactNode;
+  processingTime: string;
+  minDeposit: number;
+  maxDeposit: number;
+  fee: string;
+  available: boolean;
+}
+
+interface DepositPageProps {
+  showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
+  displayCurrency?: string;
+  formatCurrency?: (amount: number) => string;
+  convertFromUSD?: (amount: number) => number;
+}
+
+const STEPS: { key: Step; label: string }[] = [
+  { key: 'account', label: 'Account' },
+  { key: 'method', label: 'Payment Method' },
+  { key: 'amount', label: 'Amount' },
+  { key: 'details', label: 'Details' },
+  { key: 'confirm', label: 'Confirm' },
+  { key: 'status', label: 'Status' },
+];
+
+function StepIndicator({ current }: { current: Step }) {
+  const idx = STEPS.findIndex(s => s.key === current);
+  return (
+    <div className="flex items-center justify-between mb-8">
+      {STEPS.map((s, i) => (
+        <React.Fragment key={s.key}>
+          <div className="flex flex-col items-center gap-1.5">
+            <div
+              className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-300 ${
+                i < idx
+                  ? 'bg-emerald-500 text-white'
+                  : i === idx
+                  ? 'bg-[#E61C3F] text-white shadow-lg shadow-red-500/30'
+                  : 'bg-slate-200 text-slate-400'
+              }`}
+            >
+              {i < idx ? <Check className="w-4 h-4" /> : i + 1}
+            </div>
+            <span className={`text-[10px] font-bold uppercase tracking-wider ${
+              i <= idx ? 'text-slate-700' : 'text-slate-400'
+            }`}>
+              {s.label}
+            </span>
+          </div>
+          {i < STEPS.length - 1 && (
+            <div className={`flex-1 h-0.5 mx-2 rounded-full transition-all duration-300 ${
+              i < idx ? 'bg-emerald-500' : 'bg-slate-200'
+            }`} />
+          )}
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
+
+export default function DepositPage({
+  showToast,
+  displayCurrency = 'USD',
+  formatCurrency = (a) => `$${a.toLocaleString()}`,
+  convertFromUSD = (a) => a,
+}: DepositPageProps) {
+  const [step, setStep] = useState<Step>('account');
+  const [selectedAccount, setSelectedAccount] = useState<TradingAccount | null>(null);
+  const [selectedMethod, setSelectedMethod] = useState<PaymentMethod | null>(null);
+  const [amount, setAmount] = useState<string>('500');
   const [cardNumber, setCardNumber] = useState('');
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvv, setCardCvv] = useState('');
   const [cardName, setCardName] = useState('');
-  const [status, setStatus] = useState<'idle' | 'processing' | 'success' | 'error'>('idle');
-  const [reference, setReference] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [swiftCode, setSwiftCode] = useState('');
+  const [cryptoAddress, setCryptoAddress] = useState('');
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [depositStatus, setDepositStatus] = useState<'success' | 'failed' | null>(null);
+  const [txReference, setTxReference] = useState('');
+  const [copiedRef, setCopiedRef] = useState(false);
 
-  const accounts = [
-    { id: '60332182', type: 'Standard', balance: 1250.50, currency: 'USD' },
-    { id: '60332195', type: 'Pro', balance: 5000.00, currency: 'USD' },
-    { id: '60332210', type: 'Standard', balance: 0.00, currency: 'USD' },
+  const accounts: TradingAccount[] = [
+    { id: '1', number: '60332182', type: 'Standard', tier: 'Live', currency: 'USD', balance: 1250.50, leverage: '1:500', platform: 'MT5' },
+    { id: '2', number: '60332195', type: 'Pro', tier: 'Live', currency: 'USD', balance: 5000.00, leverage: '1:200', platform: 'MT4' },
+    { id: '3', number: '60332210', type: 'Standard', tier: 'Demo', currency: 'USD', balance: 10000.00, leverage: '1:500', platform: 'MT5' },
   ];
 
-  const methods = [
-    { id: 'card', name: 'Credit/Debit Card', icon: <CreditCard className="w-6 h-6" />, desc: 'Visa, Mastercard, Amex' },
-    { id: 'bank', name: 'Bank Transfer', icon: <Banknote className="w-6 h-6" />, desc: 'Wire or local transfer' },
-    { id: 'crypto', name: 'Crypto', icon: <Bitcoin className="w-6 h-6" />, desc: 'BTC, ETH, USDT, USDC' },
-    { id: 'ewallet', name: 'E-Wallet', icon: <Wallet className="w-6 h-6" />, desc: 'Skrill, Neteller, PayPal' },
+  const paymentMethods: PaymentMethod[] = [
+    { id: 'card', name: 'Credit / Debit Card', type: 'card', icon: <CreditCard className="w-6 h-6" />, processingTime: 'Instant', minDeposit: 5, maxDeposit: 50000, fee: 'Free', available: true },
+    { id: 'bank', name: 'Bank Transfer', type: 'bank', icon: <Building2 className="w-6 h-6" />, processingTime: '1-3 business days', minDeposit: 100, maxDeposit: 1000000, fee: 'Free', available: true },
+    { id: 'crypto', name: 'Cryptocurrency', type: 'crypto', icon: <Bitcoin className="w-6 h-6" />, processingTime: 'Minutes', minDeposit: 10, maxDeposit: 100000, fee: 'Network fee', available: true },
+    { id: 'skrill', name: 'Skrill', type: 'ewallet', icon: <Wallet className="w-6 h-6" />, processingTime: 'Instant', minDeposit: 10, maxDeposit: 50000, fee: 'Free', available: true },
+    { id: 'neteller', name: 'Neteller', type: 'ewallet', icon: <Wallet className="w-6 h-6" />, processingTime: 'Instant', minDeposit: 10, maxDeposit: 50000, fee: 'Free', available: true },
+    { id: 'paypal', name: 'PayPal', type: 'ewallet', icon: <Wallet className="w-6 h-6" />, processingTime: 'Instant', minDeposit: 10, maxDeposit: 25000, fee: 'Free', available: true },
   ];
 
-  const quickAmounts = [100, 250, 500, 1000, 2500, 5000];
-  const handleDeposit = () => { setStatus('processing'); setTimeout(() => { const ref = 'DEP-' + Math.random().toString(36).substring(2, 8).toUpperCase(); setReference(ref); setStatus('success'); showToast('Deposit successful!', 'success'); }, 2000); };
-  const handleReset = () => { setStep(1); setSelectedMethod(''); setAmount(''); setCardNumber(''); setCardExpiry(''); setCardCvv(''); setCardName(''); setStatus('idle'); setReference(''); };
-  const fmt = formatCurrency || ((a: number) => `$${a.toLocaleString()}`);
+  const amountNum = parseFloat(amount) || 0;
+  const isValidAmount = amountNum >= (selectedMethod?.minDeposit || 0) && amountNum <= (selectedMethod?.maxDeposit || Infinity);
+
+  const goNext = () => {
+    const order: Step[] = ['account', 'method', 'amount', 'details', 'confirm', 'status'];
+    const idx = order.indexOf(step);
+    if (idx < order.length - 1) setStep(order[idx + 1]);
+  };
+  const goBack = () => {
+    const order: Step[] = ['account', 'method', 'amount', 'details', 'confirm', 'status'];
+    const idx = order.indexOf(step);
+    if (idx > 0) setStep(order[idx - 1]);
+  };
+
+  const handleSubmit = async () => {
+    setIsProcessing(true);
+    try {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      const ref = `DEP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+      setTxReference(ref);
+      setDepositStatus('success');
+      showToast('Deposit submitted successfully', 'success');
+    } catch {
+      setDepositStatus('failed');
+      showToast('Deposit failed. Please try again.', 'error');
+    } finally {
+      setIsProcessing(false);
+      setStep('status');
+    }
+  };
+
+  const handleCopyRef = () => {
+    navigator.clipboard.writeText(txReference);
+    setCopiedRef(true);
+    setTimeout(() => setCopiedRef(false), 2000);
+  };
+
+  const handleReset = () => {
+    setStep('account');
+    setSelectedAccount(null);
+    setSelectedMethod(null);
+    setAmount('500');
+    setCardNumber('');
+    setCardExpiry('');
+    setCardCvv('');
+    setCardName('');
+    setBankName('');
+    setAccountNumber('');
+    setSwiftCode('');
+    setCryptoAddress('');
+    setDepositStatus(null);
+    setTxReference('');
+  };
+
+  const renderAccountStep = () => (
+    <div className="space-y-4">
+      <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Select Trading Account</h2>
+      <p className="text-sm text-slate-500 font-medium">Choose the account you want to fund.</p>
+      <div className="grid gap-3">
+        {accounts.map(acc => (
+          <button
+            key={acc.id}
+            onClick={() => { setSelectedAccount(acc); goNext(); }}
+            className={`w-full text-left p-5 rounded-2xl border-2 transition-all duration-200 ${
+              selectedAccount?.id === acc.id
+                ? 'border-[#E61C3F] bg-red-50/50 shadow-lg shadow-red-500/10'
+                : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-md'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center">
+                  <Wallet className="w-6 h-6 text-slate-600" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-slate-900">#{acc.number}</span>
+                    <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                      acc.tier === 'Live' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                    }`}>
+                      {acc.tier}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    {acc.type} · {acc.platform} · {acc.leverage} · {acc.currency}
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">Balance</p>
+                <p className="font-mono font-black text-slate-900 text-lg">{formatCurrency(convertFromUSD(acc.balance))}</p>
+              </div>
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  const renderMethodStep = () => (
+    <div className="space-y-4">
+      <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Select Payment Method</h2>
+      <p className="text-sm text-slate-500 font-medium">Choose how you'd like to fund your account.</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {paymentMethods.map(m => (
+          <button
+            key={m.id}
+            disabled={!m.available}
+            onClick={() => { setSelectedMethod(m); goNext(); }}
+            className={`p-5 rounded-2xl border-2 text-left transition-all duration-200 ${
+              !m.available
+                ? 'opacity-50 cursor-not-allowed border-slate-200 bg-slate-50'
+                : selectedMethod?.id === m.id
+                ? 'border-[#E61C3F] bg-red-50/50 shadow-lg shadow-red-500/10'
+                : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-md'
+            }`}
+          >
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-600">
+                {m.icon}
+              </div>
+              <div>
+                <p className="font-bold text-slate-900 text-sm">{m.name}</p>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{m.processingTime}</p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-500">Min: {formatCurrency(m.minDeposit)}</span>
+              <span className="text-slate-500">Fee: {m.fee}</span>
+            </div>
+          </button>
+        ))}
+      </div>
+      <button
+        onClick={goBack}
+        className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-slate-700 transition-colors mt-4"
+      >
+        <ChevronLeft className="w-4 h-4" /> Back
+      </button>
+    </div>
+  );
+
+  const renderAmountStep = () => (
+    <div className="space-y-4">
+      <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Enter Deposit Amount</h2>
+      <p className="text-sm text-slate-500 font-medium">
+        {selectedMethod && `Min: ${formatCurrency(selectedMethod.minDeposit)} · Max: ${formatCurrency(selectedMethod.maxDeposit)}`}
+      </p>
+
+      <div className="flex flex-wrap gap-2">
+        {[100, 250, 500, 1000, 2500, 5000].map(q => (
+          <button
+            key={q}
+            onClick={() => setAmount(String(q))}
+            className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
+              amount === String(q)
+                ? 'bg-[#E61C3F] text-white shadow-md shadow-red-500/20'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            {formatCurrency(q)}
+          </button>
+        ))}
+      </div>
+
+      <div className="relative">
+        <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
+          <DollarSign className="w-5 h-5" />
+        </div>
+        <input
+          type="number"
+          value={amount}
+          onChange={e => setAmount(e.target.value)}
+          placeholder="Enter amount"
+          className="w-full pl-12 pr-4 py-4 text-2xl font-mono font-black text-slate-900 bg-white border-2 border-slate-200 rounded-2xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+        />
+        <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+          {displayCurrency}
+        </span>
+      </div>
+
+      {!isValidAmount && amountNum > 0 && (
+        <div className="flex items-center gap-2 text-red-600 text-sm font-bold">
+          <AlertCircle className="w-4 h-4" />
+          Amount must be between {formatCurrency(selectedMethod?.minDeposit || 0)} and {formatCurrency(selectedMethod?.maxDeposit || 0)}
+        </div>
+      )}
+
+      <div className="flex gap-3 mt-6">
+        <button onClick={goBack} className="flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-slate-500 hover:text-slate-700 transition-colors">
+          <ChevronLeft className="w-4 h-4" /> Back
+        </button>
+        <button
+          onClick={goNext}
+          disabled={!isValidAmount}
+          className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg shadow-red-500/20"
+        >
+          Continue <ChevronRight className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderDetailsStep = () => {
+    if (!selectedMethod) return null;
+    return (
+      <div className="space-y-4">
+        <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Payment Details</h2>
+        <p className="text-sm text-slate-500 font-medium">
+          Enter your {selectedMethod.name} details to complete the deposit.
+        </p>
+
+        {selectedMethod.type === 'card' && (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Cardholder Name</label>
+              <input
+                type="text"
+                value={cardName}
+                onChange={e => setCardName(e.target.value)}
+                placeholder="Name on card"
+                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Card Number</label>
+              <input
+                type="text"
+                value={cardNumber}
+                onChange={e => setCardNumber(e.target.value.replace(/\D/g, '').replace(/(.{4})/g, '$1 ').trim())}
+                placeholder="1234 5678 9012 3456"
+                maxLength={19}
+                className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Expiry Date</label>
+                <input
+                  type="text"
+                  value={cardExpiry}
+                  onChange={e => setCardExpiry(e.target.value.replace(/\D/g, '').replace(/(.{2})/, '$1/').substring(0, 5))}
+                  placeholder="MM/YY"
+                  maxLength={5}
+                  className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">CVV</label>
+                <input
+                  type="password"
+                  value={cardCvv}
+                  onChange={e => setCardCvv(e.target.value.replace(/\D/g, '').substring(0, 4))}
+                  placeholder="•••"
+                  maxLength={4}
+                  className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedMethod.type === 'bank' && (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Bank Name</label>
+              <input
+                type="text"
+                value={bankName}
+                onChange={e => setBankName(e.target.value)}
+                placeholder="Your bank name"
+                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Account Number / IBAN</label>
+              <input
+                type="text"
+                value={accountNumber}
+                onChange={e => setAccountNumber(e.target.value)}
+                placeholder="Account number or IBAN"
+                className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">SWIFT / BIC Code</label>
+              <input
+                type="text"
+                value={swiftCode}
+                onChange={e => setSwiftCode(e.target.value.toUpperCase())}
+                placeholder="SWIFT/BIC code"
+                className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+              />
+            </div>
+          </div>
+        )}
+
+        {selectedMethod.type === 'crypto' && (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Select Cryptocurrency</label>
+              <select
+                value={cryptoAddress}
+                onChange={e => setCryptoAddress(e.target.value)}
+                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+              >
+                <option value="">Choose crypto...</option>
+                <option value="btc">Bitcoin (BTC)</option>
+                <option value="eth">Ethereum (ETH)</option>
+                <option value="usdt_trc20">USDT (TRC20)</option>
+                <option value="usdt_erc20">USDT (ERC20)</option>
+                <option value="usdc">USDC</option>
+              </select>
+            </div>
+
+            {cryptoAddress && (
+              <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-4">
+                <p className="text-sm font-bold text-slate-900">Deposit Address</p>
+                <div className="flex flex-col sm:flex-row gap-4 items-center">
+                  <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent('bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh')}`}
+                      alt="QR Code"
+                      className="w-40 h-40"
+                    />
+                  </div>
+                  <div className="flex-1 space-y-2">
+                    <div className="bg-white rounded-xl border border-slate-200 p-3">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Wallet Address</p>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs text-slate-900 break-all flex-1">bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh</span>
+                        <button
+                          onClick={() => { navigator.clipboard.writeText('bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh'); showToast('Address copied to clipboard', 'success'); }}
+                          className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors shrink-0"
+                        >
+                          <Copy className="w-4 h-4 text-slate-500" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-slate-500 font-medium">Network:</span>
+                      <span className="text-xs font-bold text-slate-900">{cryptoAddress === 'btc' ? 'Bitcoin' : cryptoAddress === 'eth' ? 'Ethereum' : cryptoAddress === 'usdt_trc20' ? 'TRON (TRC20)' : cryptoAddress === 'usdt_erc20' ? 'Ethereum (ERC20)' : 'USD Coin'}</span>
+                    </div>
+                    <p className="text-[10px] text-amber-700 font-medium">
+                      Send only {cryptoAddress === 'btc' ? 'BTC' : cryptoAddress === 'eth' ? 'ETH' : cryptoAddress === 'usdt_trc20' ? 'USDT' : cryptoAddress === 'usdt_erc20' ? 'USDT' : 'USDC'} to this address. Sending other assets may result in permanent loss.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
+                <div>
+                  <p className="text-sm font-bold text-amber-800">Important</p>
+                  <p className="text-xs text-amber-700 mt-1">
+                    A unique wallet address will be generated for each deposit. Do not reuse previous addresses. Deposits must be completed within the displayed time frame.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedMethod.type === 'ewallet' && (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Account Email</label>
+              <input
+                type="email"
+                value={cardName}
+                onChange={e => setCardName(e.target.value)}
+                placeholder="your@email.com"
+                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="flex gap-3 mt-6">
+          <button onClick={goBack} className="flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-slate-500 hover:text-slate-700 transition-colors">
+            <ChevronLeft className="w-4 h-4" /> Back
+          </button>
+          <button
+            onClick={goNext}
+            className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20"
+          >
+            Review Deposit <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderConfirmStep = () => (
+    <div className="space-y-4">
+      <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Confirm Deposit</h2>
+      <p className="text-sm text-slate-500 font-medium">Review the details below before submitting.</p>
+
+      <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-3">
+        <div className="flex justify-between text-sm">
+          <span className="text-slate-500 font-medium">Trading Account</span>
+          <span className="font-mono font-bold text-slate-900">#{selectedAccount?.number}</span>
+        </div>
+        <div className="flex justify-between text-sm">
+          <span className="text-slate-500 font-medium">Account Type</span>
+          <span className="font-bold text-slate-900">{selectedAccount?.type} ({selectedAccount?.tier})</span>
+        </div>
+        <div className="flex justify-between text-sm">
+          <span className="text-slate-500 font-medium">Payment Method</span>
+          <span className="font-bold text-slate-900">{selectedMethod?.name}</span>
+        </div>
+        <div className="flex justify-between text-sm">
+          <span className="text-slate-500 font-medium">Processing Time</span>
+          <span className="font-bold text-slate-900">{selectedMethod?.processingTime}</span>
+        </div>
+        <div className="flex justify-between text-sm">
+          <span className="text-slate-500 font-medium">Fee</span>
+          <span className="font-bold text-emerald-600">{selectedMethod?.fee}</span>
+        </div>
+        <div className="border-t border-slate-200 pt-3 flex justify-between">
+          <span className="text-base font-black text-slate-900">Deposit Amount</span>
+          <span className="text-xl font-mono font-black text-[#E61C3F]">{formatCurrency(amountNum)}</span>
+        </div>
+      </div>
+
+      <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+        <div className="flex items-start gap-3">
+          <ShieldCheck className="w-5 h-5 text-blue-600 mt-0.5 shrink-0" />
+          <p className="text-xs text-blue-700 font-medium">
+            Your payment is processed securely. Funds will be credited to your trading account according to the processing time shown above.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex gap-3 mt-6">
+        <button onClick={goBack} className="flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-slate-500 hover:text-slate-700 transition-colors">
+          <ChevronLeft className="w-4 h-4" /> Back
+        </button>
+        <button
+          onClick={handleSubmit}
+          disabled={isProcessing}
+          className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 disabled:opacity-70 disabled:cursor-not-allowed transition-all shadow-lg shadow-red-500/20"
+        >
+          {isProcessing ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" /> Processing...
+            </>
+          ) : (
+            <>
+              Confirm Deposit <ArrowRight className="w-4 h-4" />
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderStatusStep = () => (
+    <div className="text-center space-y-6 py-8">
+      {depositStatus === 'success' ? (
+        <>
+          <motion.div
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            transition={{ type: 'spring', stiffness: 200, damping: 15 }}
+            className="w-20 h-20 mx-auto rounded-full bg-emerald-100 flex items-center justify-center"
+          >
+            <CheckCircle2 className="w-10 h-10 text-emerald-600" />
+          </motion.div>
+          <div>
+            <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Deposit Successful</h2>
+            <p className="text-sm text-slate-500 font-medium mt-2">
+              {formatCurrency(amountNum)} has been submitted to your account #{selectedAccount?.number}
+            </p>
+          </div>
+          <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 max-w-sm mx-auto">
+            <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mb-1">Transaction Reference</p>
+            <div className="flex items-center justify-center gap-2">
+              <span className="font-mono font-bold text-slate-900">{txReference}</span>
+              <button onClick={handleCopyRef} className="p-1.5 rounded-lg hover:bg-slate-200 transition-colors">
+                {copiedRef ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-400" />}
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <button
+              onClick={handleReset}
+              className="px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20"
+            >
+              Make Another Deposit
+            </button>
+            <button
+              onClick={() => showToast('Redirecting to trading...', 'info')}
+              className="px-6 py-3 rounded-xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-all"
+            >
+              Go to Trading
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <motion.div
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            transition={{ type: 'spring', stiffness: 200, damping: 15 }}
+            className="w-20 h-20 mx-auto rounded-full bg-red-100 flex items-center justify-center"
+          >
+            <XCircle className="w-10 h-10 text-red-600" />
+          </motion.div>
+          <div>
+            <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Deposit Failed</h2>
+            <p className="text-sm text-slate-500 font-medium mt-2">
+              Something went wrong. Please check your details and try again.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <button
+              onClick={() => setStep('details')}
+              className="px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20"
+            >
+              Try Again
+            </button>
+            <button
+              onClick={handleReset}
+              className="px-6 py-3 rounded-xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-all"
+            >
+              Start Over
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-slate-50 py-8 px-4 sm:px-6 lg:px-8"><div className="max-w-3xl mx-auto"><div className="mb-6"><div className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2"><DollarSign className="w-4 h-4" /><span>Funds</span><ChevronRight className="w-3 h-3" /><span className="text-[#E61C3F]">Deposit</span></div><h1 className="text-2xl md:text-3xl font-black text-slate-900 uppercase tracking-tight">Deposit Funds</h1><p className="text-sm text-slate-500 font-medium mt-1">Add funds to your trading account in a few simple steps.</p></div><div className="flex items-center gap-2 mb-8">{[1, 2, 3, 4, 5].map(s => (<div key={s} className="flex items-center gap-2 flex-1"><div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${step >= s ? 'bg-[#E61C3F] text-white' : 'bg-slate-200 text-slate-500'}`}>{step > s ? <Check className="w-4 h-4" /> : s}</div>{s < 5 && <div className={`h-1 flex-1 rounded-full transition-all ${step > s ? 'bg-[#E61C3F]' : 'bg-slate-200'}`} />}</div>))}</div><AnimatePresence mode="wait"><motion.div key={step} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.2 }}>
-      {step === 1 && (<div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4"><h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Select Trading Account</h2>{accounts.map(acc => (<button key={acc.id} onClick={() => setSelectedAccount(acc.id)} className={`w-full flex items-center justify-between p-4 rounded-xl border-2 transition-all ${selectedAccount === acc.id ? 'border-[#E61C3F] bg-red-50/50' : 'border-slate-200 hover:border-slate-300'}`}><div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center"><DollarSign className="w-5 h-5 text-slate-500" /></div><div><p className="font-bold text-slate-900 text-sm">Account #{acc.id}</p><p className="text-xs text-slate-500">{acc.type} • Balance: {fmt(acc.balance)}</p></div></div>{selectedAccount === acc.id && <Check className="w-5 h-5 text-[#E61C3F]" />}</button>))}<button onClick={() => setStep(2)} className="w-full py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20">Continue <ArrowRight className="w-4 h-4 inline ml-1" /></button></div>)}
-      {step === 2 && (<div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4"><h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Choose Payment Method</h2><div className="grid grid-cols-2 gap-3">{methods.map(m => (<button key={m.id} onClick={() => setSelectedMethod(m.id)} className={`flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all ${selectedMethod === m.id ? 'border-[#E61C3F] bg-red-50/50' : 'border-slate-200 hover:border-slate-300'}`}><div className={`w-12 h-12 rounded-xl flex items-center justify-center ${selectedMethod === m.id ? 'bg-[#E61C3F] text-white' : 'bg-slate-100 text-slate-500'}`}>{m.icon}</div><p className="font-bold text-slate-900 text-sm">{m.name}</p><p className="text-xs text-slate-500">{m.desc}</p></button>))}</div><div className="flex gap-3"><button onClick={() => setStep(1)} className="flex-1 py-3 rounded-xl text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all">Back</button><button onClick={() => selectedMethod && setStep(3)} disabled={!selectedMethod} className="flex-1 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed">Continue <ArrowRight className="w-4 h-4 inline ml-1" /></button></div></div>)}
-      {step === 3 && (<div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4"><h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Enter Amount</h2><div className="grid grid-cols-3 gap-2">{quickAmounts.map(qa => (<button key={qa} onClick={() => setAmount(qa.toString())} className={`py-2.5 rounded-xl text-sm font-bold transition-all ${amount === qa.toString() ? 'bg-[#E61C3F] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>${qa.toLocaleString()}</button>))}</div><div><label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Or enter custom amount (USD)</label><input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all" /></div><div className="flex gap-3"><button onClick={() => setStep(2)} className="flex-1 py-3 rounded-xl text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all">Back</button><button onClick={() => amount && parseFloat(amount) > 0 && setStep(4)} disabled={!amount || parseFloat(amount) <= 0} className="flex-1 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed">Continue <ArrowRight className="w-4 h-4 inline ml-1" /></button></div></div>)}
-      {step === 4 && (<div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4"><h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Payment Details</h2>{selectedMethod === 'card' && (<div className="space-y-3"><div><label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Cardholder Name</label><input type="text" value={cardName} onChange={e => setCardName(e.target.value)} placeholder="Name on card" className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all" /></div><div><label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Card Number</label><input type="text" value={cardNumber} onChange={e => setCardNumber(e.target.value)} placeholder="1234 5678 9012 3456" className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all" /></div><div className="grid grid-cols-2 gap-3"><div><label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Expiry</label><input type="text" value={cardExpiry} onChange={e => setCardExpiry(e.target.value)} placeholder="MM/YY" className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all" /></div><div><label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">CVV</label><input type="text" value={cardCvv} onChange={e => setCardCvv(e.target.value)} placeholder="123" className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all" /></div></div></div>)}{selectedMethod !== 'card' && (<div className="text-center py-8 text-slate-500"><p className="text-sm font-medium">You will be redirected to complete the payment via {methods.find(m => m.id === selectedMethod)?.name}.</p></div>)}<div className="flex gap-3"><button onClick={() => setStep(3)} className="flex-1 py-3 rounded-xl text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all">Back</button><button onClick={() => setStep(5)} className="flex-1 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20">Review <ArrowRight className="w-4 h-4 inline ml-1" /></button></div></div>)}
-      {step === 5 && (<div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4"><h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Confirm Deposit</h2><div className="space-y-3 bg-slate-50 rounded-xl p-4"><div className="flex justify-between text-sm"><span className="text-slate-500 font-medium">Account</span><span className="font-bold text-slate-900">#{selectedAccount}</span></div><div className="flex justify-between text-sm"><span className="text-slate-500 font-medium">Method</span><span className="font-bold text-slate-900">{methods.find(m => m.id === selectedMethod)?.name}</span></div><div className="flex justify-between text-sm"><span className="text-slate-500 font-medium">Amount</span><span className="font-bold text-slate-900 text-lg">{fmt(parseFloat(amount) || 0)}</span></div></div><div className="flex gap-3"><button onClick={() => setStep(4)} className="flex-1 py-3 rounded-xl text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all">Back</button><button onClick={handleDeposit} disabled={status === 'processing'} className="flex-1 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20 disabled:opacity-50">{status === 'processing' ? 'Processing...' : 'Confirm Deposit'}</button></div></div>)}
-      {(status === 'success' || status === 'error' || status === 'processing') && step !== 6 && (<div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center space-y-4">{status === 'success' && (<><div className="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center mx-auto"><Check className="w-8 h-8 text-emerald-600" /></div><h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">Deposit Successful</h2><p className="text-sm text-slate-500">Your deposit of {fmt(parseFloat(amount) || 0)} has been processed.</p><p className="text-xs font-mono text-slate-400">Reference: {reference}</p><button onClick={handleReset} className="px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20">Make Another Deposit</button></>)}{status === 'error' && (<><div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center mx-auto"><AlertCircle className="w-8 h-8 text-red-600" /></div><h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">Deposit Failed</h2><p className="text-sm text-slate-500">Something went wrong. Please try again.</p><button onClick={handleReset} className="px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20">Try Again</button></>)}{status === 'processing' && (<><div className="w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center mx-auto animate-pulse"><DollarSign className="w-8 h-8 text-blue-600" /></div><h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">Processing...</h2><p className="text-sm text-slate-500">Please wait while we process your deposit.</p></>)}
-      </div>)}
-    </motion.div></AnimatePresence></div></div>
+    <div className="min-h-screen bg-slate-50 py-8 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-3xl mx-auto">
+        <div className="mb-6">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+            <Wallet className="w-4 h-4" />
+            <span>Funds</span>
+            <ChevronRight className="w-3 h-3" />
+            <span className="text-[#E61C3F]">Deposit</span>
+          </div>
+          <h1 className="text-2xl md:text-3xl font-black text-slate-900 uppercase tracking-tight">
+            Add Funds
+          </h1>
+          <p className="text-sm text-slate-500 font-medium mt-1">
+            Deposit funds into your trading account securely.
+          </p>
+        </div>
+
+        {step !== 'status' && <StepIndicator current={step} />}
+
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50 p-6 md:p-8">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={step}
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              transition={{ duration: 0.2 }}
+            >
+              {step === 'account' && renderAccountStep()}
+              {step === 'method' && renderMethodStep()}
+              {step === 'amount' && renderAmountStep()}
+              {step === 'details' && renderDetailsStep()}
+              {step === 'confirm' && renderConfirmStep()}
+              {step === 'status' && renderStatusStep()}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        <div className="mt-6 flex items-center justify-center gap-2 text-xs text-slate-400 font-medium">
+          <ShieldCheck className="w-4 h-4" />
+          <span>256-bit SSL encrypted · PCI DSS compliant · Your data is secure</span>
+        </div>
+      </div>
+    </div>
   );
 }
