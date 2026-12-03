@@ -1,5 +1,0 @@
-api/**
-!api/index.ts
-.git
-node_modules
-dist
