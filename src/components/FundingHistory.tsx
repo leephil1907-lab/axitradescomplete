@@ -41,8 +41,8 @@ export default function FundingHistory({ showToast, formatCurrency }: { showToas
     return records;
   }, [searchQuery, statusFilter, typeFilter, methodFilter, sortField, sortDir]);
 
-  const totalPages = Math.ceil(filtered.length / pageSize);
-  const paginated = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const totalPages = Math.ceil(filtered.length / 5);
+  const paginated = filtered.slice((currentPage - 1) * 5, currentPage * 5);
   const handleSort = (field: 'date' | 'amount' | 'status') => {
     if (sortField === field) setSortDir(prev => prev === 'asc' ? 'desc' : 'asc');
     else { setSortField(field); setSortDir('desc'); }
@@ -128,7 +128,7 @@ export default function FundingHistory({ showToast, formatCurrency }: { showToas
           </div>
           {totalPages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 bg-slate-50/50">
-              <p className="text-xs text-slate-500 font-medium">Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length}</p>
+              <p className="text-xs text-slate-500 font-medium">Showing {(currentPage - 1) * 5 + 1}–{Math.min(currentPage * 5, filtered.length)} of {filtered.length}</p>
               <div className="flex items-center gap-2">
                 <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="p-2 rounded-lg hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"><ChevronLeft className="w-4 h-4 text-slate-600" /></button>
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
