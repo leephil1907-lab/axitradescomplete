@@ -18,23 +18,12 @@ export function usePostgresData() {
   const [savedVoiceNotes, setSavedVoiceNotes] = useState<any[]>([]);
 
   const API_BASE = '/api';
-  const authHeaders = useCallback(() => {
-    const token = safeStorage.getItem('axi_auth_token');
-    return token ? { Authorization: `Bearer ${token}` } : {};
-  }, []);
+  const authHeaders = useCallback(() => { const token = safeStorage.getItem('axi_auth_token'); return token ? { Authorization: `Bearer ${token}` } : {}; }, []);
 
   useEffect(() => {
     const checkSession = async () => {
-      try {
-        const res = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
-        if (res.ok) {
-          const data = await res.json();
-          setUser(data.user);
-          setBalance(data.balance || 0);
-          setLiveBalance(data.liveBalance || 0);
-          setKycStatus(data.kycStatus || 'NOT_STARTED');
-        }
-      } catch (err) { console.error('Session check failed:', err); }
+      try { const res = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() }); if (res.ok) { const data = await res.json(); setUser(data.user); setBalance(data.balance || 0); setLiveBalance(data.liveBalance || 0); setKycStatus(data.kycStatus || 'NOT_STARTED'); } }
+      catch (err) { console.error('Session check failed:', err); }
       finally { setLoading(false); }
     };
     checkSession();
@@ -45,9 +34,7 @@ export function usePostgresData() {
     if (!res.ok) throw new Error('Invalid email or password.');
     const data = await res.json();
     safeStorage.setItem('axi_auth_token', data.token);
-    setUser(data.user);
-    setBalance(data.balance || 0);
-    setLiveBalance(data.liveBalance || 0);
+    setUser(data.user); setBalance(data.balance || 0); setLiveBalance(data.liveBalance || 0);
     return data;
   }, []);
 
@@ -56,22 +43,17 @@ export function usePostgresData() {
 
   const logout = useCallback(async () => {
     try { await fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers: authHeaders() }); } catch (err) { console.error('Logout failed:', err); }
-    safeStorage.removeItem('axi_auth_token');
-    setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED');
+    safeStorage.removeItem('axi_auth_token'); setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED');
   }, [authHeaders]);
 
   const addTransaction = useCallback(async (tx: any) => {
-    try {
-      const res = await fetch(`${API_BASE}/transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(tx) });
-      if (res.ok) { const data = await res.json(); setTransactions(prev => [data, ...prev]); return data; }
-    } catch (err) { console.error('Add transaction failed:', err); }
+    try { const res = await fetch(`${API_BASE}/transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(tx) }); if (res.ok) { const data = await res.json(); setTransactions(prev => [data, ...prev]); return data; } }
+    catch (err) { console.error('Add transaction failed:', err); }
   }, [authHeaders]);
 
   const updateTransactionStatus = useCallback(async (id: string, status: string) => {
-    try {
-      const res = await fetch(`${API_BASE}/transactions/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status }) });
-      if (res.ok) setTransactions(prev => prev.map(t => t.id === id ? { ...t, status } : t));
-    } catch (err) { console.error('Update transaction failed:', err); }
+    try { const res = await fetch(`${API_BASE}/transactions/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status }) }); if (res.ok) setTransactions(prev => prev.map(t => t.id === id ? { ...t, status } : t)); }
+    catch (err) { console.error('Update transaction failed:', err); }
   }, [authHeaders]);
 
   const addOpenPosition = useCallback((pos: any) => setOpenPositions(prev => [...prev, pos]), []);
@@ -80,10 +62,8 @@ export function usePostgresData() {
   const addPriceAlert = useCallback((alert: any) => setPriceAlerts(prev => [...prev, alert]), []);
   const removePriceAlert = useCallback((id: string) => setPriceAlerts(prev => prev.filter(a => a.id !== id)), []);
   const addPaymentMethod = useCallback(async (method: any) => {
-    try {
-      const res = await fetch(`${API_BASE}/payment-methods`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(method) });
-      if (res.ok) { const data = await res.json(); setPaymentMethods(prev => [...prev, data]); return data; }
-    } catch (err) { console.error('Add payment method failed:', err); }
+    try { const res = await fetch(`${API_BASE}/payment-methods`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(method) }); if (res.ok) { const data = await res.json(); setPaymentMethods(prev => [...prev, data]); return data; } }
+    catch (err) { console.error('Add payment method failed:', err); }
   }, [authHeaders]);
   const removePaymentMethod = useCallback(async (id: string) => {
     try { await fetch(`${API_BASE}/payment-methods/${id}`, { method: 'DELETE', headers: authHeaders() }); setPaymentMethods(prev => prev.filter(m => m.id !== id)); } catch (err) { console.error('Remove payment method failed:', err); }
