@@ -1,90 +1,127 @@
-import type { ViewType } from '../types';
-import { ArrowUp, ArrowUpRight, Facebook, Instagram, Linkedin } from 'lucide-react';
-import AxiLogo from './AxiLogo';
+import { useState } from 'react';
+import { ChevronDown, Mail, Phone, MapPin, Facebook, Twitter, Instagram, Linkedin, Youtube } from 'lucide-react';
 
 interface FooterProps {
-  setView: (view: ViewType) => void;
+  setView: (view: any) => void;
   openSignUp: () => void;
-  showCallout: boolean;
+  showCallout?: boolean;
 }
 
-const groups: { title: string; links: [string, ViewType][] }[] = [
-  { title: 'Essentials', links: [['Payment methods', 'funds'], ['Axi Select', 'select']] },
-  { title: 'Trading', links: [['Markets', 'markets'], ['Account options', 'accounts'], ['Trading platforms', 'platforms'], ['Trading tools', 'tools']] },
-  { title: 'Education', links: [['Axi Academy', 'academy'], ['Market insights', 'blog'], ['Economic calendar', 'economic_calendar']] },
-  { title: 'Partnerships', links: [['Partner programs', 'partners'], ['About Axi', 'about'], ['Promotions', 'promotions']] },
-  { title: 'Legal', links: [['Legal documents', 'legal'], ['Privacy and terms', 'legal']] },
-  { title: 'Client support', links: [['Help centre', 'support'], ['Client dashboard', 'dashboard'], ['Forex VPS', 'forex_vps']] },
-];
+const FOOTER_LINKS = {
+  'Trading': [
+    { label: 'Markets', view: 'markets' },
+    { label: 'Platforms', view: 'platforms' },
+    { label: 'MT4', view: 'mt4' },
+    { label: 'MT5', view: 'mt5' },
+    { label: 'WebTrader', view: 'webtrade' },
+  ],
+  'Accounts': [
+    { label: 'Open Account', action: 'signup' },
+    { label: 'Account Types', view: 'accounts' },
+    { label: 'Funding', view: 'funds' },
+    { label: 'Deposit', view: 'deposit' },
+  ],
+  'Resources': [
+    { label: 'Academy', view: 'academy' },
+    { label: 'Tools', view: 'tools' },
+    { label: 'Economic Calendar', view: 'economic_calendar' },
+    { label: 'Blog', view: 'blog' },
+  ],
+  'Company': [
+    { label: 'About Us', view: 'about' },
+    { label: 'Partners', view: 'partners' },
+    { label: 'Promotions', view: 'promotions' },
+    { label: 'Support', view: 'support' },
+    { label: 'Legal', view: 'legal' },
+  ],
+};
 
 export default function Footer({ setView, openSignUp, showCallout }: FooterProps) {
-  const handleNav = (view: ViewType) => { setView(view); window.scrollTo(0, 0); };
-  const backToTop = () => window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  const [openSection, setOpenSection] = useState<string | null>(null);
 
   return (
-    <footer className="axi-design site-footer">
-      {showCallout && <div className="site-footer-callout">
-        <div className="home-shell flex flex-wrap items-center justify-between gap-6">
-          <div><p className="home-kicker">/// Get started</p><h2 className="home-heading mt-3">Ready to trade your edge?</h2></div>
-          <button type="button" onClick={openSignUp} className="home-button home-button-primary">Open account <ArrowUpRight size={17} aria-hidden="true" /></button>
+    <footer className="bg-slate-900 text-slate-300">
+      {showCallout && (
+        <div className="bg-[#E61C3F] py-6 px-4">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>
+              <h3 className="text-white font-black text-lg uppercase tracking-tight">Ready to start trading?</h3>
+              <p className="text-red-100 text-sm font-medium">Open an account in minutes and access global markets.</p>
+            </div>
+            <button onClick={openSignUp} className="px-6 py-3 rounded-xl text-sm font-bold text-[#E61C3F] bg-white hover:bg-slate-100 transition-colors shadow-lg">
+              Open Account
+            </button>
+          </div>
         </div>
-      </div>}
-      <div className="home-shell site-footer-shell">
-        <div className="site-footer-top">
-          <div className="site-footer-brand">
-            <button type="button" onClick={() => handleNav('home')} aria-label="Axi home"><AxiLogo variant="white" size="md" /></button>
-            <p>Explore global markets, compare platforms and sharpen your trading skills.</p>
-            <div className="site-footer-social">
-              <a href="https://facebook.com/axi" target="_blank" rel="noreferrer" aria-label="Facebook"><Facebook size={17} /></a>
-              <a href="https://instagram.com/axi" target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={17} /></a>
-              <a href="https://linkedin.com/company/axi" target="_blank" rel="noreferrer" aria-label="LinkedIn"><Linkedin size={17} /></a>
+      )}
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
+          {Object.entries(FOOTER_LINKS).map(([section, links]) => (
+            <div key={section}>
+              <button
+                onClick={() => setOpenSection(openSection === section ? null : section)}
+                className="md:cursor-default w-full flex items-center justify-between md:justify-start"
+              >
+                <h4 className="text-white font-black text-sm uppercase tracking-wider">{section}</h4>
+                <ChevronDown className={`w-4 h-4 md:hidden transition-transform ${openSection === section ? 'rotate-180' : ''}`} />
+              </button>
+              <ul className={`mt-3 space-y-2 ${openSection === section ? 'block' : 'hidden md:block'}`}>
+                {links.map(link => (
+                  <li key={link.label}>
+                    <button
+                      onClick={() => {
+                        if ('action' in link && link.action === 'signup') openSignUp();
+                        else if (link.view) setView(link.view);
+                      }}
+                      className="text-sm font-medium text-slate-400 hover:text-white transition-colors"
+                    >
+                      {link.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-12 pt-8 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-6">
+          <div className="flex items-start gap-3">
+            <Mail className="w-4 h-4 text-[#E61C3F] mt-0.5 shrink-0" />
+            <div>
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Email</p>
+              <p className="text-sm text-slate-300">support@axitrades.com</p>
             </div>
           </div>
-          <nav className="site-footer-nav" aria-label="Footer">
-            {groups.map(group => <div key={group.title}>
-              <h3>{group.title}</h3>
-              <ul>{group.title === 'Essentials' && <li><button type="button" onClick={openSignUp}>Open account</button></li>}{group.links.map(([label, view]) => <li key={label}><button type="button" onClick={() => handleNav(view)}>{label}</button></li>)}</ul>
-            </div>)}
-          </nav>
+          <div className="flex items-start gap-3">
+            <Phone className="w-4 h-4 text-[#E61C3F] mt-0.5 shrink-0" />
+            <div>
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Phone</p>
+              <p className="text-sm text-slate-300">+1 (800) 123-4567</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3">
+            <MapPin className="w-4 h-4 text-[#E61C3F] mt-0.5 shrink-0" />
+            <div>
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Address</p>
+              <p className="text-sm text-slate-300">123 Trading St, Suite 100</p>
+            </div>
+          </div>
         </div>
-        <section className="site-footer-disclosures" aria-labelledby="footer-disclosures-title">
-          <h2 id="footer-disclosures-title">Risk disclosures</h2>
-            <p>
-              Axi is a trading name of AxiTrader LLC (AxiTrader), which is incorporated in St Vincent and the Grenadines, number 4303 LLC 2025 by the Registrar of International Business Companies, and registered by the Financial Services Authority, and whose address is Euro House, Richmond Hill Road, Kingstown, St. Vincent and the Grenadines.
-            </p>
-            
-            <p>
-              Over-the-counter derivatives are complex instruments and come with a high risk of losing substantially more than your initial investment rapidly due to leverage. You should consider whether you understand how over-the-counter derivatives work and whether you can afford to take the high level of risk to your capital. Investing in over-the-counter derivatives carries significant risks and is not suitable for all investors.
-            </p>
-            
-            <p>
-              When acquiring our derivative products you have no entitlement, right or obligation to the underlying financial asset. AxiTrader is not a financial adviser and all services are provided on an execution only basis. Information is of a general nature only and does not consider your financial objectives, needs or personal circumstances. Important legal documents in relation to our products and services are available{' '}
-              <button onClick={() => handleNav('legal')} className="underline font-semibold text-white hover:text-[#F5CE47] transition cursor-pointer">
-                on our website
+
+        <div className="mt-8 pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            {[Facebook, Twitter, Instagram, Linkedin, Youtube].map((Icon, i) => (
+              <button key={i} className="w-9 h-9 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white hover:bg-[#E61C3F] transition-colors">
+                <Icon className="w-4 h-4" />
               </button>
-              . You should read and understand these documents before applying for any AxiTrader products or services and obtain independent professional advice as necessary.
-            </p>
-            
-            <p>
-              AxiTrader LLC is a{' '}
-              <button onClick={() => handleNav('legal')} className="underline font-semibold text-white hover:text-[#F5CE47] transition cursor-pointer">
-                member of The Financial Commission
-              </button>
-              , an international organization engaged in the{' '}
-              <button onClick={() => handleNav('legal')} className="underline font-semibold text-white hover:text-[#F5CE47] transition cursor-pointer">
-                resolution of disputes
-              </button>{' '}
-              within the financial services industry in the Forex market.
-            </p>
-            
-            <p>
-              The information on this website is not directed at residents in any country where such distribution or use would be contrary to local law or regulation, and is not intended for residents of France, overseas French territories, Australia, or New Zealand.
-            </p>
-        </section>
-        <div className="site-footer-bottom">
-          <span>© {new Date().getFullYear()} Axi. All rights reserved.</span>
-          <button type="button" onClick={() => handleNav('legal')}>Legal & privacy</button>
-          <button type="button" onClick={backToTop}>Back to top <ArrowUp size={16} aria-hidden="true" /></button>
+            ))}
+          </div>
+          <div className="flex items-center gap-4 text-xs text-slate-500">
+            <span>© 2026 AxiTrades. All rights reserved.</span>
+            <button onClick={() => setView('legal')} className="hover:text-white transition-colors">Privacy Policy</button>
+            <button onClick={() => setView('legal')} className="hover:text-white transition-colors">Terms of Service</button>
+          </div>
         </div>
       </div>
     </footer>
