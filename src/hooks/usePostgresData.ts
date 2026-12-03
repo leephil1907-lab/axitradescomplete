@@ -1,5 +1,10 @@
-import { useState, useEffect } from 'react';
-import { safeStorage } from '../utils/storage';
+import { useState, useCallback, useEffect } from 'react';
+
+const safeStorage = {
+  getItem: (key: string) => { try { return localStorage.getItem(key); } catch { return null; } },
+  setItem: (key: string, value: string) => { try { localStorage.setItem(key, value); } catch {} },
+  removeItem: (key: string) => { try { localStorage.removeItem(key); } catch {} },
+};
 
 export interface PostgresUser { id: string; email: string; displayName: string; kycStatus: string; createdAt: string; }
 
@@ -18,7 +23,10 @@ export function usePostgresData() {
   const [savedVoiceNotes, setSavedVoiceNotes] = useState<any[]>([]);
 
   const API_BASE = '/api';
-  const authHeaders = useCallback(() => { const token = safeStorage.getItem('axi_auth_token'); return token ? { Authorization: `Bearer ${token}` } : {}; }, []);
+  const authHeaders = useCallback((): Record<string, string> => {
+    const token = safeStorage.getItem('axi_auth_token');
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }, []);
 
   useEffect(() => {
     const checkSession = async () => {
@@ -70,7 +78,7 @@ export function usePostgresData() {
   }, [authHeaders]);
   const addReferralInvite = useCallback((invite: any) => setReferralInvites(prev => [...prev, invite]), []);
   const updateReferralInviteStatus = useCallback((id: string, status: string) => setReferralInvites(prev => prev.map(i => i.id === id ? { ...i, status } : i)), []);
-  const claimReferralBonus = useCallback(() => {}, []);
+  const claimReferralBonus = useCallback((_amount: number, _friendName: string) => { /* server-side */ }, []);
   const handleSaveVoiceNote = useCallback((note: any) => setSavedVoiceNotes(prev => [...prev, note]), []);
   const handleDeleteVoiceNote = useCallback((id: string) => setSavedVoiceNotes(prev => prev.filter(n => n.id !== id)), []);
 
