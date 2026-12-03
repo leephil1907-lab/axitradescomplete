@@ -8,8 +8,6 @@ interface AdminProps {
   transactions?: any[];
   updateTransactionStatus?: (id: string, status: string) => void;
   formatCurrency?: (a: number) => string;
-  displayCurrency?: string;
-  setDisplayCurrency?: (c: string) => void;
 }
 
 const EMAIL_TEMPLATES = [
@@ -44,15 +42,31 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
 
   const fmt = formatCurrency || ((a: number) => `$${a.toLocaleString()}`);
 
-  const handleSendEmail = () => {
+  const handleSendEmail = async () => {
     if (!emailRecipient.trim()) { showToast('Please enter a recipient email', 'error'); return; }
     setSendingEmail(true);
-    setTimeout(() => {
-      const log = { id: Date.now().toString(), to: emailRecipient, subject: emailSubject, template: emailTemplate.name, sentAt: new Date().toISOString(), status: 'Sent' };
+    try {
+      const res = await fetch('/api/email/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('axi_auth_token') || ''}` },
+        body: JSON.stringify({
+          to: emailRecipient,
+          template: emailTemplate.id,
+          variables: {},
+          subject: emailSubject,
+          body: emailBody,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to send');
+      const log = { id: data.id || Date.now().toString(), to: emailRecipient, subject: emailSubject, template: emailTemplate.name, sentAt: new Date().toISOString(), status: 'Sent' };
       setEmailLog(prev => [log, ...prev]);
-      setSendingEmail(false);
       showToast(`Email sent to ${emailRecipient}`, 'success');
-    }, 1500);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to send email', 'error');
+    } finally {
+      setSendingEmail(false);
+    }
   };
 
   const handleTemplateChange = (template: any) => {
@@ -203,7 +217,7 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
                             <div className="flex items-center gap-1">
                               <button onClick={() => setSelectedUser(u)} className="p-1.5 rounded-lg hover:bg-slate-200 transition-colors text-slate-500"><Eye className="w-4 h-4" /></button>
                               <button onClick={() => showToast(`Editing ${u.name}`, 'info')} className="p-1.5 rounded-lg hover:bg-slate-200 transition-colors text-slate-500"><Edit className="w-4 h-4" /></button>
-                              <button onClick={() => showToast(`Email sent to ${u.email}`, 'success')} className="p-1.5 rounded-lg hover:bg-slate-200 transition-colors text-slate-500"><Mail className="w-4 h-4" /></button>
+                              <button onClick={() => { setEmailRecipient(u.email); setActiveTab('emails'); }} className="p-1.5 rounded-lg hover:bg-slate-200 transition-colors text-slate-500"><Mail className="w-4 h-4" /></button>
                             </div>
                           </td>
                         </tr>
@@ -397,7 +411,7 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
               ))}
             </div>
             <div className="flex gap-2 pt-4 border-t border-slate-200">
-              <button onClick={() => { showToast(`Email sent to ${selectedUser.email}`, 'success'); setSelectedUser(null); }} className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-colors">Send Email</button>
+              <button onClick={() => { setEmailRecipient(selectedUser.email); setActiveTab('emails'); setSelectedUser(null); }} className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-colors">Send Email</button>
               <button onClick={() => setSelectedUser(null)} className="flex-1 py-2.5 rounded-xl text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">Close</button>
             </div>
           </div>
