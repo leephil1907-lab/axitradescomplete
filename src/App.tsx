@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import Header from './components/Header';
 import Footer from './components/Footer';
@@ -10,9 +10,19 @@ import MT5Session from './components/MT5Session';
 import WebTrade from './components/WebTrade';
 import LoginView from './components/LoginView';
 import AdminDashboardView from './components/AdminDashboardView';
+import TradingAssets from './components/TradingAssets';
 
 function App() {
-  const [activeTab, setActiveTab] = useState<'deposit' | 'history' | 'profile' | 'mt4' | 'mt5' | 'webtrade' | 'login' | 'admin'>('deposit');
+  const [activeTab, setActiveTab] = useState<string>('deposit');
+  const [adminAccess, setAdminAccess] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('admin') === 'true') {
+      setAdminAccess(true);
+      setActiveTab('admin');
+    }
+  }, []);
 
   const showToast = (msg: string, type: 'success' | 'error' | 'info') => {
     console.log(`[${type}] ${msg}`);
@@ -22,7 +32,7 @@ function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {!isAdmin && <Header currentView={activeTab} setView={(v: string) => setActiveTab(v as any)} openSignUp={() => {}} user={null} />}
+      {!isAdmin && <Header currentView={activeTab} setView={(v: string) => setActiveTab(v)} openSignUp={() => {}} user={null} />}
       
       <main className="flex-grow">
         <AnimatePresence mode="wait">
@@ -34,12 +44,13 @@ function App() {
             {activeTab === 'mt5' && <MT5Session showToast={showToast} setView={() => {}} />}
             {activeTab === 'webtrade' && <WebTrade showToast={showToast} setView={() => {}} />}
             {activeTab === 'login' && <LoginView setView={() => {}} showToast={showToast} openSignUp={() => {}} openForgotPassword={() => {}} />}
-            {activeTab === 'admin' && <AdminDashboardView setView={() => {}} showToast={showToast} />}
+            {activeTab === 'assets' && <TradingAssets showToast={showToast} />}
+            {activeTab === 'admin' && adminAccess && <AdminDashboardView setView={() => {}} showToast={showToast} />}
           </motion.div>
         </AnimatePresence>
       </main>
 
-      {!isAdmin && <Footer setView={(v: string) => setActiveTab(v as any)} openSignUp={() => {}} showCallout={true} />}
+      {!isAdmin && <Footer setView={(v: string) => setActiveTab(v)} openSignUp={() => {}} showCallout={true} />}
     </div>
   );
 }
