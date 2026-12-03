@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { motion } from 'motion/react';
-import { Download, Monitor, Smartphone, Globe, CheckCircle2, ArrowRight, Shield, Zap, BarChart3 } from 'lucide-react';
+import { Download, Monitor, Smartphone, Globe, CheckCircle2, Shield, Zap, BarChart3 } from 'lucide-react';
 
 interface MT4SessionProps { showToast: (msg: string, type: 'success' | 'error' | 'info') => void; setView: (view: string) => void; }
 
