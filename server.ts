@@ -1955,6 +1955,36 @@ app.post('/api/auth/password-reset/request', async (req, res) => {
   return res.status(202).json({ success: true });
 });
 
+// Session endpoints for the Firebase-token auth model: the client signs in
+// with the Firebase client SDK (same project as registration), then uses the
+// ID token as the Bearer token for every authenticated API call.
+app.get('/api/auth/me', requireAuth, async (req, res) => {
+  try {
+    const identity = (req as any).user as { uid: string; email: string };
+    let profile: any = appUsersStore.find(u => u.id === identity.uid || String(u.email || '').toLowerCase() === identity.email) || null;
+    if (!profile) {
+      const row = (await dbFindUser(identity.uid).catch(() => null)) || (await dbFindUser(identity.email).catch(() => null));
+      if (row) {
+        profile = {
+          id: row.id, name: row.name, email: row.email, phone: row.phone, country: row.country,
+          status: row.status, verificationStatus: row.verification_status, kycStatus: row.kyc_status,
+          balance: Number(row.balance || 0), demoBalance: Number(row.demo_balance || 0),
+          provider: row.provider, registeredAt: row.registered_at
+        };
+      }
+    }
+    const balance = Number(profile?.balance || 0);
+    const user = profile || { id: identity.uid, email: identity.email, name: String(identity.email || '').split('@')[0], status: 'Active', kycStatus: 'NOT_STARTED', balance: 0 };
+    return res.json({ user, balance, liveBalance: balance, kycStatus: String(user.kycStatus || 'NOT_STARTED') });
+  } catch (error: any) {
+    console.error('Session lookup failed:', error?.message || error);
+    return res.status(500).json({ error: 'Session lookup failed' });
+  }
+});
+
+// Tokens are verified statelessly; the client clears its own storage on sign-out.
+app.post('/api/auth/logout', (_req, res) => res.json({ success: true }));
+
 app.post('/api/auth/verification/resend', requireAuth, async (req, res) => {
   const identity = (req as any).user as { uid: string; email: string };
   if (!identity.email) return res.status(400).json({ error: 'Your account has no email address.' });

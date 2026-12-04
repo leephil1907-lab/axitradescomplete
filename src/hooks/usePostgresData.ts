@@ -1,4 +1,14 @@
 import { useState, useCallback, useEffect } from 'react';
+import { auth } from '../firebase';
+import {
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
+  FacebookAuthProvider,
+  signOut,
+  onAuthStateChanged,
+  type User as FirebaseUser,
+} from 'firebase/auth';
 
 const safeStorage = {
   getItem: (key: string) => { try { return localStorage.getItem(key); } catch { return null; } },
@@ -28,36 +38,100 @@ export function usePostgresData() {
     return token ? { Authorization: `Bearer ${token}` } : {};
   }, []);
 
-  useEffect(() => {
-    const checkSession = async () => {
-      try { const res = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() }); if (res.ok) { const data = await res.json(); setUser(data.user); setBalance(data.balance || 0); setLiveBalance(data.liveBalance || 0); setKycStatus(data.kycStatus || 'NOT_STARTED'); } }
-      catch (err) { console.error('Session check failed:', err); }
-      finally { setLoading(false); }
-    };
-    checkSession();
-  }, [authHeaders]);
-
-  const loginWithEmail = useCallback(async (email: string, password: string) => {
-    const res = await fetch(`${API_BASE}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
-    if (!res.ok) throw new Error('Invalid email or password.');
-    const data = await res.json();
-    safeStorage.setItem('axi_auth_token', data.token);
-    setUser(data.user); setBalance(data.balance || 0); setLiveBalance(data.liveBalance || 0);
-    return data;
+  const syncSessionFromServer = useCallback(async () => {
+    try {
+      let token = safeStorage.getItem('axi_auth_token');
+      if (auth.currentUser) {
+        try { token = await auth.currentUser.getIdToken(); if (token) safeStorage.setItem('axi_auth_token', token); } catch { /* keep stored copy */ }
+      }
+      if (!token) { setUser(null); return; }
+      const res = await fetch(`${API_BASE}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.user) { setUser(data.user); setBalance(data.balance || 0); setLiveBalance(data.liveBalance || 0); setKycStatus(data.kycStatus || 'NOT_STARTED'); }
+      } else if (res.status === 401 || res.status === 403) {
+        safeStorage.removeItem('axi_auth_token');
+        setUser(null);
+      }
+    } catch (err) { console.error('Session check failed:', err); }
+    finally { setLoading(false); }
   }, []);
 
-  const loginWithGoogle = useCallback(() => { window.location.href = `${API_BASE}/auth/google`; }, []);
-  const loginWithFacebook = useCallback(() => { window.location.href = `${API_BASE}/auth/facebook`; }, []);
+  useEffect(() => {
+    void syncSessionFromServer();
+    // Keep the stored Bearer token aligned with the auto-refreshing Firebase session.
+    const unsubscribe = onAuthStateChanged(auth, firebaseUser => {
+      if (firebaseUser) firebaseUser.getIdToken().then(token => safeStorage.setItem('axi_auth_token', token)).catch(() => {});
+    });
+    // The registration wizard signs the user in and announces it here.
+    const onSessionChanged = () => { void syncSessionFromServer(); };
+    window.addEventListener('axi_session_changed', onSessionChanged);
+    return () => { unsubscribe(); window.removeEventListener('axi_session_changed', onSessionChanged); };
+  }, [syncSessionFromServer]);
+
+  const hydrateAfterSignIn = useCallback(async (firebaseUser: FirebaseUser) => {
+    const token = await firebaseUser.getIdToken();
+    safeStorage.setItem('axi_auth_token', token);
+    let profile: any = null;
+    let balance = 0;
+    let liveBalance = 0;
+    let kyc = 'NOT_STARTED';
+    try {
+      const res = await fetch(`${API_BASE}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) {
+        const data = await res.json();
+        profile = data.user || null;
+        balance = Number(data.balance || 0);
+        liveBalance = Number(data.liveBalance || 0);
+        kyc = data.kycStatus || 'NOT_STARTED';
+      }
+    } catch { /* offline: fall back to the identity we already hold */ }
+    if (!profile) {
+      profile = { id: firebaseUser.uid, email: firebaseUser.email || '', name: firebaseUser.displayName || String(firebaseUser.email || '').split('@')[0], status: 'Active', kycStatus: kyc, balance };
+    }
+    setUser(profile); setBalance(balance); setLiveBalance(liveBalance); setKycStatus(kyc);
+    return { token, user: profile, balance, liveBalance };
+  }, []);
+
+  const loginWithEmail = useCallback(async (email: string, password: string) => {
+    try {
+      const credential = await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+      return await hydrateAfterSignIn(credential.user);
+    } catch (error: any) {
+      const code = String(error?.code || error?.message || '');
+      if (/invalid-credential|wrong-password|user-not-found|invalid-email|missing-password|INVALID_LOGIN_CREDENTIALS/i.test(code)) throw new Error('Invalid email or password.');
+      if (/network|too-many-requests|operation-not-allowed/i.test(code)) throw new Error('Sign-in is temporarily unavailable. Please try again.');
+      if (/^auth\//.test(code)) throw new Error('Unable to sign in right now. Please try again.');
+      throw error;
+    }
+  }, [hydrateAfterSignIn]);
+
+  const loginWithSocial = useCallback(async (provider: 'google' | 'facebook') => {
+    try {
+      const credential = await signInWithPopup(auth, provider === 'google' ? new GoogleAuthProvider() : new FacebookAuthProvider());
+      return await hydrateAfterSignIn(credential.user);
+    } catch (error: any) {
+      const code = String(error?.code || error?.message || '');
+      if (/popup-closed|cancelled|user-cancelled/i.test(code)) throw new Error('Sign-in was cancelled.');
+      if (/network|too-many-requests|operation-not-allowed/i.test(code)) throw new Error('Sign-in is temporarily unavailable. Please try again.');
+      if (/^auth\//.test(code)) throw new Error('Social sign-in could not be completed. Please try again.');
+      throw error;
+    }
+  }, [hydrateAfterSignIn]);
+
+  const loginWithGoogle = useCallback(() => loginWithSocial('google'), [loginWithSocial]);
+  const loginWithFacebook = useCallback(() => loginWithSocial('facebook'), [loginWithSocial]);
 
   const logout = useCallback(async () => {
+    try { await signOut(auth); } catch (err) { console.error('Firebase sign-out failed:', err); }
     try { await fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers: authHeaders() }); } catch (err) { console.error('Logout failed:', err); }
     safeStorage.removeItem('axi_auth_token'); setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED');
   }, [authHeaders]);
 
-  const addTransaction = useCallback(async (tx: any) => {
-    try { const res = await fetch(`${API_BASE}/transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(tx) }); if (res.ok) { const data = await res.json(); setTransactions(prev => [data, ...prev]); return data; } }
-    catch (err) { console.error('Add transaction failed:', err); }
-  }, [authHeaders]);
+  // Optimistic local add — persistence happens through the explicit
+  // /api/transactions/create calls at each deposit/withdrawal site, so this
+  // must not POST as well (it would duplicate every record).
+  const addTransaction = useCallback((tx: any) => { setTransactions(prev => [tx, ...prev]); }, []);
 
   const updateTransactionStatus = useCallback(async (id: string, status: string) => {
     try { const res = await fetch(`${API_BASE}/transactions/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status }) }); if (res.ok) setTransactions(prev => prev.map(t => t.id === id ? { ...t, status } : t)); }
@@ -91,6 +165,6 @@ export function usePostgresData() {
     paymentMethods, setPaymentMethods, addPaymentMethod, removePaymentMethod,
     referralInvites, setReferralInvites, addReferralInvite, updateReferralInviteStatus, claimReferralBonus,
     savedVoiceNotes, setSavedVoiceNotes, handleSaveVoiceNote, handleDeleteVoiceNote,
-    loginWithEmail, loginWithGoogle, loginWithFacebook, logout,
+    loginWithEmail, loginWithSocial, loginWithGoogle, loginWithFacebook, logout,
   };
 }

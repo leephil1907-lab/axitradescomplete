@@ -1170,3 +1170,94 @@ dialog.reference-signup::backdrop { background: rgba(8, 8, 9, 0.72); backdrop-fi
   margin: 0.85rem 0 0;
 }
 .reference-blog-by::first-letter { text-transform: uppercase; }
+
+/* Desktop nav dropdown panels (site header) */
+.site-nav-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  min-width: 14rem;
+  padding: 0.5rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(12, 12, 13, 0.97);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.65);
+  z-index: 60;
+  animation: axi-fade-in 0.16s ease both;
+}
+.site-nav-panel-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.72);
+  text-align: left;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.site-nav-panel-link:hover,
+.site-nav-panel-link:focus-visible {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-nav-panel { animation: none; }
+}
+
+/* Toast notifications (App showToast) */
+.axi-toasts {
+  position: fixed;
+  top: 5.5rem;
+  right: 1rem;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(22rem, calc(100vw - 2rem));
+  pointer-events: none;
+}
+.axi-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 0.9rem;
+  background: rgba(12, 12, 13, 0.97);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.65);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.axi-toast-dot {
+  flex-shrink: 0;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-top: 0.35rem;
+  border-radius: 999px;
+  background: #60a5fa;
+}
+.axi-toast-success .axi-toast-dot { background: #34d399; }
+.axi-toast-error .axi-toast-dot { background: #E3000F; }
+.axi-toast-message { flex: 1; word-break: break-word; }
+.axi-toast button {
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 1.05rem;
+  line-height: 1;
+  padding: 0 0.15rem;
+  border-radius: 0.4rem;
+  transition: color 0.15s ease;
+}
+.axi-toast button:hover { color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .axi-toast { animation: none !important; transition: none !important; }
+}

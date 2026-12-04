@@ -158,6 +158,8 @@ export default function BlogView({ showToast }: BlogViewProps) {
               <img 
                 src={featuredPost.image} 
                 alt={featuredPost.title}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="absolute inset-0 w-full h-full object-cover"
               />
@@ -205,6 +207,8 @@ export default function BlogView({ showToast }: BlogViewProps) {
                   <img 
                     src={post.image} 
                     alt={post.title}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="absolute inset-0 w-full h-full object-cover hover:scale-105 transition duration-300"
                   />

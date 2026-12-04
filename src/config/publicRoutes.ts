@@ -18,6 +18,8 @@ const pageRoutes: Partial<Record<ViewType, string>> = {
   academy: '/academy', partners: '/partners', promotions: '/promotions',
   forex_vps: '/forex-vps', economic_calendar: '/economic-calendar',
   dashboard: '/dashboard', funds: '/funds', settings: '/settings',
+  deposit: '/deposit', quick_deposit: '/quick-deposit', profile: '/profile',
+  funding_history: '/funding-history', mt4: '/mt4', mt5: '/mt5', webtrade: '/webtrade',
 };
 export function viewFromPath(path: string): ViewType {
   const clean = path.replace(/\/$/, '') || '/';
