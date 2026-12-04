@@ -3303,8 +3303,29 @@ if (!isVercel && process.env.NODE_ENV !== 'test') {
       app.use(vite.middlewares);
     } else {
       const distPath = path.resolve(process.cwd(), 'dist');
-      app.use(express.static(distPath));
+      app.use(express.static(distPath, {
+        setHeaders(res, filePath) {
+          // HTML must always revalidate after a deployment so it cannot keep
+          // pointing at JavaScript chunks removed by the previous release.
+          if (filePath.endsWith(`${path.sep}index.html`)) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            // Vite assets are content-hashed and safe to cache across visits.
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      }));
+      // Do not let a missing JS/CSS asset fall through to index.html with a
+      // 200 response and HTML MIME type. The client can then recover cleanly.
+      app.get('/assets/*', (_req, res) => {
+        res.status(404).type('text/plain').send('Application asset not found. Reload to fetch the current version.');
+      });
       app.get('*', (req, res) => {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
         res.sendFile(path.resolve(distPath, 'index.html'));
       });
     }
