@@ -10,11 +10,11 @@ import ai from '../../assets/campaign-posters/ai.webp';
 
 const interval = 6500;
 const slides = [
+  { key: 'runner', label: 'Your edge in the markets', title: 'Tight spreads.\nReal prices.\nUnmatched\nexecution.', description: 'Trade Gold, Bitcoin and Ethereum with average spreads that compete with the best in the industry. As low as 16 cents on Gold, $12 on BTC and $1.25 on ETH.', action: 'open-account', cta: 'Open Account', secondary: 'View all markets', destination: 'markets', image: runner },
+  { key: 'copy', label: 'Axi Copy Trading', title: 'Automate.\nImitate. Copy trade.', description: 'Mirror the strategies of experienced traders in real time with the Axi Copy Trading app. Watch, learn and grow: with real results from day one. *Provided in partnership with London & Eastern LLP.', action: 'copy', cta: 'Download now', secondary: 'Learn more', destination: 'platforms', image: copy },
+  { key: 'clock', label: 'TradFi perpetuals', title: 'Introducing\nTradFi\nPerpetuals', description: 'Trade perpetual futures 24/7 and go long or short on traditional financial instruments around the clock, with no expiry date or rollover fees.', action: 'open-account', cta: 'Open Account', secondary: 'Trade perps', destination: 'perpetuals', image: clock },
+  { key: 'ai', label: 'Trading tools', title: 'AI tools built for\nhow you trade', description: 'Ask Axi answers your market questions and analyses your portfolio. The Axi MCP integration connects your MT5 account directly to Claude, giving you access to live data, positions, and trade execution.', action: 'tools', cta: 'Analyse my portfolio', secondary: 'Connect Claude to Axi MT5', destination: 'platforms', image: ai },
   { key: 'intro', label: 'Trade your edge', title: 'Trade your edge.', description: 'Discover markets, platforms and tools on AxiTrades.', action: 'open-account', cta: 'Open Account', secondary: 'View all markets', destination: 'markets', image: portrait },
-  { key: 'runner', label: 'Your edge in the markets', title: 'Tight spreads.\nReal prices.\nUnmatched\nexecution.', description: 'Trade Gold, Bitcoin and Ethereum. Explore our markets and compare pricing before you trade.', action: 'open-account', cta: 'Open Account', secondary: 'View all markets', destination: 'markets', image: runner },
-  { key: 'copy', label: 'Axi Copy Trading', title: 'Automate.\nImitate. Copy trade.', description: 'Explore how copy trading works and follow strategies from other traders. Past performance does not predict future results.', action: 'copy', cta: 'Explore copy trading', secondary: 'Learn more', destination: 'platforms', image: copy },
-  { key: 'clock', label: 'TradFi perpetuals', title: 'Introducing\nTradFi\nPerpetuals', description: 'Explore traditional markets and learn how perpetual futures work, with no expiry date.', action: 'open-account', cta: 'Open Account', secondary: 'Explore perps', destination: 'perpetuals', image: clock },
-  { key: 'ai', label: 'Trading tools', title: 'AI tools built for\nhow you trade', description: 'Explore research and analysis tools for making more informed trading decisions.', action: 'tools', cta: 'Explore tools', secondary: 'View platforms', destination: 'platforms', image: ai },
 ];
 
 export default function HeroSlideshow({ onAction }: { onAction: (actionId: string) => void }) {
@@ -61,7 +61,7 @@ export default function HeroSlideshow({ onAction }: { onAction: (actionId: strin
         <div className="reference-campaign-copy" aria-live={playing ? 'off' : 'polite'}>
           {<motion.div key={slide.key}
             initial={reduced ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0 : .5 }}>
-            <p className="home-kicker">/// {slide.label}</p>
+            <p className="home-kicker">///{slide.label}</p>
             <h1><span className="campaign-mark" aria-hidden="true" />{customize('heroTitle', slide.title)}</h1>
             <p className="reference-lede">{customize('heroSubtitle', slide.description || '')}</p>
           </motion.div>}

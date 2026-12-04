@@ -59,7 +59,7 @@ function StepIndicator({ current }: { current: Step }) {
                 i < idx
                   ? 'bg-emerald-500 text-white'
                   : i === idx
-                  ? 'bg-[#E61C3F] text-white shadow-lg shadow-red-500/30'
+                  ? 'bg-[#E3000F] text-white shadow-lg shadow-red-500/30'
                   : 'bg-slate-200 text-slate-400'
               }`}
             >
@@ -185,7 +185,7 @@ export default function DepositPage({
             onClick={() => { setSelectedAccount(acc); goNext(); }}
             className={`w-full text-left p-5 rounded-2xl border-2 transition-all duration-200 ${
               selectedAccount?.id === acc.id
-                ? 'border-[#E61C3F] bg-red-50/50 shadow-lg shadow-red-500/10'
+                ? 'border-[#E3000F] bg-red-50/50 shadow-lg shadow-red-500/10'
                 : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-md'
             }`}
           >
@@ -233,7 +233,7 @@ export default function DepositPage({
               !m.available
                 ? 'opacity-50 cursor-not-allowed border-slate-200 bg-slate-50'
                 : selectedMethod?.id === m.id
-                ? 'border-[#E61C3F] bg-red-50/50 shadow-lg shadow-red-500/10'
+                ? 'border-[#E3000F] bg-red-50/50 shadow-lg shadow-red-500/10'
                 : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-md'
             }`}
           >
@@ -276,7 +276,7 @@ export default function DepositPage({
             onClick={() => setAmount(String(q))}
             className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
               amount === String(q)
-                ? 'bg-[#E61C3F] text-white shadow-md shadow-red-500/20'
+                ? 'bg-[#E3000F] text-white shadow-md shadow-red-500/20'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
@@ -294,7 +294,7 @@ export default function DepositPage({
           value={amount}
           onChange={e => setAmount(e.target.value)}
           placeholder="Enter amount"
-          className="w-full pl-12 pr-4 py-4 text-2xl font-mono font-black text-slate-900 bg-white border-2 border-slate-200 rounded-2xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+          className="w-full pl-12 pr-4 py-4 text-2xl font-mono font-black text-slate-900 bg-white border-2 border-slate-200 rounded-2xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
         />
         <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
           {displayCurrency}
@@ -315,7 +315,7 @@ export default function DepositPage({
         <button
           onClick={goNext}
           disabled={!isValidAmount}
-          className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg shadow-red-500/20"
+          className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-[#E3000F] hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg shadow-red-500/20"
         >
           Continue <ChevronRight className="w-4 h-4" />
         </button>
@@ -341,7 +341,7 @@ export default function DepositPage({
                 value={cardName}
                 onChange={e => setCardName(e.target.value)}
                 placeholder="Name on card"
-                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
               />
             </div>
             <div>
@@ -352,7 +352,7 @@ export default function DepositPage({
                 onChange={e => setCardNumber(e.target.value.replace(/\D/g, '').replace(/(.{4})/g, '$1 ').trim())}
                 placeholder="1234 5678 9012 3456"
                 maxLength={19}
-                className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+                className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -364,7 +364,7 @@ export default function DepositPage({
                   onChange={e => setCardExpiry(e.target.value.replace(/\D/g, '').replace(/(.{2})/, '$1/').substring(0, 5))}
                   placeholder="MM/YY"
                   maxLength={5}
-                  className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+                  className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
                 />
               </div>
               <div>
@@ -375,7 +375,7 @@ export default function DepositPage({
                   onChange={e => setCardCvv(e.target.value.replace(/\D/g, '').substring(0, 4))}
                   placeholder="•••"
                   maxLength={4}
-                  className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+                  className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
                 />
               </div>
             </div>
@@ -391,7 +391,7 @@ export default function DepositPage({
                 value={bankName}
                 onChange={e => setBankName(e.target.value)}
                 placeholder="Your bank name"
-                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
               />
             </div>
             <div>
@@ -401,7 +401,7 @@ export default function DepositPage({
                 value={accountNumber}
                 onChange={e => setAccountNumber(e.target.value)}
                 placeholder="Account number or IBAN"
-                className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+                className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
               />
             </div>
             <div>
@@ -411,7 +411,7 @@ export default function DepositPage({
                 value={swiftCode}
                 onChange={e => setSwiftCode(e.target.value.toUpperCase())}
                 placeholder="SWIFT/BIC code"
-                className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+                className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
               />
             </div>
           </div>
@@ -424,7 +424,7 @@ export default function DepositPage({
               <select
                 value={cryptoAddress}
                 onChange={e => setCryptoAddress(e.target.value)}
-                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
               >
                 <option value="">Choose crypto...</option>
                 <option value="btc">Bitcoin (BTC)</option>
@@ -494,7 +494,7 @@ export default function DepositPage({
                 value={cardName}
                 onChange={e => setCardName(e.target.value)}
                 placeholder="your@email.com"
-                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
               />
             </div>
           </div>
@@ -506,7 +506,7 @@ export default function DepositPage({
           </button>
           <button
             onClick={goNext}
-            className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20"
+            className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-[#E3000F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20"
           >
             Review Deposit <ChevronRight className="w-4 h-4" />
           </button>
@@ -543,7 +543,7 @@ export default function DepositPage({
         </div>
         <div className="border-t border-slate-200 pt-3 flex justify-between">
           <span className="text-base font-black text-slate-900">Deposit Amount</span>
-          <span className="text-xl font-mono font-black text-[#E61C3F]">{formatCurrency(amountNum)}</span>
+          <span className="text-xl font-mono font-black text-[#E3000F]">{formatCurrency(amountNum)}</span>
         </div>
       </div>
 
@@ -563,7 +563,7 @@ export default function DepositPage({
         <button
           onClick={handleSubmit}
           disabled={isProcessing}
-          className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 disabled:opacity-70 disabled:cursor-not-allowed transition-all shadow-lg shadow-red-500/20"
+          className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-[#E3000F] hover:bg-red-700 disabled:opacity-70 disabled:cursor-not-allowed transition-all shadow-lg shadow-red-500/20"
         >
           {isProcessing ? (
             <>
@@ -609,7 +609,7 @@ export default function DepositPage({
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <button
               onClick={handleReset}
-              className="px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20"
+              className="px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E3000F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20"
             >
               Make Another Deposit
             </button>
@@ -640,7 +640,7 @@ export default function DepositPage({
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <button
               onClick={() => setStep('details')}
-              className="px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20"
+              className="px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E3000F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20"
             >
               Try Again
             </button>
@@ -664,7 +664,7 @@ export default function DepositPage({
             <Wallet className="w-4 h-4" />
             <span>Funds</span>
             <ChevronRight className="w-3 h-3" />
-            <span className="text-[#E61C3F]">Deposit</span>
+            <span className="text-[#E3000F]">Deposit</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-black text-slate-900 uppercase tracking-tight">
             Add Funds

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, Mail, Phone, MapPin, Facebook, Twitter, Instagram, Linkedin, Youtube } from 'lucide-react';
+import AxiLogo from './AxiLogo';
 
 interface FooterProps {
   setView: (view: any) => void;
@@ -40,15 +41,15 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
   const [openSection, setOpenSection] = useState<string | null>(null);
 
   return (
-    <footer className="bg-slate-900 text-slate-300">
+    <footer className="bg-[#0C0C0D] text-slate-300">
       {showCallout && (
-        <div className="bg-[#E61C3F] py-6 px-4">
+        <div className="bg-[#E3000F] py-6 px-4">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
               <h3 className="text-white font-black text-lg uppercase tracking-tight">Ready to start trading?</h3>
               <p className="text-red-100 text-sm font-medium">Open an account in minutes and access global markets.</p>
             </div>
-            <button onClick={openSignUp} className="px-6 py-3 rounded-xl text-sm font-bold text-[#E61C3F] bg-white hover:bg-slate-100 transition-colors shadow-lg">
+            <button onClick={openSignUp} className="px-6 py-3 rounded-xl text-sm font-bold text-[#E3000F] bg-white hover:bg-slate-100 transition-colors shadow-lg">
               Open Account
             </button>
           </div>
@@ -56,6 +57,9 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
       )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="mb-10">
+          <AxiLogo variant="white" size="md" aria-label="Axi" />
+        </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
           {Object.entries(FOOTER_LINKS).map(([section, links]) => (
             <div key={section}>
@@ -85,23 +89,27 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
           ))}
         </div>
 
-        <div className="mt-12 pt-8 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-6">
+        <p className="mt-12 pt-8 border-t border-white/10 text-xs leading-relaxed text-slate-500">
+          CFDs are complex instruments and come with a high risk of losing money rapidly due to leverage. Please ensure you understand how CFDs work and whether you can afford to take the high risk of losing your money. Over-the-counter derivatives are leveraged products that carry a high level of risk to your capital. You should only trade with money you can afford to lose.
+        </p>
+
+        <div className="mt-8 pt-8 border-t border-white/10 grid grid-cols-1 sm:grid-cols-3 gap-6">
           <div className="flex items-start gap-3">
-            <Mail className="w-4 h-4 text-[#E61C3F] mt-0.5 shrink-0" />
+            <Mail className="w-4 h-4 text-[#E3000F] mt-0.5 shrink-0" />
             <div>
               <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Email</p>
               <p className="text-sm text-slate-300">support@axitrades.com</p>
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <Phone className="w-4 h-4 text-[#E61C3F] mt-0.5 shrink-0" />
+            <Phone className="w-4 h-4 text-[#E3000F] mt-0.5 shrink-0" />
             <div>
               <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Phone</p>
               <p className="text-sm text-slate-300">+1 (800) 123-4567</p>
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <MapPin className="w-4 h-4 text-[#E61C3F] mt-0.5 shrink-0" />
+            <MapPin className="w-4 h-4 text-[#E3000F] mt-0.5 shrink-0" />
             <div>
               <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Address</p>
               <p className="text-sm text-slate-300">123 Trading St, Suite 100</p>
@@ -112,7 +120,7 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
         <div className="mt-8 pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             {[Facebook, Twitter, Instagram, Linkedin, Youtube].map((Icon, i) => (
-              <button key={i} className="w-9 h-9 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white hover:bg-[#E61C3F] transition-colors">
+              <button key={i} className="w-9 h-9 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white hover:bg-[#E3000F] transition-colors">
                 <Icon className="w-4 h-4" />
               </button>
             ))}

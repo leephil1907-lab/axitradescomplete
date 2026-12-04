@@ -3,13 +3,13 @@ import { safeStorage } from '../utils/storage';
 
 export const DEFAULT_CMS = {
   home: {
-    heroTitle: "Trade Your Edge",
-    heroSubtitle: "Global Online CFD & Forex Broker. Experience high-speed execution and precision.",
-    ctaText: "OPEN A LIVE ACCOUNT",
-    partnershipTitle: "A winning partnership",
-    partnershipSubtitle: "We're proud to be Official Online Trading Partner of Manchester City Football Club.",
-    preFooterTitle: "Ready to trade your edge?",
-    preFooterSubtitle: "Join thousands of traders choosing Axi."
+    heroTitle: "Tight spreads.\nReal prices.\nUnmatched\nexecution.",
+    heroSubtitle: "Trade Gold, Bitcoin and Ethereum with average spreads that compete with the best in the industry. As low as 16 cents on Gold, $12 on BTC and $1.25 on ETH.",
+    ctaText: "Open Account",
+    partnershipTitle: "Passion for the edge, passion for football",
+    partnershipSubtitle: "United by a shared passion for the edge, Axi has proudly partnered with eight-time Premier League Champions Manchester City since 2020. In 2023, the partnership expanded to include Manchester City Women.",
+    preFooterTitle: "Get started with CFD trading.",
+    preFooterSubtitle: "Open an account in minutes and access global markets."
   },
   brand: {
     contactEmail: "service@axi.com",

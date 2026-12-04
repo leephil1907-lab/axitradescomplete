@@ -84,7 +84,7 @@ export default function TradingAssets({ showToast }: { showToast: (msg: string, 
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Search assets..."
-            className="w-full pl-10 pr-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+            className="w-full pl-10 pr-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
           />
         </div>
       </div>
@@ -94,7 +94,7 @@ export default function TradingAssets({ showToast }: { showToast: (msg: string, 
           <button
             key={cat.key}
             onClick={() => setActiveCategory(cat.key)}
-            className={`px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${activeCategory === cat.key ? 'bg-[#E61C3F] text-white shadow-md' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}`}
+            className={`px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${activeCategory === cat.key ? 'bg-[#E3000F] text-white shadow-md' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}`}
           >
             {cat.label}
           </button>
@@ -144,7 +144,7 @@ export default function TradingAssets({ showToast }: { showToast: (msg: string, 
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button onClick={() => showToast(`Trade ${asset.symbol} opened`, 'success')} className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-colors">
+                    <button onClick={() => showToast(`Trade ${asset.symbol} opened`, 'success')} className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-[#E3000F] hover:bg-red-700 transition-colors">
                       Trade
                     </button>
                   </td>

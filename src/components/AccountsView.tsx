@@ -95,7 +95,7 @@ export default function AccountsView({
           {/* Header Banner */}
           <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[#E61C3F] mb-1">
+              <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[#E3000F] mb-1">
                 <ShieldCheck className="w-4 h-4" />
                 <span>Verified Client Profile</span>
               </div>
@@ -120,7 +120,7 @@ export default function AccountsView({
               <button
                 type="button"
                 onClick={() => setView && setView('funds')}
-                className="bg-[#E61C3F] hover:bg-red-700 text-white font-black text-xs uppercase tracking-wider px-4 py-3 rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5"
+                className="bg-[#E3000F] hover:bg-red-700 text-white font-black text-xs uppercase tracking-wider px-4 py-3 rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5"
               >
                 <Wallet className="w-4 h-4" />
                 <span>Deposit Funds</span>
@@ -132,14 +132,14 @@ export default function AccountsView({
           <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#FFD250] via-[#F5CE47] to-[#E8B93A] p-[1px] shadow-lg">
             <div className="relative overflow-hidden rounded-[15px] bg-[#FFF7DE] px-6 py-6">
               <div className="absolute -right-10 -top-14 h-44 w-44 rounded-full bg-[#F5CE47]/40 blur-2xl" />
-              <div className="absolute -bottom-16 right-24 h-40 w-40 rounded-full bg-[#E61C3F]/10 blur-2xl" />
+              <div className="absolute -bottom-16 right-24 h-40 w-40 rounded-full bg-[#E3000F]/10 blur-2xl" />
               <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex items-start gap-4">
-                  <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-[#E61C3F] text-white shadow-md">
+                  <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-[#E3000F] text-white shadow-md">
                     <Gift className="h-7 w-7" />
                   </div>
                   <div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E61C3F] px-2.5 py-1 text-[9px] font-black uppercase tracking-widest text-white">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E3000F] px-2.5 py-1 text-[9px] font-black uppercase tracking-widest text-white">
                       Limited-time offer
                     </span>
                     <h2 className="mt-2 text-xl font-black uppercase tracking-tight text-slate-950">
@@ -154,7 +154,7 @@ export default function AccountsView({
                 </div>
                 <div className="flex flex-col gap-2.5 sm:flex-row lg:flex-col lg:items-end">
                   <button type="button" onClick={() => setView && setView('funds')}
-                    className="rounded-xl bg-[#E61C3F] px-6 py-3 text-xs font-black uppercase tracking-wider text-white shadow-md transition hover:bg-red-700 cursor-pointer flex items-center justify-center gap-2">
+                    className="rounded-xl bg-[#E3000F] px-6 py-3 text-xs font-black uppercase tracking-wider text-white shadow-md transition hover:bg-red-700 cursor-pointer flex items-center justify-center gap-2">
                     <Wallet className="h-4 w-4" /> Claim 100% bonus
                   </button>
                   <button type="button" onClick={() => { showToast('100% matched as trading credit on qualifying deposits. Bonus is not withdrawable — profits are. Full terms apply.', 'info'); }}
@@ -182,9 +182,9 @@ export default function AccountsView({
               {platformCards.map((p) => {
                 const PIcon = p.icon;
                 return (
-                  <div key={p.key} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:shadow-md hover:border-[#E61C3F]/40">
+                  <div key={p.key} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:shadow-md hover:border-[#E3000F]/40">
                     <div className="flex items-center justify-between">
-                      <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#E61C3F]/10 text-[#E61C3F]">
+                      <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#E3000F]/10 text-[#E3000F]">
                         <PIcon className="h-5.5 w-5.5" />
                       </div>
                       <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-slate-500">{p.tag}</span>
@@ -237,7 +237,7 @@ export default function AccountsView({
               {subAccountsList.map((acc) => (
                 <div 
                   key={acc.id}
-                  className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-[#E61C3F]/40 transition space-y-4 flex flex-col justify-between"
+                  className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-[#E3000F]/40 transition space-y-4 flex flex-col justify-between"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -348,7 +348,7 @@ export default function AccountsView({
                           type="button"
                           onClick={() => setSelectedSubTier(t)}
                           className={`py-2.5 rounded-xl font-black uppercase tracking-wider transition cursor-pointer border ${
-                            selectedSubTier === t ? 'bg-[#E61C3F] text-white border-[#E61C3F]' : 'bg-slate-50 text-slate-700 border-slate-200'
+                            selectedSubTier === t ? 'bg-[#E3000F] text-white border-[#E3000F]' : 'bg-slate-50 text-slate-700 border-slate-200'
                           }`}
                         >
                           {t} ECN
@@ -382,7 +382,7 @@ export default function AccountsView({
                     </button>
                     <button
                       type="submit"
-                      className="flex-1 bg-[#E61C3F] hover:bg-red-700 text-white font-black py-3 rounded-xl text-xs uppercase cursor-pointer shadow-md"
+                      className="flex-1 bg-[#E3000F] hover:bg-red-700 text-white font-black py-3 rounded-xl text-xs uppercase cursor-pointer shadow-md"
                     >
                       Create Account
                     </button>
@@ -395,7 +395,7 @@ export default function AccountsView({
           {/* Account Tier Comparison Below */}
           <div className="w-full text-center pt-8 border-t border-slate-200">
             <div className="mb-6">
-              <span className="text-[#E61C3F] text-xs font-black tracking-widest uppercase bg-red-50 border border-red-100 px-3.5 py-1.5 rounded-full">
+              <span className="text-[#E3000F] text-xs font-black tracking-widest uppercase bg-red-50 border border-red-100 px-3.5 py-1.5 rounded-full">
                 Account Parameters
               </span>
               <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight mt-2.5">
@@ -412,7 +412,7 @@ export default function AccountsView({
                   <div>
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
                       <h4 className="text-sm font-black text-slate-950 uppercase">{tier.name}</h4>
-                      <span className="text-[9px] font-black text-[#E61C3F] bg-red-50 px-2 py-0.5 rounded border border-red-100 uppercase tracking-wider">
+                      <span className="text-[9px] font-black text-[#E3000F] bg-red-50 px-2 py-0.5 rounded border border-red-100 uppercase tracking-wider">
                         {tier.badge}
                       </span>
                     </div>
@@ -909,7 +909,7 @@ export default function AccountsView({
       {wizardStep > 0 && wizardStep < 15 && (
         <div className="fixed top-0 left-0 right-0 h-1.5 bg-slate-200 z-50">
           <motion.div 
-            className="h-full bg-[#E61C3F]" 
+            className="h-full bg-[#E3000F]" 
             initial={{ width: '0%' }}
             animate={{ width: `${getProgressPercentage()}%` }}
             transition={{ duration: 0.3 }}
@@ -923,7 +923,7 @@ export default function AccountsView({
         {/* Onboarding top branding banner */}
         <div className="bg-white border-b border-slate-100 py-5 px-6 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="font-sans font-black text-2xl tracking-tight text-[#E61C3F] flex items-center gap-1">
+            <span className="font-sans font-black text-2xl tracking-tight text-[#E3000F] flex items-center gap-1">
               axi <span className="text-[10px] uppercase font-bold text-slate-400 border border-slate-200 px-1.5 py-0.5 rounded tracking-widest bg-slate-50">ACCOUNT APPLICATION</span>
             </span>
           </div>
@@ -950,7 +950,7 @@ export default function AccountsView({
                 <div className="relative mb-6">
                   {/* Floating particles visual container */}
                   <div className="w-24 h-24 rounded-full bg-red-50 flex items-center justify-center text-red-500 border border-red-100 shadow-inner">
-                    <Sparkles className="w-12 h-12 text-[#E61C3F]" />
+                    <Sparkles className="w-12 h-12 text-[#E3000F]" />
                   </div>
                   <span className="absolute bottom-0 right-1 w-5 h-5 rounded-full bg-brand-yellow flex items-center justify-center text-[10px] text-brand-dark font-black shadow border border-white">★</span>
                 </div>
@@ -1005,13 +1005,13 @@ export default function AccountsView({
                         onClick={() => toggleInterest(key)}
                         className={`border rounded-xl p-4 flex items-center justify-between cursor-pointer transition shadow-xs ${
                           isChecked 
-                            ? 'bg-red-50/30 border-[#E61C3F] ring-1 ring-[#E61C3F]' 
+                            ? 'bg-red-50/30 border-[#E3000F] ring-1 ring-[#E3000F]' 
                             : 'bg-white border-slate-200 hover:border-slate-350'
                         }`}
                       >
                         <span className="text-xs font-black text-slate-800 uppercase tracking-wide">{key}</span>
                         <div className={`w-5 h-5 rounded-md flex items-center justify-center border transition ${
-                          isChecked ? 'bg-[#E61C3F] border-[#E61C3F] text-white' : 'border-slate-300'
+                          isChecked ? 'bg-[#E3000F] border-[#E3000F] text-white' : 'border-slate-300'
                         }`}>
                           {isChecked && <Check className="w-3.5 h-3.5 stroke-[4]" />}
                         </div>
@@ -1064,7 +1064,7 @@ export default function AccountsView({
                       value={formData.email}
                       onChange={handleInput}
                       placeholder="e.g. name@example.com"
-                      className="bg-slate-50 border border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
+                      className="bg-slate-50 border border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
                     />
                   </div>
 
@@ -1077,7 +1077,7 @@ export default function AccountsView({
                         value={formData.password}
                         onChange={handleInput}
                         placeholder="Create password"
-                        className="w-full bg-slate-50 border border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner pr-12 font-mono font-bold"
+                        className="w-full bg-slate-50 border border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner pr-12 font-mono font-bold"
                       />
                       <button
                         type="button"
@@ -1124,9 +1124,9 @@ export default function AccountsView({
                         name="consentPrivacy"
                         checked={formData.consentPrivacy}
                         onChange={handleInput}
-                        className="mt-0.5 accent-[#E61C3F] rounded cursor-pointer w-3.5 h-3.5 shrink-0"
+                        className="mt-0.5 accent-[#E3000F] rounded cursor-pointer w-3.5 h-3.5 shrink-0"
                       />
-                      <span>I have read and consent to my data being used in accordance with the <span className="text-[#E61C3F] underline">Privacy Policy</span>. *</span>
+                      <span>I have read and consent to my data being used in accordance with the <span className="text-[#E3000F] underline">Privacy Policy</span>. *</span>
                     </label>
 
                     <label className="flex items-start gap-2.5 cursor-pointer font-bold text-[10px] text-slate-500 select-none">
@@ -1135,7 +1135,7 @@ export default function AccountsView({
                         name="consentPromo"
                         checked={formData.consentPromo}
                         onChange={handleInput}
-                        className="mt-0.5 accent-[#E61C3F] rounded cursor-pointer w-3.5 h-3.5 shrink-0"
+                        className="mt-0.5 accent-[#E3000F] rounded cursor-pointer w-3.5 h-3.5 shrink-0"
                       />
                       <span>I would like to receive free market analysis or promotional content from Axi.</span>
                     </label>
@@ -1152,7 +1152,7 @@ export default function AccountsView({
 
                   <div className="text-center">
                     <span className="text-[11px] text-slate-500 font-bold">
-                      Already have an Axi account? <span onClick={() => setView && setView('login')} className="text-[#E61C3F] font-black underline cursor-pointer hover:text-red-700">Log in here</span>
+                      Already have an Axi account? <span onClick={() => setView && setView('login')} className="text-[#E3000F] font-black underline cursor-pointer hover:text-red-700">Log in here</span>
                     </span>
                   </div>
 
@@ -1170,7 +1170,7 @@ export default function AccountsView({
                 className="flex flex-col gap-6 text-left"
               >
                 <div className="text-center py-2 flex flex-col items-center">
-                  <Lock className="w-12 h-12 text-[#E61C3F] mb-2" />
+                  <Lock className="w-12 h-12 text-[#E3000F] mb-2" />
                   <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
                     Keep Your Account Safe
                   </h2>
@@ -1183,14 +1183,14 @@ export default function AccountsView({
                       setFormData(prev => ({ ...prev, authMethod: 'Authenticator' }));
                       setWizardStep(6);
                     }}
-                    className="border border-slate-200 hover:border-[#E61C3F] bg-white rounded-xl p-5 flex items-center justify-between cursor-pointer transition shadow-xs group"
+                    className="border border-slate-200 hover:border-[#E3000F] bg-white rounded-xl p-5 flex items-center justify-between cursor-pointer transition shadow-xs group"
                   >
                     <div className="flex items-center gap-4">
-                      <div className="p-3 bg-red-50 text-[#E61C3F] rounded-lg">
+                      <div className="p-3 bg-red-50 text-[#E3000F] rounded-lg">
                         <ShieldCheck className="w-6 h-6 stroke-[2]" />
                       </div>
                       <div className="flex flex-col">
-                        <span className="text-xs font-black text-slate-800 uppercase tracking-wide group-hover:text-[#E61C3F]">Google Authenticator or similar</span>
+                        <span className="text-xs font-black text-slate-800 uppercase tracking-wide group-hover:text-[#E3000F]">Google Authenticator or similar</span>
                         <span className="text-[10px] text-slate-400 font-semibold mt-0.5">Highly secure software token synchronizer</span>
                       </div>
                     </div>
@@ -1264,7 +1264,7 @@ export default function AccountsView({
                 <div className="text-center my-1">
                   <span 
                     onClick={() => showToast('Initializing secure QR scanner connection...', 'info')}
-                    className="text-xs font-black text-[#E61C3F] underline cursor-pointer uppercase tracking-wide hover:text-red-700"
+                    className="text-xs font-black text-[#E3000F] underline cursor-pointer uppercase tracking-wide hover:text-red-700"
                   >
                     Scan QR code instead
                   </span>
@@ -1279,7 +1279,7 @@ export default function AccountsView({
                     onChange={handleInput}
                     placeholder="e.g. 123456"
                     maxLength={6}
-                    className="bg-slate-50 border-2 border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3 text-sm text-center tracking-widest font-mono text-slate-800 focus:outline-none transition font-black shadow-inner"
+                    className="bg-slate-50 border-2 border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-sm text-center tracking-widest font-mono text-slate-800 focus:outline-none transition font-black shadow-inner"
                   />
                 </div>
 
@@ -1334,7 +1334,7 @@ export default function AccountsView({
                       name="title"
                       value={formData.title}
                       onChange={handleInput}
-                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition font-extrabold cursor-pointer"
+                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition font-extrabold cursor-pointer"
                     >
                       <option value="">Please select</option>
                       <option value="Mr.">Mr.</option>
@@ -1352,7 +1352,7 @@ export default function AccountsView({
                       value={formData.firstName}
                       onChange={handleInput}
                       placeholder="Enter legal first name"
-                      className="bg-slate-50 border border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
+                      className="bg-slate-50 border border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
                     />
                   </div>
 
@@ -1364,7 +1364,7 @@ export default function AccountsView({
                       value={formData.middleName}
                       onChange={handleInput}
                       placeholder="Enter legal middle name"
-                      className="bg-slate-50 border border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
+                      className="bg-slate-50 border border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
                     />
                   </div>
 
@@ -1376,7 +1376,7 @@ export default function AccountsView({
                       value={formData.lastName}
                       onChange={handleInput}
                       placeholder="Enter legal last name"
-                      className="bg-slate-50 border border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
+                      className="bg-slate-50 border border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
                     />
                   </div>
                 </div>
@@ -1414,7 +1414,7 @@ export default function AccountsView({
                   <p className="text-slate-450 text-[11px] font-semibold mt-1 leading-normal">
                     Please enter your date of birth as shown on your ID.
                   </p>
-                  <p className="text-[#E61C3F] text-[10px] font-bold uppercase tracking-wide mt-1 bg-red-50 border border-red-100 p-2.5 rounded-lg">
+                  <p className="text-[#E3000F] text-[10px] font-bold uppercase tracking-wide mt-1 bg-red-50 border border-red-100 p-2.5 rounded-lg">
                     (Note: We can only consider applications from individuals who are over 18 years of age or older)
                   </p>
                 </div>
@@ -1429,7 +1429,7 @@ export default function AccountsView({
                       onChange={handleInput}
                       placeholder="16"
                       maxLength={2}
-                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-3 py-3.5 text-center text-sm focus:outline-none transition font-black text-slate-800"
+                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-3 py-3.5 text-center text-sm focus:outline-none transition font-black text-slate-800"
                     />
                   </div>
 
@@ -1442,7 +1442,7 @@ export default function AccountsView({
                       onChange={handleInput}
                       placeholder="09"
                       maxLength={2}
-                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-3 py-3.5 text-center text-sm focus:outline-none transition font-black text-slate-800"
+                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-3 py-3.5 text-center text-sm focus:outline-none transition font-black text-slate-800"
                     />
                   </div>
 
@@ -1455,7 +1455,7 @@ export default function AccountsView({
                       onChange={handleInput}
                       placeholder="1995"
                       maxLength={4}
-                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-3 py-3.5 text-center text-sm focus:outline-none transition font-black text-slate-800"
+                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-3 py-3.5 text-center text-sm focus:outline-none transition font-black text-slate-800"
                     />
                   </div>
                 </div>
@@ -1504,7 +1504,7 @@ export default function AccountsView({
                       value={formData.addressLine1}
                       onChange={handleInput}
                       placeholder="Street name and house number"
-                      className="bg-slate-50 border border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
+                      className="bg-slate-50 border border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
                     />
                   </div>
 
@@ -1516,7 +1516,7 @@ export default function AccountsView({
                       value={formData.addressLine2}
                       onChange={handleInput}
                       placeholder="Apartment, suite, unit, etc."
-                      className="bg-slate-50 border border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
+                      className="bg-slate-50 border border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
                     />
                   </div>
 
@@ -1528,7 +1528,7 @@ export default function AccountsView({
                       value={formData.city}
                       onChange={handleInput}
                       placeholder="Enter city"
-                      className="bg-slate-50 border border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
+                      className="bg-slate-50 border border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
                     />
                   </div>
 
@@ -1540,7 +1540,7 @@ export default function AccountsView({
                       value={formData.postcode}
                       onChange={handleInput}
                       placeholder="e.g. 100001"
-                      className="bg-slate-50 border border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
+                      className="bg-slate-50 border border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
                     />
                   </div>
                 </div>
@@ -1596,13 +1596,13 @@ export default function AccountsView({
                         onClick={() => setFormData(prev => ({ ...prev, employment: emp }))}
                         className={`border rounded-xl p-4 flex items-center justify-between cursor-pointer transition shadow-xs ${
                           isSelected 
-                            ? 'bg-red-50/30 border-[#E61C3F] ring-1 ring-[#E61C3F]' 
+                            ? 'bg-red-50/30 border-[#E3000F] ring-1 ring-[#E3000F]' 
                             : 'bg-white border-slate-200 hover:border-slate-300'
                         }`}
                       >
                         <span className="text-xs font-black text-slate-800 uppercase tracking-wide">{emp}</span>
                         <div className={`w-5 h-5 rounded-full flex items-center justify-center border transition ${
-                          isSelected ? 'bg-[#E61C3F] border-[#E61C3F] text-white' : 'border-slate-300'
+                          isSelected ? 'bg-[#E3000F] border-[#E3000F] text-white' : 'border-slate-300'
                         }`}>
                           {isSelected && <div className="w-2 h-2 rounded-full bg-white"></div>}
                         </div>
@@ -1653,7 +1653,7 @@ export default function AccountsView({
                       name="avgIncome"
                       value={formData.avgIncome}
                       onChange={handleInput}
-                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3.5 text-xs text-slate-800 focus:outline-none transition font-extrabold cursor-pointer"
+                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3.5 text-xs text-slate-800 focus:outline-none transition font-extrabold cursor-pointer"
                     >
                       <option value="">Please select range</option>
                       <option value="Under USD 30,000">Under USD 30,000</option>
@@ -1669,7 +1669,7 @@ export default function AccountsView({
                       name="savingsValue"
                       value={formData.savingsValue}
                       onChange={handleInput}
-                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3.5 text-xs text-slate-800 focus:outline-none transition font-extrabold cursor-pointer"
+                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3.5 text-xs text-slate-800 focus:outline-none transition font-extrabold cursor-pointer"
                     >
                       <option value="">Please select range</option>
                       <option value="Under USD 60,000">Under USD 60,000</option>
@@ -1730,13 +1730,13 @@ export default function AccountsView({
                         onClick={() => handleSourceFundsToggle(fund)}
                         className={`border rounded-xl p-4 flex items-center justify-between cursor-pointer transition shadow-xs ${
                           isChecked 
-                            ? 'bg-red-50/30 border-[#E61C3F] ring-1 ring-[#E61C3F]' 
+                            ? 'bg-red-50/30 border-[#E3000F] ring-1 ring-[#E3000F]' 
                             : 'bg-white border-slate-200 hover:border-slate-300'
                         }`}
                       >
                         <span className="text-xs font-black text-slate-800 uppercase tracking-wide">{fund}</span>
                         <div className={`w-5 h-5 rounded-md flex items-center justify-center border transition ${
-                          isChecked ? 'bg-[#E61C3F] border-[#E61C3F] text-white' : 'border-slate-300'
+                          isChecked ? 'bg-[#E3000F] border-[#E3000F] text-white' : 'border-slate-300'
                         }`}>
                           {isChecked && <Check className="w-3.5 h-3.5 stroke-[4]" />}
                         </div>
@@ -1787,14 +1787,14 @@ export default function AccountsView({
                         onClick={() => setFormData(prev => ({ ...prev, tradingPlatform: 'MT5' }))}
                         className={`p-3.5 rounded-xl border-2 flex flex-col items-center justify-center gap-1 cursor-pointer transition text-center relative ${
                           formData.tradingPlatform === 'MT5' 
-                            ? 'border-[#E61C3F] bg-red-50/10' 
+                            ? 'border-[#E3000F] bg-red-50/10' 
                             : 'border-slate-200 bg-white hover:border-slate-350'
                         }`}
                       >
-                        <span className="text-[#E61C3F] text-sm font-black tracking-tighter">MT5</span>
+                        <span className="text-[#E3000F] text-sm font-black tracking-tighter">MT5</span>
                         <span className="text-[9px] text-slate-400 font-bold uppercase">MetaTrader 5</span>
                         {formData.tradingPlatform === 'MT5' && (
-                          <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-[#E61C3F] rounded-full flex items-center justify-center text-white text-[9px]">✓</span>
+                          <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-[#E3000F] rounded-full flex items-center justify-center text-white text-[9px]">✓</span>
                         )}
                       </div>
 
@@ -1855,7 +1855,7 @@ export default function AccountsView({
                         {formData.accountType === 'Pro' && (
                           <>
                             <div className="text-slate-800 font-black uppercase tracking-wider flex items-center gap-1.5">
-                              Pro ECN <span className="bg-red-100 text-[#E61C3F] px-1.5 py-0.5 rounded text-[8px] tracking-widest font-black uppercase">Low Spreads</span>
+                              Pro ECN <span className="bg-red-100 text-[#E3000F] px-1.5 py-0.5 rounded text-[8px] tracking-widest font-black uppercase">Low Spreads</span>
                             </div>
                             <p className="text-slate-400 text-[9px] font-semibold">Preferential raw market feeds. Ideal for wholesale scaling.</p>
                             <div className="grid grid-cols-2 gap-2 mt-1 pt-1.5 border-t border-slate-100 font-mono">
@@ -1886,13 +1886,13 @@ export default function AccountsView({
 
                   {/* Join Axi Select toggle - custom styled as in the screenshot */}
                   <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between shadow-md relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-24 h-24 bg-[#E61C3F]/10 rounded-full blur-xl pointer-events-none"></div>
+                    <div className="absolute top-0 right-0 w-24 h-24 bg-[#E3000F]/10 rounded-full blur-xl pointer-events-none"></div>
                     <div className="flex flex-col gap-1 pr-6 z-10">
                       <div className="text-white font-black text-xs uppercase tracking-wider flex items-center gap-1">
-                        axi <span className="text-[#E61C3F] font-black">SELECT</span>
+                        axi <span className="text-[#E3000F] font-black">SELECT</span>
                       </div>
                       <p className="text-slate-400 text-[9px] font-semibold leading-relaxed">
-                        Add an MT5 Axi Select account to join our free capital allocation programme. <span className="text-[#E61C3F] underline cursor-pointer">Learn More</span>
+                        Add an MT5 Axi Select account to join our free capital allocation programme. <span className="text-[#E3000F] underline cursor-pointer">Learn More</span>
                       </p>
                     </div>
                     {/* Toggle Switch */}
@@ -1952,7 +1952,7 @@ export default function AccountsView({
                         value={formData.tradingPassword}
                         onChange={handleInput}
                         placeholder="Configure master MT4/MT5 password"
-                        className="w-full bg-slate-50 border border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner pr-12 font-mono font-bold"
+                        className="w-full bg-slate-50 border border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner pr-12 font-mono font-bold"
                       />
                       <button
                         type="button"
@@ -2052,7 +2052,7 @@ export default function AccountsView({
                       name="currency"
                       value={formData.currency}
                       onChange={handleInput}
-                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3.5 text-xs text-slate-800 focus:outline-none transition font-extrabold cursor-pointer font-mono"
+                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3.5 text-xs text-slate-800 focus:outline-none transition font-extrabold cursor-pointer font-mono"
                     >
                       <option value="USD">USD ($)</option>
                       <option value="EUR">EUR (€)</option>
@@ -2067,7 +2067,7 @@ export default function AccountsView({
                       name="leverage"
                       value={formData.leverage}
                       onChange={handleInput}
-                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E61C3F] focus:bg-white rounded-xl px-4 py-3.5 text-xs text-slate-800 focus:outline-none transition font-extrabold cursor-pointer font-mono"
+                      className="bg-slate-50 border-2 border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3.5 text-xs text-slate-800 focus:outline-none transition font-extrabold cursor-pointer font-mono"
                     >
                       <option value="1:100">1:100 (Conservative)</option>
                       <option value="1:500">1:500 (STP Standard)</option>
@@ -2152,7 +2152,7 @@ export default function AccountsView({
                   <div className="flex flex-wrap gap-2.5">
                     {['BTC', 'ETH', 'SOL', 'XAU', 'EUR', 'GBP'].map((coin) => (
                       <span key={coin} className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[10px] font-black text-slate-700 font-mono flex items-center gap-1 shadow-2xs">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#E61C3F]"></span> {coin}/USD
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#E3000F]"></span> {coin}/USD
                       </span>
                     ))}
                   </div>
@@ -2175,7 +2175,7 @@ export default function AccountsView({
       {/* Baseline Comparative account tiers displayed nicely beneath the wizard */}
       <div className="w-full max-w-4xl mt-16 text-center">
         <div className="mb-8">
-          <span className="text-[#E61C3F] text-xs font-black tracking-widest uppercase bg-red-50 border border-red-100 px-3.5 py-1.5 rounded-full">
+          <span className="text-[#E3000F] text-xs font-black tracking-widest uppercase bg-red-50 border border-red-100 px-3.5 py-1.5 rounded-full">
             Account Parameters
           </span>
           <h3 className="text-xl md:text-2xl font-black text-slate-900 uppercase tracking-tight mt-2.5">
@@ -2193,13 +2193,13 @@ export default function AccountsView({
               <div 
                 key={tier.name}
                 className={`border rounded-2xl p-6 flex flex-col justify-between bg-white text-left transition-all ${
-                  isPro ? 'border-[#E61C3F] ring-2 ring-red-50' : 'border-slate-200 shadow-xs'
+                  isPro ? 'border-[#E3000F] ring-2 ring-red-50' : 'border-slate-200 shadow-xs'
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
                     <h4 className="text-sm font-black text-slate-950 uppercase">{tier.name}</h4>
-                    <span className="text-[9px] font-black text-[#E61C3F] bg-red-50 px-2 py-0.5 rounded border border-red-100 uppercase tracking-wider">
+                    <span className="text-[9px] font-black text-[#E3000F] bg-red-50 px-2 py-0.5 rounded border border-red-100 uppercase tracking-wider">
                       {tier.badge}
                     </span>
                   </div>
@@ -2239,7 +2239,7 @@ export default function AccountsView({
                   }}
                   className={`w-full py-3 text-[10px] font-black uppercase tracking-wider rounded-xl cursor-pointer transition ${
                     isPro 
-                      ? 'bg-[#E61C3F] hover:bg-red-700 text-white shadow-sm shadow-red-200' 
+                      ? 'bg-[#E3000F] hover:bg-red-700 text-white shadow-sm shadow-red-200' 
                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                   }`}
                 >
