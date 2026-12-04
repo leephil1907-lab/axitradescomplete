@@ -1,5 +1,6 @@
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth as firebaseGetAdminAuth } from 'firebase-admin/auth';
+import nodemailer from 'nodemailer';
 
 let adminAuth: ReturnType<typeof firebaseGetAdminAuth> | null = null;
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char);
@@ -17,28 +18,45 @@ function getAdminAuth() {
   } catch (e) { console.error('[Axi email] Firebase Admin init failed', e); return null; }
 }
 export function accountEmailConfigured() {
-  return Boolean(process.env.RESEND_API_KEY?.trim() && getAdminAuth());
+  return Boolean((process.env.SMTP_PASS?.trim() || process.env.RESEND_API_KEY?.trim()) && getAdminAuth());
 }
 function button(label: string, url: string) { return `<p style="margin:28px 0"><a href="${esc(url)}" style="display:inline-block;background:#e3000f;color:#fff;text-decoration:none;font-weight:800;padding:13px 22px;border-radius:10px">${esc(label)}</a></p>`; }
 function html(title: string, pre: string, body: string) {
   const url = appUrl();
   const logo = process.env.EMAIL_LOGO_URL || `${url}/axi-avatar.png`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;background:#f3f5f7;font-family:Arial,Helvetica,sans-serif;color:#111827"><div style="display:none">${esc(pre)}</div><table width="100%" cellpadding="0" cellspacing="0" style="padding:30px 12px;background:#f3f5f7"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:#fff;border:1px solid #e5e7eb;border-radius:18px;overflow:hidden"><tr><td style="background:#080b10;padding:26px 30px"><img src="${esc(logo)}" width="58" height="58" alt="Axi Trades" style="display:block;border:0;border-radius:12px"><div style="margin-top:14px;color:#fff;font-size:12px;font-weight:800;letter-spacing:2px">AXI TRADES</div></td></tr><tr><td style="padding:34px 30px"><h1 style="margin:0 0 14px;font-size:27px;line-height:1.25">${esc(title)}</h1>${body}</td></tr><tr><td style="padding:20px 30px;background:#f8fafc;border-top:1px solid #e5e7eb;color:#64748b;font-size:12px;line-height:1.65">Axi Trades Official<br><a href="${esc(url)}" style="color:#111827">${esc(url.replace(/^https?:\/\//,''))}</a><br><br>This is an automated message. Please do not reply directly.</td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;background:#f3f5f7;font-family:Arial,Helvetica,sans-serif;color:#111827"><div style="display:none">${esc(pre)}</div><table width="100%" cellpadding="0" cellspacing="0" style="padding:30px 12px;background:#f3f5f7"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:#fff;border:1px solid #e5e7eb;border-radius:18px;overflow:hidden"><tr><td style="background:#080b10;padding:26px 30px"><img src="${esc(logo)}" width="58" height="58" alt="Axi Trades" style="display:block;border:0;border-radius:12px"><div style="margin-top:14px;color:#fff;font-size:12px;font-weight:800;letter-spacing:2px">AXI TRADES</div></td></tr><tr><td style="padding:34px 30px"><h1 style="margin:0 0 14px;font-size:27px;line-height:1.25">${esc(title)}</h1>${body}</td></tr><tr><td style="padding:20px 30px;background:#f8fafc;border-top:1px solid #e5e7eb;color:#64748b;font-size:12px;line-height:1.65">Axi Trades Official<br><a href="${esc(url)}" style="color:#111827">${esc(url.replace(/^https?:\\/\\//,''))}</a><br><br>This is an automated message. Please do not reply directly.</td></tr></table></td></tr></table></body></html>`;
 }
 export async function sendAxiEmail(to: string, subject: string, title: string, pre: string, body: string, actionUrl?: string) {
   if (!to) return false;
-  const apiKey = process.env.RESEND_API_KEY;
-  const fromEmail = process.env.RESEND_FROM_EMAIL || 'no-reply@axitrades.com';
+  const password = process.env.SMTP_PASS || process.env.RESEND_API_KEY;
+  const fromEmail = process.env.RESEND_FROM_EMAIL || process.env.SMTP_FROM_EMAIL || 'no-reply@axitrades.com';
   const fromName = process.env.RESEND_FROM_NAME || 'Axi Trades Official';
-  if (!apiKey) { console.error('[Axi email] RESEND_API_KEY is not configured'); return false; }
+  if (!password) { console.error('[Axi email] SMTP_PASS or RESEND_API_KEY is not configured'); return false; }
+  const port = Number(process.env.SMTP_PORT || 465);
+  const transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST || 'smtp.resend.com',
+    port,
+    secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465,
+    auth: { user: process.env.SMTP_USER || 'resend', pass: password },
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 12000,
+  });
   try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST', signal: AbortSignal.timeout(8000), headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: `${fromName} <${fromEmail}>`, to: [to], subject, html: html(title, pre, body), text: actionUrl ? `${title}\n\n${pre}\n\n${actionUrl}` : `${title}\n\n${pre}` })
+    await transporter.sendMail({
+      from: `${fromName} <${fromEmail}>`,
+      to,
+      subject,
+      html: html(title, pre, body),
+      text: actionUrl ? `${title}\n\n${pre}\n\n${actionUrl}` : `${title}\n\n${pre}`,
     });
-    if (!response.ok) { console.error('[Axi email] Resend rejected request', response.status); return false; }
     return true;
-  } catch (e) { console.error('[Axi email] Resend request failed', e); return false; }
+  } catch (e) {
+    console.error('[Axi email] SMTP delivery failed', e instanceof Error ? e.message : e);
+    return false;
+  } finally {
+    transporter.close();
+  }
 }
 export async function sendRegistrationEmails(user: any) {
   const a = getAdminAuth();
@@ -70,7 +88,6 @@ export async function sendAccountStatusEmail(user: any, status: string, reason?:
   if (!user?.email) return false;
   return sendAxiEmail(user.email, 'Axi Trades — Account status update', 'Account status update', 'Your Axi Trades account status has changed.', `<p>Hello ${esc(user.name || user.email.split('@')[0])},</p><p>Your account status is now <strong>${esc(status)}</strong>.</p>${reason ? `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px">${esc(reason)}</div>` : ''}${button('Open Axi Trades', appUrl())}`);
 }
-
 export async function resendVerificationEmail(email: string) {
   const auth = getAdminAuth();
   if (!auth) throw new Error('Verification unavailable');
