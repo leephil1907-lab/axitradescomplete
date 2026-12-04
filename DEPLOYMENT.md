@@ -33,8 +33,8 @@ Set these in the Render dashboard (**Environment** tab). Variables marked `sync:
 | `APP_URL` | Yes | Your deployment URL (e.g. `https://axitrades.com`) |
 | `GEMINI_API_KEY` | Yes | Google Gemini AI API key |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Yes | Firebase Admin SDK service account JSON |
-| `RESND_API_KEY` | Yes | Resend API key for email delivery |
-| `RESND_FROM_EMAIL` | Yes | Verified sender email (e.g. `no-reply@axitrades.com`) |
+| `RESEND_API_KEY` | Yes | Resend API key for email delivery |
+| `RESEND_FROM_EMAIL` | Yes | Verified sender email (e.g. `no-reply@axitrades.com`) |
 | `STRIPE_SECRET_KEY` | For payments | Stripe live or test secret key |
 | `STRIPE_WEBHOOK_SECRET` | For payments | Stripe webhook signing secret |
 | `TELEGRAM_BOT_TOKEN` | Optional | Telegram bot token for admin alerts |
@@ -54,7 +54,7 @@ Set these in the Render dashboard (**Environment** tab). Variables marked `sync:
 ## Resend Email Setup
 
 1. Verify the `axitrades.com` domain in your [Resend dashboard](https://resend.com/domains) (add SPF, DKIM, DMARC DNS records).
-2. Set `RESND_API_KEY` and `RESND_FROM_EMAIL=no-reply@axitrades.com` in Render.
+2. Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL=no-reply@axitrades.com` in Render.
 3. Email templates are in `server/emailService.ts` (registration, password reset, account status, verification, admin notifications).
 
 ## Redeploy

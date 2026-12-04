@@ -22,5 +22,11 @@ Thumbs.db
 *.py
 fix_*.cjs
 
+# TypeScript incremental build info
+*.tsbuildinfo
+
+# Scratch reference material (screenshots used during visual QA)
+image-search/
+
 # Runtime file-fallback store (PostgreSQL is the source of truth)
 data/
