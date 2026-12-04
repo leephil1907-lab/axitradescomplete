@@ -3,10 +3,15 @@ import { db } from '../firebase';
 import { safeStorage } from '../utils/storage';
 
 export interface CryptoWalletConfig {
+  id?: string;
   address: string;
   network: string;
   memo?: string;
   active?: boolean;
+  /** Legacy/extended wallet metadata used by the deposit UI. */
+  asset?: string;
+  label?: string;
+  name?: string;
 }
 
 export interface BankSettingsConfig {
@@ -32,6 +37,7 @@ export interface PaymentMethodItem {
   feePercent: number;
   processingTime: string;
   walletAddress?: string;
+  account?: string;
   network?: string;
   memo?: string;
   bankName?: string;

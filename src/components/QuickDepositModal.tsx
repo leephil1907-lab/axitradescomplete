@@ -1011,7 +1011,7 @@ export default function QuickDepositModal({
                   Choose Another Deposit Method
                 </button>
                 <button
-                  onClick={() => setSelectedMethod('wire') || setStep('bank_wire')}
+                  onClick={() => { setSelectedMethod('wire'); setStep('bank_wire'); }}
                   className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold px-4 py-3 rounded-lg text-xs cursor-pointer"
                 >
                   Pay by Bank Wire Instead

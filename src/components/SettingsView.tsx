@@ -13,7 +13,8 @@ import { auth, db } from '../firebase';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 
 interface SettingsViewProps {
-  user?: User | null;
+  /** Firebase user (legacy) or the Postgres session user from usePostgresData. */
+  user?: User | any | null;
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
   setView: (view: ViewType) => void;
   isDarkMode?: boolean;
@@ -89,7 +90,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
   const [isAddPaymentModalOpen, setIsAddPaymentModalOpen] = useState(false);
 
   useEffect(() => {
-    if (user) {
+    if (user?.uid) {
       getDoc(doc(db, 'users', user.uid)).then(d => {
         if (d.exists() && d.data().paymentMethods) {
           setPaymentAccounts(d.data().paymentMethods);

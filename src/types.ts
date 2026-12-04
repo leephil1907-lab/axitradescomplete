@@ -102,6 +102,8 @@ export interface TradeOrder {
   symbol: string;
   type: 'BUY' | 'SELL';
   entryPrice: number;
+  /** Server payloads sometimes expose the fill price under this alias. */
+  openPrice?: number;
   currentPrice: number;
   volume: number;
   profit: number;
