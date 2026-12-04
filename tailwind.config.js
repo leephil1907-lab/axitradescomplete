@@ -4,13 +4,14 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        sans: ['Inter Variable', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
         mono: ['JetBrains Mono', 'Fira Code', 'SF Mono', 'Consolas', 'monospace'],
+        display: ['Manrope Variable', 'Inter Variable', 'system-ui', 'sans-serif'],
       },
       colors: {
         brand: {
-          red: '#E61C3F',
-          'red-dark': '#C8102E',
+          red: '#E3000F',
+          'red-dark': '#B5000B',
           navy: '#0F172A',
           slate: '#64748B',
         },

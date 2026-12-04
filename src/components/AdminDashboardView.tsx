@@ -90,7 +90,7 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
       <div className="bg-slate-900 text-white py-4 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[#E61C3F] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-[#E3000F] flex items-center justify-center">
               <Shield className="w-4 h-4 text-white" />
             </div>
             <div>
@@ -108,7 +108,7 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold transition-all whitespace-nowrap ${activeTab === tab.key ? 'bg-[#E61C3F] text-white shadow-md' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold transition-all whitespace-nowrap ${activeTab === tab.key ? 'bg-[#E3000F] text-white shadow-md' : 'text-slate-600 hover:bg-slate-100'}`}
             >
               {tab.icon} {tab.label}
             </button>
@@ -145,7 +145,7 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
                       {MOCK_USERS.slice(0, 4).map(u => (
                         <div key={u.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
                           <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-full bg-[#E61C3F]/10 flex items-center justify-center text-[#E61C3F] font-bold text-xs">{u.name.charAt(0)}</div>
+                            <div className="w-8 h-8 rounded-full bg-[#E3000F]/10 flex items-center justify-center text-[#E3000F] font-bold text-xs">{u.name.charAt(0)}</div>
                             <div>
                               <p className="text-sm font-bold text-slate-900">{u.name}</p>
                               <p className="text-xs text-slate-500">{u.email}</p>
@@ -181,7 +181,7 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
                 <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row gap-3">
                   <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search users..." className="w-full pl-10 pr-4 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:border-[#E61C3F] outline-none transition-all" />
+                    <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search users..." className="w-full pl-10 pr-4 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:border-[#E3000F] outline-none transition-all" />
                   </div>
                 </div>
                 <div className="overflow-x-auto">
@@ -280,7 +280,7 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
                       <button
                         key={t.id}
                         onClick={() => handleTemplateChange(t)}
-                        className={`w-full text-left px-3 py-2.5 rounded-xl text-sm font-bold transition-colors ${emailTemplate.id === t.id ? 'bg-[#E61C3F] text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                        className={`w-full text-left px-3 py-2.5 rounded-xl text-sm font-bold transition-colors ${emailTemplate.id === t.id ? 'bg-[#E3000F] text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                       >
                         {t.name}
                       </button>
@@ -291,7 +291,7 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
                 <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
                   <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">Compose Email</h3>
 
-                  <div className="bg-gradient-to-r from-[#E61C3F] to-red-700 rounded-xl p-4 text-white">
+                  <div className="bg-gradient-to-r from-[#E3000F] to-red-700 rounded-xl p-4 text-white">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-lg bg-white/20 flex items-center justify-center">
                         <span className="text-white font-black text-lg">AX</span>
@@ -305,21 +305,21 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
 
                   <div>
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Recipient Email</label>
-                    <input type="email" value={emailRecipient} onChange={e => setEmailRecipient(e.target.value)} placeholder="recipient@example.com" className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all" />
+                    <input type="email" value={emailRecipient} onChange={e => setEmailRecipient(e.target.value)} placeholder="recipient@example.com" className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all" />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Subject</label>
-                    <input type="text" value={emailSubject} onChange={e => setEmailSubject(e.target.value)} className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all" />
+                    <input type="text" value={emailSubject} onChange={e => setEmailSubject(e.target.value)} className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all" />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Body</label>
-                    <textarea value={emailBody} onChange={e => setEmailBody(e.target.value)} rows={10} className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E61C3F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all resize-none font-mono" />
+                    <textarea value={emailBody} onChange={e => setEmailBody(e.target.value)} rows={10} className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/20 outline-none transition-all resize-none font-mono" />
                     <p className="text-[10px] text-slate-400 mt-1">Use placeholders: {'{name}'}, {'{amount}'}, {'{reference}'}, {'{accountNumber}'}, {'{reason}'}, {'{resetLink}'}, {'{symbol}'}, {'{price}'}, {'{date}'}, {'{startTime}'}, {'{endTime}'}</p>
                   </div>
                   <button
                     onClick={handleSendEmail}
                     disabled={sendingEmail || !emailRecipient.trim()}
-                    className="flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20 disabled:opacity-50"
+                    className="flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E3000F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20 disabled:opacity-50"
                   >
                     {sendingEmail ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     {sendingEmail ? 'Sending...' : 'Send Email'}
@@ -411,7 +411,7 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
               ))}
             </div>
             <div className="flex gap-2 pt-4 border-t border-slate-200">
-              <button onClick={() => { setEmailRecipient(selectedUser.email); setActiveTab('emails'); setSelectedUser(null); }} className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-[#E61C3F] hover:bg-red-700 transition-colors">Send Email</button>
+              <button onClick={() => { setEmailRecipient(selectedUser.email); setActiveTab('emails'); setSelectedUser(null); }} className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-[#E3000F] hover:bg-red-700 transition-colors">Send Email</button>
               <button onClick={() => setSelectedUser(null)} className="flex-1 py-2.5 rounded-xl text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">Close</button>
             </div>
           </div>

@@ -42,6 +42,7 @@ export interface CandleRecord {
   low: number;
   close: number;
   volume?: number;
+  isBullish?: boolean;
 }
 
 export interface SupportResistanceLine {

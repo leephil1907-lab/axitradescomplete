@@ -10,19 +10,33 @@ import xrp from '../../assets/axi-symbols/XRPUSD_aeeae2aeb1.svg';
 import audGold from '../../assets/axi-symbols/XAUAUD_a963d97f0e.svg';
 import euroGold from '../../assets/axi-symbols/XAUEUR_66383a1875.svg';
 import yen from '../../assets/axi-symbols/USDJPY_bdcf55d53b.svg';
+import gbp from '../../assets/axi-symbols/GBPUSD_bfec07e882.svg';
+import gbpYen from '../../assets/axi-symbols/GBPJPY_51f1ffbea5.svg';
+import silver from '../../assets/axi-symbols/XAGUSD_82c35adaf4.svg';
 
-const instruments = [
-  { symbol: 'XAUUSD', name: 'Gold', icon: gold },
-  { symbol: 'BTCUSD', name: 'Bitcoin', icon: bitcoin },
+// Reference-CDN instrument marks for indices without a bundled asset; hidden on error.
+const cdnIcon = (file: string) => `https://media.axiglobal.net/media/${file}`;
+
+const instruments: Array<{ symbol: string; name: string; icon: string; quoteSymbol?: string }> = [
   { symbol: 'EURUSD', name: 'EUR/USD', icon: forex },
+  { symbol: 'BTCUSD', name: 'Bitcoin', icon: bitcoin },
+  { symbol: 'XAUUSD', name: 'Gold', icon: gold },
+  { symbol: 'USTECH', name: 'Nasdaq 100', icon: cdnIcon('mig_08_26_USTECH_371db815ab.svg'), quoteSymbol: 'NAS100' },
+  { symbol: 'USDJPY', name: 'USD / JPY', icon: yen },
   { symbol: 'ETHUSD', name: 'Ethereum', icon: ethereum },
+  { symbol: 'XAUEUR', name: 'Gold / EUR', icon: euroGold },
+  { symbol: 'US30', name: 'Dow Jones', icon: cdnIcon('mig_08_26_US_30_26e8097345.svg') },
+  { symbol: 'GBPUSD', name: 'GBP/USD', icon: gbp },
   { symbol: 'XRPUSD', name: 'XRP', icon: xrp },
   { symbol: 'XAUAUD', name: 'Gold / AUD', icon: audGold },
-  { symbol: 'XAUEUR', name: 'Gold / EUR', icon: euroGold },
-  { symbol: 'USDJPY', name: 'USD / JPY', icon: yen },
+  { symbol: 'GER40', name: 'DAX 40', icon: cdnIcon('mig_08_26_GER_40_30307dd221.svg') },
+  { symbol: 'GBPJPY', name: 'GBP/JPY', icon: gbpYen },
+  { symbol: 'XAGUSD', name: 'Silver', icon: silver },
+  { symbol: 'US500', name: 'S&P 500', icon: cdnIcon('mig_08_26_US_500_ed5f2fc04a.svg'), quoteSymbol: 'SPX500' },
 ];
 
 function QuoteTile({ instrument, quote }: { key?: string; instrument: (typeof instruments)[number]; quote?: MarketQuote }) {
+  // quoteSymbol lets CDN-only index marks (USTECH/US500) read NAS100/SPX500 quotes.
   const available = !!quote && Number.isFinite(quote.price) && quote.status !== 'unavailable';
   const fresh = available && quote.status === 'live' && !quote.stale;
   const price = available ? quote.price : null;
@@ -39,7 +53,7 @@ function QuoteTile({ instrument, quote }: { key?: string; instrument: (typeof in
   const change = quote?.change;
   const ChangeIcon = change === 0 ? Minus : Number(change) < 0 ? ArrowDownRight : ArrowUpRight;
   return <div className="market-ribbon-cell">
-    <img src={instrument.icon} alt="" width="28" height="28" className="market-instrument-icon" />
+    <img src={instrument.icon} alt="" width="28" height="28" className="market-instrument-icon" onError={event => { event.currentTarget.style.visibility = 'hidden'; }} />
     <div className="market-instrument-data">
       <span>{instrument.symbol} <small>{fresh ? 'Live' : quote?.stale || quote?.status === 'stale' ? (available ? 'Delayed' : 'Unavailable') : available ? 'Indicative' : 'Unavailable'}</small></span>
       <strong key={price ?? 'na'} data-tick={fresh && tick?.price === price ? tick?.direction : undefined}>{price === null ? '—' : price.toLocaleString(undefined, { maximumFractionDigits: quote?.category === 'Forex' || instrument.symbol === 'XRPUSD' ? 5 : 2 })}</strong>
@@ -50,7 +64,7 @@ function QuoteTile({ instrument, quote }: { key?: string; instrument: (typeof in
 
 export default function MarketRibbon({ quotes, onViewMarkets }: { quotes: Record<string, MarketQuote>; onViewMarkets: () => void }) {
   const [paused, setPaused] = useState(false);
-  const renderTiles = () => instruments.map(instrument => <QuoteTile key={instrument.symbol} instrument={instrument} quote={quotes[instrument.symbol]} />);
+  const renderTiles = () => instruments.map(instrument => <QuoteTile key={instrument.symbol} instrument={instrument} quote={quotes[instrument.quoteSymbol ?? instrument.symbol]} />);
   return <section className="market-ribbon" aria-label="Market snapshot">
     <div className="market-ribbon-toolbar home-shell">
       <button type="button" className="market-ribbon-link" onClick={onViewMarkets}>Market snapshot <ArrowUpRight size={15} aria-hidden="true" /></button>
