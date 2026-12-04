@@ -3304,27 +3304,31 @@ if (!isVercel && process.env.NODE_ENV !== 'test') {
     } else {
       const distPath = path.resolve(process.cwd(), 'dist');
       app.use(express.static(distPath, {
-        setHeaders: (res, filePath) => {
-          if (filePath.endsWith('.html')) {
-            // Always revalidate the shell so a redeploy is picked up instantly.
-            res.setHeader('Cache-Control', 'no-cache');
+        setHeaders(res, filePath) {
+          // HTML must always revalidate after a deployment so it cannot keep
+          // pointing at JavaScript chunks removed by the previous release.
+          if (filePath.endsWith(`${path.sep}index.html`)) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
           } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
-            // Vite content-hashes everything under /assets — cache forever.
+            // Vite assets are content-hashed and safe to cache across visits.
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
           } else {
+            // Fonts/images outside assets/ — short heuristic-safe cache.
             res.setHeader('Cache-Control', 'public, max-age=3600');
           }
         },
       }));
-      app.get('*', (req, res, next) => {
-        // A hashed bundle that no longer exists (stale index.html after a
-        // deploy) must 404 — serving index.html for a .js request makes the
-        // browser report a chunk-loading / MIME-type failure instead.
-        if (req.path.startsWith('/assets/') || /\.[a-z0-9]{2,}$/i.test(req.path)) {
-          res.status(404).type('text/plain').send('Not found');
-          return;
-        }
-        res.setHeader('Cache-Control', 'no-cache');
+      // Do not let a missing JS/CSS asset fall through to index.html with a
+      // 200 response and HTML MIME type. The client can then recover cleanly.
+      app.get('/assets/*', (_req, res) => {
+        res.status(404).type('text/plain').send('Application asset not found. Reload to fetch the current version.');
+      });
+      app.get('*', (req, res) => {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
         res.sendFile(path.resolve(distPath, 'index.html'));
       });
     }
