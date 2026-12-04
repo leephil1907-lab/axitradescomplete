@@ -7,6 +7,8 @@ import ManCityImage from '../assets/images/mancity_dpworld_partnership_178647403
 import HeroSlideshow from './axi/HeroSlideshow';
 import MarketRibbon from './axi/MarketRibbon';
 import { ReferenceHomeSections } from './axi/ReferenceHomeSections';
+import AssetBrandLogo from './AssetBrandLogo';
+import portrait from '../assets/axi-official/campaign-portrait.jpg';
 
 const insights = [
   ['What is agentic trading? AI trading agents explained', 'agentic_trading_preview_b7b317bd52.webp', 'Learn what agentic trading is, how AI trading agents differ from bots, and what to check before granting access to account data or trading tools.', 'Alex Macris'],
@@ -57,7 +59,23 @@ export default function HomeView({ quotes, setView, openSignUp }: HomeViewProps)
         </div>
       </section>
       <section className="reference-get-started">
-        <div className="home-shell"><p className="home-kicker">///GET STARTED</p><h2 className="home-heading">Get started<br /> with CFD trading.</h2><button type="button" className="home-button home-button-primary" onClick={openSignUp}>Open account <ArrowRight size={17} /></button><p>CFDs are complex instruments and come with a high risk of losing money rapidly due to leverage. Please ensure you understand how CFDs work and whether you can afford to take the high risk of losing your money.</p></div>
+        <div className="home-shell reference-get-started-inner">
+          <div className="reference-get-started-copy">
+            <p className="home-kicker">///GET STARTED</p>
+            <h2 className="home-heading">Get started<br /> with CFD trading.</h2>
+            <button type="button" className="home-button home-button-primary" onClick={openSignUp}>Open account <ArrowRight size={17} /></button>
+            <p>CFDs are complex instruments and come with a high risk of losing money rapidly due to leverage. Please ensure you understand how CFDs work and whether you can afford to take the high risk of losing your money.</p>
+          </div>
+          <div className="reference-get-started-art">
+            <img src={portrait} alt="" loading="lazy" />
+            <div className="reference-ticker-card" aria-hidden="true">
+              <AssetBrandLogo symbol="US500" size="md" />
+              <div className="reference-ticker-id"><strong>US500</strong><span>S&amp;P 500</span></div>
+              <span className="reference-ticker-lev">100:1</span>
+              <div className="reference-ticker-price"><b>$25,238.6</b><em>▲ 2.90%</em></div>
+            </div>
+          </div>
+        </div>
       </section>
       <section className="reference-band reference-editorial">
         <div className="home-shell">

@@ -3314,6 +3314,9 @@ if (!isVercel && process.env.NODE_ENV !== 'test') {
           } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
             // Vite assets are content-hashed and safe to cache across visits.
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            // Fonts/images outside assets/ — short heuristic-safe cache.
+            res.setHeader('Cache-Control', 'public, max-age=3600');
           }
         },
       }));

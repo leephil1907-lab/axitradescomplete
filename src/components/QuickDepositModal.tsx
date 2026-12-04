@@ -665,7 +665,7 @@ export default function QuickDepositModal({
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-slate-900 dark:bg-slate-700 text-white">
+                      <div className="p-2 rounded-lg bg-slate-100 text-slate-700">
                         <Smartphone className="w-5 h-5" />
                       </div>
                       <div>
@@ -897,7 +897,7 @@ export default function QuickDepositModal({
                 type="button"
                 onClick={handleConfirmCryptoPayment}
                 disabled={isProcessing}
-                className="w-full bg-slate-900 hover:bg-slate-800 active:bg-black text-white font-black py-4 rounded-xl flex items-center justify-center gap-2 text-sm uppercase tracking-wider transition cursor-pointer shadow-md"
+                className="w-full bg-[#FDD758] hover:bg-[#F5CB3B] active:bg-[#F5CB3B] text-[#16161A] font-semibold py-4 rounded-xl flex items-center justify-center gap-2 text-sm transition cursor-pointer shadow-md"
               >
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                 <span>I Have Completed The Crypto Transfer</span>

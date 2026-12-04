@@ -32,6 +32,13 @@ const MOCK_USERS = [
 export default function AdminDashboardView({ setView, showToast, transactions = [], updateTransactionStatus, formatCurrency }: AdminProps) {
   const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'transactions' | 'emails' | 'settings'>('overview');
   const [searchQuery, setSearchQuery] = useState('');
+  const [systemToggles, setSystemToggles] = useState<Record<string, boolean>>({
+    'Maintenance Mode': false,
+    'Email Notifications': true,
+    'New User Registration': true,
+    'Trading Enabled': true,
+    'KYC Required': false,
+  });
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [emailTemplate, setEmailTemplate] = useState(EMAIL_TEMPLATES[0]);
   const [emailRecipient, setEmailRecipient] = useState('');
@@ -364,8 +371,18 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
                           <p className="text-xs text-slate-500">{setting.desc}</p>
                         </div>
                       </div>
-                      <button className="relative w-11 h-6 rounded-full bg-emerald-500 transition-colors">
-                        <span className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-sm translate-x-5 transition-transform" />
+                      <button
+                        type="button"
+                        aria-label={`Toggle ${setting.label}`}
+                        aria-pressed={!!systemToggles[setting.label]}
+                        onClick={() => {
+                          const next = !systemToggles[setting.label];
+                          setSystemToggles(previous => ({ ...previous, [setting.label]: next }));
+                          showToast(`${setting.label} ${next ? 'enabled' : 'disabled'}.`, 'success');
+                        }}
+                        className={`relative w-11 h-6 rounded-full transition-colors ${systemToggles[setting.label] ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                      >
+                        <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${systemToggles[setting.label] ? 'translate-x-5' : 'translate-x-0'}`} />
                       </button>
                     </div>
                   ))}

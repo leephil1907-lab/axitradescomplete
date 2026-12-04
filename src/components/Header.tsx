@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Menu, X, User, ChevronDown, ArrowUpRight, Search } from 'lucide-react';
+import { Menu, X, User, ChevronDown, ChevronRight, ChevronLeft, ArrowUpRight, Search } from 'lucide-react';
 import AxiLogo from './AxiLogo';
 
 interface HeaderProps {
@@ -18,66 +18,93 @@ interface HeaderProps {
   liveBalance?: number;
 }
 
-interface NavChild { label: string; view: string; }
-interface NavItem { label: string; view: string; children?: NavChild[]; }
+interface NavChild { label: string; view: string; desc: string; }
+interface NavItem {
+  label: string;
+  view: string;
+  kicker: string;
+  children: NavChild[];
+  feature: { title: string; body: string; cta: string; view: string };
+}
 
+// Reference-mapped site map: every group carries micro-descriptions for the
+// desktop mega-panel and a featured card, plus kickers in the axi /// style.
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Markets', view: 'markets', children: [
-    { label: 'All markets', view: 'markets' },
-    { label: 'CFDs', view: 'cfds' },
-    { label: 'Perpetuals', view: 'perpetuals' },
-    { label: 'Spot crypto', view: 'spot' },
-    { label: 'Economic calendar', view: 'economic_calendar' },
-  ]},
-  { label: 'Platforms', view: 'platforms', children: [
-    { label: 'Platform overview', view: 'platforms' },
-    { label: 'MetaTrader 4', view: 'mt4' },
-    { label: 'MetaTrader 5', view: 'mt5' },
-    { label: 'WebTrader', view: 'webtrade' },
-  ]},
-  { label: 'Accounts', view: 'accounts', children: [
-    { label: 'Account types', view: 'accounts' },
-    { label: 'Axi Select', view: 'select' },
-    { label: 'Log in', view: 'login' },
-  ]},
-  { label: 'Funds', view: 'funds', children: [
-    { label: 'Funding overview', view: 'funds' },
-    { label: 'Deposit', view: 'deposit' },
-    { label: 'Transaction history', view: 'funding_history' },
-  ]},
-  { label: 'Tools', view: 'tools', children: [
-    { label: 'Trading tools', view: 'tools' },
-    { label: 'Economic calendar', view: 'economic_calendar' },
-    { label: 'Forex VPS', view: 'forex_vps' },
-  ]},
-  { label: 'Academy', view: 'academy', children: [
-    { label: 'Courses', view: 'academy' },
-    { label: 'Insights', view: 'blog' },
-  ]},
-  { label: 'Partners', view: 'partners', children: [
-    { label: 'Partner program', view: 'partners' },
-    { label: 'Promotions', view: 'promotions' },
-  ]},
-  { label: 'Support', view: 'support', children: [
-    { label: 'Help centre', view: 'support' },
-    { label: 'About us', view: 'about' },
-    { label: 'Legal', view: 'legal' },
-  ]},
+  { label: 'Markets', view: 'markets', kicker: 'MARKETS',
+    feature: { title: 'Trade 100+ instruments', body: 'Forex, metals, indices and crypto with pricing from the live feed.', cta: 'View all markets', view: 'markets' },
+    children: [
+      { label: 'All markets', view: 'markets', desc: 'Every instrument in one board' },
+      { label: 'CFDs', view: 'cfds', desc: 'Forex, indices, commodities' },
+      { label: 'Perpetuals', view: 'perpetuals', desc: '24/7 perps, no expiry' },
+      { label: 'Spot crypto', view: 'spot', desc: 'BTC, ETH and top tokens' },
+      { label: 'Economic calendar', view: 'economic_calendar', desc: 'Every high-impact release' },
+    ]},
+  { label: 'Platforms', view: 'platforms', kicker: 'PLATFORMS',
+    feature: { title: 'MT5, MT4 or WebTrader', body: 'One account, every terminal — desktop, web and mobile.', cta: 'Compare platforms', view: 'platforms' },
+    children: [
+      { label: 'Platform overview', view: 'platforms', desc: 'Find your terminal' },
+      { label: 'MetaTrader 4', view: 'mt4', desc: 'The industry classic' },
+      { label: 'MetaTrader 5', view: 'mt5', desc: 'Multi-asset powerhouse' },
+      { label: 'WebTrader', view: 'webtrade', desc: 'Trade in your browser' },
+    ]},
+  { label: 'Accounts', view: 'accounts', kicker: 'ACCOUNTS',
+    feature: { title: 'Open an account in minutes', body: 'STP and ECN raw spreads, leverage up to 1:500.', cta: 'Get started', view: 'accounts' },
+    children: [
+      { label: 'Account types', view: 'accounts', desc: 'Standard, Pro and Elite' },
+      { label: 'Axi Select', view: 'select', desc: 'Up to $1M funded capital' },
+      { label: 'Log in', view: 'login', desc: 'Access your trading account' },
+    ]},
+  { label: 'Funds', view: 'funds', kicker: 'FUNDS',
+    feature: { title: 'Fast, flexible funding', body: 'Cards, bank wire and crypto — deposits credited in minutes.', cta: 'Deposit funds', view: 'deposit' },
+    children: [
+      { label: 'Funding overview', view: 'funds', desc: 'Deposits, withdrawals, history' },
+      { label: 'Deposit', view: 'deposit', desc: 'Add funds to your account' },
+      { label: 'Transaction history', view: 'funding_history', desc: 'Every movement, one ledger' },
+    ]},
+  { label: 'Tools', view: 'tools', kicker: 'TOOLS',
+    feature: { title: 'Sharpen your edge', body: 'Calculators, calendars and VPS hosting for serious traders.', cta: 'Explore tools', view: 'tools' },
+    children: [
+      { label: 'Trading tools', view: 'tools', desc: 'Calculators and scanners' },
+      { label: 'Forex VPS', view: 'forex_vps', desc: 'Ultra-low latency hosting' },
+    ]},
+  { label: 'Academy', view: 'academy', kicker: 'ACADEMY',
+    feature: { title: 'Learn. Practice. Grow.', body: 'Courses, insights and market education from the Axi desk.', cta: 'Start learning', view: 'academy' },
+    children: [
+      { label: 'Courses', view: 'academy', desc: 'Structured trading courses' },
+      { label: 'Insights', view: 'blog', desc: 'Daily market read' },
+    ]},
+  { label: 'Partners', view: 'partners', kicker: 'PARTNERS',
+    feature: { title: 'Earn with Axi', body: 'Introducing-broker rebates and the $100K championship.', cta: 'Partner with us', view: 'partners' },
+    children: [
+      { label: 'Partner program', view: 'partners', desc: 'IB and affiliate rebates' },
+      { label: 'Promotions', view: 'promotions', desc: 'Bonuses and campaigns' },
+    ]},
+  { label: 'Support', view: 'support', kicker: 'SUPPORT',
+    feature: { title: 'Here around the clock', body: '24/5 multilingual support and a full help centre.', cta: 'Get help', view: 'support' },
+    children: [
+      { label: 'Help centre', view: 'support', desc: 'Answers in seconds' },
+      { label: 'About us', view: 'about', desc: 'The broker behind the edge' },
+      { label: 'Legal', view: 'legal', desc: 'Policies and disclosures' },
+    ]},
 ];
 
 export default function Header({ currentView, setView, openSignUp, user, openCommand }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileGroup, setMobileGroup] = useState<number | null>(null);
   const [openMenu, setOpenMenu] = useState<number | null>(null);
 
   // Escape closes whichever menu is open.
   useEffect(() => {
     if (openMenu === null && !mobileOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setOpenMenu(null); setMobileOpen(false); }
+      if (event.key === 'Escape') { setOpenMenu(null); setMobileOpen(false); setMobileGroup(null); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [openMenu, mobileOpen]);
+
+  // Reset the drill-down whenever the panel closes.
+  useEffect(() => { if (!mobileOpen) setMobileGroup(null); }, [mobileOpen]);
 
   // Lock background scroll while the mobile panel is open.
   useEffect(() => {
@@ -103,36 +130,59 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
               <div
                 key={item.label}
                 className="relative"
-                onMouseEnter={() => item.children && setOpenMenu(i)}
+                onMouseEnter={() => setOpenMenu(i)}
                 onMouseLeave={() => setOpenMenu(prev => (prev === i ? null : prev))}
-                onFocusCapture={() => item.children && setOpenMenu(i)}
+                onFocusCapture={() => setOpenMenu(i)}
                 onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpenMenu(null); }}
               >
                 <button
                   onClick={() => setView(item.view)}
-                  aria-expanded={item.children ? openMenu === i : undefined}
-                  aria-haspopup={item.children ? 'true' : undefined}
-                  aria-controls={item.children && openMenu === i ? `nav-panel-${i}` : undefined}
-                  className={`px-3 py-2 rounded-full text-[0.9rem] font-semibold transition-colors inline-flex items-center gap-1 ${currentView === item.view ? 'text-white bg-white/10' : 'text-white/70 hover:text-white hover:bg-white/5'}`}
+                  aria-expanded={openMenu === i}
+                  aria-haspopup="true"
+                  aria-controls={openMenu === i ? `nav-panel-${i}` : undefined}
+                  className={`nav-trigger px-3 py-2 rounded-full text-[0.9rem] font-semibold transition-colors inline-flex items-center gap-1 ${currentView === item.view ? 'text-white bg-white/10' : 'text-white/70 hover:text-white hover:bg-white/5'}`}
                 >
                   {item.label}
-                  {item.children && (
-                    <ChevronDown size={13} aria-hidden="true" className={`transition-transform duration-200 ${openMenu === i ? 'rotate-180' : ''}`} />
-                  )}
+                  <ChevronDown size={13} aria-hidden="true" className={`transition-transform duration-200 ${openMenu === i ? 'rotate-180' : ''}`} />
                 </button>
-                {item.children && openMenu === i && (
-                  <div id={`nav-panel-${i}`} role="group" aria-label={`${item.label} menu`} className="site-nav-panel">
-                    {item.children.map(child => (
+                {openMenu === i && (
+                  <div id={`nav-panel-${i}`} role="group" aria-label={`${item.label} menu`} className={`site-nav-panel ${i >= NAV_ITEMS.length - 3 ? 'site-nav-panel-end' : ''}`}>
+                    <div className="site-nav-panel-head">
+                      <span className="site-nav-panel-kicker">///{item.kicker}</span>
+                      <span className="site-nav-panel-count">{String(item.children.length).padStart(2, '0')}</span>
+                    </div>
+                    <div className="site-nav-panel-grid">
+                      <div className="site-nav-panel-links">
+                        {item.children.map((child, idx) => (
+                          <button
+                            key={`${child.view}-${child.label}`}
+                            type="button"
+                            onClick={() => { setView(child.view); setOpenMenu(null); }}
+                            className="site-nav-panel-link"
+                          >
+                            <span className="site-nav-panel-index" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
+                            <span className="site-nav-panel-copy">
+                              <span className="site-nav-panel-title">{child.label}</span>
+                              <span className="site-nav-panel-desc">{child.desc}</span>
+                            </span>
+                            <ArrowUpRight size={14} aria-hidden="true" className="site-nav-panel-arrow" />
+                          </button>
+                        ))}
+                      </div>
                       <button
-                        key={`${child.view}-${child.label}`}
                         type="button"
-                        onClick={() => { setView(child.view); setOpenMenu(null); }}
-                        className="site-nav-panel-link"
+                        onClick={() => { setView(item.feature.view); setOpenMenu(null); }}
+                        className="site-nav-panel-feature"
                       >
-                        <span>{child.label}</span>
-                        <ArrowUpRight size={14} aria-hidden="true" />
+                        <span className="site-nav-panel-feature-kicker">///FEATURED</span>
+                        <span className="site-nav-panel-feature-title">{item.feature.title}</span>
+                        <span className="site-nav-panel-feature-body">{item.feature.body}</span>
+                        <span className="site-nav-panel-feature-cta">
+                          {item.feature.cta}
+                          <ArrowUpRight size={14} aria-hidden="true" />
+                        </span>
                       </button>
-                    ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -145,9 +195,10 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
                 onClick={openCommand}
                 aria-label="Search (Ctrl+K)"
                 title="Search (Ctrl+K)"
-                className="hidden lg:inline-flex items-center justify-center p-2.5 rounded-full text-white/70 hover:text-white hover:bg-white/10 border border-white/10 transition-colors"
+                className="hidden lg:inline-flex items-center gap-2 pl-3 pr-2 py-2 rounded-full text-white/70 hover:text-white hover:bg-white/10 border border-white/10 transition-colors text-xs font-semibold"
               >
                 <Search className="w-4 h-4" aria-hidden="true" />
+                <kbd className="font-sans text-[10px] text-white/40 border border-white/15 rounded px-1 py-px">⌘K</kbd>
               </button>
             )}
             {user ? (
@@ -184,49 +235,69 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
       </div>
 
       {mobileOpen && (
-        <nav id="mobile-menu" aria-label="Mobile" className="lg:hidden bg-[#0C0C0D] border-t border-white/10 overflow-y-auto max-h-[calc(100vh-4.5rem)]">
-          <div className="home-shell py-4 space-y-1">
-            {openCommand && (
-              <button
-                onClick={() => { setMobileOpen(false); openCommand(); }}
-                className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-white/75 hover:text-white hover:bg-white/5 flex items-center gap-2"
-              >
-                <Search className="w-4 h-4" aria-hidden="true" /> Search
-              </button>
-            )}
-            {NAV_ITEMS.map(item => (
-              <div key={item.label}>
-                <button
-                  onClick={() => { setView(item.view); setMobileOpen(false); }}
-                  className={`w-full text-left px-4 py-3 rounded-xl text-sm font-semibold transition-colors ${currentView === item.view ? 'text-white bg-white/10' : 'text-white/75 hover:text-white hover:bg-white/5'}`}
-                >
-                  {item.label}
-                </button>
-                {item.children && (
-                  <div className="ml-6 pl-3 my-1 space-y-0.5 border-l border-white/10">
-                    {item.children.map(child => (
-                      <button
-                        key={`${child.view}-${child.label}`}
-                        onClick={() => { setView(child.view); setMobileOpen(false); }}
-                        className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium text-white/55 hover:text-white hover:bg-white/5 transition-colors"
-                      >
-                        {child.label}
-                      </button>
-                    ))}
-                  </div>
+        <nav id="mobile-menu" aria-label="Mobile" className="lg:hidden mobile-menu-panel border-t border-white/10 overflow-y-auto max-h-[calc(100vh-4.5rem)]">
+          <div className="home-shell py-5">
+            {mobileGroup === null ? (
+              <>
+                {openCommand && (
+                  <button
+                    onClick={() => { setMobileOpen(false); openCommand(); }}
+                    className="w-full mb-4 text-left px-4 py-3.5 rounded-2xl text-sm font-semibold text-white/80 hover:text-white bg-white/[0.06] hover:bg-white/10 border border-white/10 flex items-center justify-between transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5"><Search className="w-4 h-4" aria-hidden="true" /> Search</span>
+                    <kbd className="font-sans text-[10px] text-white/40 border border-white/15 rounded px-1.5 py-0.5">⌘K</kbd>
+                  </button>
                 )}
-              </div>
-            ))}
-            <div className="border-t border-white/10 pt-3 mt-3 space-y-2">
+                <div>
+                  {NAV_ITEMS.map((item, i) => (
+                    <button
+                      key={item.label}
+                      onClick={() => setMobileGroup(i)}
+                      className="w-full flex items-center justify-between px-2 py-[1.15rem] text-[1.2rem] font-medium text-white/90 hover:text-white border-b border-white/[0.08] transition-colors"
+                    >
+                      {item.label}
+                      <ChevronRight className="w-5 h-5 text-white/40" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => setMobileGroup(null)}
+                  className="flex items-center gap-1.5 px-2 mb-3 text-sm font-bold text-white/70 hover:text-white transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" aria-hidden="true" /> Back
+                </button>
+                <div className="flex items-center justify-between px-2 mb-1">
+                  <span className="mobile-menu-kicker">///{NAV_ITEMS[mobileGroup].kicker}</span>
+                  <span className="mobile-menu-count" aria-hidden="true">{String(NAV_ITEMS[mobileGroup].children.length).padStart(2, '0')}</span>
+                </div>
+                <h2 className="px-2 text-[1.6rem] font-bold text-white tracking-tight mb-3">{NAV_ITEMS[mobileGroup].label}</h2>
+                <div className="space-y-1">
+                  {NAV_ITEMS[mobileGroup].children.map((child, childIdx) => (
+                    <button
+                      key={`${child.view}-${child.label}`}
+                      onClick={() => { setView(child.view); setMobileOpen(false); }}
+                      className={`w-full text-left px-3 py-3.5 rounded-xl text-[15px] font-medium transition-colors flex items-center gap-3 ${currentView === child.view ? 'text-[#FF5A66] bg-white/[0.06]' : 'text-white/70 hover:text-white hover:bg-white/5'}`}
+                    >
+                      <span className="mobile-menu-index" aria-hidden="true">{String(childIdx + 1).padStart(2, '0')}</span>
+                      {child.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <div className="border-t border-white/10 pt-4 mt-6 space-y-2.5">
               {user ? (
                 <>
-                  <button onClick={() => { setView('dashboard'); setMobileOpen(false); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-white/75 hover:text-white hover:bg-white/5">Dashboard</button>
-                  <button onClick={() => { setView('deposit'); setMobileOpen(false); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-white bg-[#E3000F]">Deposit</button>
+                  <button onClick={() => { setView('dashboard'); setMobileOpen(false); }} className="w-full text-left px-4 py-3.5 rounded-xl text-sm font-semibold text-white/85 hover:text-white hover:bg-white/5">Dashboard</button>
+                  <button onClick={() => { setView('deposit'); setMobileOpen(false); }} className="w-full text-left px-4 py-3.5 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center">Deposit</button>
                 </>
               ) : (
                 <>
-                  <button onClick={() => { setView('login'); setMobileOpen(false); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-white/75 hover:text-white hover:bg-white/5">Log in</button>
-                  <button onClick={() => { openSignUp(); setMobileOpen(false); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-white bg-[#E3000F]">Open account</button>
+                  <button onClick={() => { setView('login'); setMobileOpen(false); }} className="w-full px-4 py-3.5 rounded-xl text-sm font-bold text-[#16161A] bg-white hover:bg-slate-100 transition-colors text-center">Log in</button>
+                  <button onClick={() => { openSignUp(); setMobileOpen(false); }} className="w-full px-4 py-3.5 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center shadow-[0_12px_30px_-14px_rgba(227,0,15,0.9)]">Open account</button>
                 </>
               )}
             </div>

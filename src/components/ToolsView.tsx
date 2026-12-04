@@ -658,25 +658,25 @@ export default function ToolsView({ quotes, showToast }: ToolsViewProps) {
         </div>
 
         {/* Calculation Result Highlight Box */}
-        <div className="bg-slate-900 dark:bg-slate-950 text-white rounded-2xl p-6 border border-slate-800 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden">
+        <div className="bg-white text-slate-900 rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden">
           <div className="absolute top-0 right-0 w-64 h-64 bg-brand-red/10 rounded-full blur-3xl pointer-events-none"></div>
 
           <div className="flex flex-col gap-1 z-10">
-            <span className="text-[11px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-slate-500 flex items-center gap-2">
               <span>{convAmount.toLocaleString()} {fromCurr} =</span>
-              <span className="text-brand-yellow font-mono font-bold">Live ECN Rate</span>
+              <span className="text-[#E3000F] font-mono font-bold">Live ECN Rate</span>
             </span>
 
-            <div className="text-3xl sm:text-4xl font-mono font-black text-white tracking-tight mt-0.5">
-              {getCurrencySymbol(toCurr)} {totalConverted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} <span className="text-xl text-brand-yellow font-sans">{toCurr}</span>
+            <div className="text-3xl sm:text-4xl font-mono font-black text-slate-900 tracking-tight mt-0.5">
+              {getCurrencySymbol(toCurr)} {totalConverted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} <span className="text-xl text-[#E3000F] font-sans">{toCurr}</span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-slate-400 mt-2">
-              <span className="bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700">
-                1 {fromCurr} = <strong className="text-emerald-400">{unitExchangeRate.toFixed(5)}</strong> {toCurr}
+            <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-slate-500 mt-2">
+              <span className="bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200">
+                1 {fromCurr} = <strong className="text-emerald-600">{unitExchangeRate.toFixed(5)}</strong> {toCurr}
               </span>
-              <span className="bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700">
-                1 {toCurr} = <strong className="text-amber-400">{inverseExchangeRate.toFixed(5)}</strong> {fromCurr}
+              <span className="bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200">
+                1 {toCurr} = <strong className="text-amber-600">{inverseExchangeRate.toFixed(5)}</strong> {fromCurr}
               </span>
             </div>
           </div>
@@ -684,13 +684,13 @@ export default function ToolsView({ quotes, showToast }: ToolsViewProps) {
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 z-10">
             <button
               onClick={handleCopyResult}
-              className={`px-4 py-3 rounded-xl font-black text-xs uppercase transition-all flex items-center justify-center gap-2 cursor-pointer ${
+              className={`px-4 py-3 rounded-xl font-semibold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer ${
                 copiedConv
                   ? 'bg-emerald-500 text-white shadow-lg'
-                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
               }`}
             >
-              {copiedConv ? <Check className="w-4 h-4 text-white" /> : <Copy className="w-4 h-4 text-brand-yellow" />}
+              {copiedConv ? <Check className="w-4 h-4 text-white" /> : <Copy className="w-4 h-4 text-slate-700" />}
               {copiedConv ? 'Result Copied!' : 'Copy Value'}
             </button>
           </div>

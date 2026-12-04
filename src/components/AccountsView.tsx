@@ -95,7 +95,7 @@ export default function AccountsView({
           {/* Header Banner */}
           <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[#E3000F] mb-1">
+              <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-[#E3000F] mb-1">
                 <ShieldCheck className="w-4 h-4" />
                 <span>Verified Client Profile</span>
               </div>
@@ -139,10 +139,10 @@ export default function AccountsView({
                     <Gift className="h-7 w-7" />
                   </div>
                   <div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E3000F] px-2.5 py-1 text-[9px] font-black uppercase tracking-widest text-white">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E3000F] px-2.5 py-1 text-[9px] font-semibold tracking-widest text-white">
                       Limited-time offer
                     </span>
-                    <h2 className="mt-2 text-xl font-black uppercase tracking-tight text-slate-950">
+                    <h2 className="mt-2 text-xl font-semibold tracking-tight text-slate-950">
                       100% Deposit Bonus
                     </h2>
                     <p className="mt-1 max-w-2xl text-xs font-semibold text-slate-600 leading-relaxed">
@@ -154,7 +154,7 @@ export default function AccountsView({
                 </div>
                 <div className="flex flex-col gap-2.5 sm:flex-row lg:flex-col lg:items-end">
                   <button type="button" onClick={() => setView && setView('funds')}
-                    className="rounded-xl bg-[#E3000F] px-6 py-3 text-xs font-black uppercase tracking-wider text-white shadow-md transition hover:bg-red-700 cursor-pointer flex items-center justify-center gap-2">
+                    className="rounded-xl bg-[#E3000F] px-6 py-3 text-xs font-semibold tracking-wider text-white shadow-md transition hover:bg-red-700 cursor-pointer flex items-center justify-center gap-2">
                     <Wallet className="h-4 w-4" /> Claim 100% bonus
                   </button>
                   <button type="button" onClick={() => { showToast('100% matched as trading credit on qualifying deposits. Bonus is not withdrawable — profits are. Full terms apply.', 'info'); }}
@@ -170,7 +170,7 @@ export default function AccountsView({
           <div>
             <div className="mb-4 flex items-end justify-between">
               <div>
-                <h3 className="text-sm font-black uppercase tracking-wider text-slate-900">
+                <h3 className="text-sm font-semibold tracking-wider text-slate-900">
                   Choose your platform
                 </h3>
                 <p className="text-[11px] font-semibold text-slate-500 mt-0.5">
@@ -187,7 +187,7 @@ export default function AccountsView({
                       <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#E3000F]/10 text-[#E3000F]">
                         <PIcon className="h-5.5 w-5.5" />
                       </div>
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-slate-500">{p.tag}</span>
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-semibold tracking-wider text-slate-500">{p.tag}</span>
                     </div>
                     <h4 className="mt-3 text-base font-black text-slate-950">{p.name}</h4>
                     <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500">{p.blurb}</p>
@@ -202,7 +202,7 @@ export default function AccountsView({
                     <div className="mt-4 flex gap-2 border-t border-slate-100 pt-4">
                       <button type="button"
                         onClick={() => { if (p.key === 'WEB') { setView && setView('platforms'); } else { setSelectedSubPlatform(p.key === 'MT4' ? 'MT4' : 'MT5'); setIsCreatingSubAccount(true); } }}
-                        className="flex-1 rounded-lg bg-slate-900 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-white transition hover:bg-slate-800 cursor-pointer">
+                        className="flex-1 rounded-lg bg-slate-900 px-3 py-2.5 text-[11px] font-semibold tracking-wider text-white transition hover:bg-slate-800 cursor-pointer">
                         Open {p.key === 'WEB' ? 'WebTrader' : p.key} account
                       </button>
                       <button type="button" onClick={() => setView && setView('platforms')}
@@ -219,7 +219,7 @@ export default function AccountsView({
           {/* Accounts List Grid */}
           <div>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-black uppercase tracking-wider text-slate-900">
+              <h3 className="text-sm font-semibold tracking-wider text-slate-900">
                 Active Trading Accounts ({subAccountsList.length})
               </h3>
 
@@ -242,10 +242,10 @@ export default function AccountsView({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                       <div>
-                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Account No.</span>
+                        <span className="text-[10px] font-semibold tracking-wider text-slate-400">Account No.</span>
                         <div className="font-mono font-black text-slate-900 text-base">#{acc.id}</div>
                       </div>
-                      <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${
+                      <span className={`text-[10px] font-semibold px-2.5 py-1 rounded-full ${
                         acc.type === 'Live' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
                         acc.type === 'Funded' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
                         'bg-slate-100 text-slate-700'
@@ -284,7 +284,7 @@ export default function AccountsView({
                       <button
                         type="button"
                         onClick={() => setView && setView('dashboard')}
-                        className="bg-[#FFCC00] hover:bg-[#E6B800] text-slate-950 text-xs font-black uppercase py-2 rounded-xl transition cursor-pointer text-center"
+                        className="bg-[#FFCC00] hover:bg-[#E6B800] text-slate-950 text-xs font-semibold py-2 rounded-xl transition cursor-pointer text-center"
                       >
                         Trade
                       </button>
@@ -329,7 +329,7 @@ export default function AccountsView({
                           key={p}
                           type="button"
                           onClick={() => setSelectedSubPlatform(p)}
-                          className={`py-2.5 rounded-xl font-black uppercase tracking-wider transition cursor-pointer border ${
+                          className={`py-2.5 rounded-xl font-semibold tracking-wider transition cursor-pointer border ${
                             selectedSubPlatform === p ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'
                           }`}
                         >
@@ -347,7 +347,7 @@ export default function AccountsView({
                           key={t}
                           type="button"
                           onClick={() => setSelectedSubTier(t)}
-                          className={`py-2.5 rounded-xl font-black uppercase tracking-wider transition cursor-pointer border ${
+                          className={`py-2.5 rounded-xl font-semibold tracking-wider transition cursor-pointer border ${
                             selectedSubTier === t ? 'bg-[#E3000F] text-white border-[#E3000F]' : 'bg-slate-50 text-slate-700 border-slate-200'
                           }`}
                         >
@@ -398,7 +398,7 @@ export default function AccountsView({
               <span className="text-[#E3000F] text-xs font-black tracking-widest uppercase bg-red-50 border border-red-100 px-3.5 py-1.5 rounded-full">
                 Account Parameters
               </span>
-              <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight mt-2.5">
+              <h3 className="text-[1.35rem] font-medium text-slate-900 tracking-tight mt-2.5">
                 Axi STP Liquidity Feed Comparison
               </h3>
             </div>
@@ -447,7 +447,7 @@ export default function AccountsView({
                       setSelectedSubTier(tier.name.includes('Pro') ? 'Pro' : 'Standard');
                       setIsCreatingSubAccount(true);
                     }}
-                    className="w-full py-3 text-[10px] font-black uppercase tracking-wider rounded-xl cursor-pointer transition bg-slate-900 hover:bg-slate-800 text-white shadow-xs"
+                    className="w-full py-3 text-[10px] font-semibold tracking-wider rounded-xl cursor-pointer transition bg-slate-900 hover:bg-slate-800 text-white shadow-xs"
                   >
                     Open {tier.name}
                   </button>
@@ -927,12 +927,13 @@ export default function AccountsView({
         {/* Onboarding top branding banner */}
         <div className="bg-white border-b border-slate-100 py-5 px-6 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="font-sans font-black text-2xl tracking-tight text-[#E3000F] flex items-center gap-1">
-              axi <span className="text-[10px] uppercase font-bold text-slate-400 border border-slate-200 px-1.5 py-0.5 rounded tracking-widest bg-slate-50">ACCOUNT APPLICATION</span>
+            <span className="flex items-center gap-2">
+              <span className="inline-flex items-center bg-[#0C0C0D] rounded-lg px-2.5 py-1.5"><AxiLogo variant="white" size="sm" /></span>
+              <span className="text-[10px] uppercase font-bold text-slate-400 border border-slate-200 px-1.5 py-0.5 rounded tracking-widest bg-slate-50">ACCOUNT APPLICATION</span>
             </span>
           </div>
           {wizardStep > 0 && wizardStep < 15 && (
-            <span className="text-[10px] font-black uppercase text-slate-400 bg-slate-100 px-2.5 py-1 rounded-full tracking-wider">
+            <span className="text-[11px] font-medium text-slate-500">
               Step {wizardStep} of 14
             </span>
           )}
@@ -992,7 +993,7 @@ export default function AccountsView({
                 className="flex flex-col gap-5 text-left"
               >
                 <div>
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     What are you interested in?
                   </h2>
                   <p className="text-slate-400 text-[11px] font-semibold mt-1">
@@ -1051,7 +1052,7 @@ export default function AccountsView({
                 className="flex flex-col gap-5 text-left"
               >
                 <div>
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Sign up
                   </h2>
                   <p className="text-slate-400 text-[11px] font-semibold mt-1">
@@ -1061,7 +1062,7 @@ export default function AccountsView({
 
                 <div className="flex flex-col gap-4 font-bold text-xs">
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Email address *</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Email address *</label>
                     <input
                       type="email"
                       name="email"
@@ -1073,7 +1074,7 @@ export default function AccountsView({
                   </div>
 
                   <div className="flex flex-col gap-1.5 relative">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Password *</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Password *</label>
                     <div className="relative">
                       <input
                         type={showPassword ? 'text' : 'password'}
@@ -1175,7 +1176,7 @@ export default function AccountsView({
               >
                 <div className="text-center py-2 flex flex-col items-center">
                   <Lock className="w-12 h-12 text-[#E3000F] mb-2" />
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Keep Your Account Safe
                   </h2>
                   <p className="text-slate-400 text-xs font-semibold">Add another authentication method for securing raw capital funds.</p>
@@ -1242,7 +1243,7 @@ export default function AccountsView({
                 className="flex flex-col gap-5 text-left"
               >
                 <div>
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Secure Your Account
                   </h2>
                   <p className="text-slate-450 text-[11px] font-semibold mt-1 leading-relaxed">
@@ -1275,7 +1276,7 @@ export default function AccountsView({
                 </div>
 
                 <div className="flex flex-col gap-1.5 font-bold text-xs border-t border-slate-100 pt-3">
-                  <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Enter your one-time code *</label>
+                  <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Enter your one-time code *</label>
                   <input
                     type="text"
                     name="authCode"
@@ -1323,7 +1324,7 @@ export default function AccountsView({
                 className="flex flex-col gap-5 text-left"
               >
                 <div>
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Personal details
                   </h2>
                   <p className="text-slate-450 text-[11px] font-semibold mt-1 leading-normal">
@@ -1333,7 +1334,7 @@ export default function AccountsView({
 
                 <div className="flex flex-col gap-4 font-bold text-xs">
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Title *</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Title *</label>
                     <select
                       name="title"
                       value={formData.title}
@@ -1349,7 +1350,7 @@ export default function AccountsView({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">First Name (as shown on your ID) *</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">First Name (as shown on your ID) *</label>
                     <input
                       type="text"
                       name="firstName"
@@ -1361,7 +1362,7 @@ export default function AccountsView({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Middle Name (optional, as shown on your ID)</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Middle Name (optional, as shown on your ID)</label>
                     <input
                       type="text"
                       name="middleName"
@@ -1373,7 +1374,7 @@ export default function AccountsView({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Last Name (as shown on your ID) *</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Last Name (as shown on your ID) *</label>
                     <input
                       type="text"
                       name="lastName"
@@ -1412,7 +1413,7 @@ export default function AccountsView({
                 className="flex flex-col gap-5 text-left"
               >
                 <div>
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Personal Details (cont.)
                   </h2>
                   <p className="text-slate-450 text-[11px] font-semibold mt-1 leading-normal">
@@ -1425,7 +1426,7 @@ export default function AccountsView({
 
                 <div className="grid grid-cols-3 gap-3 font-mono font-bold text-xs my-2">
                   <div className="flex flex-col gap-1.5 text-center">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider font-sans">Day</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider font-sans">Day</label>
                     <input
                       type="text"
                       name="dobDay"
@@ -1438,7 +1439,7 @@ export default function AccountsView({
                   </div>
 
                   <div className="flex flex-col gap-1.5 text-center">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider font-sans">Month</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider font-sans">Month</label>
                     <input
                       type="text"
                       name="dobMonth"
@@ -1451,7 +1452,7 @@ export default function AccountsView({
                   </div>
 
                   <div className="flex flex-col gap-1.5 text-center">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider font-sans">Year</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider font-sans">Year</label>
                     <input
                       type="text"
                       name="dobYear"
@@ -1491,7 +1492,7 @@ export default function AccountsView({
                 className="flex flex-col gap-5 text-left"
               >
                 <div>
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Residential Address
                   </h2>
                   <p className="text-slate-450 text-[11px] font-semibold mt-1 leading-normal">
@@ -1501,7 +1502,7 @@ export default function AccountsView({
 
                 <div className="flex flex-col gap-4 font-bold text-xs">
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Address Line 1 *</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Address Line 1 *</label>
                     <input
                       type="text"
                       name="addressLine1"
@@ -1513,7 +1514,7 @@ export default function AccountsView({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Address Line 2 (optional)</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Address Line 2 (optional)</label>
                     <input
                       type="text"
                       name="addressLine2"
@@ -1525,7 +1526,7 @@ export default function AccountsView({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">City or Province (optional) *</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">City or Province (optional) *</label>
                     <input
                       type="text"
                       name="city"
@@ -1537,7 +1538,7 @@ export default function AccountsView({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Postcode (optional)</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Postcode (optional)</label>
                     <input
                       type="text"
                       name="postcode"
@@ -1576,7 +1577,7 @@ export default function AccountsView({
                 className="flex flex-col gap-5 text-left"
               >
                 <div>
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Employment
                   </h2>
                   <p className="text-slate-450 text-[11px] font-semibold mt-1 leading-normal">
@@ -1642,7 +1643,7 @@ export default function AccountsView({
                 className="flex flex-col gap-5 text-left"
               >
                 <div>
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Finances
                   </h2>
                   <p className="text-slate-450 text-[11px] font-semibold mt-1 leading-normal">
@@ -1652,7 +1653,7 @@ export default function AccountsView({
 
                 <div className="flex flex-col gap-4 font-bold text-xs my-2">
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Average Annual Income *</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Average Annual Income *</label>
                     <select
                       name="avgIncome"
                       value={formData.avgIncome}
@@ -1668,7 +1669,7 @@ export default function AccountsView({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Approx Value of Savings/Investments *</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Approx Value of Savings/Investments *</label>
                     <select
                       name="savingsValue"
                       value={formData.savingsValue}
@@ -1711,7 +1712,7 @@ export default function AccountsView({
                 className="flex flex-col gap-5 text-left"
               >
                 <div>
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Source of Funds
                   </h2>
                   <p className="text-slate-450 text-[11px] font-semibold mt-1 leading-normal">
@@ -1776,7 +1777,7 @@ export default function AccountsView({
                 className="flex flex-col gap-4 text-left"
               >
                 <div>
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Set-up your new account
                   </h2>
                   <p className="text-slate-450 text-[11px] font-semibold mt-1">Configure your terminal and raw liqudity specifications.</p>
@@ -1785,7 +1786,7 @@ export default function AccountsView({
                 <div className="flex flex-col gap-3 font-bold text-xs">
                   {/* Platform Choice */}
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Trading Platform</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Trading Platform</label>
                     <div className="grid grid-cols-2 gap-3">
                       <div
                         onClick={() => setFormData(prev => ({ ...prev, tradingPlatform: 'MT5' }))}
@@ -1821,7 +1822,7 @@ export default function AccountsView({
 
                   {/* Account Type Card */}
                   <div className="flex flex-col gap-1.5 mt-1">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Account Type</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Account Type</label>
                     
                     <div className="border border-slate-200 rounded-xl p-4 bg-slate-50 flex flex-col gap-3">
                       <div className="flex gap-2">
@@ -1829,7 +1830,7 @@ export default function AccountsView({
                           <button
                             key={type}
                             onClick={() => setFormData(prev => ({ ...prev, accountType: type }))}
-                            className={`flex-1 py-2 text-[10px] font-black uppercase tracking-wider rounded-lg transition border cursor-pointer ${
+                            className={`flex-1 py-2 text-[10px] font-semibold tracking-wider rounded-lg transition border cursor-pointer ${
                               formData.accountType === type
                                 ? 'bg-slate-900 border-slate-900 text-white'
                                 : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -1844,8 +1845,8 @@ export default function AccountsView({
                       <div className="bg-white border border-slate-150 p-3.5 rounded-xl flex flex-col gap-2 text-[10px] font-bold text-slate-500">
                         {formData.accountType === 'Standard' && (
                           <>
-                            <div className="text-slate-800 font-black uppercase tracking-wider flex items-center gap-1.5">
-                              Standard <span className="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded text-[8px] tracking-widest font-black uppercase">Popular</span>
+                            <div className="text-slate-800 font-semibold tracking-wider flex items-center gap-1.5">
+                              Standard <span className="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded text-[8px] tracking-widest font-semibold">Popular</span>
                             </div>
                             <p className="text-slate-400 text-[9px] font-semibold">Perfect for retail investors. Low spreads without commissions.</p>
                             <div className="grid grid-cols-2 gap-2 mt-1 pt-1.5 border-t border-slate-100 font-mono">
@@ -1858,8 +1859,8 @@ export default function AccountsView({
                         )}
                         {formData.accountType === 'Pro' && (
                           <>
-                            <div className="text-slate-800 font-black uppercase tracking-wider flex items-center gap-1.5">
-                              Pro ECN <span className="bg-red-100 text-[#E3000F] px-1.5 py-0.5 rounded text-[8px] tracking-widest font-black uppercase">Low Spreads</span>
+                            <div className="text-slate-800 font-semibold tracking-wider flex items-center gap-1.5">
+                              Pro ECN <span className="bg-red-100 text-[#E3000F] px-1.5 py-0.5 rounded text-[8px] tracking-widest font-semibold">Low Spreads</span>
                             </div>
                             <p className="text-slate-400 text-[9px] font-semibold">Preferential raw market feeds. Ideal for wholesale scaling.</p>
                             <div className="grid grid-cols-2 gap-2 mt-1 pt-1.5 border-t border-slate-100 font-mono">
@@ -1872,8 +1873,8 @@ export default function AccountsView({
                         )}
                         {formData.accountType === 'USD Cent' && (
                           <>
-                            <div className="text-slate-800 font-black uppercase tracking-wider flex items-center gap-1.5">
-                              Cent Account <span className="bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[8px] tracking-widest font-black uppercase">Micro Sizing</span>
+                            <div className="text-slate-800 font-semibold tracking-wider flex items-center gap-1.5">
+                              Cent Account <span className="bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[8px] tracking-widest font-semibold">Micro Sizing</span>
                             </div>
                             <p className="text-slate-400 text-[9px] font-semibold">Excellent for testing strategies under lower notional limits.</p>
                             <div className="grid grid-cols-2 gap-2 mt-1 pt-1.5 border-t border-slate-100 font-mono">
@@ -1938,7 +1939,7 @@ export default function AccountsView({
                 className="flex flex-col gap-5 text-left"
               >
                 <div>
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Set a password
                   </h2>
                   <p className="text-slate-450 text-[11px] font-semibold mt-1 leading-normal">
@@ -1948,7 +1949,7 @@ export default function AccountsView({
 
                 <div className="flex flex-col gap-4 font-bold text-xs relative my-1">
                   <div className="flex flex-col gap-1.5 relative">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Trading Terminal Password *</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Trading Terminal Password *</label>
                     <div className="relative">
                       <input
                         type={showTradingPassword ? 'text' : 'password'}
@@ -2043,7 +2044,7 @@ export default function AccountsView({
                 className="flex flex-col gap-5 text-left"
               >
                 <div>
-                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Set up your account
                   </h2>
                   <p className="text-slate-450 text-[11px] font-semibold mt-1">Customise your Metatrader account settings.</p>
@@ -2051,7 +2052,7 @@ export default function AccountsView({
 
                 <div className="flex flex-col gap-4 font-bold text-xs my-2">
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Account currency</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Account currency</label>
                     <select
                       name="currency"
                       value={formData.currency}
@@ -2066,7 +2067,7 @@ export default function AccountsView({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Leverage</label>
+                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Leverage</label>
                     <select
                       name="leverage"
                       value={formData.leverage}
@@ -2121,7 +2122,7 @@ export default function AccountsView({
                   <span className="absolute -bottom-1 -right-1 bg-emerald-500 text-white w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black border border-white">✓</span>
                 </div>
 
-                <h2 className="text-2xl font-black text-slate-900 tracking-tight leading-none uppercase mb-2">
+                <h2 className="text-[1.5rem] font-medium text-slate-900 tracking-tight leading-tight mb-2">
                   Application submitted — provisioning pending
                 </h2>
                 
@@ -2152,7 +2153,7 @@ export default function AccountsView({
                 {/* Floating 3D Coin elements */}
                 <div className="border border-slate-150 rounded-xl p-4 bg-slate-50/60 w-full relative overflow-hidden text-left">
                   <div className="absolute top-0 right-0 w-16 h-16 bg-blue-500/5 rounded-full blur-xl"></div>
-                  <span className="text-[9px] font-black uppercase text-slate-400 tracking-widest block mb-2">Supported Liquidity Assets:</span>
+                  <span className="text-[9px] font-semibold text-slate-400 tracking-widest block mb-2">Supported Liquidity Assets:</span>
                   <div className="flex flex-wrap gap-2.5">
                     {['BTC', 'ETH', 'SOL', 'XAU', 'EUR', 'GBP'].map((coin) => (
                       <span key={coin} className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[10px] font-black text-slate-700 font-mono flex items-center gap-1 shadow-2xs">
@@ -2241,7 +2242,7 @@ export default function AccountsView({
                     setWizardStep(2);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className={`w-full py-3 text-[10px] font-black uppercase tracking-wider rounded-xl cursor-pointer transition ${
+                  className={`w-full py-3 text-[10px] font-semibold tracking-wider rounded-xl cursor-pointer transition ${
                     isPro 
                       ? 'bg-[#E3000F] hover:bg-red-700 text-white shadow-sm shadow-red-200' 
                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700'

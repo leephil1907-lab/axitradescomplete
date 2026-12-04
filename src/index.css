@@ -198,6 +198,39 @@ html { scroll-behavior: smooth; }
 .reference-get-started .home-kicker { color: rgba(255, 255, 255, 0.6); }
 .reference-get-started .home-heading { color: #fff; }
 .reference-get-started p { color: rgba(255, 255, 255, 0.62); font-size: 0.82rem; line-height: 1.6; max-width: 62ch; margin-top: 1.75rem; }
+.reference-get-started-inner { display: grid; gap: 2.5rem; align-items: center; }
+@media (min-width: 960px) { .reference-get-started-inner { grid-template-columns: 1.05fr 0.95fr; } }
+.reference-get-started-art { position: relative; }
+.reference-get-started-art > img { width: 100%; min-height: 20rem; max-height: 26rem; object-fit: cover; object-position: center top; border-radius: 1.25rem; }
+.reference-ticker-card {
+  position: absolute;
+  left: -1rem;
+  bottom: 14%;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  background: #fff;
+  color: #16161A;
+  padding: 0.75rem 0.9rem;
+  border-radius: 1rem;
+  box-shadow: 0 28px 56px -24px rgba(0, 0, 0, 0.55);
+  min-width: 15.5rem;
+}
+@media (max-width: 959px) { .reference-ticker-card { left: 0.75rem; bottom: 8%; } }
+.reference-ticker-id { display: flex; flex-direction: column; line-height: 1.15; }
+.reference-ticker-id strong { font-size: 0.95rem; font-weight: 800; }
+.reference-ticker-id span { font-size: 0.7rem; color: #6C6C72; }
+.reference-ticker-lev { font-size: 0.6rem; font-weight: 800; color: #55555C; background: #F4F4F5; border: 1px solid #E5E5E5; padding: 0.15rem 0.4rem; border-radius: 0.4rem; }
+.reference-ticker-price { margin-left: auto; text-align: right; display: flex; flex-direction: column; line-height: 1.2; }
+.reference-ticker-price b { font-size: 0.95rem; font-weight: 800; }
+.reference-ticker-price em { font-style: normal; font-size: 0.75rem; font-weight: 700; color: #12B76A; }
+
+/* Native form controls follow the site theme and body font. Without this,
+   Android Chrome renders the select sheet in the SYSTEM dark theme with the
+   device font (seen on the signup country picker). */
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }
+select, option, optgroup { font-family: var(--font-sans); }
 
 .reference-select { background: var(--color-axi-black); color: #fff; }
 .reference-select .home-heading { color: #fff; }
@@ -994,7 +1027,8 @@ dialog.reference-signup::backdrop { background: rgba(8, 8, 9, 0.72); backdrop-fi
 }
 @media (max-width: 720px) {
   .reference-signup-grid { grid-template-columns: 1fr; }
-  .reference-signup-art { display: none; }
+  .reference-signup-art { display: block; order: -1; max-height: 13rem; }
+  .reference-signup-art img { width: 100%; height: 13rem; object-fit: cover; object-position: center; }
 }
 .reference-signup-grid form { position: relative; padding: clamp(1.85rem, 4vw, 2.85rem); }
 .reference-signup-close {
@@ -1171,43 +1205,126 @@ dialog.reference-signup::backdrop { background: rgba(8, 8, 9, 0.72); backdrop-fi
 }
 .reference-blog-by::first-letter { text-transform: uppercase; }
 
-/* Desktop nav dropdown panels (site header) */
+/* Desktop nav mega-panels (site header) — numbered links + featured card */
 .site-nav-panel {
   position: absolute;
-  top: calc(100% + 0.5rem);
+  top: calc(100% + 0.65rem);
   left: 0;
-  min-width: 14rem;
-  padding: 0.5rem;
-  border-radius: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(12, 12, 13, 0.97);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.65);
+  min-width: 30rem;
+  padding: 0;
+  border-radius: 1.1rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(12, 12, 13, 0.98);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 32px 64px -28px rgba(0, 0, 0, 0.75);
   z-index: 60;
+  overflow: hidden;
   animation: axi-fade-in 0.16s ease both;
 }
-.site-nav-panel-link {
+.site-nav-panel-end { left: auto; right: 0; }
+.site-nav-panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  width: 100%;
-  padding: 0.6rem 0.75rem;
-  border-radius: 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.72);
-  text-align: left;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  padding: 0.7rem 1.1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
 }
+.site-nav-panel-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #FF5A66;
+}
+.site-nav-panel-count { font-family: var(--font-mono); font-size: 0.65rem; color: rgba(255, 255, 255, 0.32); }
+.site-nav-panel-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 0.5rem;
+  padding: 0.6rem;
+}
+.site-nav-panel-links { display: flex; flex-direction: column; gap: 0.15rem; }
+.site-nav-panel-link {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.75rem;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+.site-nav-panel-index {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: rgba(255, 255, 255, 0.3);
+  flex-shrink: 0;
+}
+.site-nav-panel-copy { display: flex; flex-direction: column; gap: 0.1rem; flex: 1; min-width: 0; }
+.site-nav-panel-title { font-size: 0.875rem; font-weight: 650; color: rgba(255, 255, 255, 0.9); }
+.site-nav-panel-desc { font-size: 0.7rem; font-weight: 500; color: rgba(255, 255, 255, 0.42); }
+.site-nav-panel-arrow { color: rgba(255, 255, 255, 0.3); flex-shrink: 0; transition: transform 0.15s ease, color 0.15s ease; }
 .site-nav-panel-link:hover,
-.site-nav-panel-link:focus-visible {
-  background: rgba(255, 255, 255, 0.06);
+.site-nav-panel-link:focus-visible { background: rgba(255, 255, 255, 0.07); outline: none; }
+.site-nav-panel-link:hover .site-nav-panel-title { color: #fff; }
+.site-nav-panel-link:hover .site-nav-panel-index { color: #FF5A66; }
+.site-nav-panel-link:hover .site-nav-panel-arrow { color: #FF5A66; transform: translate(2px, -2px); }
+.site-nav-panel-feature {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.95rem;
+  border-radius: 0.9rem;
+  text-align: left;
+  background: linear-gradient(160deg, #1A1B20 0%, #0C0C0D 65%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.site-nav-panel-feature:hover { border-color: rgba(227, 0, 15, 0.65); transform: translateY(-1px); }
+.site-nav-panel-feature-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #FF5A66;
+}
+.site-nav-panel-feature-title { font-size: 0.98rem; font-weight: 800; color: #fff; line-height: 1.2; }
+.site-nav-panel-feature-body { font-size: 0.72rem; line-height: 1.5; color: rgba(255, 255, 255, 0.5); }
+.site-nav-panel-feature-cta {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
   color: #fff;
-  outline: none;
+  background: #E3000F;
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
+}
+.site-nav-panel-feature:hover .site-nav-panel-feature-cta { background: #B5000B; }
+
+/* Mobile menu option list — kickers, numbered children, stagger */
+.mobile-menu-panel { background: #0C0C0D; }
+.mobile-menu-group { animation: axi-fade-in 0.25s ease both; }
+.mobile-menu-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #FF5A66;
+}
+.mobile-menu-count { font-family: var(--font-mono); font-size: 0.6rem; color: rgba(255, 255, 255, 0.28); }
+.mobile-menu-index {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  color: rgba(255, 255, 255, 0.3);
+  min-width: 1.1rem;
 }
 @media (prefers-reduced-motion: reduce) {
-  .site-nav-panel { animation: none; }
+  .site-nav-panel, .mobile-menu-group { animation: none; }
 }
 
 /* Toast notifications (App showToast) */

@@ -1,4 +1,24 @@
 import React from 'react';
+import officialBtc from '../assets/axi-symbols/BTCUSD_ef26763aad.svg';
+import officialEth from '../assets/axi-symbols/ETHUSD_4204db8748.svg';
+import officialXrp from '../assets/axi-symbols/XRPUSD_aeeae2aeb1.svg';
+import officialEurUsd from '../assets/axi-symbols/EURUSD_c9ddb4d7fe.svg';
+import officialGbpUsd from '../assets/axi-symbols/GBPUSD_bfec07e882.svg';
+import officialUsdJpy from '../assets/axi-symbols/USDJPY_bdcf55d53b.svg';
+import officialGbpJpy from '../assets/axi-symbols/GBPJPY_51f1ffbea5.svg';
+import officialXauUsd from '../assets/axi-symbols/XAUUSD_a4af4f0890.svg';
+import officialXagUsd from '../assets/axi-symbols/XAGUSD_82c35adaf4.svg';
+import officialXauEur from '../assets/axi-symbols/XAUEUR_66383a1875.svg';
+import officialXauAud from '../assets/axi-symbols/XAUAUD_a963d97f0e.svg';
+
+// Official Axi symbol marks — every surface shows the exact asset icon.
+const OFFICIAL_ICONS: Record<string, string> = {
+  BTCUSD: officialBtc, ETHUSD: officialEth, XRPUSD: officialXrp,
+  EURUSD: officialEurUsd, GBPUSD: officialGbpUsd, USDJPY: officialUsdJpy,
+  GBPJPY: officialGbpJpy, XAUUSD: officialXauUsd, XAGUSD: officialXagUsd,
+  XAUEUR: officialXauEur, XAUAUD: officialXauAud,
+};
+
 
 interface AssetBrandLogoProps {
   symbol: string;
@@ -7,7 +27,7 @@ interface AssetBrandLogoProps {
 }
 
 export default function AssetBrandLogo({ symbol, size = 'md', className = '' }: AssetBrandLogoProps) {
-  const cleanSym = (symbol || '').toUpperCase().trim();
+  const cleanSym = (symbol || '').toUpperCase().trim().replace(/[^A-Z0-9]/g, '');
   const baseSym = cleanSym
     .replace('/USD', '')
     .replace('USDT', '')
@@ -25,6 +45,15 @@ export default function AssetBrandLogo({ symbol, size = 'md', className = '' }: 
   } else if (size === 'lg') {
     sizeClasses = 'w-11 h-11 text-sm';
     iconSize = 'w-6 h-6';
+  }
+
+  const official = OFFICIAL_ICONS[cleanSym];
+  if (official) {
+    return (
+      <div className={`${sizeClasses} rounded-full overflow-hidden bg-white flex items-center justify-center shadow-sm shrink-0 border border-slate-200 ${className}`} title={cleanSym}>
+        <img src={official} alt={cleanSym} className="w-full h-full object-cover" />
+      </div>
+    );
   }
 
   // -------------------------------------------------------------
@@ -317,36 +346,36 @@ export default function AssetBrandLogo({ symbol, size = 'md', className = '' }: 
   // -------------------------------------------------------------
   if (cleanSym === 'US30' || cleanSym === 'DOW' || cleanSym === 'DJI') {
     return (
-      <div className={`${sizeClasses} rounded-full bg-[#0F172A] text-brand-yellow font-black flex items-center justify-center shadow-sm shrink-0 border border-slate-700 ${className}`} title="Dow Jones 30">
-        <span className="font-mono font-black text-[10px]">US30</span>
+      <div className={`${sizeClasses} rounded-full bg-white border border-slate-200 text-lg leading-none flex items-center justify-center shadow-sm shrink-0 ${className}`} title="Dow Jones 30">
+        <span aria-hidden="true">🇺🇸</span>
       </div>
     );
   }
-  if (cleanSym === 'SPX500' || cleanSym === 'SP500' || cleanSym === 'US500') {
+  if (cleanSym === 'US500' || cleanSym === 'SP500') {
     return (
-      <div className={`${sizeClasses} rounded-full bg-[#1E293B] text-emerald-400 font-black flex items-center justify-center shadow-sm shrink-0 border border-slate-700 ${className}`} title="S&P 500">
-        <span className="font-mono font-black text-[9px]">SP500</span>
+      <div className={`${sizeClasses} rounded-full bg-white border border-slate-200 text-lg leading-none flex items-center justify-center shadow-sm shrink-0 ${className}`} title="S&P 500">
+        <span aria-hidden="true">🇺🇸</span>
       </div>
     );
   }
   if (cleanSym === 'NAS100' || cleanSym === 'USTEC' || cleanSym === 'NASDAQ') {
     return (
-      <div className={`${sizeClasses} rounded-full bg-[#0284C7] text-white font-black flex items-center justify-center shadow-sm shrink-0 border border-[#0369a1] ${className}`} title="Nasdaq 100">
-        <span className="font-mono font-black text-[9px]">NAS10</span>
+      <div className={`${sizeClasses} rounded-full bg-white border border-slate-200 text-lg leading-none flex items-center justify-center shadow-sm shrink-0 ${className}`} title="Nasdaq 100">
+        <span aria-hidden="true">🇺🇸</span>
       </div>
     );
   }
   if (cleanSym === 'UK100' || cleanSym === 'FTSE100' || cleanSym === 'FTSE') {
     return (
-      <div className={`${sizeClasses} rounded-full bg-[#1e1b4b] text-[#38bdf8] font-black flex items-center justify-center shadow-sm shrink-0 border border-slate-700 ${className}`} title="UK FTSE 100">
-        <span className="font-mono font-black text-[9px]">UK100</span>
+      <div className={`${sizeClasses} rounded-full bg-white border border-slate-200 text-lg leading-none flex items-center justify-center shadow-sm shrink-0 ${className}`} title="UK FTSE 100">
+        <span aria-hidden="true">🇬🇧</span>
       </div>
     );
   }
   if (cleanSym === 'GER40' || cleanSym === 'DAX40' || cleanSym === 'DAX') {
     return (
-      <div className={`${sizeClasses} rounded-full bg-[#18181B] text-amber-400 font-black flex items-center justify-center shadow-sm shrink-0 border border-slate-700 ${className}`} title="DAX 40">
-        <span className="font-mono font-black text-[9px]">GER40</span>
+      <div className={`${sizeClasses} rounded-full bg-white border border-slate-200 text-lg leading-none flex items-center justify-center shadow-sm shrink-0 ${className}`} title="DAX 40">
+        <span aria-hidden="true">🇩🇪</span>
       </div>
     );
   }

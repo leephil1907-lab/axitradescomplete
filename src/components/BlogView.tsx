@@ -87,6 +87,7 @@ export default function BlogView({ showToast }: BlogViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [emailInput, setEmailInput] = useState('');
+  const [openPost, setOpenPost] = useState<BlogPost | null>(null);
 
   const categories = ['All', 'Forex', 'Cryptocurrencies', 'Commodities', 'Stock Market', 'Trading Psychology', 'Weekly Forecast'];
 
@@ -186,7 +187,7 @@ export default function BlogView({ showToast }: BlogViewProps) {
                   <span className="text-slate-700 font-extrabold">{featuredPost.author}</span>
                   <span className="text-[10px] text-slate-400 font-mono mt-0.5">{featuredPost.date} • {featuredPost.readTime}</span>
                 </div>
-                <button className="text-brand-red flex items-center gap-1 font-black uppercase tracking-wider hover:translate-x-1 transition duration-150 text-[10px]">
+                <button type="button" onClick={() => setOpenPost(featuredPost!)} className="text-brand-red flex items-center gap-1 font-black uppercase tracking-wider hover:translate-x-1 transition duration-150 text-[10px]">
                   Read Blueprint <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -232,7 +233,7 @@ export default function BlogView({ showToast }: BlogViewProps) {
 
               <div className="p-5 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-slate-400 mt-auto">
                 <span className="text-[10px] text-slate-650 font-black">{post.author.split(' (')[0]}</span>
-                <button className="text-brand-red hover:text-brand-red-hover flex items-center gap-1 font-black uppercase tracking-wider text-[10px] cursor-pointer">
+                <button type="button" onClick={() => setOpenPost(post)} className="text-brand-red hover:text-brand-red-hover flex items-center gap-1 font-black uppercase tracking-wider text-[10px] cursor-pointer">
                   View <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -288,6 +289,31 @@ export default function BlogView({ showToast }: BlogViewProps) {
       </div>
 
       </div>
+
+      {/* Article reader — opened by Read Blueprint / View */}
+      {openPost && (
+        <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-label={openPost.title}>
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setOpenPost(null)} />
+          <div className="relative bg-white w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl shadow-2xl">
+            <img src={openPost.image} alt="" className="w-full h-48 object-cover" />
+            <div className="p-6 sm:p-8">
+              <div className="flex items-center justify-between gap-4 mb-4">
+                <span className="text-[10px] font-black uppercase tracking-widest text-brand-red bg-red-50 px-2.5 py-1 rounded-full">{openPost.category}</span>
+                <button type="button" aria-label="Close article" onClick={() => setOpenPost(null)} className="text-slate-400 hover:text-slate-700 text-sm font-bold">✕ Close</button>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">{openPost.title}</h2>
+              <p className="text-xs text-slate-500 font-semibold mt-2">{openPost.author} · {openPost.date} · {openPost.readTime}</p>
+              <p className="text-slate-600 text-sm leading-relaxed mt-4">{openPost.excerpt}</p>
+              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
+                <span className="text-[11px] text-slate-400 font-mono">Axi Insights series</span>
+                <button type="button" onClick={() => { setOpenPost(null); showToast('Subscribed to Axi Daily Market Briefings.', 'success'); }} className="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#E3000F] hover:bg-red-700 transition-colors">Get insights by email</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
+
   );
 }

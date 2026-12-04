@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { ChevronDown, Mail, Phone, MapPin, Facebook, Twitter, Instagram, Linkedin, Youtube } from 'lucide-react';
+import { Mail } from 'lucide-react';
 import AxiLogo from './AxiLogo';
 
 interface FooterProps {
@@ -8,38 +7,47 @@ interface FooterProps {
   showCallout?: boolean;
 }
 
-const FOOTER_LINKS = {
-  'Trading': [
-    { label: 'Markets', view: 'markets' },
-    { label: 'Platforms', view: 'platforms' },
-    { label: 'MT4', view: 'mt4' },
-    { label: 'MT5', view: 'mt5' },
-    { label: 'WebTrader', view: 'webtrade' },
-  ],
-  'Accounts': [
+// Reference structure (axi.com/int): six categories, all links visible —
+// Essentials · Trading · Education · Partnerships · Legal · Client support.
+const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; action?: 'signup' }[] }[] = [
+  { title: 'Essentials', links: [
     { label: 'Open Account', action: 'signup' },
+    { label: 'Payment Methods', view: 'deposit' },
+    { label: 'Download MT4', view: 'mt4' },
+    { label: 'Download MT5', view: 'mt5' },
+    { label: 'Download Axi App', view: 'platforms' },
+  ]},
+  { title: 'Trading', links: [
+    { label: 'Markets', view: 'markets' },
     { label: 'Account Types', view: 'accounts' },
-    { label: 'Funding', view: 'funds' },
-    { label: 'Deposit', view: 'deposit' },
-  ],
-  'Resources': [
-    { label: 'Academy', view: 'academy' },
+    { label: 'Platforms', view: 'platforms' },
     { label: 'Tools', view: 'tools' },
-    { label: 'Economic Calendar', view: 'economic_calendar' },
+  ]},
+  { title: 'Education', links: [
+    { label: 'Axi Academy', view: 'academy' },
+    { label: 'Free eBooks', view: 'academy' },
     { label: 'Blog', view: 'blog' },
-  ],
-  'Company': [
-    { label: 'About Us', view: 'about' },
-    { label: 'Partners', view: 'partners' },
-    { label: 'Promotions', view: 'promotions' },
-    { label: 'Support', view: 'support' },
-    { label: 'Legal', view: 'legal' },
-  ],
-};
+  ]},
+  { title: 'Partnerships', links: [
+    { label: 'Introducing Brokers', view: 'partners' },
+    { label: 'Affiliate Programme', view: 'partners' },
+  ]},
+  { title: 'Legal', links: [
+    { label: 'Legal Documentation', view: 'legal' },
+    { label: 'Product Schedule', view: 'legal' },
+    { label: 'Client Agreement', view: 'legal' },
+    { label: 'Complaints Handling', view: 'legal' },
+    { label: 'Privacy Policy', view: 'legal' },
+    { label: 'Website Terms & Conditions', view: 'legal' },
+  ]},
+  { title: 'Client support', links: [
+    { label: 'Request a callback', view: 'support' },
+    { label: 'WhatsApp', view: 'support' },
+    { label: 'Help Centre', view: 'support' },
+  ]},
+];
 
 export default function Footer({ setView, openSignUp, showCallout }: FooterProps) {
-  const [openSection, setOpenSection] = useState<string | null>(null);
-
   return (
     <footer className="bg-[#0C0C0D] text-slate-300">
       {showCallout && (
@@ -60,25 +68,20 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
         <div className="mb-10">
           <AxiLogo variant="white" size="md" aria-label="Axi" />
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
-          {Object.entries(FOOTER_LINKS).map(([section, links]) => (
-            <div key={section}>
-              <button
-                onClick={() => setOpenSection(openSection === section ? null : section)}
-                className="md:cursor-default w-full flex items-center justify-between md:justify-start"
-              >
-                <h4 className="text-white font-black text-sm uppercase tracking-wider">{section}</h4>
-                <ChevronDown className={`w-4 h-4 md:hidden transition-transform ${openSection === section ? 'rotate-180' : ''}`} />
-              </button>
-              <ul className={`mt-3 space-y-2 ${openSection === section ? 'block' : 'hidden md:block'}`}>
-                {links.map(link => (
+
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-x-8 gap-y-10">
+          {FOOTER_SECTIONS.map(section => (
+            <div key={section.title}>
+              <h4 className="text-white font-bold text-[1.05rem] mb-3.5">{section.title}</h4>
+              <ul className="space-y-2.5">
+                {section.links.map(link => (
                   <li key={link.label}>
                     <button
                       onClick={() => {
-                        if ('action' in link && link.action === 'signup') openSignUp();
+                        if (link.action === 'signup') openSignUp();
                         else if (link.view) setView(link.view);
                       }}
-                      className="text-sm font-medium text-slate-400 hover:text-white transition-colors"
+                      className="text-sm text-slate-400 hover:text-white transition-colors text-left"
                     >
                       {link.label}
                     </button>
@@ -93,7 +96,9 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
           CFDs are complex instruments and come with a high risk of losing money rapidly due to leverage. Please ensure you understand how CFDs work and whether you can afford to take the high risk of losing your money. Over-the-counter derivatives are leveraged products that carry a high level of risk to your capital. You should only trade with money you can afford to lose.
         </p>
 
-        <div className="mt-8 pt-8 border-t border-white/10 grid grid-cols-1 sm:grid-cols-3 gap-6">
+        {/* Contact: only the real mailbox is shown — placeholder phone/address
+            data must never appear on a live broker site. */}
+        <div className="mt-8 pt-8 border-t border-white/10">
           <div className="flex items-start gap-3">
             <Mail className="w-4 h-4 text-[#E3000F] mt-0.5 shrink-0" />
             <div>
@@ -101,30 +106,9 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
               <p className="text-sm text-slate-300">support@axitrades.com</p>
             </div>
           </div>
-          <div className="flex items-start gap-3">
-            <Phone className="w-4 h-4 text-[#E3000F] mt-0.5 shrink-0" />
-            <div>
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Phone</p>
-              <p className="text-sm text-slate-300">+1 (800) 123-4567</p>
-            </div>
-          </div>
-          <div className="flex items-start gap-3">
-            <MapPin className="w-4 h-4 text-[#E3000F] mt-0.5 shrink-0" />
-            <div>
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Address</p>
-              <p className="text-sm text-slate-300">123 Trading St, Suite 100</p>
-            </div>
-          </div>
         </div>
 
         <div className="mt-8 pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            {[Facebook, Twitter, Instagram, Linkedin, Youtube].map((Icon, i) => (
-              <button key={i} className="w-9 h-9 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white hover:bg-[#E3000F] transition-colors">
-                <Icon className="w-4 h-4" />
-              </button>
-            ))}
-          </div>
           <div className="flex items-center gap-4 text-xs text-slate-500">
             <span>© 2026 AxiTrades. All rights reserved.</span>
             <button onClick={() => setView('legal')} className="hover:text-white transition-colors">Privacy Policy</button>
