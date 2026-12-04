@@ -32,11 +32,11 @@ const instruments: Array<{ symbol: string; name: string; icon: string; quoteSymb
   { symbol: 'GER40', name: 'DAX 40', icon: cdnIcon('mig_08_26_GER_40_30307dd221.svg') },
   { symbol: 'GBPJPY', name: 'GBP/JPY', icon: gbpYen },
   { symbol: 'XAGUSD', name: 'Silver', icon: silver },
-  { symbol: 'US500', name: 'S&P 500', icon: cdnIcon('mig_08_26_US_500_ed5f2fc04a.svg'), quoteSymbol: 'SPX500' },
+  { symbol: 'US500', name: 'S&P 500', icon: cdnIcon('mig_08_26_US_500_ed5f2fc04a.svg'), quoteSymbol: 'US500' },
 ];
 
 function QuoteTile({ instrument, quote }: { key?: string; instrument: (typeof instruments)[number]; quote?: MarketQuote }) {
-  // quoteSymbol lets CDN-only index marks (USTECH/US500) read NAS100/SPX500 quotes.
+  // quoteSymbol lets CDN-only index marks (USTECH/US500) read NAS100/US500 quotes.
   const available = !!quote && Number.isFinite(quote.price) && quote.status !== 'unavailable';
   const fresh = available && quote.status === 'live' && !quote.stale;
   const price = available ? quote.price : null;

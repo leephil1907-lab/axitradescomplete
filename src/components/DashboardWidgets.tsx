@@ -495,7 +495,7 @@ export function LiveChartWidget({ accountMode, isLoading, selectedSymbol: extern
     { code: 'USDJPY', name: 'USD / Yen', category: 'Forex', icon: '¥' },
     { code: 'XAUUSD', name: 'Gold Spot', category: 'Commodities', icon: '🪙' },
     { code: 'US30', name: 'Dow Jones Index', category: 'Indices', icon: 'https://cdn-icons-png.flaticon.com/512/555/555543.png' },
-    { code: 'SPX500', name: 'S&P 500', category: 'Indices', icon: 'https://cdn-icons-png.flaticon.com/512/555/555543.png' },
+    { code: 'US500', name: 'S&P 500', category: 'Indices', icon: 'https://cdn-icons-png.flaticon.com/512/555/555543.png' },
   ];
 
   const filteredSymbols = selectedCategory === 'All' 

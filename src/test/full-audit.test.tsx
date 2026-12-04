@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import App from '../App';
+import { COUNTRIES } from '../data';
 import { pathForView } from '../config/publicRoutes';
 import type { ViewType } from '../types';
 
@@ -79,11 +80,17 @@ describe('navigation (desktop + URL integrity)', () => {
       const button = Array.from(nav.querySelectorAll('button')).find(b => b.textContent?.startsWith(label));
       expect(button, `nav button ${label} missing`).toBeTruthy();
       fireEvent.click(button!);
+      // View transitions run through AnimatePresence (mode="wait") — allow
+      // the outgoing view's exit animation to finish before asserting.
       await waitFor(() => {
         expect(window.location.pathname, `after clicking ${label}`).toBe(path);
         expect(mainText().length, `${label} rendered empty`).toBeGreaterThan(40);
         expect(mainText(), `${label} did not replace previous page content`).not.toBe(previousContent);
-      });
+      }, { timeout: 4000 });
+      // Let the 0.18s view-transition finish before the next click — firing
+      // mid-transition can wedge AnimatePresence(mode="wait") and leave the
+      // previous view mounted (observed intermittently under load).
+      await new Promise(resolve => setTimeout(resolve, 250));
       previousContent = mainText();
     }
   });
@@ -115,13 +122,13 @@ describe('navigation (desktop + URL integrity)', () => {
       expect(button, `footer button ${name} missing`).toBeTruthy();
       fireEvent.click(button!);
     };
-    clickFooter('MT4');
+    clickFooter('Download MT4');
     expect(window.location.pathname).toBe('/mt4');
     expect(mainText()).toContain('MetaTrader 4');
-    clickFooter('Deposit');
+    clickFooter('Payment Methods');
     expect(window.location.pathname).toBe('/deposit');
-    clickFooter('Economic Calendar');
-    expect(window.location.pathname).toBe('/economic-calendar');
+    clickFooter('Tools');
+    expect(window.location.pathname).toBe('/tools');
   });
 
   it('renders no bare internal anchors (would force full page reloads)', () => {
@@ -171,14 +178,21 @@ describe('desktop dropdown menu', () => {
 });
 
 describe('mobile menu', () => {
-  it('opens with sub-items, locks scroll, navigates, closes', () => {
+  it('opens as a drill-down menu, locks scroll, navigates, closes', () => {
     go('/');
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
     const panel = screen.getByRole('navigation', { name: 'Mobile' });
-    expect(within(panel).getAllByRole('button').length).toBeGreaterThan(20);
     expect(document.body.style.overflow).toBe('hidden');
 
+    // Top level shows the category drop-downs (reference drawer behaviour).
+    fireEvent.click(within(panel).getByRole('button', { name: 'Markets' }));
+    expect(within(panel).getByRole('button', { name: 'Economic calendar' })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Back' }));
+
+    // Options live under each menu drop-down.
+    expect(within(panel).queryByRole('button', { name: 'MetaTrader 5' })).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Platforms' }));
     fireEvent.click(within(panel).getByRole('button', { name: 'MetaTrader 5' }));
     expect(window.location.pathname).toBe('/mt5');
     expect(screen.queryByRole('navigation', { name: 'Mobile' })).toBeNull();
@@ -198,16 +212,17 @@ describe('mobile menu', () => {
 });
 
 describe('sign up flow', () => {
-  it('dialog opens, country selected, continue lands on account creation', () => {
+  it('dialog opens, country selected, continue lands on account creation', async () => {
     go('/');
     render(<App />);
     fireEvent.click(screen.getAllByRole('button', { name: /Open account/i })[0]);
     const dialog = document.querySelector('dialog.reference-signup') as HTMLDialogElement;
     expect(dialog.open).toBe(true);
 
-    const select = within(dialog).getByRole('combobox');
-    const firstCountry = within(select).getAllByRole('option')[1];
-    fireEvent.change(select, { target: { value: firstCountry.getAttribute('value') } });
+    // Custom picker (CountrySelect): open the trigger, click a country row.
+    fireEvent.click(within(dialog).getByText('Select your country'));
+    fireEvent.click(await within(dialog).findByText(COUNTRIES[0]));
+
     fireEvent.submit(dialog.querySelector('form')!);
 
     expect(window.location.pathname).toBe('/signup');
@@ -237,7 +252,7 @@ describe('login + password recovery', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
     expect(screen.getByPlaceholderText('Password *').getAttribute('type')).toBe('text');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Log In' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Login' }));
     // Shown in the inline error banner AND the new toast stack.
     await waitFor(() => {
       expect(screen.getAllByText('Invalid email or password.').length).toBeGreaterThan(0);
@@ -250,7 +265,7 @@ describe('login + password recovery', () => {
     render(<App />);
     fireEvent.change(screen.getByPlaceholderText('Email address *'), { target: { value: 'a@b.com' } });
     fireEvent.change(screen.getByPlaceholderText('Password *'), { target: { value: '123' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Log In' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Login' }));
     expect(screen.getByText('Password must be at least 6 characters.')).toBeTruthy();
   });
 

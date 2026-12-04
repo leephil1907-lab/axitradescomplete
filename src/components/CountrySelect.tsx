@@ -7,9 +7,10 @@ interface CountrySelectProps {
   value: string;
   onChange: (value: string) => void;
   className?: string;
+  placeholder?: string;
 }
 
-export default function CountrySelect({ value, onChange, className = '' }: CountrySelectProps) {
+export default function CountrySelect({ value, onChange, className = '', placeholder = 'Select Country' }: CountrySelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -35,7 +36,7 @@ export default function CountrySelect({ value, onChange, className = '' }: Count
         onClick={() => setIsOpen(!isOpen)}
       >
         <span className={`text-sm font-extrabold ${value ? 'text-slate-800' : 'text-slate-400'}`}>
-          {value || 'Select Country'}
+          {value || placeholder}
         </span>
         <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </div>

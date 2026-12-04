@@ -3303,8 +3303,28 @@ if (!isVercel && process.env.NODE_ENV !== 'test') {
       app.use(vite.middlewares);
     } else {
       const distPath = path.resolve(process.cwd(), 'dist');
-      app.use(express.static(distPath));
-      app.get('*', (req, res) => {
+      app.use(express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            // Always revalidate the shell so a redeploy is picked up instantly.
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            // Vite content-hashes everything under /assets — cache forever.
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          }
+        },
+      }));
+      app.get('*', (req, res, next) => {
+        // A hashed bundle that no longer exists (stale index.html after a
+        // deploy) must 404 — serving index.html for a .js request makes the
+        // browser report a chunk-loading / MIME-type failure instead.
+        if (req.path.startsWith('/assets/') || /\.[a-z0-9]{2,}$/i.test(req.path)) {
+          res.status(404).type('text/plain').send('Not found');
+          return;
+        }
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(path.resolve(distPath, 'index.html'));
       });
     }

@@ -45,7 +45,7 @@ const GLOBAL_SESSIONS: SessionInfo[] = [
     id: 'newyork', name: 'New York', city: 'New York', country: 'United States',
     flag: '🇺🇸', openUtcHour: 13, openUtcMin: 30, closeUtcHour: 20, closeUtcMin: 0,
     timeZone: 'America/New_York', liquidityTier: 'Extreme',
-    keyInstruments: ['US30', 'SPX500', 'NAS100', 'AAPL', 'NVDA', 'USOUSD'],
+    keyInstruments: ['US30', 'US500', 'NAS100', 'AAPL', 'NVDA', 'USOUSD'],
     color: '#f59e0b', softColor: 'rgba(245,158,11,0.14)'
   }
 ];

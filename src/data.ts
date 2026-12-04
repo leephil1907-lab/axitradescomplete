@@ -42,7 +42,7 @@ export const CANONICAL_INSTRUMENTS: CanonicalInstrument[] = [
 
   // Indices
   { id: 'us-30', symbol: 'US30', displaySymbol: 'US30 (Dow)', name: 'Dow Jones Industrial Average CFD', assetClass: 'Indices', provider: 'Yahoo Finance', providerSymbol: '^DJI', currency: 'USD', exchange: 'CME Globex', pipSize: 1, lotSize: 1, minVolume: 0.1, maxLeverage: '1:200' },
-  { id: 'spx-500', symbol: 'SPX500', displaySymbol: 'SPX500 (S&P)', name: 'S&P 500 Index CFD', assetClass: 'Indices', provider: 'Yahoo Finance', providerSymbol: '^GSPC', currency: 'USD', exchange: 'CME Globex', pipSize: 0.1, lotSize: 1, minVolume: 0.1, maxLeverage: '1:200' },
+  { id: 'spx-500', symbol: 'US500', displaySymbol: 'US500 (S&P)', name: 'S&P 500 Index CFD', assetClass: 'Indices', provider: 'Yahoo Finance', providerSymbol: '^GSPC', currency: 'USD', exchange: 'CME Globex', pipSize: 0.1, lotSize: 1, minVolume: 0.1, maxLeverage: '1:200' },
   { id: 'nas-100', symbol: 'NAS100', displaySymbol: 'NAS100 (Nasdaq)', name: 'Nasdaq 100 Index CFD', assetClass: 'Indices', provider: 'Yahoo Finance', providerSymbol: '^IXIC', currency: 'USD', exchange: 'NASDAQ', pipSize: 0.1, lotSize: 1, minVolume: 0.1, maxLeverage: '1:200' },
   { id: 'uk-100', symbol: 'UK100', displaySymbol: 'UK100 (FTSE)', name: 'FTSE 100 Index CFD', assetClass: 'Indices', provider: 'Yahoo Finance', providerSymbol: '^FTSE', currency: 'GBP', exchange: 'LSE', pipSize: 0.5, lotSize: 1, minVolume: 0.1, maxLeverage: '1:200' },
   { id: 'ger-40', symbol: 'GER40', displaySymbol: 'GER40 (DAX)', name: 'DAX 40 Index CFD', assetClass: 'Indices', provider: 'Yahoo Finance', providerSymbol: '^GDAXI', currency: 'EUR', exchange: 'XETRA', pipSize: 0.5, lotSize: 1, minVolume: 0.1, maxLeverage: '1:200' },
@@ -102,7 +102,7 @@ export const ASSET_METADATA: Record<string, { name: string; category: MarketQuot
 
   // Indices
   'US30': { name: 'Dow Jones Index CFD', category: 'Indices' },
-  'SPX500': { name: 'S&P 500 Index CFD', category: 'Indices' },
+  'US500': { name: 'S&P 500 Index CFD', category: 'Indices' },
   'NAS100': { name: 'Nasdaq 100 Index CFD', category: 'Indices' },
   'UK100': { name: 'FTSE 100 Index CFD', category: 'Indices' },
   'GER40': { name: 'DAX 40 Index CFD', category: 'Indices' },
@@ -162,7 +162,7 @@ export const DEFAULT_MARKET_QUOTES: Record<string, MarketQuote> = {
 
   // Indices
   US30: { symbol: 'US30', name: 'Dow Jones Index CFD', category: 'Indices', price: 43850.00, change: 0.45, bidDiff: -1.5, askDiff: 1.5, spread: 3.0, history: [43650, 43720, 43790, 43850] },
-  SPX500: { symbol: 'SPX500', name: 'S&P 500 Index CFD', category: 'Indices', price: 5985.50, change: 0.62, bidDiff: -0.25, askDiff: 0.25, spread: 0.5, history: [5945, 5960, 5975, 5985.5] },
+  US500: { symbol: 'US500', name: 'S&P 500 Index CFD', category: 'Indices', price: 5985.50, change: 0.62, bidDiff: -0.25, askDiff: 0.25, spread: 0.5, history: [5945, 5960, 5975, 5985.5] },
   NAS100: { symbol: 'NAS100', name: 'Nasdaq 100 Index CFD', category: 'Indices', price: 21450.00, change: 0.88, bidDiff: -0.80, askDiff: 0.80, spread: 1.6, history: [21250, 21320, 21390, 21450] },
   UK100: { symbol: 'UK100', name: 'FTSE 100 Index CFD', category: 'Indices', price: 8390.00, change: 0.25, bidDiff: -0.5, askDiff: 0.5, spread: 1.0, history: [8360, 8372, 8382, 8390] },
   GER40: { symbol: 'GER40', name: 'DAX 40 Index CFD', category: 'Indices', price: 20250.00, change: 0.55, bidDiff: -0.8, askDiff: 0.8, spread: 1.6, history: [20120, 20160, 20210, 20250] },

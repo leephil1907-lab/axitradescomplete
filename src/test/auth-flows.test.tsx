@@ -24,7 +24,7 @@ describe('Toast notifications', () => {
     // console.log) — it renders in the toast stack AND the inline banner.
     fireEvent.change(await screen.findByPlaceholderText('Email address *'), { target: { value: 'trader@example.com' } });
     fireEvent.change(screen.getByPlaceholderText('Password *'), { target: { value: 'secret123' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Log In' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Login' }));
 
     await waitFor(() => {
       expect(screen.getAllByText('Invalid email or password.').length).toBeGreaterThan(1);
@@ -121,7 +121,7 @@ describe('Social sign-in', () => {
 
   it('dismissing the Google popup returns quietly without an error banner', async () => {
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Google' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Log In with Google' }));
     // popup-closed errors are swallowed — no error banner, no crash, still on login.
     await waitFor(() => {
       expect(screen.queryByText(/Social sign-in could not be completed/)).toBeNull();

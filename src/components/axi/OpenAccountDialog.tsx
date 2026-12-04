@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { COUNTRIES } from '../../data';
+import CountrySelect from '../CountrySelect';
 import watchlist from '../../assets/axi-reference/watchlist.webp';
 
 export default function OpenAccountDialog({ onClose, onContinue, onLogin }: { onClose: () => void; onContinue: (country: string) => void; onLogin: () => void }) {
@@ -21,11 +22,16 @@ export default function OpenAccountDialog({ onClose, onContinue, onLogin }: { on
         <button type="button" className="reference-signup-close" onClick={onClose} aria-label="Close account dialog"><X size={18} /></button>
         <h2 id="reference-signup-title">Create your <span>account in minutes</span></h2>
         <label htmlFor="reference-country" className="sr-only">Country of residence</label>
-        <select id="reference-country" required value={country} onChange={event => setCountry(event.target.value)}>
-          <option value="" disabled>Select your country</option>
-          {COUNTRIES.map(item => <option key={item} value={item}>{item}</option>)}
-        </select>
-        <button type="submit" className="reference-signup-submit">Continue</button>
+        {/* Custom picker instead of a native <select>: identical styling on
+            every platform (the native sheet broke the light theme on mobile). */}
+        <CountrySelect
+          value={country}
+          onChange={setCountry}
+          placeholder="Select your country"
+          className="mb-[0.9rem]"
+        />
+        <input id="reference-country" type="hidden" name="country" value={country} />
+        <button type="submit" disabled={!country} className="reference-signup-submit disabled:opacity-50">Continue</button>
         <p className="reference-signup-risk">Your capital is at risk.</p>
         <p className="reference-signup-login">Already an Axi client? <button type="button" onClick={onLogin}>Log in here</button></p>
       </form>
