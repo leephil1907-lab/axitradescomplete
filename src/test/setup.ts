@@ -1,4 +1,46 @@
 import { afterEach, afterAll, vi } from 'vitest';
+
+// Firebase's client SDK talks to Google servers. The app now signs users in
+// through it (email/password + social popups), so stub the entry points the
+// app calls — flows stay deterministic and offline. Real provider classes and
+// registration helpers are preserved via importOriginal.
+vi.mock('firebase/auth', async importOriginal => {
+  const actual: Record<string, any> = await importOriginal();
+  return {
+    ...actual,
+    signInWithEmailAndPassword: vi.fn(async () => {
+      const error: any = new Error('Firebase: Invalid login credentials.');
+      error.code = 'auth/invalid-credential';
+      throw error;
+    }),
+    signInWithPopup: vi.fn(async () => {
+      const error: any = new Error('Firebase: The popup has been closed by the user before finalizing the operation.');
+      error.code = 'auth/popup-closed-by-user';
+      throw error;
+    }),
+    signOut: vi.fn(async () => {}),
+    onAuthStateChanged: vi.fn((_auth: unknown, callback: (user: unknown) => void) => {
+      callback(null);
+      return () => {};
+    }),
+    createCustomToken: vi.fn(async (uid: string) => `test-token-${uid}`),
+    createAuthUserResolver: vi.fn(() => ({
+      user: {
+        uid: 'demo-uid',
+        email: 'demo@example.com',
+        displayName: 'Demo User',
+        getIdToken: async () => 'demo-id-token',
+      },
+    })),
+    verifyPasswordResetCode: vi.fn(async () => {
+      const error: any = new Error('Firebase: The action code is invalid.');
+      error.code = 'auth/invalid-action-code';
+      throw error;
+    }),
+    applyActionCode: vi.fn(async () => {}),
+    confirmPasswordReset: vi.fn(async () => {}),
+  };
+});
 import { cleanup } from '@testing-library/react';
 import { liveMarketFeed } from '../services/liveMarketFeed';
 
@@ -54,14 +96,14 @@ vi.stubGlobal(
   'fetch',
   vi.fn(async (input: any) => {
     const url = String(input);
-    let body: unknown = { ok: true };
-    if (url.includes('/api/auth/me')) body = { ok: true, user: null };
-    if (url.includes('/api/markets/quotes')) body = {};
-    if (url.includes('/api/support/whatsapp')) body = { enabled: false };
-    return new Response(JSON.stringify(body), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    });
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    if (url.includes('/api/auth/login')) return json({ error: 'Invalid email or password.' }, 401);
+    if (url.includes('/api/auth/password-reset/request')) return json({ ok: true });
+    if (url.includes('/api/auth/me')) return json({ ok: true, user: null });
+    if (url.includes('/api/markets/quotes')) return json({});
+    if (url.includes('/api/support/whatsapp')) return json({ enabled: false });
+    return json({ ok: true });
   })
 );
 

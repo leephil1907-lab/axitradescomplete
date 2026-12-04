@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import Header from './components/Header';
 import Footer from './components/Footer';
@@ -33,6 +33,8 @@ import ProductLanding from './components/axi/ProductLanding';
 import OpenAccountDialog from './components/axi/OpenAccountDialog';
 import ForgotPasswordModal from './components/ForgotPasswordModal';
 import WhatsAppChatButton from './components/WhatsAppChatButton';
+import CommandMenu from './components/CommandMenu';
+import EmailActionPage from './components/EmailActionPage';
 import { usePostgresData } from './hooks/usePostgresData';
 import { liveMarketFeed } from './services/liveMarketFeed';
 import { DEFAULT_MARKET_QUOTES } from './data';
@@ -57,6 +59,7 @@ function App() {
     transactions, setTransactions, addTransaction, updateTransactionStatus,
     priceAlerts, setPriceAlerts,
     loginWithEmail,
+    loginWithSocial,
   } = usePostgresData();
 
   const [quotes, setQuotes] = useState<Record<string, MarketQuote>>(DEFAULT_MARKET_QUOTES);
@@ -92,6 +95,14 @@ function App() {
     [convertFromUSD, displayCurrency],
   );
 
+  type ToastItem = { id: number; msg: string; type: 'success' | 'error' | 'info' };
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastSeq = useRef(0);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [emailAction, setEmailAction] = useState(
+    () => window.location.pathname === '/verify-email' || window.location.pathname === '/reset-password'
+  );
+
   const [signupOpen, setSignupOpen] = useState(false);
   const [signUpStep, setSignUpStep] = useState(1);
   const [signupCountry, setSignupCountry] = useState<string | undefined>(undefined);
@@ -109,13 +120,29 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const syncFromLocation = () => setActiveTab(viewFromPath(window.location.pathname));
+    const onCommandKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandOpen(open => !open);
+      }
+    };
+    window.addEventListener('keydown', onCommandKey);
+    return () => window.removeEventListener('keydown', onCommandKey);
+  }, []);
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      setActiveTab(viewFromPath(window.location.pathname));
+      setEmailAction(window.location.pathname === '/verify-email' || window.location.pathname === '/reset-password');
+    };
     window.addEventListener('popstate', syncFromLocation);
     return () => window.removeEventListener('popstate', syncFromLocation);
   }, []);
 
-  const showToast = useCallback((msg: string, type: 'success' | 'error' | 'info') => {
-    console.log(`[${type}] ${msg}`);
+  const showToast = useCallback((msg: string, type: 'success' | 'error' | 'info' = 'info') => {
+    const id = ++toastSeq.current;
+    setToasts(prev => [...prev.slice(-3), { id, msg, type }]);
+    window.setTimeout(() => setToasts(prev => prev.filter(toast => toast.id !== id)), 4200);
   }, []);
 
   const isAdmin = activeTab === 'admin';
@@ -161,7 +188,7 @@ function App() {
       case 'dashboard':
         return <DashboardView balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} closedPositions={closedPositions} transactions={transactions} user={user} quotes={quotes} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
       case 'login':
-        return <LoginView setView={setView} showToast={showToast} openSignUp={openSignUp} openForgotPassword={() => setForgotOpen(true)} loginWithEmail={loginWithEmail} />;
+        return <LoginView setView={setView} showToast={showToast} openSignUp={openSignUp} openForgotPassword={() => setForgotOpen(true)} loginWithEmail={loginWithEmail} loginWithSocial={loginWithSocial} />;
       case 'deposit':
       case 'quick_deposit':
         return <DepositPage showToast={showToast} displayCurrency={displayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
@@ -190,6 +217,8 @@ function App() {
     }
   };
 
+  if (emailAction) return <EmailActionPage />;
+
   return (
     <div className="min-h-screen bg-white flex flex-col">
       {!isAdmin && (
@@ -198,7 +227,7 @@ function App() {
         </div>
       )}
       {!isAdmin && (
-        <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} />
+        <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} openCommand={() => setCommandOpen(true)} />
       )}
 
       <main className="flex-grow">
@@ -232,6 +261,28 @@ function App() {
         showToast={showToast}
         onSuccessLogin={() => { setForgotOpen(false); setView('dashboard'); }}
       />
+
+      <CommandMenu isOpen={commandOpen} setIsOpen={setCommandOpen} setView={setView} />
+
+      <div className="axi-toasts" role="status" aria-live="polite">
+        <AnimatePresence>
+          {toasts.map(toast => (
+            <motion.div
+              key={toast.id}
+              layout
+              initial={{ opacity: 0, y: -14, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.97 }}
+              transition={{ duration: 0.2 }}
+              className={`axi-toast axi-toast-${toast.type}`}
+            >
+              <span className="axi-toast-dot" aria-hidden="true" />
+              <span className="axi-toast-message">{toast.msg}</span>
+              <button type="button" aria-label="Dismiss notification" onClick={() => setToasts(prev => prev.filter(item => item.id !== toast.id))}>×</button>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

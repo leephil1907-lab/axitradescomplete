@@ -807,6 +807,10 @@ export default function AccountsView({
         const token = await auth.currentUser?.getIdToken();
         if (!token) throw new Error('Sign-in could not be verified. Please retry.');
         await postRegisterSync(token);
+        // Registration leaves the user signed in with Firebase — persist the
+        // token and tell the session hook so the app logs them in immediately.
+        try { localStorage.setItem('axi_auth_token', token); } catch { /* storage unavailable */ }
+        window.dispatchEvent(new Event('axi_session_changed'));
 
         setGeneratedAccount(null);
         showToast('Account registration completed. Your application is pending KYC/admin review; broker credentials will only appear after real provisioning.', 'success');
@@ -973,7 +977,7 @@ export default function AccountsView({
                     Start Onboarding Application <ArrowRight className="w-4 h-4 stroke-[3]" />
                   </motion.button>
                   
-                  <a className="text-sm font-semibold text-[#ad0010] underline" href="/login">Already registered? Log in</a>
+                  <button type="button" onClick={() => setView && setView('login')} className="text-sm font-semibold text-[#ad0010] underline cursor-pointer">Already registered? Log in</button>
                 </div>
               </motion.div>
             )}

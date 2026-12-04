@@ -1,0 +1,313 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import App from '../App';
+import { pathForView } from '../config/publicRoutes';
+import type { ViewType } from '../types';
+
+const go = (path: string) => window.history.pushState({}, '', path);
+
+// ---------------------------------------------------------------------------
+// Every console.error during the suite is a defect (React warnings, crashed
+// render paths, missing keys, ...). Fail the suite if any fire.
+// ---------------------------------------------------------------------------
+const ALLOWED_CONSOLE_ERRORS: string[] = [
+  // jsdom has no route to Firebase's backends; Firestore falls back to its
+  // documented offline mode. Environmental, not an application defect.
+  '@firebase/firestore',
+  'Could not reach Cloud Firestore backend',
+];
+let caughtErrors: string[] = [];
+
+beforeEach(() => {
+  caughtErrors = [];
+  vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+    caughtErrors.push(
+      args.map(arg => (arg instanceof Error ? arg.stack ?? arg.message : String(arg))).join(' ')
+    );
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  const unexpected = caughtErrors.filter(
+    message => !ALLOWED_CONSOLE_ERRORS.some(pattern => message.includes(pattern))
+  );
+  expect(unexpected, `console.error fired during test:\n${unexpected.join('\n---\n')}`).toEqual([]);
+});
+
+const main = () => document.querySelector('main');
+const mainText = () => main()?.textContent ?? '';
+
+describe('every routable page renders cleanly', () => {
+  const ROUTABLE: ViewType[] = [
+    'home', 'login', 'accounts', 'markets', 'platforms', 'tools', 'about', 'select',
+    'blog', 'support', 'legal', 'academy', 'partners', 'promotions', 'forex_vps',
+    'economic_calendar', 'dashboard', 'funds', 'settings', 'admin', 'deposit',
+    'quick_deposit', 'profile', 'funding_history', 'mt4', 'mt5', 'webtrade',
+    'cfds', 'perpetuals', 'spot',
+  ];
+
+  for (const view of ROUTABLE) {
+    it(`renders ${view}`, async () => {
+      go(pathForView(view) ?? '/');
+      const { unmount } = render(<App />);
+      await waitFor(() =>
+        expect(mainText().length, `view "${view}" rendered an empty main`).toBeGreaterThan(40)
+      );
+      unmount();
+    });
+  }
+});
+
+describe('navigation (desktop + URL integrity)', () => {
+  it('every header nav item navigates and updates the URL', async () => {
+    go('/');
+    render(<App />);
+    const nav = document.querySelector('nav[aria-label="Primary"]')!;
+    const cases: Array<[string, string]> = [
+      ['Markets', '/markets'],
+      ['Platforms', '/platforms'],
+      ['Accounts', '/signup'],
+      ['Funds', '/funds'],
+      ['Tools', '/tools'],
+      ['Academy', '/academy'],
+      ['Partners', '/partners'],
+      ['Support', '/support'],
+    ];
+    let previousContent = mainText();
+    for (const [label, path] of cases) {
+      const button = Array.from(nav.querySelectorAll('button')).find(b => b.textContent?.startsWith(label));
+      expect(button, `nav button ${label} missing`).toBeTruthy();
+      fireEvent.click(button!);
+      await waitFor(() => {
+        expect(window.location.pathname, `after clicking ${label}`).toBe(path);
+        expect(mainText().length, `${label} rendered empty`).toBeGreaterThan(40);
+        expect(mainText(), `${label} did not replace previous page content`).not.toBe(previousContent);
+      });
+      previousContent = mainText();
+    }
+  });
+
+  it('logo returns home from a subpage', async () => {
+    go('/markets');
+    render(<App />);
+    const header = document.querySelector<HTMLElement>('header.site-header')!;
+    fireEvent.click(within(header).getByRole('button', { name: 'Axi home' }));
+    expect(window.location.pathname).toBe('/');
+    await waitFor(() => expect(document.querySelector('.reference-campaign')).toBeTruthy());
+  });
+
+  it('popstate (back/forward) re-syncs the active view', async () => {
+    go('/markets');
+    render(<App />);
+    expect(document.querySelector('.reference-campaign')).toBeNull();
+    go('/');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await waitFor(() => expect(document.querySelector('.reference-campaign')).toBeTruthy());
+  });
+
+  it('footer deep links land on routed pages (no dead navigation)', () => {
+    go('/');
+    render(<App />);
+    const footer = document.querySelector('footer')!;
+    const clickFooter = (name: string) => {
+      const button = Array.from(footer.querySelectorAll('button')).find(b => b.textContent?.trim() === name);
+      expect(button, `footer button ${name} missing`).toBeTruthy();
+      fireEvent.click(button!);
+    };
+    clickFooter('MT4');
+    expect(window.location.pathname).toBe('/mt4');
+    expect(mainText()).toContain('MetaTrader 4');
+    clickFooter('Deposit');
+    expect(window.location.pathname).toBe('/deposit');
+    clickFooter('Economic Calendar');
+    expect(window.location.pathname).toBe('/economic-calendar');
+  });
+
+  it('renders no bare internal anchors (would force full page reloads)', () => {
+    const ALLOWED = new Set([
+      '/int/trade/cfds', '/int/trade/perpetual-futures', '/int/trade/cryptocurrencies/spot',
+    ]);
+    for (const path of ['/', '/signup', '/funds', '/insights', '/support', '/select', '/academy']) {
+      go(path);
+      const { unmount } = render(<App />);
+      const bare = Array.from(document.querySelectorAll('a[href^="/"]'));
+      for (const anchor of bare) {
+        const href = anchor.getAttribute('href')!;
+        expect(ALLOWED.has(href), `bare internal anchor href="${href}" on ${path}`).toBe(true);
+      }
+      unmount();
+    }
+  });
+});
+
+describe('desktop dropdown menu', () => {
+  it('opens on hover, child link navigates, panel closes', () => {
+    go('/');
+    render(<App />);
+    const nav = document.querySelector('nav[aria-label="Primary"]')!;
+    const marketsButton = Array.from(nav.querySelectorAll('button')).find(b => b.textContent?.startsWith('Markets'))!;
+    fireEvent.mouseOver(marketsButton);
+    const panel = screen.getByRole('group', { name: 'Markets menu' });
+    expect(within(panel).getAllByRole('button').length).toBeGreaterThanOrEqual(4);
+    expect(marketsButton.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(within(panel).getByRole('button', { name: /Economic calendar/ }));
+    expect(window.location.pathname).toBe('/economic-calendar');
+    expect(screen.queryByRole('group', { name: 'Markets menu' })).toBeNull();
+    expect(marketsButton.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Escape closes the dropdown', () => {
+    go('/');
+    render(<App />);
+    const nav = document.querySelector('nav[aria-label="Primary"]')!;
+    const platformsButton = Array.from(nav.querySelectorAll('button')).find(b => b.textContent?.startsWith('Platforms'))!;
+    fireEvent.mouseOver(platformsButton);
+    expect(screen.getByRole('group', { name: 'Platforms menu' })).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: 'Platforms menu' })).toBeNull();
+  });
+});
+
+describe('mobile menu', () => {
+  it('opens with sub-items, locks scroll, navigates, closes', () => {
+    go('/');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    const panel = screen.getByRole('navigation', { name: 'Mobile' });
+    expect(within(panel).getAllByRole('button').length).toBeGreaterThan(20);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'MetaTrader 5' }));
+    expect(window.location.pathname).toBe('/mt5');
+    expect(screen.queryByRole('navigation', { name: 'Mobile' })).toBeNull();
+    expect(document.body.style.overflow).toBe('');
+    expect(mainText()).toContain('MetaTrader 5');
+  });
+
+  it('Escape closes the panel', () => {
+    go('/');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    expect(screen.getByRole('navigation', { name: 'Mobile' })).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('navigation', { name: 'Mobile' })).toBeNull();
+    expect(document.body.style.overflow).toBe('');
+  });
+});
+
+describe('sign up flow', () => {
+  it('dialog opens, country selected, continue lands on account creation', () => {
+    go('/');
+    render(<App />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Open account/i })[0]);
+    const dialog = document.querySelector('dialog.reference-signup') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+
+    const select = within(dialog).getByRole('combobox');
+    const firstCountry = within(select).getAllByRole('option')[1];
+    fireEvent.change(select, { target: { value: firstCountry.getAttribute('value') } });
+    fireEvent.submit(dialog.querySelector('form')!);
+
+    expect(window.location.pathname).toBe('/signup');
+    expect(mainText().length).toBeGreaterThan(40);
+    expect(document.querySelector('dialog.reference-signup')).toBeNull();
+  });
+
+  it('dialog closes via its close button', () => {
+    go('/');
+    render(<App />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Open account/i })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Close account dialog' }));
+    expect(document.querySelector('dialog.reference-signup')).toBeNull();
+  });
+});
+
+describe('login + password recovery', () => {
+  it('login form validates, toggles password visibility, surfaces auth errors', async () => {
+    go('/login');
+    render(<App />);
+    const email = screen.getByPlaceholderText('Email address *');
+    const password = screen.getByPlaceholderText('Password *');
+    fireEvent.change(email, { target: { value: 'trader@example.com' } });
+    fireEvent.change(password, { target: { value: 'secret123' } });
+
+    expect(password.getAttribute('type')).toBe('password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(screen.getByPlaceholderText('Password *').getAttribute('type')).toBe('text');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Log In' }));
+    // Shown in the inline error banner AND the new toast stack.
+    await waitFor(() => {
+      expect(screen.getAllByText('Invalid email or password.').length).toBeGreaterThan(0);
+    });
+    expect(window.location.pathname).toBe('/login');
+  });
+
+  it('login blocks short passwords before any request', () => {
+    go('/login');
+    render(<App />);
+    fireEvent.change(screen.getByPlaceholderText('Email address *'), { target: { value: 'a@b.com' } });
+    fireEvent.change(screen.getByPlaceholderText('Password *'), { target: { value: '123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Log In' }));
+    expect(screen.getByText('Password must be at least 6 characters.')).toBeTruthy();
+  });
+
+  it('forgot-password modal validates and completes the request', async () => {
+    go('/login');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
+    expect(screen.getByText('Forgot your password?')).toBeTruthy();
+
+    const input = screen.getByPlaceholderText('you@example.com');
+    fireEvent.change(input, { target: { value: 'not-an-email' } });
+    fireEvent.submit(screen.getByText('Forgot your password?').closest('form')!);
+    expect(screen.getByText('Please enter a valid email address.')).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: 'trader@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send secure reset link/ }));
+    await screen.findByText('Check your email');
+  });
+});
+
+describe('carousels and live elements', () => {
+  it('hero carousel controls switch slides', () => {
+    go('/');
+    render(<App />);
+    const campaign = document.querySelector('.reference-campaign')!;
+    expect(campaign.getAttribute('data-campaign')).toBe('runner');
+    fireEvent.click(screen.getByRole('button', { name: '2. Axi Copy Trading' }));
+    expect(campaign.getAttribute('data-campaign')).toBe('copy');
+    fireEvent.click(screen.getByRole('button', { name: '4. Trading tools' }));
+    expect(campaign.getAttribute('data-campaign')).toBe('ai');
+  });
+
+  it('market ribbon pause toggle works', () => {
+    go('/');
+    render(<App />);
+    const viewport = document.querySelector('.market-ribbon-viewport')!;
+    expect(viewport.getAttribute('data-paused')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Pause quote scrolling' }));
+    expect(viewport.getAttribute('data-paused')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Resume quote scrolling' })).toBeTruthy();
+  });
+
+  it('product category tabs switch', () => {
+    go('/');
+    render(<App />);
+    const perpsTab = screen.getByRole('button', { name: '///Crypto perpetuals' });
+    expect(perpsTab.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(perpsTab);
+    expect(perpsTab.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: '///CFDs' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('blog rail opens an insight with its byline', () => {
+    go('/');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Axi Announces DP World Tour Partnership/ }));
+    expect(screen.getByRole('heading', { name: 'Axi Announces DP World Tour Partnership' })).toBeTruthy();
+    expect(screen.getByText('byAxi Team')).toBeTruthy();
+  });
+});

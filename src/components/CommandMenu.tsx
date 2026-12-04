@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Monitor, TrendingUp, HelpCircle, FileText, Settings, X, CreditCard, ChevronRight, Gift, Mic, Sparkles } from 'lucide-react';
 import { ViewType } from '../types';
@@ -15,15 +15,21 @@ interface CommandMenuProps {
 
 export default function CommandMenu({ isOpen, setIsOpen, setView, setSelectedSymbol, openReferModal, openVoiceModal, openOnboardingTour }: CommandMenuProps) {
   const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  // Close on Escape
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsOpen(false);
+    if (isOpen) { setQuery(''); setActiveIndex(0); inputRef.current?.focus(); }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsOpen(false);
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [setIsOpen]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, setIsOpen]);
 
   const ACTIONS = [
     { id: 'onboarding-tour', title: '✨ Take Guided Dashboard Onboarding Tour', icon: Sparkles, action: () => { if (openOnboardingTour) openOnboardingTour(); setIsOpen(false); } },
@@ -46,6 +52,9 @@ export default function CommandMenu({ isOpen, setIsOpen, setView, setSelectedSym
 
   const filteredActions = ACTIONS.filter(a => a.title.toLowerCase().includes(query.toLowerCase()));
 
+  // Keep the highlighted row in range while filtering.
+  const clampIndex = (index: number, list: typeof filteredActions) => Math.max(0, Math.min(index, list.length - 1));
+
   if (!isOpen) return null;
 
   return (
@@ -64,12 +73,18 @@ export default function CommandMenu({ isOpen, setIsOpen, setView, setSelectedSym
           <input 
             autoFocus
             type="text" 
+            ref={inputRef}
             placeholder="Search assets, tools, or pages..." 
             className="flex-1 bg-transparent border-none outline-none text-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIndex(i => clampIndex(i + 1, filteredActions)); }
+              else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIndex(i => clampIndex(i - 1, filteredActions)); }
+              else if (e.key === 'Enter') { e.preventDefault(); filteredActions[clampIndex(activeIndex, filteredActions)]?.action(); }
+            }}
           />
-          <button onClick={() => setIsOpen(false)} className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+          <button onClick={() => setIsOpen(false)} aria-label="Close command menu" className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -81,7 +96,9 @@ export default function CommandMenu({ isOpen, setIsOpen, setView, setSelectedSym
                 <button 
                   key={action.id}
                   onClick={action.action}
-                  className="flex items-center gap-3 w-full p-3 text-left rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/50 transition cursor-pointer group"
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  aria-current={idx === activeIndex ? 'true' : undefined}
+                  className={`flex items-center gap-3 w-full p-3 text-left rounded-xl transition cursor-pointer group ${idx === activeIndex ? 'bg-slate-100 dark:bg-slate-800/60' : 'hover:bg-slate-100 dark:hover:bg-slate-800/50'}`}
                 >
                   <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 group-hover:bg-white dark:group-hover:bg-slate-700 transition">
                     <action.icon className="w-5 h-5 text-slate-500 dark:text-slate-400 group-hover:text-brand-red" />

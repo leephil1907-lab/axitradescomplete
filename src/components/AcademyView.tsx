@@ -93,7 +93,7 @@ export default function AcademyView({ setView, showToast }: AcademyViewProps) {
           {COURSES.map((course) => (
             <div key={course.id} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col hover:shadow-md transition-shadow">
               <div className="h-48 relative group cursor-pointer" onClick={() => setActiveCourse(course.id)}>
-                <img src={course.image} alt={course.title} className="w-full h-full object-cover" />
+                <img src={course.image} alt={course.title} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                 <div className="absolute inset-0 bg-slate-900/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                   <PlayCircle className="w-16 h-16 text-white" />
                 </div>
