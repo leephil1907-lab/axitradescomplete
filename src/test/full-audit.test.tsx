@@ -45,7 +45,7 @@ describe('every routable page renders cleanly', () => {
     'blog', 'support', 'legal', 'academy', 'partners', 'promotions', 'forex_vps',
     'economic_calendar', 'dashboard', 'funds', 'settings', 'admin', 'deposit',
     'quick_deposit', 'profile', 'funding_history', 'mt4', 'mt5', 'webtrade',
-    'cfds', 'perpetuals', 'spot',
+    'cfds', 'perpetuals', 'spot', 'copy_trading', 'fees', 'getting_started',
   ];
 
   for (const view of ROUTABLE) {

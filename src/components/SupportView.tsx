@@ -16,6 +16,7 @@ import {
   MicOff,
   Sparkles
 } from 'lucide-react';
+import { openTawkToChat } from '../utils/tawkto';
 
 interface FAQItem {
   id: string;
@@ -244,22 +245,57 @@ export default function SupportView({ showToast, openVoiceModal }: SupportProps)
       <PageHero label="Help centre" title="Axi client support" description="Find answers to common questions, submit a support ticket or reach us using the WhatsApp icon." />
       <div className="home-shell flex flex-col gap-12 py-12 md:py-16">
 
-      {/* Digital Support Information Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto w-full">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex items-start gap-4">
+      {/* Contact channel cards — Live Chat / Email / Ticket, every action real */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
+        <button
+          type="button"
+          onClick={() => openTawkToChat()}
+          className="text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex items-start gap-4 hover:border-brand-red/50 hover:shadow-md transition cursor-pointer"
+        >
+          <div className="w-12 h-12 rounded-xl bg-brand-red/10 border border-brand-red/20 flex items-center justify-center shrink-0">
+            <LifeBuoy className="w-5 h-5 text-brand-red" />
+          </div>
+          <div>
+            <span className="text-[10px] uppercase font-bold text-slate-400">Live Chat</span>
+            <h4 className="text-sm font-black text-brand-dark dark:text-white mt-1">Chat with the team now</h4>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold leading-normal mt-1">
+              Opens the live chat widget — fastest route for account and platform questions.
+            </p>
+          </div>
+        </button>
+
+        <a
+          href={`mailto:${cmsContent.brand.contactEmail}`}
+          className="text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex items-start gap-4 hover:border-brand-red/50 hover:shadow-md transition cursor-pointer"
+        >
           <div className="w-12 h-12 rounded-xl bg-brand-red/10 border border-brand-red/20 flex items-center justify-center shrink-0">
             <Mail className="w-5 h-5 text-brand-red" />
           </div>
           <div>
-            <span className="text-[10px] uppercase font-bold text-slate-400">Support Email Portal</span>
+            <span className="text-[10px] uppercase font-bold text-slate-400">Email</span>
             <h4 className="text-sm font-black text-brand-dark dark:text-white mt-1">{cmsContent.brand.contactEmail}</h4>
             <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold leading-normal mt-1">
               Average response time: &lt; 2 hours. Submit verification PDFs and API requests here.
             </p>
           </div>
-        </div>
+        </a>
 
-
+        <button
+          type="button"
+          onClick={() => document.getElementById('support-ticket-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+          className="text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex items-start gap-4 hover:border-brand-red/50 hover:shadow-md transition cursor-pointer"
+        >
+          <div className="w-12 h-12 rounded-xl bg-brand-red/10 border border-brand-red/20 flex items-center justify-center shrink-0">
+            <Ticket className="w-5 h-5 text-brand-red" />
+          </div>
+          <div>
+            <span className="text-[10px] uppercase font-bold text-slate-400">Support Ticket</span>
+            <h4 className="text-sm font-black text-brand-dark dark:text-white mt-1">Raise a trackable ticket</h4>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold leading-normal mt-1">
+              Priority-tagged tickets are delivered straight to the support desk with a reference ID.
+            </p>
+          </div>
+        </button>
       </div>
 
       {/* Main FAQs & Search Layout */}
@@ -363,7 +399,7 @@ export default function SupportView({ showToast, openVoiceModal }: SupportProps)
 
             <AnimatePresence mode="wait">
               {!generatedTicketId ? (
-                <form onSubmit={handleTicketSubmit} className="flex flex-col gap-4 text-xs font-bold text-slate-650">
+                <form id="support-ticket-form" onSubmit={handleTicketSubmit} className="flex flex-col gap-4 text-xs font-bold text-slate-650 scroll-mt-28">
                   <div className="flex flex-col gap-1.5">
                     <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Full Name *</label>
                     <input

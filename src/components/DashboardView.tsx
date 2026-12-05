@@ -589,6 +589,32 @@ export default function DashboardView({
         </div>
       </header>
 
+      {/* Account stat cards — real ledger numbers, no simulated figures */}
+      <section className="max-w-[1920px] mx-auto w-full px-4 pt-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {(() => {
+            const txs: any[] = transactions || [];
+            const depositTotal = txs
+              .filter(t => String(t?.type || '').toUpperCase() === 'DEPOSIT')
+              .reduce((sum, t) => sum + Math.abs(Number(t?.amountChange ?? t?.amount ?? 0)), 0);
+            const realised = historyTrades.reduce((sum, t) => sum + Number(t.profit || 0), 0);
+            const cards = [
+              { label: 'Balance', value: formatCurrency(ledger), note: accountMode === 'demo' ? 'Demo account' : 'Live account' },
+              { label: 'Total deposits', value: formatCurrency(depositTotal), note: 'Confirmed funding to date' },
+              { label: 'Open positions', value: String(openPositions.length), note: 'Live orders in the market' },
+              { label: 'Realised P/L', value: `${realised >= 0 ? '+' : '−'}${formatCurrency(Math.abs(realised))}`, note: `${historyTrades.length} closed trade${historyTrades.length === 1 ? '' : 's'}` },
+            ];
+            return cards.map(card => (
+              <div key={card.label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+                <div className="text-[10px] uppercase font-black tracking-wider text-slate-500">{card.label}</div>
+                <div className="mt-1.5 font-mono font-black text-slate-950 text-lg">{card.value}</div>
+                <div className="mt-1 text-[10px] font-semibold text-slate-400">{card.note}</div>
+              </div>
+            ));
+          })()}
+        </div>
+      </section>
+
       {/* 2. MAIN 3-COLUMN TRADING TERMINAL WORKSPACE */}
       <div className="flex-1 max-w-[1920px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
         

@@ -52,6 +52,8 @@ const NAV_ITEMS: NavItem[] = [
     children: [
       { label: 'Account types', view: 'accounts', desc: 'Standard, Pro and Elite' },
       { label: 'Axi Select', view: 'select', desc: 'Up to $1M funded capital' },
+      { label: 'Copy Trading', view: 'copy_trading', desc: 'Follow verified strategies' },
+      { label: 'Trading fees', view: 'fees', desc: 'Spreads, commissions, costs' },
       { label: 'Log in', view: 'login', desc: 'Access your trading account' },
     ]},
   { label: 'Funds', view: 'funds', kicker: 'FUNDS',
@@ -72,6 +74,7 @@ const NAV_ITEMS: NavItem[] = [
     children: [
       { label: 'Courses', view: 'academy', desc: 'Structured trading courses' },
       { label: 'Insights', view: 'blog', desc: 'Daily market read' },
+      { label: 'Getting started', view: 'getting_started', desc: 'Three steps to your first trade' },
     ]},
   { label: 'Partners', view: 'partners', kicker: 'PARTNERS',
     feature: { title: 'Earn with Axi', body: 'Introducing-broker rebates and the $100K championship.', cta: 'Partner with us', view: 'partners' },

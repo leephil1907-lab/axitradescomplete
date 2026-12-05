@@ -464,6 +464,17 @@ export default function FundsView({
       fee: `${Number(method.feePercent || 0)}% fee`,
     }));
 
+  // Sheet pattern: short Instant / X–Y days pills derived from the configured processing time.
+  const processingBadge = (pt?: string) => {
+    const text = String(pt || 'Configured').trim();
+    if (/instant|immediate|0\s*(?:to|-|–|and)?\s*5\s*min/i.test(text)) {
+      return { label: 'Instant', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    }
+    const m = text.match(/(\d+)\s*(?:to|-|–|and)\s*(\d+)\s*business/i);
+    if (m) return { label: `${m[1]}–${m[2]} days`, cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+    return { label: text, cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+  };
+
   const activeMethod = depositMethods.find(m => m.id === selectedMethodId) || depositMethods[0];
   const activeCryptoWallet = cryptoWallets[selectedMethodId]
     || (selectedMethodId === 'usdt_trc20' ? cryptoWallets.usdt : null)
@@ -907,9 +918,14 @@ export default function FundsView({
                           <div>
                             <div className="flex items-center gap-2">
                               <span className="text-sm font-bold text-slate-900">{method.name}</span>
-                              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                                {method.badge}
-                              </span>
+                              {(() => {
+                                const b = processingBadge(method.processingTime);
+                                return (
+                                  <span className={`text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border ${b.cls}`}>
+                                    {b.label}
+                                  </span>
+                                );
+                              })()}
                             </div>
                             <span className="text-xs text-slate-500 block mt-0.5">{method.description}</span>
                           </div>

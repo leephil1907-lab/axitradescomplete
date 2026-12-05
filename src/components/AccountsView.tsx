@@ -64,6 +64,8 @@ export default function AccountsView({
 }: AccountsViewProps) {
   const [selectedSubPlatform, setSelectedSubPlatform] = useState<'MT5' | 'MT4'>('MT5');
   const [selectedSubTier, setSelectedSubTier] = useState<'Standard' | 'Pro'>('Standard');
+  // Sheet pattern: a tab strip selects which tier card is featured.
+  const [highlightTier, setHighlightTier] = useState<string>(ACCOUNT_TYPES[0].name);
   const [isCreatingSubAccount, setIsCreatingSubAccount] = useState(false);
   const [subAccountsList, setSubAccountsList] = useState<any[]>([]);
 
@@ -403,11 +405,30 @@ export default function AccountsView({
               </h3>
             </div>
 
+            <div className="flex flex-wrap justify-center gap-2 mb-6" role="tablist" aria-label="Account tiers">
+              {ACCOUNT_TYPES.map(tier => {
+                const label = tier.name.replace(' Account', '');
+                const active = highlightTier === tier.name;
+                return (
+                  <button
+                    key={tier.name}
+                    type="button"
+                    role="tab"
+                    aria-pressed={active}
+                    onClick={() => setHighlightTier(tier.name)}
+                    className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer border ${active ? 'bg-[#E3000F] text-white border-[#E3000F] shadow-md shadow-red-500/20' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
               {ACCOUNT_TYPES.map((tier) => (
                 <div 
                   key={tier.name}
-                  className="border border-slate-200 rounded-2xl p-6 flex flex-col justify-between bg-white text-left shadow-xs"
+                  className={`rounded-2xl p-6 flex flex-col justify-between bg-white text-left transition-all ${highlightTier === tier.name ? 'border-2 border-[#E3000F] shadow-lg shadow-red-500/10 ring-1 ring-red-500/20' : 'border border-slate-200 shadow-xs'}`}
                 >
                   <div>
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
@@ -453,6 +474,32 @@ export default function AccountsView({
                   </button>
                 </div>
               ))}
+            </div>
+
+            {/* Account Benefits — grounded in features this site actually ships */}
+            <div className="pt-8 border-t border-slate-200 mt-8 text-left">
+              <h3 className="text-sm font-black text-slate-950 uppercase tracking-wide mb-5">Account Benefits</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {[
+                  { icon: 'Support', title: '24/5 Expert Support', note: 'Live chat, tickets and help centre', view: 'support' },
+                  { icon: 'Tools', title: 'Advanced Trading Tools', note: 'Calculators, calendar and alerts', view: 'tools' },
+                  { icon: 'Insights', title: 'Market Insights', note: 'Economic calendar and analysis', view: 'economic_calendar' },
+                  { icon: 'Funding', title: 'Flexible Funding', note: 'Cards, bank wire, e-wallets and crypto', view: 'funds' },
+                ].map(benefit => (
+                  <button
+                    key={benefit.title}
+                    type="button"
+                    onClick={() => setView(benefit.view)}
+                    className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-left hover:border-[#E3000F]/40 hover:bg-white transition cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[#E3000F]">
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" /> {benefit.icon}
+                    </span>
+                    <p className="mt-2 text-sm font-black text-slate-900">{benefit.title}</p>
+                    <p className="mt-1 text-xs text-slate-500 leading-5">{benefit.note}</p>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
