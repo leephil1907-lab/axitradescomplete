@@ -65,7 +65,23 @@ export default function ForexVpsView({ setView, showToast, openSignUp }: ForexVp
       createdAt: new Date().toISOString()
     };
 
-    // Save to storage
+    // Persist server-side FIRST — the request only succeeds when the backend
+    // has actually recorded it for the systems engineering desk.
+    try {
+      const res = await fetch('/api/vps/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(vpsData),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) throw new Error(data.error || 'The VPS request could not be submitted.');
+    } catch (err: any) {
+      setIsSubmitting(false);
+      showToast(err?.message || 'The VPS request could not be submitted — please try again.', 'error');
+      return;
+    }
+
+    // Local mirror for the requester's own records.
     try {
       const existing = JSON.parse(safeStorage.getItem('axi_vps_requests') || '[]');
       existing.unshift(vpsData);

@@ -849,7 +849,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                       className="w-full mt-1 bg-slate-50 border border-slate-200 focus:border-brand-red rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none"
                     />
                   ) : (
-                    <div className="mt-1 font-semibold text-sm">{user?.email || 'trader@example.com'}</div>
+                    <div className="mt-1 font-semibold text-sm">{user?.email || 'Not signed in'}</div>
                   )}
                 </div>
                 

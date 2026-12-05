@@ -399,7 +399,7 @@ const SendModal = ({
     }
 
     if (showToast) {
-      showToast(`📤 Send Request Initiated: ${val} ${asset} sent to ${recipient}!`, 'success');
+      showToast('Transfers are not connected to a payment rail yet — no funds were moved.', 'error');
     }
     onClose();
   };
@@ -760,7 +760,7 @@ const LiveDepositPromptModal = ({
 };
 
 interface MarketsViewProps {
-
+  user?: { id: string; email: string; displayName: string } | null;
   quotes: Record<string, MarketQuote>;
   setQuotes: React.Dispatch<React.SetStateAction<Record<string, MarketQuote>>>;
   openPositions: TradeOrder[];
@@ -779,6 +779,7 @@ interface MarketsViewProps {
 }
 
 export default function MarketsView({
+  user = null,
   quotes,
   setQuotes,
   openPositions,
@@ -817,7 +818,6 @@ export default function MarketsView({
   // New action modal states
   const [isSendModalOpen, setIsSendModalOpen] = useState(false);
   const [isSwapModalOpen, setIsSwapModalOpen] = useState(false);
-  const [isDepositPromptOpen, setIsDepositPromptOpen] = useState(false);
   const [maintenanceMode, setMaintenanceMode] = useState<any>(null);
 
   // Crypto spot wallet (local, demo) used by the Instant Swap feature.
@@ -891,6 +891,8 @@ export default function MarketsView({
 
   // Functional Instant Swap: converts USD cash <-> BTC/ETH spot in the local wallet.
   const performSwap = (from: string, to: string, amt: number): { ok: boolean; message: string } => {
+    // Live balance swaps are never simulated — no exchange rail is connected.
+    if (accountType === 'live') return { ok: false, message: 'Live balance swaps are not connected yet — switch to Demo to practice.' };
     const validFrom = ['USD', 'BTC', 'ETH'].includes(from);
     const validTo = ['USD', 'BTC', 'ETH'].includes(to);
     if (!validFrom || !validTo || from === to) return { ok: false, message: 'Invalid swap pair.' };
@@ -903,10 +905,10 @@ export default function MarketsView({
     if (!isFinite(rate) || rate <= 0) return { ok: false, message: 'Live rates are unavailable right now — try again shortly.' };
     const output = amt * rate;
 
-    const cashNow = accountType === 'live' ? liveBalance : balance;
+    // Swaps only touch the demo cash balance — live is declined above.
+    const cashNow = balance;
     const adjustCash = (delta: number) => {
-      if (accountType === 'live') setLiveBalance((prev) => Math.max(0, Number(prev || 0) + delta));
-      else setBalance((prev) => Math.max(0, Number(prev || 0) + delta));
+      setBalance((prev) => Math.max(0, Number(prev || 0) + delta));
     };
 
     if (from === 'USD') {
@@ -927,26 +929,91 @@ export default function MarketsView({
 
     const fromLabel = from === 'USD' ? `$${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `${amt} ${from}`;
     const toLabel = to === 'USD' ? `$${output.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `${output.toLocaleString(undefined, { maximumFractionDigits: 8 })} ${to}`;
-    return { ok: true, message: `🔄 Swapped ${fromLabel} → ${toLabel} at 0% fee (${accountType === 'live' ? 'Live' : 'Demo'} balance updated).` };
+    return { ok: true, message: `🔄 Swapped ${fromLabel} → ${toLabel} at 0% fee (Demo balance updated).` };
   };
+
+  // Order entry: Market / Limit / Stop — all selectable. Limit and Stop orders are
+  // parked as working orders and fill automatically when price touches the level.
+  const [entryType, setEntryType] = useState<'Market' | 'Limit' | 'Stop'>('Market');
+  const [entryPrice, setEntryPrice] = useState<string>('');
+  const [pendingOrders, setPendingOrders] = useState<Array<{
+    id: string; symbol: string; side: 'BUY' | 'SELL'; type: 'Limit' | 'Stop';
+    price: number; lotSize: number; leverage: number;
+  }>>([]);
+
+  const selectEntryType = (tab: 'Market' | 'Limit' | 'Stop') => {
+    setEntryType(tab);
+    if (tab !== 'Market' && currentQuote) setEntryPrice(String(currentQuote.price));
+  };
+
+  const cancelPending = (id: string) => {
+    setPendingOrders(prev => prev.filter(o => o.id !== id));
+    showToast('Pending order cancelled', 'info');
+  };
+
+  // Fill working orders when the market touches their level.
+  useEffect(() => {
+    if (!pendingOrders.length || !currentQuote) return;
+    const filled = pendingOrders.filter(o =>
+      o.symbol === currentQuote.symbol && (
+        (o.type === 'Limit' && ((o.side === 'BUY' && currentQuote.price <= o.price) || (o.side === 'SELL' && currentQuote.price >= o.price))) ||
+        (o.type === 'Stop' && ((o.side === 'BUY' && currentQuote.price >= o.price) || (o.side === 'SELL' && currentQuote.price <= o.price)))
+      )
+    );
+    if (!filled.length) return;
+    setPendingOrders(prev => prev.filter(o => !filled.includes(o)));
+    filled.forEach(o => {
+      addOpenPosition({
+        id: `ORD-FILL-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
+        symbol: o.symbol,
+        type: o.side,
+        entryPrice: o.price,
+        currentPrice: o.price,
+        volume: o.lotSize,
+        profit: 0,
+        timestamp: new Date().toISOString(),
+      });
+      showToast(`${o.type} ${o.side === 'BUY' ? 'buy' : 'sell'} order filled at ${o.price}`, 'success');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingOrders, currentQuote]);
 
   // Pre-Trade Check & Trade Execution Handler
   const handleTrade = (type: 'BUY' | 'SELL', forceBypassWarning: boolean = false) => {
+    // AUTH: trading requires an authenticated session. Guests are sent to login —
+    // no orders, no fake fills, no balance movement for logged-out visitors.
+    if (!user) {
+      if (showToast) showToast('Log in to place orders — trading requires an account.', 'error');
+      setView('login');
+      return;
+    }
     if (!currentQuote) return;
+    // Live trading is never simulated: no broker execution gateway is connected,
+    // so live orders are declined honestly instead of being fake-filled locally.
+    if (accountType === 'live') {
+      if (showToast) showToast('Live execution is not connected yet. Switch to Demo to place practice orders.', 'error');
+      return;
+    }
+    // Limit / Stop entries are parked as working orders instead of filling at market.
+    if (entryType !== 'Market') {
+      const px = parseFloat(entryPrice) || currentQuote.price;
+      if (!(px > 0)) {
+        if (showToast) showToast('Enter a valid entry price for this order type.', 'error');
+        return;
+      }
+      setPendingOrders(prev => [{
+        id: `PND-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
+        symbol: currentQuote.symbol, side: type, type: entryType,
+        price: px, lotSize, leverage,
+      }, ...prev]);
+      if (showToast) showToast(`${entryType} ${type === 'BUY' ? 'buy' : 'sell'} order placed at ${px} — working until price touches it.`, 'success');
+      return;
+    }
 
     // Check Maintenance Mode
     if (maintenanceMode?.active && maintenanceMode?.disableTrading !== false) {
       if (showToast) {
         showToast(`⚠️ ${maintenanceMode.message || 'Market order execution is temporarily paused for scheduled maintenance.'}`, 'error');
-      }
-      return;
-    }
-
-    // RULE: If user tries to trade on LIVE session with $0.00 balance -> prompt to deposit & redirect
-    if (accountType === 'live' && liveBalance <= 0) {
-      setIsDepositPromptOpen(true);
-      if (showToast) {
-        showToast('🔴 Live account balance is $0.00. Please deposit funds to execute live market trades.', 'error');
       }
       return;
     }
@@ -1035,7 +1102,7 @@ export default function MarketsView({
         body: JSON.stringify({
           ...newOrder,
           accountType: accountType,
-          executionVenue: accountType === 'live' ? 'AxiCorp-Live Interbank ECN' : 'AxiCorp-Demo Server'
+          executionVenue: accountType === 'demo' ? 'AxiCorp-Demo Server' : 'Not connected'
         })
       }).catch(() => undefined))
       .catch(() => console.info('Order backend sync skipped (not signed in):', accountType));
@@ -1365,24 +1432,54 @@ export default function MarketsView({
               </span>
             </div>
 
-            <div className="flex w-full border-b border-slate-100">
-              {['Market', 'Limit', 'Stop'].map(tab => (
+            <div className="flex w-full border-b border-slate-100" role="tablist" aria-label="Order type">
+              {(['Market', 'Limit', 'Stop'] as const).map(tab => (
                 <button 
                   key={tab}
                   type="button"
-                  disabled={tab !== 'Market'}
-                  title={tab === 'Market' ? undefined : 'Not supported by this ticket'}
-                  aria-pressed={tab === 'Market'}
-                  className={`flex-1 py-3 text-sm font-bold transition cursor-pointer relative ${tab === 'Market' ? 'text-brand-red' : 'text-slate-500 hover:text-slate-900'}`}
+                  onClick={() => selectEntryType(tab)}
+                  aria-pressed={entryType === tab}
+                  className={`flex-1 py-3 text-sm font-bold transition cursor-pointer relative ${entryType === tab ? 'text-brand-red' : 'text-slate-500 hover:text-slate-900'}`}
                 >
                   {tab}
-                  {tab === 'Market' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-brand-red" />}
+                  {entryType === tab && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-brand-red" />}
                 </button>
               ))}
             </div>
 
             <div className="p-4 space-y-4">
-              <p className="text-xs text-slate-600">Market orders only. Limit and stop entry orders are not available here.</p>
+              <p className="text-xs text-slate-600">
+                {entryType === 'Market'
+                  ? 'Market orders only. Instant execution at the best available price.'
+                  : entryType === 'Limit'
+                  ? 'Limit order — fills when the market reaches your price or better.'
+                  : 'Stop order — fills when price breaks through your level.'}
+              </p>
+
+              {entryType !== 'Market' && (
+                <div>
+                  <label htmlFor="entry-price" className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    {entryType === 'Limit' ? 'Limit price' : 'Stop price'}
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="entry-price"
+                      type="number"
+                      step="any"
+                      value={entryPrice}
+                      onChange={e => setEntryPrice(e.target.value)}
+                      className="flex-1 h-10 border border-slate-200 rounded-lg px-3 text-sm font-mono text-slate-900 focus:border-slate-400 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => currentQuote && setEntryPrice(String(currentQuote.price))}
+                      className="text-[10px] font-bold text-slate-500 hover:text-slate-700 border border-slate-200 rounded px-2.5 transition-colors"
+                    >
+                      Use market
+                    </button>
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
                   <span>Symbol</span>
@@ -1503,6 +1600,29 @@ export default function MarketsView({
                 </div>
               )}
 
+              {pendingOrders.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Working orders ({pendingOrders.length})</p>
+                  {pendingOrders.map(o => (
+                    <div key={o.id} className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-800">
+                          {o.side === 'BUY' ? 'Buy' : 'Sell'} {o.symbol} · {o.type} @ {o.price}
+                        </p>
+                        <p className="text-[10px] text-slate-400 font-mono">{o.lotSize.toFixed(2)} lots · 1:{o.leverage}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => cancelPending(o.id)}
+                        className="text-[10px] font-bold text-red-600 hover:text-red-700 border border-red-200 rounded px-2 py-1 shrink-0"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="flex gap-3 pt-2">
                 <motion.button 
                   whileTap={{ scale: 0.95 }}
@@ -1605,16 +1725,6 @@ export default function MarketsView({
         />
       </AnimatePresence>
 
-      <AnimatePresence>
-        <LiveDepositPromptModal
-          isOpen={isDepositPromptOpen}
-          onClose={() => setIsDepositPromptOpen(false)}
-          onGoToDeposit={() => {
-            setIsDepositPromptOpen(false);
-            if (setView) setView('funds');
-          }}
-        />
-      </AnimatePresence>
     </div>
   );
 }

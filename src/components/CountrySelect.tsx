@@ -14,6 +14,27 @@ export default function CountrySelect({ value, onChange, className = '', placeho
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
+  // The popup is portaled into fixed coordinates so it can never be clipped by
+  // the dialog card's overflow/clip-path (the country list must show in full).
+  const [popupPos, setPopupPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
+
+  const openDropdown = () => {
+    const r = triggerRef.current?.getBoundingClientRect();
+    if (r) {
+      const spaceBelow = window.innerHeight - r.bottom - 16;
+      const spaceAbove = r.top - 16;
+      const openUp = spaceBelow < 240 && spaceAbove > spaceBelow;
+      const maxHeight = Math.max(200, Math.min(360, openUp ? spaceAbove : spaceBelow));
+      setPopupPos({
+        top: openUp ? Math.max(8, r.top - 8 - maxHeight) : r.bottom + 8,
+        left: r.left,
+        width: r.width,
+        maxHeight,
+      });
+    }
+    setIsOpen(true);
+  };
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -25,6 +46,18 @@ export default function CountrySelect({ value, onChange, className = '', placeho
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Close the floating popup when the page/layout moves under it.
+  useEffect(() => {
+    if (!isOpen) return;
+    const close = () => setIsOpen(false);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [isOpen]);
+
   const filteredCountries = COUNTRIES.filter(country => 
     country.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -32,8 +65,9 @@ export default function CountrySelect({ value, onChange, className = '', placeho
   return (
     <div className={`relative ${className}`} ref={dropdownRef}>
       <div 
+        ref={triggerRef}
         className="bg-slate-50 border-2 border-slate-200 hover:border-slate-300 rounded-xl px-4 py-3.5 flex items-center justify-between cursor-pointer transition"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => (isOpen ? setIsOpen(false) : openDropdown())}
       >
         <span className={`text-sm font-extrabold ${value ? 'text-slate-800' : 'text-slate-400'}`}>
           {value || placeholder}
@@ -48,7 +82,8 @@ export default function CountrySelect({ value, onChange, className = '', placeho
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.15 }}
-            className="absolute z-50 mt-2 w-full bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden"
+            style={popupPos ? { position: 'fixed' as const, top: popupPos.top, left: popupPos.left, width: popupPos.width, maxHeight: popupPos.maxHeight, zIndex: 70 } : undefined}
+            className="bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden"
           >
             <div className="p-3 border-b border-slate-100 relative">
               <Search className="absolute left-6 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -62,7 +97,7 @@ export default function CountrySelect({ value, onChange, className = '', placeho
               />
             </div>
             
-            <div className="max-h-60 overflow-y-auto overscroll-contain">
+            <div className="overflow-y-auto overscroll-contain" style={popupPos ? { maxHeight: popupPos.maxHeight - 52 } : undefined}>
               {filteredCountries.length > 0 ? (
                 filteredCountries.map(country => (
                   <div

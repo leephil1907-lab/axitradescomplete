@@ -10,6 +10,7 @@ import MT4Session from './components/MT4Session';
 import MT5Session from './components/MT5Session';
 import WebTrade from './components/WebTrade';
 import LoginView from './components/LoginView';
+import LoginGate from './components/LoginGate';
 import AdminDashboardView from './components/AdminDashboardView';
 import TradingAssets from './components/TradingAssets';
 import MarketsView from './components/MarketsView';
@@ -60,6 +61,7 @@ function App() {
     priceAlerts, setPriceAlerts,
     loginWithEmail,
     loginWithSocial,
+    logout,
   } = usePostgresData();
 
   const [quotes, setQuotes] = useState<Record<string, MarketQuote>>(DEFAULT_MARKET_QUOTES);
@@ -150,11 +152,20 @@ function App() {
     ? (activeTab as ProductView)
     : undefined;
 
+  const accountSeed = (user?.id || '').replace(/\D/g, '').slice(-7) || '0000001';
+
+  // Account/money surfaces require an authenticated session — logged-out
+  // visitors never see balances, deposits or the trading workspace.
+  const PROTECTED_VIEWS = new Set(['dashboard', 'deposit', 'quick_deposit', 'funds', 'settings', 'profile', 'funding_history']);
+
   const renderView = () => {
+    if (PROTECTED_VIEWS.has(activeTab) && !user) {
+      return <LoginGate view={activeTab} setView={setView} openSignUp={openSignUp} />;
+    }
     switch (activeTab) {
       case 'markets':
       case 'trading':
-        return <MarketsView quotes={quotes} setQuotes={setQuotes} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} showToast={showToast} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} closedPositions={closedPositions} setClosedPositions={setClosedPositions} priceAlerts={priceAlerts} setPriceAlerts={setPriceAlerts} setView={setView} />;
+        return <MarketsView quotes={quotes} setQuotes={setQuotes} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} showToast={showToast} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} closedPositions={closedPositions} setClosedPositions={setClosedPositions} priceAlerts={priceAlerts} setPriceAlerts={setPriceAlerts} setView={setView} user={user} />;
       case 'platforms':
         return <PlatformsView onViewMarkets={() => setView('markets')} />;
       case 'accounts':
@@ -191,12 +202,12 @@ function App() {
         return <LoginView setView={setView} showToast={showToast} openSignUp={openSignUp} openForgotPassword={() => setForgotOpen(true)} loginWithEmail={loginWithEmail} loginWithSocial={loginWithSocial} />;
       case 'deposit':
       case 'quick_deposit':
-        return <DepositPage showToast={showToast} displayCurrency={displayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
+        return <DepositPage showToast={showToast} displayCurrency={displayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} user={user} balance={balance} liveBalance={liveBalance} addTransaction={addTransaction} setView={setView} />;
       case 'profile':
-        return <ProfileSettings showToast={showToast} setView={setView} user={user} />;
+        return <ProfileSettings showToast={showToast} setView={setView} user={user} logout={logout} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} />;
       case 'funding_history':
       case 'history':
-        return <FundingHistory showToast={showToast} formatCurrency={formatCurrency} />;
+        return <FundingHistory showToast={showToast} formatCurrency={formatCurrency} transactions={transactions} account={accountSeed} />;
       case 'mt4':
         return <MT4Session showToast={showToast} setView={setView} />;
       case 'mt5':
@@ -207,7 +218,7 @@ function App() {
         return <TradingAssets showToast={showToast} />;
       case 'admin':
         return adminAccess
-          ? <AdminDashboardView setView={setView} showToast={showToast} />
+          ? <AdminDashboardView setView={setView} showToast={showToast} transactions={transactions} updateTransactionStatus={updateTransactionStatus} />
           : <HomeView quotes={quotes} setView={setView} openSignUp={openSignUp} />;
       default:
         if (productView) {

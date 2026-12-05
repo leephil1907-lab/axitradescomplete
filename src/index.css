@@ -1014,7 +1014,14 @@ dialog.reference-signup {
   background: transparent;
   max-width: min(920px, calc(100vw - 2rem));
   width: 100%;
-  overflow: visible;
+  /* Tailwind preflight zeroes the UA `margin: auto` that centers <dialog>;
+     re-center explicitly against the viewport (fixed + inset + auto margins). */
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overflow-x: visible;
 }
 dialog.reference-signup::backdrop { background: rgba(8, 8, 9, 0.72); backdrop-filter: blur(3px); }
 .reference-signup-grid {
@@ -1026,7 +1033,9 @@ dialog.reference-signup::backdrop { background: rgba(8, 8, 9, 0.72); backdrop-fi
   overflow: hidden;
 }
 @media (max-width: 720px) {
-  .reference-signup-grid { grid-template-columns: 1fr; }
+  /* The reference card's corner cut must never clip form controls —
+     the country dropdown has to render its full list. */
+  .reference-signup-grid { grid-template-columns: 1fr; clip-path: none; overflow: visible; }
   .reference-signup-art { display: block; order: -1; max-height: 13rem; }
   .reference-signup-art img { width: 100%; height: 13rem; object-fit: cover; object-position: center; }
 }

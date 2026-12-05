@@ -239,15 +239,8 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
           <div className="home-shell py-5">
             {mobileGroup === null ? (
               <>
-                {openCommand && (
-                  <button
-                    onClick={() => { setMobileOpen(false); openCommand(); }}
-                    className="w-full mb-4 text-left px-4 py-3.5 rounded-2xl text-sm font-semibold text-white/80 hover:text-white bg-white/[0.06] hover:bg-white/10 border border-white/10 flex items-center justify-between transition-colors"
-                  >
-                    <span className="flex items-center gap-2.5"><Search className="w-4 h-4" aria-hidden="true" /> Search</span>
-                    <kbd className="font-sans text-[10px] text-white/40 border border-white/15 rounded px-1.5 py-0.5">⌘K</kbd>
-                  </button>
-                )}
+                {/* Reference order: top-level rows first, then search, then the
+                    side-by-side Log in / Open account pair. */}
                 <div>
                   {NAV_ITEMS.map((item, i) => (
                     <button
@@ -260,6 +253,15 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
                     </button>
                   ))}
                 </div>
+                {openCommand && (
+                  <button
+                    onClick={() => { setMobileOpen(false); openCommand(); }}
+                    className="w-full mt-5 text-left px-4 py-3.5 rounded-2xl text-sm font-semibold text-white/80 hover:text-white bg-white/[0.06] hover:bg-white/10 border border-white/10 flex items-center justify-between transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5"><Search className="w-4 h-4" aria-hidden="true" /> Search</span>
+                    <kbd className="font-sans text-[10px] text-white/40 border border-white/15 rounded px-1.5 py-0.5">⌘K</kbd>
+                  </button>
+                )}
               </>
             ) : (
               <>
@@ -296,8 +298,10 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
                 </>
               ) : (
                 <>
-                  <button onClick={() => { setView('login'); setMobileOpen(false); }} className="w-full px-4 py-3.5 rounded-xl text-sm font-bold text-[#16161A] bg-white hover:bg-slate-100 transition-colors text-center">Log in</button>
-                  <button onClick={() => { openSignUp(); setMobileOpen(false); }} className="w-full px-4 py-3.5 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center shadow-[0_12px_30px_-14px_rgba(227,0,15,0.9)]">Open account</button>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button onClick={() => { setView('login'); setMobileOpen(false); }} className="px-4 h-12 rounded-xl text-sm font-bold text-[#16161A] bg-white hover:bg-slate-100 transition-colors flex items-center justify-center">Log in</button>
+                    <button onClick={() => { openSignUp(); setMobileOpen(false); }} className="px-4 h-12 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center shadow-[0_12px_30px_-14px_rgba(227,0,15,0.9)] flex items-center justify-center">Open account</button>
+                  </div>
                 </>
               )}
             </div>

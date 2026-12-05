@@ -82,16 +82,37 @@ export default function PromotionsView({ setView, showToast, openSignUp, openQui
 
     const claimData = {
       claimRef,
+      claimId: claimRef,
       selectedPromo,
+      promoTitle: selectedPromo,
       accountNumber,
+      accountNo: accountNumber,
       clientName,
+      traderName: clientName,
       clientEmail,
+      email: clientEmail,
       depositAmount: Number(depositAmount),
       calculatedBonus,
       createdAt: new Date().toISOString()
     };
 
-    // Save to storage
+    // Persist the claim server-side FIRST — the claim only succeeds when the
+    // backend has actually recorded it (promos store + admin review).
+    try {
+      const res = await fetch('/api/promos/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(claimData),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) throw new Error(data.error || 'The claim could not be submitted.');
+    } catch (err: any) {
+      setIsSubmitting(false);
+      showToast(err?.message || 'The claim could not be submitted — please try again.', 'error');
+      return;
+    }
+
+    // Local mirror for the visitor's own records.
     try {
       const existing = JSON.parse(safeStorage.getItem('axi_promo_claims') || '[]');
       existing.unshift(claimData);
@@ -100,7 +121,7 @@ export default function PromotionsView({ setView, showToast, openSignUp, openQui
       console.warn('Storage save warning:', err);
     }
 
-    // Send real transactional email via Google SMTP
+    // Best-effort confirmation email (the claim itself is already stored).
     try {
       fetch('/api/email/send', {
         method: 'POST',
@@ -109,13 +130,13 @@ export default function PromotionsView({ setView, showToast, openSignUp, openQui
           recipientEmail: clientEmail,
           recipientName: clientName,
           type: 'Custom',
-          subject: `🎁 Axi Promotional Credit Activated [Ref: ${claimRef}]`,
-          customBody: `Dear ${clientName},\n\nYour enrollment for the "${selectedPromo}" has been successfully logged for Axi Trading Account #${accountNumber}.\n\nClaim Reference: ${claimRef}\nProjected Trading Credit: $${calculatedBonus.toLocaleString()} USD\n\nYour bonus credit will be credited to your trading equity balance immediately upon deposit clearance.\n\nBest regards,\nAxi Promotions & Client Rewards Team\naxitrades.com`
+          subject: `Promotion claim received [Ref: ${claimRef}]`,
+          customBody: `Dear ${clientName},\n\nWe have received your claim for the \"${selectedPromo}\" on Axi Trading Account #${accountNumber}.\n\nClaim Reference: ${claimRef}\nRequested bonus: $${calculatedBonus.toLocaleString()} USD (subject to the promotion's eligibility terms).\n\nOur team will review the claim and confirm activation after your qualifying deposit is verified.\n\nBest regards,\nAxi Promotions & Client Rewards Team\naxitrades.com`
         })
       }).catch(e => console.warn('Email notice:', e));
     } catch (e) {}
 
-    // Send Telegram alert
+    // Telegram alert to the ops team.
     sendTelegramAlert('PROMO_CLAIM', `🎁 New Promotion Claim [${selectedPromo}]`, {
       'Claim ID': claimRef,
       'Promotion': selectedPromo,
@@ -128,7 +149,7 @@ export default function PromotionsView({ setView, showToast, openSignUp, openQui
 
     setIsSubmitting(false);
     setSubmittedClaim(claimRef);
-    showToast(`✅ Promotion enrollment confirmed! Claim Ref: ${claimRef}`, 'success');
+    showToast(`Promotion claim submitted! Claim Ref: ${claimRef}`, 'success');
   };
 
   return (
@@ -394,9 +415,9 @@ export default function PromotionsView({ setView, showToast, openSignUp, openQui
             <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h3 className="text-xl font-black text-emerald-950">Promotion Enrollment Confirmed!</h3>
+            <h3 className="text-xl font-black text-emerald-950">Promotion claim submitted</h3>
             <p className="text-xs text-emerald-800 max-w-md mx-auto leading-relaxed">
-              Your enrollment for <strong className="text-slate-900">{selectedPromo}</strong> has been logged under Reference <strong className="font-mono bg-white px-2 py-0.5 rounded border border-emerald-300">{submittedClaim}</strong>. A confirmation email has been dispatched to <strong>{clientEmail}</strong>.
+              Your claim for <strong className="text-slate-900">{selectedPromo}</strong> has been recorded under Reference <strong className="font-mono bg-white px-2 py-0.5 rounded border border-emerald-300">{submittedClaim}</strong> and is pending review. The Axi team will confirm activation after your qualifying deposit is verified.
             </p>
             <div className="flex justify-center gap-3 pt-2">
               <button

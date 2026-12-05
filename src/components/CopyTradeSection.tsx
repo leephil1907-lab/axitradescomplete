@@ -143,6 +143,12 @@ export default function CopyTradeSection({
   const handleConfirmCopyTrader = () => {
     if (!selectedTraderForModal) return;
 
+    // Live copy-trading is never simulated — no mirroring service is connected.
+    if (accountMode === 'live') {
+      showToast('Live copy-trading is not connected yet — switch to Demo to mirror positions.', 'error');
+      return;
+    }
+
     if (allocationAmount > activeBalance && activeBalance > 0) {
       showToast(`Insufficient balance for $${allocationAmount.toLocaleString()} allocation. Your active ${accountMode.toUpperCase()} balance is $${activeBalance.toLocaleString()}.`, 'error');
       return;

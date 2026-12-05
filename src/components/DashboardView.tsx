@@ -207,11 +207,11 @@ export default function DashboardView({
     return tradeVolume * 10;
   }, [tradeVolume, selectedSymbol]);
 
-  // ── Functional (simulated practice) execution engine ─────────────────────
-  // Market/pending orders are filled locally against the live quote feed.
-  // Demo mode uses the practice balance; Live uses the live ledger. Execution
-  // is a simulation — no external broker gateway is contacted.
-  const executionVenue = accountMode === 'demo' ? 'Demo practice server' : 'Axi simulated ECN';
+  // ── Practice (demo) execution engine ─────────────────────────────────────
+  // Market/pending orders are filled locally against the live quote feed using
+  // the DEMO balance only. Live trading is never simulated: no broker execution
+  // gateway is connected, so live orders are declined honestly.
+  const executionVenue = accountMode === 'demo' ? 'Demo practice server' : 'Live (not connected)';
 
   const instrumentFor = (symbol: string) => INSTRUMENTS.find((i) => i.symbol === symbol) || INSTRUMENTS[0];
 
@@ -233,6 +233,10 @@ export default function DashboardView({
   };
 
   const registerFill = (spec: { symbol: string; type: 'BUY' | 'SELL'; volume: number; entryPrice: number; sl?: number; tp?: number; source: string }): boolean => {
+    if (accountMode === 'live') {
+      if (showToast) showToast('Live execution is not connected yet. Switch to Demo to place practice orders.', 'error');
+      return false;
+    }
     const id = `ORD-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const order: TradeOrder = {
       id,
@@ -477,7 +481,7 @@ export default function DashboardView({
             <div className="flex items-center gap-2 pr-3.5 border-r border-slate-200">
               <div>
                 <h1 className="text-base font-semibold">Trading workspace</h1>
-                <p className="text-xs text-slate-600">Simulated order execution</p>
+                <p className="text-xs text-slate-600">Demo practice execution</p>
               </div>
             </div>
 
@@ -499,7 +503,7 @@ export default function DashboardView({
               <button
                 type="button"
                 onClick={() => setAccountMode('live')}
-                title="Live account — uses the live ledger (simulated execution)"
+                title="Live account — live execution is not connected yet"
                 aria-pressed={accountMode === 'live'}
                 className={`px-3 py-1 rounded font-black uppercase text-[10px] tracking-wider transition cursor-pointer flex items-center gap-1.5 ${
                   accountMode === 'live'

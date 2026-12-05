@@ -36,6 +36,11 @@ interface DepositPageProps {
   displayCurrency?: string;
   formatCurrency?: (amount: number) => string;
   convertFromUSD?: (amount: number) => number;
+  user?: { id: string; email: string; displayName: string } | null;
+  balance?: number;
+  liveBalance?: number;
+  addTransaction?: (tx: any) => void;
+  setView?: (view: string) => void;
 }
 
 const STEPS: { key: Step; label: string }[] = [
@@ -48,36 +53,18 @@ const STEPS: { key: Step; label: string }[] = [
 ];
 
 function StepIndicator({ current }: { current: Step }) {
-  const idx = STEPS.findIndex(s => s.key === current);
+  // Reference portal shows a compact two-step wizard: "Step 1 of 2" / "Step 2 of 2".
+  const stage = current === 'status' ? null : (current === 'account' || current === 'method' || current === 'amount' ? 1 : 2);
+  if (stage === null) return null;
   return (
-    <div className="flex items-center justify-between mb-8">
-      {STEPS.map((s, i) => (
-        <React.Fragment key={s.key}>
-          <div className="flex flex-col items-center gap-1.5">
-            <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-300 ${
-                i < idx
-                  ? 'bg-emerald-500 text-white'
-                  : i === idx
-                  ? 'bg-[#E3000F] text-white shadow-lg shadow-red-500/30'
-                  : 'bg-slate-200 text-slate-400'
-              }`}
-            >
-              {i < idx ? <Check className="w-4 h-4" /> : i + 1}
-            </div>
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${
-              i <= idx ? 'text-slate-700' : 'text-slate-400'
-            }`}>
-              {s.label}
-            </span>
-          </div>
-          {i < STEPS.length - 1 && (
-            <div className={`flex-1 h-0.5 mx-2 rounded-full transition-all duration-300 ${
-              i < idx ? 'bg-emerald-500' : 'bg-slate-200'
-            }`} />
-          )}
-        </React.Fragment>
-      ))}
+    <div className="mb-8">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-[11px] font-medium text-slate-500">Step {stage} of 2</span>
+        <span className="text-[11px] font-medium text-slate-400">{stage === 1 ? 'Account & method' : 'Amount & confirm'}</span>
+      </div>
+      <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+        <div className="h-full bg-[#E3000F] rounded-full transition-all duration-300" style={{ width: stage === 1 ? '50%' : '100%' }} />
+      </div>
     </div>
   );
 }
@@ -87,6 +74,11 @@ export default function DepositPage({
   displayCurrency = 'USD',
   formatCurrency = (a) => `$${a.toLocaleString()}`,
   convertFromUSD = (a) => a,
+  user = null,
+  balance = 0,
+  liveBalance = 0,
+  addTransaction,
+  setView,
 }: DepositPageProps) {
   const [step, setStep] = useState<Step>('account');
   const [selectedAccount, setSelectedAccount] = useState<TradingAccount | null>(null);
@@ -105,10 +97,14 @@ export default function DepositPage({
   const [txReference, setTxReference] = useState('');
   const [copiedRef, setCopiedRef] = useState(false);
 
+  // The visitor's OWN accounts: ids derived from their session, balances are the
+  // real stored values — a logged-out or freshly-registered user sees $0.00, never
+  // fabricated demo money.
+  const uidDigits = (user?.id || '').replace(/\D/g, '');
+  const accountSeed = uidDigits.slice(-7) || '0000001';
   const accounts: TradingAccount[] = [
-    { id: '1', number: '60332182', type: 'Standard', tier: 'Live', currency: 'USD', balance: 1250.50, leverage: '1:500', platform: 'MT5' },
-    { id: '2', number: '60332195', type: 'Pro', tier: 'Live', currency: 'USD', balance: 5000.00, leverage: '1:200', platform: 'MT4' },
-    { id: '3', number: '60332210', type: 'Standard', tier: 'Demo', currency: 'USD', balance: 10000.00, leverage: '1:500', platform: 'MT5' },
+    { id: 'live', number: accountSeed, type: 'Standard', tier: 'Live', currency: 'USD', balance: liveBalance, leverage: '1:500', platform: 'MT5' },
+    { id: 'demo', number: `D${accountSeed.slice(0, 6)}`, type: 'Standard', tier: 'Demo', currency: 'USD', balance, leverage: '1:500', platform: 'MT5' },
   ];
 
   const paymentMethods: PaymentMethod[] = [
@@ -141,7 +137,27 @@ export default function DepositPage({
       const ref = `DEP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
       setTxReference(ref);
       setDepositStatus('success');
-      showToast('Deposit submitted successfully', 'success');
+      // A deposit request is recorded as PENDING. The balance is only changed by
+      // the finance side after the payment provider confirms the funds — the
+      // client never self-credits money.
+      const tx = {
+        id: ref,
+        type: 'Deposit',
+        amount: amountNum,
+        currency: 'USD',
+        date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+        status: 'Pending',
+        method: selectedMethod?.name || 'Card',
+        account: selectedAccount?.number || '',
+      };
+      addTransaction?.(tx);
+      const token = localStorage.getItem('axi_auth_token');
+      fetch('/api/transactions/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(tx),
+      }).catch(() => undefined);
+      showToast('Deposit recorded — pending payment confirmation', 'success');
     } catch {
       setDepositStatus('failed');
       showToast('Deposit failed. Please try again.', 'error');
@@ -592,9 +608,12 @@ export default function DepositPage({
             <CheckCircle2 className="w-10 h-10 text-emerald-600" />
           </motion.div>
           <div>
-            <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Deposit Successful</h2>
-            <p className="text-sm text-slate-500 font-medium mt-2">
-              {formatCurrency(amountNum)} has been submitted to your account #{selectedAccount?.number}
+            <h2 className="text-2xl font-medium text-slate-900 tracking-tight">Deposit submitted</h2>
+            <p className="text-sm text-slate-500 font-medium mt-2 leading-relaxed">
+              Your {formatCurrency(amountNum)} deposit to account #{selectedAccount?.number} has been recorded
+              and is <strong className="text-slate-700">pending payment confirmation</strong>. Funds are credited
+              to your trading balance once the payment provider confirms them — card deposits usually within
+              minutes, bank transfers 1–3 business days. You can track it under Funding history.
             </p>
           </div>
           <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 max-w-sm mx-auto">
@@ -614,7 +633,7 @@ export default function DepositPage({
               Make Another Deposit
             </button>
             <button
-              onClick={() => showToast('Redirecting to trading...', 'info')}
+              onClick={() => setView?.('dashboard')}
               className="px-6 py-3 rounded-xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-all"
             >
               Go to Trading
