@@ -1,5 +1,5 @@
 import PageHero from './axi/PageHero';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Award, CheckCircle, TrendingUp, ShieldCheck, Trophy, Sparkles, ArrowRight, Zap, CheckCircle2, ChevronRight, DollarSign, Target, BarChart2, Users } from 'lucide-react';
 import { ViewType } from '../types';
@@ -8,22 +8,11 @@ interface LeaderboardTrader {
   rank: number;
   name: string;
   country: string;
-  edgeScore: number;
+  winRate: number;
   roi: string;
-  stage: 'Seed' | 'Incubator' | 'Acceleration' | 'Pro' | 'Pro 500' | 'Master';
+  stage: string;
   fundedAmount: string;
 }
-
-const LEADERBOARD_DATA: LeaderboardTrader[] = [
-  { rank: 1, name: 'Alexandre G.', country: 'France', edgeScore: 94, roi: '+164.5%', stage: 'Master', fundedAmount: '$1,000,000' },
-  { rank: 2, name: 'Sven K.', country: 'Germany', edgeScore: 91, roi: '+128.4%', stage: 'Pro 500', fundedAmount: '$500,000' },
-  { rank: 3, name: 'Yuki T.', country: 'Japan', edgeScore: 88, roi: '+94.2%', stage: 'Pro', fundedAmount: '$200,000' },
-  { rank: 4, name: 'Elena R.', country: 'Spain', edgeScore: 84, roi: '+78.1%', stage: 'Acceleration', fundedAmount: '$100,000' },
-  { rank: 5, name: 'Marcus L.', country: 'United Kingdom', edgeScore: 79, roi: '+62.6%', stage: 'Incubator', fundedAmount: '$50,000' },
-  { rank: 6, name: 'David M.', country: 'Australia', edgeScore: 73, roi: '+48.8%', stage: 'Seed', fundedAmount: '$20,000' },
-  { rank: 7, name: 'Chao W.', country: 'Singapore', edgeScore: 69, roi: '+41.2%', stage: 'Seed', fundedAmount: '$10,000' },
-  { rank: 8, name: 'Fatima Z.', country: 'UAE', edgeScore: 66, roi: '+35.1%', stage: 'Seed', fundedAmount: '$5,000' },
-];
 
 interface AxiSelectViewProps {
   setView?: (view: ViewType) => void;
@@ -63,9 +52,35 @@ export default function AxiSelectView({ setView, openSignUp, showToast }: AxiSel
 
   const currentQualification = getQualificationStage(calculatedEdgeScore);
 
-  const filteredLeaderboard = selectedStageFilter === 'All' 
-    ? LEADERBOARD_DATA 
-    : LEADERBOARD_DATA.filter(t => t.stage === selectedStageFilter);
+  // Real rankings from the backend leaderboard store — the same source the
+  // copy-trading page uses. Empty until compliance-verified traders exist.
+  const [liveTraders, setLiveTraders] = useState<LeaderboardTrader[]>([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(true);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/leaderboard')
+      .then(r => (r.ok ? r.json() : null))
+      .then((j: any) => {
+        if (cancelled) return;
+        const list = Array.isArray(j?.traders) ? j.traders : [];
+        setLiveTraders(list.map((t: any, i: number) => ({
+          rank: Number(t.rank) || i + 1,
+          name: String(t.name || 'Trader'),
+          country: String(t.country || '—'),
+          winRate: Number(t.winRate) || 0,
+          roi: `${Number(t.roiYear) >= 0 ? '+' : ''}${Number(t.roiYear) || 0}%`,
+          stage: String(t.stage || t.badge || 'Funded'),
+          fundedAmount: String(t.allocatedCapitalTotal || '—'),
+        })));
+        setLeaderboardLoading(false);
+      })
+      .catch(() => { if (!cancelled) { setLiveTraders([]); setLeaderboardLoading(false); } });
+    return () => { cancelled = true; };
+  }, []);
+
+  const filteredLeaderboard = selectedStageFilter === 'All'
+    ? liveTraders
+    : liveTraders.filter(t => t.stage === selectedStageFilter);
 
   const STAGES = [
     { name: 'Seed', minScore: 50, funding: 'Up to $20,000', profitShare: '50% Profit Share', requiredEquity: '$500', maxLoss: '10%' },
@@ -342,21 +357,27 @@ export default function AxiSelectView({ setView, openSignUp, showToast }: AxiSel
                   <th className="py-3 px-4">Rank</th>
                   <th className="py-3 px-4">Trader</th>
                   <th className="py-3 px-4">Country</th>
-                  <th className="py-3 px-4 text-center">Edge Score</th>
+                  <th className="py-3 px-4 text-center">Win Rate</th>
                   <th className="py-3 px-4 text-center">ROI</th>
                   <th className="py-3 px-4">Stage</th>
                   <th className="py-3 px-4 text-right">Funded Capital</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-800/60 font-medium">
-                {filteredLeaderboard.map((trader) => (
-                  <tr key={trader.rank} className="hover:bg-neutral-900/50 transition">
+                {leaderboardLoading && (
+                  <tr><td colSpan={7} className="py-10 text-center text-neutral-500">Fetching live Axi Select rankings…</td></tr>
+                )}
+                {!leaderboardLoading && liveTraders.length === 0 && (
+                  <tr><td colSpan={7} className="py-10 text-center text-neutral-400 leading-relaxed">No funded traders are listed yet. Rankings appear only after real, compliance-verified traders are onboarded by the Axi Select team — nothing here is simulated.</td></tr>
+                )}
+                {!leaderboardLoading && filteredLeaderboard.map((trader) => (
+                  <tr key={`${trader.rank}-${trader.name}`} className="hover:bg-neutral-900/50 transition">
                     <td className="py-3.5 px-4 font-mono font-bold">
                       {trader.rank === 1 ? '🥇 #1' : trader.rank === 2 ? '🥈 #2' : trader.rank === 3 ? '🥉 #3' : `#${trader.rank}`}
                     </td>
                     <td className="py-3.5 px-4 font-bold text-white">{trader.name}</td>
                     <td className="py-3.5 px-4 text-neutral-400">{trader.country}</td>
-                    <td className="py-3.5 px-4 text-center font-mono font-bold text-[#F5CE47]">{trader.edgeScore}</td>
+                    <td className="py-3.5 px-4 text-center font-mono font-bold text-[#F5CE47]">{trader.winRate}%</td>
                     <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-400">{trader.roi}</td>
                     <td className="py-3.5 px-4">
                       <span className="bg-neutral-800 text-neutral-200 px-2 py-0.5 rounded text-[11px] font-bold border border-neutral-700">

@@ -663,7 +663,7 @@ export default function AccountsView({
         showToast('Please enter the 6-digit validation code from your authenticator application.', 'error');
         return;
       }
-      showToast('Two-factor security profile successfully calibrated!', 'success');
+      showToast('Authenticator code format accepted — two-factor activation completes after your account is verified.', 'success');
       setWizardStep(6);
     } 
     else if (wizardStep === 6) {

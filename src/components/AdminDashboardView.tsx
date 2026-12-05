@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { adminAuthHeaders } from '../utils/authHeaders';
+import AdminFundingQueue from './AdminFundingQueue';
 import { Users, Mail, DollarSign, Shield, Settings, Send, Eye, Edit, Search, Clock, X, BarChart3, Activity, Globe, RefreshCw, UserPlus, Check } from 'lucide-react';
 
 interface AdminProps {
@@ -21,24 +23,9 @@ const EMAIL_TEMPLATES = [
   { id: 'maintenance', name: 'Maintenance Notice', subject: 'Scheduled Maintenance', body: 'Dear {name},\n\nWe will be performing scheduled maintenance on {date} from {startTime} to {endTime}.\n\nDuring this time, trading may be temporarily unavailable.\n\nBest regards,\nAxiTrades Team' },
 ];
 
-const MOCK_USERS = [
-  { id: '1', name: 'John Doe', email: 'john@example.com', account: '60332182', kyc: 'Verified', balance: 1250.50, joined: '2026-10-15', status: 'Active' },
-  { id: '2', name: 'Jane Smith', email: 'jane@example.com', account: '60332195', kyc: 'Pending', balance: 5000.00, joined: '2026-11-01', status: 'Active' },
-  { id: '3', name: 'Bob Wilson', email: 'bob@example.com', account: '60332210', kyc: 'Not Started', balance: 0.00, joined: '2026-11-20', status: 'Inactive' },
-  { id: '4', name: 'Alice Brown', email: 'alice@example.com', account: '60332225', kyc: 'Verified', balance: 8750.25, joined: '2026-09-28', status: 'Active' },
-  { id: '5', name: 'Charlie Davis', email: 'charlie@example.com', account: '60332240', kyc: 'Rejected', balance: 200.00, joined: '2026-11-10', status: 'Suspended' },
-];
-
 export default function AdminDashboardView({ setView, showToast, transactions = [], updateTransactionStatus, formatCurrency }: AdminProps) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'transactions' | 'emails' | 'settings'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'transactions' | 'emails'>('overview');
   const [searchQuery, setSearchQuery] = useState('');
-  const [systemToggles, setSystemToggles] = useState<Record<string, boolean>>({
-    'Maintenance Mode': false,
-    'Email Notifications': true,
-    'New User Registration': true,
-    'Trading Enabled': true,
-    'KYC Required': false,
-  });
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [emailTemplate, setEmailTemplate] = useState(EMAIL_TEMPLATES[0]);
   const [emailRecipient, setEmailRecipient] = useState('');
@@ -48,6 +35,42 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
   const [emailLog, setEmailLog] = useState<any[]>([]);
 
   const fmt = formatCurrency || ((a: number) => `$${a.toLocaleString()}`);
+
+  // Real client records from the admin API — never seeded or mocked.
+  const [users, setUsers] = useState<any[]>([]);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const fetchUsers = async () => {
+    setUsersLoading(true);
+    try {
+      const res = await fetch('/api/users', { headers: await adminAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) throw new Error(data.error || 'Unable to load users');
+      const list = (Array.isArray(data.users) ? data.users : []).map((u: any) => {
+        const kycRaw = String(u.kycStatus || u.kyc || '').toUpperCase();
+        const kyc = kycRaw.includes('APPROV') || kycRaw.includes('VERIF') ? 'Verified'
+          : kycRaw.includes('REJECT') ? 'Rejected'
+          : kycRaw.includes('PEND') || kycRaw.includes('REVIEW') ? 'Pending' : 'Not Started';
+        const statusRaw = String(u.status || 'active').toLowerCase();
+        const status = statusRaw.includes('suspend') || statusRaw.includes('block') ? 'Suspended' : 'Active';
+        const email = String(u.email || '');
+        return {
+          id: String(u.id || email),
+          name: String(u.name || u.displayName || email.split('@')[0] || 'Client'),
+          email,
+          account: String(u.account || (String(u.id || '').replace(/\D/g, '').slice(-7) || '—')),
+          kyc,
+          balance: Number(u.balance) || 0,
+          status,
+        };
+      });
+      setUsers(list);
+    } catch (err: any) {
+      showToast(err?.message || 'Unable to load users.', 'error');
+    } finally {
+      setUsersLoading(false);
+    }
+  };
+  useEffect(() => { void fetchUsers(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   const handleSendEmail = async () => {
     if (!emailRecipient.trim()) { showToast('Please enter a recipient email', 'error'); return; }
@@ -82,14 +105,13 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
     setEmailBody(template.body);
   };
 
-  const filteredUsers = MOCK_USERS.filter(u => u.name.toLowerCase().includes(searchQuery.toLowerCase()) || u.email.toLowerCase().includes(searchQuery.toLowerCase()) || u.account.includes(searchQuery));
+  const filteredUsers = users.filter(u => u.name.toLowerCase().includes(searchQuery.toLowerCase()) || u.email.toLowerCase().includes(searchQuery.toLowerCase()) || u.account.includes(searchQuery));
 
   const tabs = [
     { key: 'overview' as const, label: 'Overview', icon: <BarChart3 className="w-4 h-4" /> },
     { key: 'users' as const, label: 'Users', icon: <Users className="w-4 h-4" /> },
     { key: 'transactions' as const, label: 'Transactions', icon: <DollarSign className="w-4 h-4" /> },
     { key: 'emails' as const, label: 'Email Center', icon: <Mail className="w-4 h-4" /> },
-    { key: 'settings' as const, label: 'Settings', icon: <Settings className="w-4 h-4" /> },
   ];
 
   return (
@@ -126,12 +148,13 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
           <motion.div key={activeTab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
             {activeTab === 'overview' && (
               <div className="space-y-6">
+                <AdminFundingQueue showToast={showToast} />
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   {[
-                    { label: 'Total Users', value: MOCK_USERS.length, icon: <Users className="w-5 h-5" />, color: 'bg-blue-100 text-blue-600' },
-                    { label: 'Active Users', value: MOCK_USERS.filter(u => u.status === 'Active').length, icon: <Activity className="w-5 h-5" />, color: 'bg-emerald-100 text-emerald-600' },
-                    { label: 'Pending KYC', value: MOCK_USERS.filter(u => u.kyc === 'Pending').length, icon: <Clock className="w-5 h-5" />, color: 'bg-amber-100 text-amber-600' },
-                    { label: 'Total Balance', value: fmt(MOCK_USERS.reduce((s, u) => s + u.balance, 0)), icon: <DollarSign className="w-5 h-5" />, color: 'bg-purple-100 text-purple-600' },
+                    { label: 'Total Users', value: users.length, icon: <Users className="w-5 h-5" />, color: 'bg-blue-100 text-blue-600' },
+                    { label: 'Active Users', value: users.filter(u => u.status === 'Active').length, icon: <Activity className="w-5 h-5" />, color: 'bg-emerald-100 text-emerald-600' },
+                    { label: 'Pending KYC', value: users.filter(u => u.kyc === 'Pending').length, icon: <Clock className="w-5 h-5" />, color: 'bg-amber-100 text-amber-600' },
+                    { label: 'Total Balance', value: fmt(users.reduce((s, u) => s + u.balance, 0)), icon: <DollarSign className="w-5 h-5" />, color: 'bg-purple-100 text-purple-600' },
                   ].map(stat => (
                     <div key={stat.label} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
                       <div className="flex items-center justify-between">
@@ -149,7 +172,13 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
                   <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
                     <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight mb-4">Recent Users</h3>
                     <div className="space-y-3">
-                      {MOCK_USERS.slice(0, 4).map(u => (
+                      {!usersLoading && users.length === 0 && (
+                        <p className="text-xs text-slate-400 py-4 text-center">No client accounts exist yet.</p>
+                      )}
+                      {usersLoading && (
+                        <p className="text-xs text-slate-400 py-4 text-center">Loading real client records…</p>
+                      )}
+                      {users.slice(0, 4).map(u => (
                         <div key={u.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
                           <div className="flex items-center gap-3">
                             <div className="w-8 h-8 rounded-full bg-[#E3000F]/10 flex items-center justify-center text-[#E3000F] font-bold text-xs">{u.name.charAt(0)}</div>
@@ -171,9 +200,9 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
                         { label: 'Send Email', icon: <Mail className="w-4 h-4" />, tab: 'emails' },
                         { label: 'Manage Users', icon: <Users className="w-4 h-4" />, tab: 'users' },
                         { label: 'Review Transactions', icon: <DollarSign className="w-4 h-4" />, tab: 'transactions' },
-                        { label: 'System Settings', icon: <Settings className="w-4 h-4" />, tab: 'settings' },
+                        { label: 'Reload Users', icon: <RefreshCw className="w-4 h-4" />, tab: 'users' },
                       ].map(action => (
-                        <button key={action.label} onClick={() => setActiveTab(action.tab as any)} className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors text-sm font-bold text-slate-700">
+                        <button key={action.label} onClick={() => { setActiveTab(action.tab as any); if (action.label === 'Reload Users') void fetchUsers(); }} className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors text-sm font-bold text-slate-700">
                           {action.icon} {action.label}
                         </button>
                       ))}
@@ -204,7 +233,13 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredUsers.map(u => (
+                      {usersLoading && (
+                        <tr><td colSpan={6} className="text-center py-10 text-slate-400 font-medium">Loading real client records…</td></tr>
+                      )}
+                      {!usersLoading && users.length === 0 && (
+                        <tr><td colSpan={6} className="text-center py-10 text-slate-400 font-medium">No client accounts exist yet.</td></tr>
+                      )}
+                      {!usersLoading && filteredUsers.map(u => (
                         <tr key={u.id} className="border-b border-slate-100 hover:bg-slate-50/50">
                           <td className="px-4 py-3">
                             <div>
@@ -223,7 +258,6 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-1">
                               <button onClick={() => setSelectedUser(u)} className="p-1.5 rounded-lg hover:bg-slate-200 transition-colors text-slate-500"><Eye className="w-4 h-4" /></button>
-                              <button onClick={() => showToast(`Editing ${u.name}`, 'info')} className="p-1.5 rounded-lg hover:bg-slate-200 transition-colors text-slate-500"><Edit className="w-4 h-4" /></button>
                               <button onClick={() => { setEmailRecipient(u.email); setActiveTab('emails'); }} className="p-1.5 rounded-lg hover:bg-slate-200 transition-colors text-slate-500"><Mail className="w-4 h-4" /></button>
                             </div>
                           </td>
@@ -352,54 +386,7 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
               </div>
             )}
 
-            {activeTab === 'settings' && (
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
-                <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">System Settings</h3>
-                <div className="space-y-4">
-                  {[
-                    { label: 'Maintenance Mode', desc: 'Put the platform in maintenance mode', icon: <Globe className="w-4 h-4" /> },
-                    { label: 'Email Notifications', desc: 'Send system-wide email notifications', icon: <Mail className="w-4 h-4" /> },
-                    { label: 'New User Registration', desc: 'Allow new user signups', icon: <UserPlus className="w-4 h-4" /> },
-                    { label: 'Trading Enabled', desc: 'Allow trading on all accounts', icon: <Activity className="w-4 h-4" /> },
-                    { label: 'KYC Required', desc: 'Require KYC before trading', icon: <Shield className="w-4 h-4" /> },
-                  ].map(setting => (
-                    <div key={setting.label} className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-200">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-slate-200 flex items-center justify-center text-slate-500">{setting.icon}</div>
-                        <div>
-                          <p className="font-bold text-slate-900 text-sm">{setting.label}</p>
-                          <p className="text-xs text-slate-500">{setting.desc}</p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        aria-label={`Toggle ${setting.label}`}
-                        aria-pressed={!!systemToggles[setting.label]}
-                        onClick={() => {
-                          const next = !systemToggles[setting.label];
-                          setSystemToggles(previous => ({ ...previous, [setting.label]: next }));
-                          showToast(`${setting.label} ${next ? 'enabled' : 'disabled'}.`, 'success');
-                        }}
-                        className={`relative w-11 h-6 rounded-full transition-colors ${systemToggles[setting.label] ? 'bg-emerald-500' : 'bg-slate-300'}`}
-                      >
-                        <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${systemToggles[setting.label] ? 'translate-x-5' : 'translate-x-0'}`} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <div className="pt-4 border-t border-slate-200">
-                  <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Environment Variables (Render)</h4>
-                  <div className="bg-slate-900 rounded-xl p-4 font-mono text-xs text-green-400 space-y-1">
-                    <p>DATABASE_URL=postgresql://...</p>
-                    <p>NODE_ENV=production</p>
-                    <p>PORT=8080</p>
-                    <p>APP_URL=https://www.axitrades.com</p>
-                    <p>RESEND_API_KEY=re_...</p>
-                    <p>RESEND_FROM_EMAIL=no-reply@axitrades.com</p>
-                  </div>
-                </div>
-              </div>
-            )}
+
           </motion.div>
         </AnimatePresence>
       </div>

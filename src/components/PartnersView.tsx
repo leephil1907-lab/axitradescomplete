@@ -83,7 +83,23 @@ export default function PartnersView({ setView, showToast, openSignUp }: Partner
       createdAt: new Date().toISOString()
     };
 
-    // 1. Save to local storage for administrative dashboard review
+    // 1. Persist server-side FIRST — the application only succeeds when the
+    // backend has actually recorded it for the partnerships desk.
+    try {
+      const res = await fetch('/api/partners/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(applicationData),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) throw new Error(data.error || 'The application could not be submitted.');
+    } catch (err: any) {
+      setIsSubmitting(false);
+      showToast(err?.message || 'The application could not be submitted — please try again.', 'error');
+      return;
+    }
+
+    // 2. Local mirror for the applicant's own records.
     try {
       const existing = JSON.parse(safeStorage.getItem('axi_partner_applications') || '[]');
       existing.unshift(applicationData);

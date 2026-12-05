@@ -2205,6 +2205,48 @@ app.post('/api/transactions/update-status', requireAdmin, (req, res) => {
 });
 
 // ----------------------------------------------------
+// --------------------------------------------------
+// SUPPORT TICKETS (real persistence for the public support form)
+// --------------------------------------------------
+let appSupportTicketsStore: any[] = readDataFile('supportTickets.json', []);
+
+app.post('/api/support/tickets', (req, res) => {
+  const body = req.body || {};
+  const email = String(body.email || '').trim().toLowerCase();
+  const message = String(body.message || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, error: 'A valid email address is required.' });
+  }
+  if (!message) {
+    return res.status(400).json({ success: false, error: 'Please describe your issue.' });
+  }
+  if (hitRateLimit(`support-ip:${clientIp(req)}`, 10, 900000)) {
+    return res.status(429).json({ success: false, error: 'Too many tickets from this network — please try again later.' });
+  }
+  const ticket = {
+    ...body,
+    email,
+    message,
+    id: String(body.ticketId || `AXI-SR-${Math.floor(100000 + Math.random() * 900000)}`),
+    status: 'Open',
+    createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC',
+  };
+  appSupportTicketsStore.unshift(ticket);
+  writeDataFile('supportTickets.json', appSupportTicketsStore);
+  notifyTelegram('SUPPORT_TICKET', {
+    'Ticket': ticket.id,
+    'Name': String(body.name || 'Visitor'),
+    'Email': email,
+    'Topic': String(body.topic || 'General'),
+    'Priority': String(body.priority || 'Normal'),
+  });
+  return res.json({ success: true, ticket });
+});
+
+app.get('/api/support/tickets', requireAdmin, (_req, res) => {
+  res.json({ success: true, tickets: appSupportTicketsStore });
+});
+
 // PARTNERS, VPS, & PROMO APPLICATIONS API
 // ----------------------------------------------------
 

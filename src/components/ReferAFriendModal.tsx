@@ -80,7 +80,7 @@ export default function ReferAFriendModal({
     setTimeout(() => setCopied(false), 2500);
   };
 
-  const handleSendInvite = (e: React.FormEvent) => {
+  const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!friendEmail || !friendEmail.includes('@')) {
       if (showToast) showToast('Please enter a valid email address.', 'error');
@@ -89,29 +89,48 @@ export default function ReferAFriendModal({
 
     setIsSending(true);
 
-    setTimeout(() => {
-      const newInvite: ReferralInvite = {
-        id: `REF-${Math.random().toString(36).substring(2, 9).toUpperCase()}`,
-        email: friendEmail.trim(),
-        name: friendName.trim() || friendEmail.split('@')[0],
-        status: 'Invited',
-        reward: 100,
-        sentAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-        refCode: referralCode,
-        claimed: false
-      };
-
-      onAddInvite(newInvite);
+    // The invitation is only reported as sent when the email service accepts it.
+    try {
+      const res = await fetch('/api/email/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipientEmail: friendEmail.trim(),
+          recipientName: friendName.trim() || friendEmail.split('@')[0],
+          type: 'Custom',
+          subject: `${user?.displayName || 'Axi'} invited you to trade with Axi`,
+          customBody: `Hi ${friendName.trim() || friendEmail.split('@')[0]},\n\n${user?.displayName || 'An Axi client'} invited you to join Axi Trading.\n\nUse their referral link to register:\n${referralUrl}\n\nBest regards,\nAxiTrades Team`,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) throw new Error(data.error || 'Email delivery was not accepted.');
+    } catch (err: any) {
       setIsSending(false);
-      setFriendEmail('');
-      setFriendName('');
-      
-      if (showToast) {
-        showToast(`🎁 Referral invitation sent to ${newInvite.email}! $100 reward pending registration.`, 'success');
-      }
+      if (showToast) showToast(err?.message || 'The invitation could not be sent — please try again.', 'error');
+      return;
+    }
 
-      setActiveTab('tracker');
-    }, 800);
+    const newInvite: ReferralInvite = {
+      id: `REF-${Math.random().toString(36).substring(2, 9).toUpperCase()}`,
+      email: friendEmail.trim(),
+      name: friendName.trim() || friendEmail.split('@')[0],
+      status: 'Invited',
+      reward: 100,
+      sentAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+      refCode: referralCode,
+      claimed: false
+    };
+
+    onAddInvite(newInvite);
+    setIsSending(false);
+    setFriendEmail('');
+    setFriendName('');
+
+    if (showToast) {
+      showToast(`Referral invitation emailed to ${newInvite.email}!`, 'success');
+    }
+
+    setActiveTab('tracker');
   };
 
   // Metrics summary

@@ -193,7 +193,7 @@ export default function SupportView({ showToast, openVoiceModal }: SupportProps)
     return matchesSearch && matchesCategory;
   });
 
-  const handleTicketSubmit = (e: React.FormEvent) => {
+  const handleTicketSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ticketData.name || !ticketData.email || !ticketData.message) {
       showToast('Please fill out all required ticket fields.', 'error');
@@ -201,10 +201,25 @@ export default function SupportView({ showToast, openVoiceModal }: SupportProps)
     }
 
     setSubmittingTicket(true);
-    setTimeout(() => {
-      const ticketId = `AXI-SR-${Math.floor(100000 + Math.random() * 900000)}`;
+    const ticketId = `AXI-SR-${Math.floor(100000 + Math.random() * 900000)}`;
+    // Submit through the server's notification channel and only report success
+    // when the backend confirms delivery — never a simulated "ticket created".
+    try {
+      const res = await fetch('/api/support/tickets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ticketId,
+          name: ticketData.name,
+          email: ticketData.email,
+          topic: ticketData.topic,
+          priority: ticketData.priority,
+          message: ticketData.message,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success !== true) throw new Error(data.error || 'not accepted');
       setGeneratedTicketId(ticketId);
-      setSubmittingTicket(false);
       setTicketData({
         name: '',
         email: '',
@@ -212,8 +227,12 @@ export default function SupportView({ showToast, openVoiceModal }: SupportProps)
         priority: 'Normal',
         message: ''
       });
-      showToast(`Support Ticket ${ticketId} created. We will contact you shortly!`, 'success');
-    }, 1500);
+      showToast(`Support Ticket ${ticketId} submitted to the Axi support team.`, 'success');
+    } catch {
+      showToast('Could not submit your ticket right now — please try again shortly.', 'error');
+    } finally {
+      setSubmittingTicket(false);
+    }
   };
 
   const toggleFaq = (id: string) => {
