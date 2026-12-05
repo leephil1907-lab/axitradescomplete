@@ -52,6 +52,7 @@ const NAV_ITEMS: NavItem[] = [
     children: [
       { label: 'Account types', view: 'accounts', desc: 'Standard, Pro and Elite' },
       { label: 'Axi Select', view: 'select', desc: 'Up to $1M funded capital' },
+      { label: 'Copy Trading', view: 'copy_trading', desc: 'Follow verified strategies' },
       { label: 'Log in', view: 'login', desc: 'Access your trading account' },
     ]},
   { label: 'Funds', view: 'funds', kicker: 'FUNDS',

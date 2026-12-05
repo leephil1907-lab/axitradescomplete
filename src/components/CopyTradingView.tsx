@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TRADING_PLATFORMS } from '../config/tradingPlatforms';
+import { Users, ShieldCheck, TrendingUp, ArrowRight, Layers, Loader2 } from 'lucide-react';
 
 type Trader = {
   id: string;
@@ -7,69 +8,220 @@ type Trader = {
   strategy: string;
   risk: string;
   performance?: number;
-  verified: boolean;
+  copiers?: number;
+  rank?: number;
 };
 
-export default function CopyTradingView() {
+/**
+ * Public Copy Trading landing page.
+ * Provider data comes from the production /api/leaderboard endpoint only —
+ * when it returns nothing we show an honest empty state, never fabricated performance.
+ */
+export default function CopyTradingView({ setView }: { setView?: (view: string) => void }) {
   const [linkedPlatform, setLinkedPlatform] = useState<'MT4' | 'MT5' | null>(null);
   const [selectedTrader, setSelectedTrader] = useState<Trader | null>(null);
+  const [traders, setTraders] = useState<Trader[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const traders = useMemo<Trader[]>(() => [], []);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/leaderboard')
+      .then(r => (r.ok ? r.json() : null))
+      .then((j: any) => {
+        if (cancelled) return;
+        const list: any[] = Array.isArray(j?.traders) ? j.traders : [];
+        setTraders(
+          list.map(t => ({
+            id: String(t.id ?? t.rank ?? ''),
+            name: String(t.name ?? 'Strategy provider'),
+            strategy: String(t.strategy ?? t.assetFocus ?? 'Multi-asset strategy'),
+            risk: typeof t.riskScore === 'number' ? `${t.riskScore}/10` : '—',
+            performance: typeof t.roiYear === 'number' ? t.roiYear : undefined,
+            copiers: typeof t.copiers === 'number' ? t.copiers : undefined,
+            rank: typeof t.rank === 'number' ? t.rank : undefined,
+          }))
+        );
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTraders([]);
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const platform = linkedPlatform === 'MT4' ? TRADING_PLATFORMS.mt4 : linkedPlatform === 'MT5' ? TRADING_PLATFORMS.mt5 : null;
 
-  return (
-    <section className="space-y-6">
-      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/50">Copy Trading</p>
-            <h2 className="mt-2 text-2xl font-semibold text-white">Follow verified strategies</h2>
-            <p className="mt-2 max-w-2xl text-sm text-white/60">
-              Connect an MT4 or MT5 account before copying trades. Performance and trader profiles are shown only when backed by a real trading-provider integration.
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={() => setLinkedPlatform('MT4')} className={`rounded-lg px-4 py-2 text-sm font-semibold ${linkedPlatform === 'MT4' ? 'bg-white text-black' : 'border border-white/15 text-white'}`}>Link MT4</button>
-            <button onClick={() => setLinkedPlatform('MT5')} className={`rounded-lg px-4 py-2 text-sm font-semibold ${linkedPlatform === 'MT5' ? 'bg-white text-black' : 'border border-white/15 text-white'}`}>Link MT5</button>
-          </div>
-        </div>
-      </div>
+  const steps = [
+    { n: '01', title: 'Link your account', body: 'Connect a real MT4 or MT5 trading account — copying never starts before a provider is linked.' },
+    { n: '02', title: 'Choose a provider', body: 'Compare verified strategy profiles, risk scores and drawdown before you commit.' },
+    { n: '03', title: 'Allocate & track', body: 'Set your allocation, mirror trades as they execute, and pause any time from your dashboard.' },
+  ];
 
-      {platform && (
-        <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-          <div className="flex items-center justify-between gap-4">
+  const faqs = [
+    { q: 'Do I need an account to browse providers?', a: 'Browsing is open. Linking a platform and allocating to a provider requires a logged-in trading account.' },
+    { q: 'Where does performance data come from?', a: 'Every profile is loaded from the live leaderboard service. If the service has no providers, this page shows an empty state instead of numbers.' },
+    { q: 'Can I stop copying?', a: 'Yes. Allocations can be reviewed and stopped from the copy-trading panel in your dashboard at any time.' },
+  ];
+
+  return (
+    <div className="bg-[#0B0D14] min-h-screen text-white">
+      {/* Hero */}
+      <section className="home-shell pt-12 md:pt-16 pb-10">
+        <span className="inline-block text-[#E3000F] bg-[#E3000F]/15 border border-[#E3000F]/30 text-[11px] font-black tracking-[0.18em] uppercase px-3 py-1.5 rounded-full">Copy trading</span>
+        <h1 className="mt-4 text-3xl md:text-5xl font-medium tracking-tight">Follow verified strategies</h1>
+        <p className="mt-4 max-w-2xl text-sm md:text-base text-white/70 leading-7">
+          Connect an MT4 or MT5 account, pick a provider from the live leaderboard and mirror their trades with your own risk limits. Performance is shown only when it comes from the real trading service.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => document.getElementById('copy-platforms')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+            className="bg-[#E3000F] hover:bg-red-600 text-white px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer"
+          >
+            Link your platform
+          </button>
+          <button
+            type="button"
+            onClick={() => document.getElementById('copy-providers')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="border border-white/25 hover:border-white/60 text-white px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer"
+          >
+            Browse providers
+          </button>
+        </div>
+
+        {/* Stat strip — live count from the leaderboard service */}
+        <dl className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="rounded-2xl bg-white/5 border border-white/10 p-5">
+            <dt className="text-[10px] font-black uppercase tracking-widest text-white/50 flex items-center gap-2"><Users className="h-3.5 w-3.5" aria-hidden="true" /> Live providers</dt>
+            <dd className="mt-2 text-2xl font-black">{loading ? '…' : String(traders.length)}</dd>
+          </div>
+          <div className="rounded-2xl bg-white/5 border border-white/10 p-5">
+            <dt className="text-[10px] font-black uppercase tracking-widest text-white/50 flex items-center gap-2"><Layers className="h-3.5 w-3.5" aria-hidden="true" /> Platforms</dt>
+            <dd className="mt-2 text-2xl font-black">MT4 &amp; MT5</dd>
+          </div>
+          <div className="rounded-2xl bg-white/5 border border-white/10 p-5">
+            <dt className="text-[10px] font-black uppercase tracking-widest text-white/50 flex items-center gap-2"><ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" /> Execution model</dt>
+            <dd className="mt-2 text-2xl font-black">Mirror</dd>
+          </div>
+        </dl>
+      </section>
+
+      {/* How it works */}
+      <section className="home-shell pb-10">
+        <h2 className="text-lg md:text-xl font-black uppercase tracking-wide">How copying works</h2>
+        <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+          {steps.map(step => (
+            <div key={step.n} className="rounded-2xl bg-white/5 border border-white/10 p-5">
+              <span className="text-[#E3000F] text-xs font-black tracking-widest">{step.n}</span>
+              <p className="mt-2 text-sm font-black uppercase tracking-wide">{step.title}</p>
+              <p className="mt-2 text-xs text-white/60 leading-5">{step.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Platform linking */}
+      <section id="copy-platforms" className="home-shell pb-10 scroll-mt-28">
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div>
-              <p className="text-sm font-medium text-white">{platform.name} selected</p>
-              <p className="mt-1 text-xs text-white/50">The account must be connected to a real supported provider before copying can be activated.</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/50">Step 1</p>
+              <h2 className="mt-2 text-xl font-semibold">Link your trading platform</h2>
+              <p className="mt-2 max-w-2xl text-sm text-white/60">
+                Connect an MT4 or MT5 account before copying trades. The account must be connected to a real supported provider before copying can be activated.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => setLinkedPlatform('MT4')} className={`rounded-lg px-4 py-2 text-sm font-semibold cursor-pointer ${linkedPlatform === 'MT4' ? 'bg-white text-black' : 'border border-white/15 text-white'}`}>Link MT4</button>
+              <button onClick={() => setLinkedPlatform('MT5')} className={`rounded-lg px-4 py-2 text-sm font-semibold cursor-pointer ${linkedPlatform === 'MT5' ? 'bg-white text-black' : 'border border-white/15 text-white'}`}>Link MT5</button>
             </div>
           </div>
         </div>
-      )}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {traders.length === 0 ? (
-          <div className="md:col-span-2 xl:col-span-3 rounded-2xl border border-dashed border-white/15 p-10 text-center">
-            <p className="text-sm font-semibold text-white">No live copy-trading providers available</p>
-            <p className="mt-2 text-sm text-white/50">Trader profiles will appear here when the production copy-trading provider is connected. No fabricated performance data is displayed.</p>
+        {platform && (
+          <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium text-white">{platform.name} selected</p>
+                <p className="mt-1 text-xs text-white/50">Sign in through your dashboard to finish connecting this account to a provider.</p>
+              </div>
+            </div>
           </div>
-        ) : traders.map((trader) => (
-          <button key={trader.id} onClick={() => setSelectedTrader(trader)} className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-left transition hover:border-white/25">
-            <div className="flex items-center justify-between"><span className="font-semibold text-white">{trader.name}</span><span className="text-xs text-white/50">{trader.verified ? 'Verified' : 'Unverified'}</span></div>
-            <p className="mt-2 text-sm text-white/55">{trader.strategy}</p>
-            <p className="mt-4 text-xs text-white/45">Risk: {trader.risk}</p>
-            {typeof trader.performance === 'number' && <p className="mt-1 text-sm text-white">Performance: {trader.performance}%</p>}
-          </button>
-        ))}
-      </div>
+        )}
+      </section>
 
-      {selectedTrader && (
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-          <p className="font-semibold text-white">{selectedTrader.name}</p>
-          <p className="mt-2 text-sm text-white/60">Review the provider's live risk and performance information before enabling copying.</p>
-          <button onClick={() => setSelectedTrader(null)} className="mt-4 rounded-lg border border-white/15 px-4 py-2 text-sm text-white">Close</button>
+      {/* Providers */}
+      <section id="copy-providers" className="home-shell pb-12 scroll-mt-28">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg md:text-xl font-black uppercase tracking-wide">Strategy providers</h2>
+            <p className="mt-1 text-xs text-white/50">Loaded live from the leaderboard service — no synthetic performance.</p>
+          </div>
+          <span className="text-[11px] font-black uppercase tracking-widest text-white/40 flex items-center gap-2">
+            <TrendingUp className="h-4 w-4" aria-hidden="true" /> {loading ? 'Loading' : `${traders.length} live`}
+          </span>
         </div>
-      )}
-    </section>
+
+        <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {loading ? (
+            <div className="md:col-span-2 xl:col-span-3 rounded-2xl border border-dashed border-white/15 p-10 text-center text-white/60 flex items-center justify-center gap-3">
+              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Loading live providers…
+            </div>
+          ) : traders.length === 0 ? (
+            <div className="md:col-span-2 xl:col-span-3 rounded-2xl border border-dashed border-white/15 p-10 text-center">
+              <p className="text-sm font-semibold text-white">No live copy-trading providers available</p>
+              <p className="mt-2 text-sm text-white/50">Trader profiles will appear here when the production copy-trading provider is connected. No fabricated performance data is displayed.</p>
+            </div>
+          ) : traders.map((trader) => (
+            <button key={trader.id} onClick={() => setSelectedTrader(trader)} className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-left transition hover:border-white/25 cursor-pointer">
+              <div className="flex items-center justify-between gap-4">
+                <span className="font-semibold text-white">{trader.name}</span>
+                <span className="text-xs text-white/50">{typeof trader.rank === 'number' ? `#${trader.rank}` : 'Live'}</span>
+              </div>
+              <p className="mt-2 text-sm text-white/55">{trader.strategy}</p>
+              <p className="mt-4 text-xs text-white/45">Risk score: {trader.risk}</p>
+              {typeof trader.performance === 'number' && <p className="mt-1 text-sm text-white">ROI (year): {trader.performance}%</p>}
+              {typeof trader.copiers === 'number' && <p className="mt-1 text-xs text-white/45">{trader.copiers} copier{trader.copiers === 1 ? '' : 's'}</p>}
+            </button>
+          ))}
+        </div>
+
+        {selectedTrader && (
+          <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+            <div className="flex items-center justify-between gap-4">
+              <p className="font-semibold text-white">{selectedTrader.name}</p>
+              <button onClick={() => setSelectedTrader(null)} className="rounded-lg border border-white/15 px-4 py-2 text-sm text-white cursor-pointer">Close</button>
+            </div>
+            <p className="mt-2 text-sm text-white/60">{selectedTrader.strategy} · Risk {selectedTrader.risk}{typeof selectedTrader.performance === 'number' ? ` · ROI ${selectedTrader.performance}%` : ''}</p>
+            <p className="mt-3 text-sm text-white/60">Review the provider's live risk and performance information in your dashboard before enabling copying.</p>
+          </div>
+        )}
+      </section>
+
+      {/* FAQ */}
+      <section className="home-shell pb-16">
+        <h2 className="text-lg md:text-xl font-black uppercase tracking-wide">Questions</h2>
+        <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+          {faqs.map(item => (
+            <div key={item.q} className="rounded-2xl bg-white/5 border border-white/10 p-5">
+              <p className="text-sm font-black">{item.q}</p>
+              <p className="mt-2 text-xs text-white/60 leading-5">{item.a}</p>
+            </div>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setView?.('accounts')}
+          className="mt-8 inline-flex items-center gap-2 text-sm font-black uppercase tracking-wider text-[#E3000F] hover:gap-3 transition-all cursor-pointer"
+        >
+          Open an account to start copying <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </section>
+    </div>
   );
 }

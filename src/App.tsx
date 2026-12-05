@@ -36,6 +36,7 @@ import ForgotPasswordModal from './components/ForgotPasswordModal';
 import WhatsAppChatButton from './components/WhatsAppChatButton';
 import CommandMenu from './components/CommandMenu';
 import EmailActionPage from './components/EmailActionPage';
+import CopyTradingView from './components/CopyTradingView';
 import { usePostgresData } from './hooks/usePostgresData';
 import { liveMarketFeed } from './services/liveMarketFeed';
 import { DEFAULT_MARKET_QUOTES } from './data';
@@ -188,6 +189,8 @@ function App() {
         return <LegalView showToast={showToast} />;
       case 'select':
         return <AxiSelectView setView={setView} openSignUp={openSignUp} showToast={showToast} />;
+      case 'copy_trading':
+        return <CopyTradingView setView={setView} />;
       case 'promotions':
         return <PromotionsView setView={setView} showToast={showToast} openSignUp={openSignUp} openQuickDeposit={() => setView('deposit')} />;
       case 'forex_vps':

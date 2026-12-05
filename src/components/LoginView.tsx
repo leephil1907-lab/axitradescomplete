@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff, AlertCircle, ArrowRight } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, ArrowRight, Check } from 'lucide-react';
 import AxiLogo from './AxiLogo';
 
 interface LoginViewProps {
@@ -73,10 +73,38 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
   };
 
   return (
-    <div className="min-h-screen bg-white flex items-center justify-center py-10 px-4">
+    <div className="min-h-screen bg-white flex">
+      {/* Left marketing panel — desktop split, per the design sheet */}
+      <aside className="hidden lg:flex lg:w-[46%] flex-col justify-between bg-[#0B0D14] text-white p-10 xl:p-14 relative overflow-hidden">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-[#E3000F]/25 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -left-24 bottom-10 h-72 w-72 rounded-full bg-[#E3000F]/10 blur-3xl" />
+        <button onClick={() => setView('home')} className="relative inline-flex self-start" aria-label="Axi home">
+          <span className="inline-flex items-center bg-[#0C0C0D] rounded-xl px-4 py-3"><AxiLogo variant="white" size="lg" /></span>
+        </button>
+        <div className="relative">
+          <span className="text-[11px] font-black uppercase tracking-[0.2em] text-[#E3000F]">Client login</span>
+          <h2 className="mt-4 text-4xl xl:text-5xl font-medium tracking-tight leading-[1.08]">Trade Smarter.<br />Grow Faster.</h2>
+          <ul className="mt-8 space-y-4 max-w-md">
+            {[
+              'Trade forex, indices, commodities, shares and crypto from one account',
+              'Fund with cards, bank wire, e-wallets or crypto — 0% broker fees',
+              'Track balances, positions and funding history in one dashboard',
+            ].map(point => (
+              <li key={point} className="flex items-start gap-3 text-sm text-white/75 leading-6">
+                <span className="mt-0.5 inline-grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#E3000F]/20 text-[#E3000F]"><Check className="h-3.5 w-3.5" aria-hidden="true" /></span>
+                {point}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <p className="relative text-xs text-white/45 leading-6">Demo and live accounts are available. Live trading and withdrawals require a verified, funded account.</p>
+      </aside>
+
+      {/* Right: form column — the login contract itself is unchanged */}
+      <main className="flex-1 flex items-center justify-center py-10 px-4">
       <div className="w-full max-w-[27rem]">
         <div className="text-center mb-7">
-          <button onClick={() => setView('home')} className="inline-block" aria-label="Axi home">
+          <button onClick={() => setView('home')} className="inline-block lg:hidden" aria-label="Axi home">
             <span className="inline-flex items-center bg-[#0C0C0D] rounded-xl px-4 py-3"><AxiLogo variant="white" size="lg" /></span>
           </button>
           <h1 className="mt-6 text-[1.75rem] font-medium text-[#16161A] tracking-tight">Log in</h1>
@@ -188,6 +216,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
           </button>
         </p>
       </div>
+      </main>
     </div>
   );
 }
