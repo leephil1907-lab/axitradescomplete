@@ -167,13 +167,13 @@ function App() {
       case 'trading':
         return <MarketsView quotes={quotes} setQuotes={setQuotes} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} showToast={showToast} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} closedPositions={closedPositions} setClosedPositions={setClosedPositions} priceAlerts={priceAlerts} setPriceAlerts={setPriceAlerts} setView={setView} user={user} />;
       case 'platforms':
-        return <PlatformsView onViewMarkets={() => setView('markets')} />;
+        return <PlatformsView onViewMarkets={() => setView('markets')} setView={setView} />;
       case 'accounts':
         return <AccountsView showToast={showToast} openSignUp={openSignUp} signUpStep={signUpStep} setSignUpStep={setSignUpStep} signupCountry={signupCountry} setView={setView} user={user} balance={balance} liveBalance={liveBalance} />;
       case 'funds':
         return <FundsView balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} transactions={transactions} setTransactions={setTransactions} addTransaction={addTransaction} updateTransactionStatus={updateTransactionStatus} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
       case 'tools':
-        return <ToolsView quotes={quotes} showToast={showToast} />;
+        return <ToolsView quotes={quotes} showToast={showToast} setView={setView} />;
       case 'academy':
         return <AcademyView setView={setView} showToast={showToast} />;
       case 'partners':

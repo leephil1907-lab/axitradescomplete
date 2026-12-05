@@ -7,8 +7,37 @@ import { authHeaders } from '../utils/authHeaders';
 import RechartsCandlestickChart from './RechartsCandlestickChart';
 import TradingViewWidget from './TradingViewWidget';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, Bell, AlertTriangle, X, Plus, ShieldAlert, ShieldCheck, CheckCircle2, RefreshCw, Zap, ArrowRight, CreditCard, Lock, Info, AlertOctagon, Send, ArrowLeftRight, Repeat, TrendingUp, TrendingDown, DollarSign, Wallet, PlayCircle, Sparkles } from 'lucide-react';
+import { Search, Bell, AlertTriangle, X, Plus, ShieldAlert, ShieldCheck, CheckCircle2, RefreshCw, Zap, ArrowRight, CreditCard, Lock, Info, AlertOctagon, Send, ArrowLeftRight, Repeat, TrendingUp, TrendingDown, DollarSign, Wallet, PlayCircle, Sparkles, Gem, Building2, Cpu, Activity } from 'lucide-react';
 import { LineChart, Line, ResponsiveContainer, YAxis } from 'recharts';
+
+/** Real history sparkline for the marketing overview (uses q.history, not synthetic points). */
+const HistorySpark = ({ history, positive }: { history: number[]; positive: boolean }) => {
+  if (!history || history.length < 2) return null;
+  const pts = history.slice(-48);
+  const min = Math.min(...pts);
+  const max = Math.max(...pts);
+  const range = max - min || 1;
+  const path = pts.map((v, i) => {
+    const x = (i / (pts.length - 1)) * 100;
+    const y = 28 - ((v - min) / range) * 26 - 1;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  return (
+    <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="w-16 h-7 shrink-0" aria-hidden="true">
+      <polyline points={path} fill="none" stroke={positive ? '#12B76A' : '#E3000F'} strokeWidth="2" strokeLinejoin="round" />
+    </svg>
+  );
+};
+
+const OVERVIEW_CATEGORIES = [
+  { key: 'FX', label: 'Forex', icon: DollarSign, note: 'Major, minor and exotic pairs' },
+  { key: 'Indices', label: 'Indices', icon: TrendingUp, note: 'US30, US500, NAS100 and more' },
+  { key: 'Commodities', label: 'Commodities', icon: Gem, note: 'Gold, silver, oil and gas' },
+  { key: 'Shares', label: 'Shares', icon: Building2, note: 'Blue-chip equity CFDs' },
+  { key: 'Crypto', label: 'Crypto', icon: Cpu, note: 'BTC, ETH and major tokens' },
+] as const;
+
+const OVERVIEW_SYMBOLS = ['EURUSD', 'GBPUSD', 'USDJPY', 'US500', 'XAUUSD', 'BTCUSD'];
 
 const MiniQuoteChart = ({ price, change }: { price: number; change: number; symbol: string }) => {
   const isPositive = change >= 0;
@@ -1171,7 +1200,123 @@ export default function MarketsView({
 
   return (
     <div className="markets-terminal bg-white min-h-screen pb-20 md:pb-10 font-sans text-slate-900 w-full">
-      
+
+      {/* ===== Marketing overview (sheet pattern) — the live terminal stays directly below ===== */}
+      <section className="bg-[#0B0D14] text-white border-b border-white/10">
+        <div className="home-shell py-12 md:py-16">
+          <span className="inline-block text-[#E3000F] bg-[#E3000F]/15 border border-[#E3000F]/30 text-[11px] font-black tracking-[0.18em] uppercase px-3 py-1.5 rounded-full">Live markets</span>
+          <h1 className="mt-4 text-3xl md:text-5xl font-medium tracking-tight">Trade Global Markets</h1>
+          <p className="mt-4 max-w-2xl text-sm md:text-base text-white/70 leading-7">
+            Access forex, indices, commodities, shares and crypto with competitive spreads and fast execution — then place your trade in the same terminal below.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="bg-[#E3000F] hover:bg-red-600 text-white px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer"
+            >
+              Open trading terminal
+            </button>
+            <button
+              type="button"
+              onClick={() => setView?.('tools')}
+              className="border border-white/25 hover:border-white/60 text-white px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer"
+            >
+              Explore trading tools
+            </button>
+          </div>
+
+          <dl className="mt-10 grid grid-cols-2 md:grid-cols-4 gap-4">
+            {[
+              { value: '1,000+', label: 'Instruments' },
+              { value: '0.0', label: 'Spreads from (pips)' },
+              { value: '5', label: 'Asset classes' },
+              { value: '24/5', label: 'Support' },
+            ].map(stat => (
+              <div key={stat.label} className="rounded-2xl bg-white/5 border border-white/10 p-4">
+                <dt className="text-[10px] font-black uppercase tracking-widest text-white/50">{stat.label}</dt>
+                <dd className="mt-1 text-xl md:text-2xl font-black text-white">{stat.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      {/* Asset-class cards — jump straight into the matching terminal filter */}
+      <section className="bg-[#0B0D14] text-white">
+        <div className="home-shell pb-12 md:pb-16">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 className="text-lg md:text-xl font-black uppercase tracking-wide">Explore asset classes</h2>
+            <span className="text-[11px] font-semibold text-white/50">Counts reflect instruments available in this terminal</span>
+          </div>
+          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            {OVERVIEW_CATEGORIES.map(cat => {
+              const CatIcon = cat.icon;
+              const count = Object.values(quotes).filter(q => {
+                if (cat.key === 'FX') return q.category === 'Forex';
+                return q.category === cat.key;
+              }).length;
+              return (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => { setMarketFilter(cat.key); document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                  className="group rounded-2xl bg-white/5 border border-white/10 p-5 text-left hover:border-[#E3000F]/60 hover:bg-white/[0.07] transition cursor-pointer"
+                >
+                  <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-[#E3000F]/15 text-[#E3000F] group-hover:bg-[#E3000F] group-hover:text-white transition">
+                    <CatIcon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <p className="mt-3 text-sm font-black uppercase tracking-wide">{cat.label}</p>
+                  <p className="mt-1 text-xs text-white/55 leading-5">{cat.note}</p>
+                  <p className="mt-2 text-[11px] font-black text-[#E3000F]">{count} instruments</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Live instrument strip — same feed as the terminal below */}
+      <section className="home-shell py-10 md:py-12">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg md:text-xl font-black uppercase tracking-wide text-slate-950">Live prices</h2>
+            <p className="mt-1 text-xs text-slate-500">Indicative prices from the same feed as the trading terminal. Execution is always confirmed in the ticket.</p>
+          </div>
+        </div>
+        <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {OVERVIEW_SYMBOLS.map(sym => {
+            const q = quotes[sym];
+            if (!q) return null;
+            const up = q.change >= 0;
+            return (
+              <div key={sym} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col gap-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-black text-slate-900">{q.name}</p>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mt-0.5">{q.symbol}</p>
+                  </div>
+                  <HistorySpark history={q.history} positive={up} />
+                </div>
+                <div className="flex items-end justify-between gap-2">
+                  <div>
+                    <p className="text-lg font-black font-mono text-slate-950">{q.price.toLocaleString(undefined, { maximumFractionDigits: q.price > 100 ? 2 : 5 })}</p>
+                    <p className={`text-xs font-black font-mono ${up ? 'text-[#12B76A]' : 'text-[#E3000F]'}`}>{up ? '+' : ''}{q.change.toFixed(2)}% <span className="text-slate-400 font-semibold">· spread {q.spread}</span></p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedSymbol(q.symbol); document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                    className="bg-slate-950 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider transition cursor-pointer"
+                  >
+                    Trade
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Trading Session Navigation - Mobile & Desktop */}
       <div className="flex flex-col md:flex-row border-b border-neutral-300 px-4 py-3 justify-between items-center bg-[#f4f3ef] sticky top-0 z-20 gap-3">
         <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-start">
