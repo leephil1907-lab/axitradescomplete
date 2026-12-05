@@ -1,4 +1,5 @@
 import PageHero from './axi/PageHero';
+import { FINANCIAL_GLOSSARY } from './ToolsView';
 import React, { useState } from 'react';
 import { ViewType } from '../types';
 import { BookOpen, PlayCircle, CheckCircle2, ChevronRight, Award, GraduationCap, Clock, MonitorPlay } from 'lucide-react';
@@ -11,6 +12,8 @@ interface AcademyViewProps {
 
 export default function AcademyView({ setView, showToast }: AcademyViewProps) {
   const [activeCourse, setActiveCourse] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<'courses' | 'articles' | 'glossary'>('courses');
+  const [openArticle, setOpenArticle] = useState<number | null>(null);
   const [quizStarted, setQuizStarted] = useState(false);
   const [quizScore, setQuizScore] = useState(0);
   const [quizQuestion, setQuizQuestion] = useState(0);
@@ -85,6 +88,26 @@ export default function AcademyView({ setView, showToast }: AcademyViewProps) {
         <a href="#academy-courses" className="home-button home-button-primary">Explore courses</a>
       </PageHero>
       <div id="academy-courses" tabIndex={-1} className="home-shell scroll-mt-24 py-12">
+        {/* Content tabs — sheet pattern */}
+        <div className="flex flex-wrap gap-2 mb-8" role="tablist" aria-label="Academy sections">
+          {([['courses', 'Courses'], ['articles', 'Articles'], ['glossary', 'Glossary']] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === id}
+              onClick={() => setActiveTab(id)}
+              className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider border transition cursor-pointer ${
+                activeTab === id ? 'bg-[#E3000F] text-white border-[#E3000F] shadow-md shadow-red-500/20' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {activeTab === 'courses' && (
+        <>
         <h2 className="text-3xl font-bold text-slate-900 mb-8 flex items-center gap-3">
           <BookOpen className="w-8 h-8 text-[#E3000F]" /> Featured Courses
         </h2>
@@ -113,6 +136,65 @@ export default function AcademyView({ setView, showToast }: AcademyViewProps) {
             </div>
           ))}
         </div>
+        </>
+        )}
+
+        {activeTab === 'articles' && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[
+              {
+                title: "A beginner's guide to CFD trading",
+                tag: 'Basics',
+                body: 'A CFD is an agreement to exchange the difference in an instrument\u2019s price between the time you open a position and the time you close it. You never own the underlying asset — you profit or lose based on the price move, and leverage means both gains and losses are amplified. Start on a demo account, learn the order ticket, and only then risk real capital.',
+              },
+              {
+                title: 'Building a risk-management plan',
+                tag: 'Risk',
+                body: 'Decide before every trade how much of your account you are willing to lose — many traders cap single-trade risk at 1–2% of equity. Place a stop-loss with every position, size your lot so the stop distance matches that risk budget, and avoid concentrating exposure in one correlated instrument. Consistency beats any single prediction.',
+              },
+              {
+                title: 'How to read an economic calendar',
+                tag: 'Markets',
+                body: 'The calendar lists upcoming macro releases with their forecast and previous values. High-impact events — rate decisions, inflation and employment prints — tend to widen spreads and spike volatility in the minutes around publication. Check the calendar before placing trades, and consider reducing exposure if you are not prepared for the move.',
+              },
+            ].map((article, idx) => (
+              <div key={article.title} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+                <div className="p-5 flex-1">
+                  <span className="text-[9px] font-black uppercase tracking-widest text-[#E3000F] bg-red-50 border border-red-100 px-2 py-0.5 rounded">{article.tag}</span>
+                  <h3 className="mt-3 font-bold text-lg text-slate-900">{article.title}</h3>
+                  <p className="mt-2 text-sm text-slate-600 leading-6">
+                    {openArticle === idx ? article.body : article.body.slice(0, 110) + '…'}
+                  </p>
+                </div>
+                <div className="px-5 pb-5">
+                  <button
+                    type="button"
+                    onClick={() => setOpenArticle(openArticle === idx ? null : idx)}
+                    className="text-xs font-black uppercase tracking-wider text-[#E3000F] hover:underline cursor-pointer"
+                  >
+                    {openArticle === idx ? 'Show less' : 'Read article'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {activeTab === 'glossary' && (
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+            <h2 className="text-2xl font-bold text-slate-900 mb-6 flex items-center gap-3">
+              <BookOpen className="w-7 h-7 text-[#E3000F]" /> Trading glossary
+            </h2>
+            <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
+              {Object.entries(FINANCIAL_GLOSSARY).map(([term, definition]) => (
+                <div key={term}>
+                  <dt className="text-sm font-black text-slate-900 uppercase tracking-wide">{term}</dt>
+                  <dd className="mt-1 text-sm leading-6 text-slate-500">{definition}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
 
         {/* Interactive Quiz Module */}
         <div className="mt-16 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">

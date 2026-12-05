@@ -1,4 +1,4 @@
-export type ViewType = 'cfds' | 'perpetuals' | 'spot' | 'home' | 'markets' | 'trading' | 'login' | 'platforms' | 'accounts' | 'tools' | 'about' | 'funds' | 'select' | 'blog' | 'support' | 'legal' | 'dashboard' | 'academy' | 'admin' | 'settings' | 'quick_deposit' | 'partners' | 'promotions' | 'forex_vps' | 'economic_calendar' | 'deposit' | 'profile' | 'funding_history' | 'mt4' | 'mt5' | 'webtrade' | 'copy_trading';
+export type ViewType = 'cfds' | 'perpetuals' | 'spot' | 'home' | 'markets' | 'trading' | 'login' | 'platforms' | 'accounts' | 'tools' | 'about' | 'funds' | 'select' | 'blog' | 'support' | 'legal' | 'dashboard' | 'academy' | 'admin' | 'settings' | 'quick_deposit' | 'partners' | 'promotions' | 'forex_vps' | 'economic_calendar' | 'deposit' | 'profile' | 'funding_history' | 'mt4' | 'mt5' | 'webtrade' | 'copy_trading' | 'fees' | 'getting_started';
 export type DisplayCurrency = 'USD' | 'EUR' | 'GBP';
 
 export type KYCStatus = 'NOT_STARTED' | 'PENDING' | 'VERIFIED' | 'REJECTED';

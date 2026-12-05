@@ -1,4 +1,3 @@
-import PageHero from './axi/PageHero';
 import { useSiteCMS } from '../hooks/useSiteCMS';
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
@@ -121,7 +120,19 @@ export default function AboutView({ showToast }: AboutViewProps) {
 
   return (
     <div className="site-editorial-page">
-      <PageHero label="About Axi" title={cmsContent.about?.title || 'About Axi Group'} description={cmsContent.about?.subtitle || 'Learn about Axi and its corporate and regulatory information.'} />
+      {/* Restyled hero — same content, sheet-inspired statement + stat chips */}
+      <section className="bg-[#F5F2EB] border-b border-slate-200">
+        <div className="home-shell py-12 md:py-16">
+          <span className="inline-block text-[#E3000F] bg-white border border-red-100 text-[11px] font-black tracking-[0.18em] uppercase px-3 py-1.5 rounded-full">About Axi</span>
+          <h1 className="mt-4 text-3xl md:text-5xl font-medium tracking-tight text-slate-950">{cmsContent.about?.title || 'About Axi Group'}</h1>
+          <p className="mt-4 max-w-2xl text-sm md:text-base text-slate-600 leading-7">{cmsContent.about?.subtitle || 'Learn about Axi and its corporate and regulatory information.'}</p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            {['FCA & ASIC regulated entities', '24/5 client support', '1,000+ instruments'].map(chip => (
+              <span key={chip} className="px-4 py-2 rounded-full bg-white border border-slate-200 text-xs font-black uppercase tracking-wider text-slate-700 shadow-xs">{chip}</span>
+            ))}
+          </div>
+        </div>
+      </section>
       <div className="home-shell flex flex-col gap-12 py-12 md:py-16">
 
       {/* Global Regulation Grid - Redesigned cleanly */}
