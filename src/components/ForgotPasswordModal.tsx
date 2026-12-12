@@ -24,7 +24,7 @@ export default function ForgotPasswordModal({ isOpen, onClose, showToast }: Prop
     event.preventDefault();
     const value = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) {
-      setError('Enter a valid email address.');
+      setError('Please enter a valid email address.');
       return;
     }
     setError('');
