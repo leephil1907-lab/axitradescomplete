@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronRight,
   CircleAlert, ClipboardList, CreditCard, LayoutDashboard, LockKeyhole,
@@ -105,7 +105,7 @@ export default function App() {
       .catch(() => logout());
   }, [token, load, logout]);
 
-  const login = async (event: React.FormEvent) => {
+  const login = async (event: FormEvent) => {
     event.preventDefault();
     setLoggingIn(true); setLoginError('');
     try {
