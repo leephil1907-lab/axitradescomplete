@@ -113,7 +113,7 @@ async function createSession(db: any, userId: string, role: string, req: Request
 function publicUser(row: any) {
   const metadata = row.profile_data && typeof row.profile_data === 'object' ? row.profile_data : {};
   return {
-    id: row.id, uid: row.id, email: row.email, name: row.name,
+    id: row.id, uid: row.id, email: row.email, name: row.name, displayName: row.name,
     phone: row.phone, country: row.country, status: row.status,
     verificationStatus: row.verification_status, kycStatus: row.kyc_status,
     balance: Number(row.balance || 0), liveBalance: Number(row.balance || 0),
@@ -377,6 +377,38 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     } catch(error) {
       console.error('[Axi auth] Google OAuth error:',error);
       return fail('google_signin_failed');
+    }
+  });
+
+  app.patch('/api/user/profile', requireAuth as any, async (req: any, res) => {
+    const identity = req.user || {};
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({ error: 'Profile storage is unavailable.' });
+    const userId = String(identity.uid || '');
+    const firstName = typeof req.body?.firstName === 'string' ? req.body.firstName.trim().slice(0,100) : '';
+    const lastName = typeof req.body?.lastName === 'string' ? req.body.lastName.trim().slice(0,100) : '';
+    const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim().slice(0,40) : '';
+    const country = typeof req.body?.country === 'string' ? req.body.country.trim().slice(0,100) : '';
+    const language = typeof req.body?.language === 'string' ? req.body.language.trim().slice(0,12) : 'en';
+    const timezone = typeof req.body?.timezone === 'string' ? req.body.timezone.trim().slice(0,80) : 'UTC';
+    const name = `${firstName} ${lastName}`.trim();
+    if (!name) return res.status(400).json({ error: 'Enter your first and last name.' });
+    if (req.body?.email && String(req.body.email).trim().toLowerCase() !== String(identity.email || '').toLowerCase()) {
+      return res.status(409).json({ error: 'Email changes require a separate verified email-change process.' });
+    }
+    try {
+      const result = await db.query(
+        `UPDATE axi_users SET name=$1,phone=$2,country=$3,profile_data=profile_data || $4::jsonb,updated_at=NOW()
+         WHERE id=$5 RETURNING *`,
+        [name,phone,country,JSON.stringify({language,timezone}),userId]
+      );
+      if (!result.rows[0]) return res.status(404).json({ error: 'Account not found.' });
+      await db.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)',
+        [String(identity.email || ''),'USER_PROFILE_UPDATED',userId,String(identity.email || ''),JSON.stringify({fields:['name','phone','country','language','timezone']})]);
+      return res.json({ success:true, user:publicUser(result.rows[0]) });
+    } catch (error) {
+      console.error('[Axi auth] profile update failed:',error);
+      return res.status(503).json({ error:'Profile could not be saved. Please retry.' });
     }
   });
 
