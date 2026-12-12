@@ -424,13 +424,13 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
 
     const syncKycFromServer = async () => {
       try {
-        const res = await fetch('/api/kyc/list');
+        const res = await fetch('/api/kyc/mine', { credentials:'include', cache:'no-store' });
         if (!res.ok) return;
         const data = await res.json();
-        if (cancelled || !data.documents) return;
+        if (cancelled || !data.submissions) return;
 
         // Find documents belonging to THIS user
-        const myDocs = data.documents.filter((d: any) =>
+        const myDocs = data.submissions.filter((d: any) =>
           (d.userEmail || '').toLowerCase() === activeUserEmail
         );
 
@@ -511,114 +511,61 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
     e.preventDefault();
     const fileInput = (e.currentTarget.querySelector('input[type="file"]') as HTMLInputElement);
     const file = fileInput?.files?.[0];
-    if (!file) {
-      showToast('Please select a document file to upload.', 'error');
-      return;
-    }
-
-    // Validate file size (max 10MB)
-    if (file.size > 10 * 1024 * 1024) {
-      showToast('File exceeds 10MB limit. Please compress or choose a smaller file.', 'error');
-      return;
-    }
+    if (!file) { showToast('Please select a document file to upload.', 'error'); return; }
+    if (file.size > 10 * 1024 * 1024) { showToast('File exceeds the 10MB limit.', 'error'); return; }
+    if (!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type)) { showToast('Upload a genuine PDF, JPG, PNG or WebP file.', 'error'); return; }
+    if (!user?.uid && !user?.id) { showToast('Sign in before uploading compliance documents.', 'error'); return; }
 
     const actualFileSize = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
     const newRef = `DOC-${Date.now().toString(36).toUpperCase()}`;
-    const newId = `KYC-${Date.now().toString().slice(-6)}`;
+    const newId = `KYC-${crypto.randomUUID()}`;
     const submittedAt = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC';
-
     setIsSubmittingDoc(true);
-
-    // Read file as base64 for server-side storage (for images under 2MB; PDFs handled by filename)
-    let fileBase64 = '';
     try {
-      if (file.size < 2 * 1024 * 1024 && file.type !== 'application/pdf') {
-        fileBase64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-      }
-    } catch (readErr) {
-      console.warn('File read notice:', readErr);
-    }
-
-    const newDoc = {
-      id: newId,
-      user: user?.displayName || user?.displayName || user?.name || 'Active Trader',
-      userEmail: (user?.email || user?.email || localStorage.getItem('axi_remembered_email') || 'trader@axi.com').toLowerCase(),
-      type: selectedDocType,
-      fileName: file.name,
-      fileSize: actualFileSize,
-      submittedAt,
-      status: 'Under Review',
-      reviewStep: 2,
-      adminNote: uploadNote ? `User Note: "${uploadNote}". Submitted for manual admin review.` : 'Submitted and queued for manual compliance admin review.',
-      refCode: newRef,
-      fileData: fileBase64 || undefined,
-      fileType: file.type,
-      level: 1
-    };
-
-    // 1. Submit to Backend API (POST /api/kyc/submit) — admin receives this in the KYC review queue
-    try {
-      const res = await authenticatedFetch('/api/kyc/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: newId,
-          user: newDoc.user,
-          userEmail: newDoc.userEmail,
-          type: selectedDocType,
-          fileName: file.name,
-          submittedAt,
-          refCode: newRef,
-          level: 1,
-          dateOfBirth: '',
-          address: '',
-          city: '',
-          postalCode: '',
-          country: '',
-          docType: selectedDocType,
-          docNumber: '',
-          idFrontName: file.name,
-          idBackName: '',
-          proofResName: '',
-          documents: fileBase64 ? [{ label: selectedDocType, fileName: file.name, dataUrl: fileBase64 }] : [],
-          userNote: uploadNote
+      const upload = await fetch('/api/kyc/files', {
+        method:'POST', credentials:'include',
+        headers:{'Content-Type':file.type,'X-File-Name':encodeURIComponent(file.name),'X-Document-Label':encodeURIComponent(selectedDocType)},
+        body:file
+      });
+      const stored = await upload.json().catch(() => ({}));
+      if (!upload.ok || !stored.success || !stored.file?.id) throw new Error(stored.error || 'The document could not be stored securely.');
+      const newDoc = {
+        id:newId, user:user?.displayName || user?.name || 'Account holder',
+        userEmail:String(user?.email || '').toLowerCase(), type:selectedDocType,
+        fileName:file.name, fileSize:actualFileSize, submittedAt,
+        status:'Under Review', reviewStep:2,
+        adminNote:uploadNote ? `User Note: "${uploadNote}". Submitted for manual admin review.` : 'Submitted and queued for manual compliance admin review.',
+        refCode:newRef, fileId:stored.file.id, fileType:file.type, level:1
+      };
+      const response = await fetch('/api/kyc/submit', {
+        method:'POST', credentials:'include',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          id:newId,user:newDoc.user,userEmail:newDoc.userEmail,type:selectedDocType,fileName:file.name,
+          submittedAt,refCode:newRef,level:1,docType:selectedDocType,
+          documents:[{label:selectedDocType,fileId:stored.file.id,fileName:file.name}],
+          userNote:uploadNote
         })
       });
-      if (!res.ok) {
-        console.warn('KYC submit returned non-OK:', res.status);
-      }
-    } catch (apiErr) {
-      console.warn('Backend KYC submission sync notice:', apiErr);
-    }
-
-    setIsSubmittingDoc(false);
-
-    // 2. Update local state and storage for immediate UI feedback
-    const updated = [...kycDocs];
-    const existingIdx = updated.findIndex(doc => doc.type === selectedDocType);
-    
-    if (existingIdx >= 0) {
-      updated[existingIdx] = { ...updated[existingIdx], ...newDoc, id: updated[existingIdx].id } as KYCDocument;
-    } else {
-      updated.push(newDoc as any);
-    }
-
-    setKycDocs(updated);
-    localStorage.setItem('axi_kyc_docs', JSON.stringify(updated));
-    localStorage.setItem('axi_kyc_status', 'pending');
-    setKycStatus('pending');
-    window.dispatchEvent(new Event('axi_kyc_update'));
-
-    showToast(`📄 KYC Document "${file.name}" uploaded & submitted to admin! Ref: ${newRef}. Status: Under Review.`, 'success');
-    setIsUploadModalOpen(false);
-    setUploadFileName('');
-    setUploadNote('');
-    if (fileInput) fileInput.value = '';
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) throw new Error(result.error || 'The KYC submission could not be recorded.');
+      const updated = [...kycDocs];
+      const existingIdx = updated.findIndex(doc => doc.type === selectedDocType);
+      if (existingIdx >= 0) updated[existingIdx] = { ...updated[existingIdx], ...newDoc } as KYCDocument;
+      else updated.push(newDoc as any);
+      setKycDocs(updated);
+      localStorage.setItem('axi_kyc_docs', JSON.stringify(updated));
+      localStorage.setItem('axi_kyc_status','pending');
+      setKycStatus('pending');
+      window.dispatchEvent(new Event('axi_kyc_update'));
+      showToast(`Document "${file.name}" stored and submitted for manual review. Reference: ${newRef}.`, 'success');
+      setIsUploadModalOpen(false);
+      setUploadFileName('');
+      setUploadNote('');
+      if (fileInput) fileInput.value = '';
+    } catch (error: any) {
+      showToast(error?.message || 'KYC upload failed. No verification status was changed.', 'error');
+    } finally { setIsSubmittingDoc(false); }
   };
 
   const handleThemeChange = (newTheme: 'light' | 'dark') => {
