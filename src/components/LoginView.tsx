@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, AlertCircle, ArrowRight, Check } from 'lucide-react';
 import AxiLogo from './AxiLogo';
 
@@ -44,6 +44,27 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('error');
+    const messages: Record<string, string> = {
+      google_unavailable: 'Google sign-in is not configured on this deployment.',
+      google_cancelled: 'Google sign-in was cancelled.',
+      google_state: 'The Google sign-in session expired. Please try again.',
+      google_exchange: 'Google could not complete the sign-in exchange.',
+      google_profile: 'Google did not return a valid verified account.',
+      google_email_unverified: 'Your Google email address must be verified before sign-in.',
+      google_link_required: 'This email already has a password account. Sign in with your password first.',
+      account_inactive: 'This account is not active. Contact support.',
+      service_unavailable: 'The account service is temporarily unavailable.',
+      google_signin_failed: 'Google sign-in could not be completed. Please try again.',
+    };
+    if (code) {
+      setError(messages[code] || 'Sign-in could not be completed. Please try again.');
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -61,6 +82,13 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
 
   const handleSocialLogin = async (provider: 'google' | 'facebook') => {
     setError('');
+    if (provider === 'google') {
+      try { await loginWithSocial?.('google'); } catch (err: any) {
+        const message = err?.message || 'Google sign-in could not be completed.';
+        setError(message); showToast(message, 'error');
+      }
+      return;
+    }
     try {
       await loginWithSocial?.(provider);
       setView('dashboard');
