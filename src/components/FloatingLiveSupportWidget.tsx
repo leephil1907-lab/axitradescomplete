@@ -9,13 +9,6 @@ type Message = {
   created_at: string;
 };
 
-type Conversation = {
-  id: string;
-  status: 'OPEN' | 'CLOSED';
-  subject: string;
-  last_message_at: string;
-};
-
 interface FloatingLiveSupportWidgetProps {
   setView: (view: ViewType) => void;
   showToast?: (msg: string, type: 'success' | 'error' | 'info') => void;
@@ -30,7 +23,6 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
-  const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -51,7 +43,6 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
       const data = await response.json().catch(() => ({}));
       if (response.status === 401) {
         setAuthenticated(false);
-        setConversation(null);
         setMessages([]);
         setError('');
         return;
@@ -59,7 +50,6 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
       if (!response.ok || data.success !== true) throw new Error(data.error || 'Support inbox is unavailable.');
       setAuthenticated(true);
       setError('');
-      setConversation(data.conversation || null);
       const next = Array.isArray(data.messages) ? data.messages : [];
       const last = next[next.length - 1];
       if (last?.id && last.id !== lastSeenRef.current && last.sender_role === 'ADMIN' && !isOpen) {
