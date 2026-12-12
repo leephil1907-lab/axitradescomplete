@@ -1,339 +1,276 @@
+import { useEffect, useState } from 'react';
 import PageHero from './axi/PageHero';
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { FileText, ShieldAlert, CheckCircle2, Search, ArrowRight, Award, Lock, Scale } from 'lucide-react';
+import { FileText, ShieldCheck, ChevronRight, Mail, Globe2 } from 'lucide-react';
 
-interface LegalDoc {
-  id: string;
+type DocumentKey = 'privacy' | 'terms';
+
+const DOCUMENTS: Record<DocumentKey, {
   title: string;
-  summary: string;
-  sections: Array<{ subtitle: string; content: string }>;
-}
-
-const LEGAL_DOCUMENTS: LegalDoc[] = [
-  {
-    id: 'terms',
-    title: 'Terms of Service',
-    summary: 'Master brokerage agreement governing account parameters, execution paths, and client covenants.',
-    sections: [
-      { subtitle: '1. Regulatory Scope', content: 'This Agreement is entered into by and between Axi Financial Services (UK) Limited (FRN 466201) and the Client. These terms outline the execution of contract-for-difference (CFD) assets across globally segregated trust accounts.' },
-      { subtitle: '2. Client Status', content: 'Under FCA guidelines, clients will be classified as Retail Clients unless they satisfy professional qualifications under MiFID II requirements.' },
-      { subtitle: '3. Order Execution', content: 'Axi operates under standard straight-through-processing (STP) and electronic communication network (ECN) access nodes. Slippage and spreads are market-driven and vary under extreme macro news volatility.' }
-    ]
-  },
-  {
-    id: 'privacy',
+  intro: string;
+  sections: { heading: string; paragraphs: string[]; bullets?: string[] }[];
+}> = {
+  privacy: {
     title: 'Privacy Policy',
-    summary: 'Vetting client data storage and transmission channels in strict compliance with global privacy authorities.',
+    intro: 'This policy explains how AXI Trades collects, uses, stores and shares personal information when visitors and clients use our website, create an account or access services. It is intended for an international audience. The precise rights and obligations that apply to an individual depend on their location, the AXI contracting entity (if applicable), and the services available to them.',
     sections: [
-      { subtitle: '1. Collected Data', content: 'We collect personal coordinates, KYC photographs, financial source statements, and trading transaction history to ensure secure profile setup.' },
-      { subtitle: '2. Storage Durability', content: 'In compliance with anti-money laundering (AML) laws, client personal archives are held securely in fully encrypted offline database vaults for a minimum period of 5 years following profile termination.' }
+      { heading: '1. Who this policy covers', paragraphs: [
+        'In this policy, “AXI Trades”, “AXI”, “we”, “us” and “our” refer to the operator of the AXI Trades website and the services identified in the applicable customer agreement. The legal entity responsible for a particular service will be identified in the relevant agreement or product disclosure before that service is provided.',
+        'This policy applies to information processed through axitrades.com, associated account interfaces, customer support channels and related services that link to this policy. Separate notices may apply to specific products, jurisdictions or recruitment activities.'
+      ]},
+      { heading: '2. Information we may collect', paragraphs: ['The information collected depends on the features you use and the requirements that apply to your account.'], bullets: [
+        'Identity and contact details, such as name, date of birth, nationality, email address, telephone number and residential address.',
+        'Verification information, including identity documents, proof of address and information reasonably required for customer due diligence.',
+        'Account and service information, including account identifiers, preferences, security settings, support requests and account activity.',
+        'Payment and transaction information, such as deposit and withdrawal records, payment references, transaction status and relevant provider confirmations. Full payment-card details are handled by payment providers where applicable.',
+        'Technical and usage information, such as IP address, device and browser details, diagnostic logs, approximate location derived from network information, and interactions with our website.',
+        'Communications and correspondence that you send to us or that relate to support, complaints or service administration.'
+      ]},
+      { heading: '3. How we use information', paragraphs: ['We use personal information only for purposes connected with operating, securing and improving the services, and where a lawful basis or other valid permission exists. These purposes may include:'], bullets: [
+        'Creating and administering accounts and providing requested services.',
+        'Verifying identity, eligibility and account ownership; meeting applicable customer due-diligence and financial-crime prevention requirements.',
+        'Processing, confirming and reconciling payments and account transactions.',
+        'Protecting accounts, detecting fraud, investigating suspicious activity and maintaining platform security.',
+        'Providing customer support, handling complaints and communicating important account or service notices.',
+        'Maintaining business, accounting, audit and regulatory records where required.',
+        'Diagnosing technical issues, measuring service performance and improving website usability.',
+        'Sending marketing communications where permitted and subject to applicable consent and opt-out requirements.'
+      ]},
+      { heading: '4. Legal grounds for processing', paragraphs: [
+        'Depending on the applicable privacy law, we may process information because it is necessary to perform a contract or take steps requested before entering a contract; to comply with a legal obligation; for legitimate interests such as service security, fraud prevention and administration where those interests are not overridden by your rights; or because you have given consent.',
+        'Where we rely on consent, you may withdraw it at any time. Withdrawal does not affect processing that took place before withdrawal or processing supported by another lawful basis.'
+      ]},
+      { heading: '5. Google and other sign-in providers', paragraphs: [
+        'If you choose a third-party sign-in option, the provider may share information needed to authenticate you and connect the sign-in to your AXI Trades account. For Google Sign-In, this may include basic profile information and email address according to the consent screen and permissions presented.',
+        'We do not receive your Google password through Google Sign-In. Your use of the third-party provider is also governed by that provider’s privacy terms.'
+      ]},
+      { heading: '6. Cookies and similar technologies', paragraphs: [
+        'We may use essential cookies and similar technologies to maintain sessions, remember preferences, protect accounts and support core website functions. With appropriate notice and consent where required, we may also use analytics or measurement technologies.',
+        'You can manage cookies through your browser and, where provided, our cookie controls. Blocking essential cookies may prevent some parts of the website from working correctly.'
+      ]},
+      { heading: '7. When information may be shared', paragraphs: ['We may disclose relevant information, subject to appropriate safeguards and applicable law, to:'], bullets: [
+        'Hosting, infrastructure, cybersecurity, communications and technical service providers acting on our instructions.',
+        'Payment processors, banks and other payment or transaction service providers involved in a transaction you request.',
+        'Identity verification, fraud prevention, compliance and professional service providers.',
+        'Auditors, insurers, legal advisers and other professional advisers where reasonably necessary.',
+        'Regulators, courts, law enforcement agencies or public authorities when disclosure is legally required or validly requested.',
+        'A successor or transaction partner in connection with a corporate restructuring, merger, financing or sale, subject to appropriate confidentiality and legal protections.'
+      ]},
+      { heading: '8. International transfers', paragraphs: [
+        'AXI Trades and its service providers may process information in countries other than the country where you live. Those countries may have different data-protection laws.',
+        'Where a cross-border transfer is subject to legal safeguards, we will use an appropriate transfer mechanism or other protection required by the applicable law. Further information about relevant safeguards may be requested using the contact details below.'
+      ]},
+      { heading: '9. Retention and security', paragraphs: [
+        'We retain personal information for no longer than reasonably necessary for the purposes described in this policy, including account administration, dispute resolution, security, financial recordkeeping and compliance. The applicable retention period depends on the information, service and legal requirements.',
+        'We use reasonable technical and organizational measures designed to protect information against unauthorized access, loss, misuse, alteration or disclosure. No internet transmission or storage system can be guaranteed to be completely secure.'
+      ]},
+      { heading: '10. Your privacy rights', paragraphs: [
+        'Depending on the law that applies to you, you may have rights to request access to personal information, correction, deletion, restriction of processing, objection to certain processing, data portability, or withdrawal of consent. Some rights are subject to exceptions, including legal recordkeeping, fraud prevention and the establishment or defence of legal claims.',
+        'You may also have the right to complain to the data-protection authority responsible for your location. To exercise a right, contact us using the details below. We may need to verify your identity and clarify the scope of your request before responding.'
+      ]},
+      { heading: '11. Children and eligibility', paragraphs: [
+        'The services are not directed to children. You must meet the minimum age and legal-capacity requirements that apply to the relevant service in your jurisdiction. We do not knowingly collect children’s personal information in circumstances where collection is prohibited.'
+      ]},
+      { heading: '12. Third-party websites', paragraphs: [
+        'Our website may link to third-party websites, platforms or services. Those services operate under their own privacy notices and terms. We are not responsible for their independent privacy practices.'
+      ]},
+      { heading: '13. Changes to this policy', paragraphs: [
+        'We may update this policy to reflect changes to our services, technology or legal obligations. The latest version will be published on this page with its effective date. Material changes will be communicated where required by law.'
+      ]},
+      { heading: '14. Contact', paragraphs: [
+        'For privacy questions or requests, contact AXI Trades at support@axitrades.com. Please do not send passwords, full payment-card numbers or other highly sensitive authentication details by email.'
+      ]}
     ]
   },
-  {
-    id: 'risk',
-    title: 'Risk Disclosure',
-    summary: 'FCA and ASIC mandated warning illustrating high risk and leverage implications of derivative contracts.',
+  terms: {
+    title: 'Terms & Conditions',
+    intro: 'These Terms govern access to the AXI Trades website and the services made available through it. They are written for an international audience. Product availability, the contracting entity, regulatory protections and additional conditions may differ by country and will be set out in the applicable customer agreement and product disclosures.',
     sections: [
-      { subtitle: '1. Leverage Magnification', content: 'Leveraged derivatives amplify both trading returns and losses. Operating under maximum ECN leverage configurations (e.g. 1:1000) can result in immediate loss of deposited capital.' },
-      { subtitle: '2. Historical Performance', content: 'Historical market performance models do not serve as reliable indicators of future profit vectors. You should not fund accounts with capital you cannot afford to lose completely.' }
-    ]
-  },
-  {
-    id: 'cookie',
-    title: 'Cookie Policy',
-    summary: 'Vetting browser cookie variables, token storage, and session duration tracking.',
-    sections: [
-      { subtitle: '1. Session Cookies', content: 'We employ secure session cookies to verify your encrypted client portal login state and track navigation progress across active tabs.' },
-      { subtitle: '2. Performance Telemetry', content: 'Analytical cookies collect anonymous routing telemetry to help optimize our pricing matching latency and ECN server performance.' }
-    ]
-  },
-  {
-    id: 'gdpr',
-    title: 'GDPR Compliance',
-    summary: 'Client data protection protocols in strict adherence with European Union GDPR directives.',
-    sections: [
-      { subtitle: '1. Right to Erasure', content: 'European Union clients retain the right to request erasure of their personal archives, subject to overriding statutory AML audit guidelines.' },
-      { subtitle: '2. Data Portability', content: 'Under GDPR Article 20, you can request an XML or JSON statement of your trading profiles to transfer to external service operators.' }
-    ]
-  },
-  {
-    id: 'aml',
-    title: 'AML Policy',
-    summary: 'Anti-Money Laundering structures for tracking, vetting, and reporting suspicious credit vectors.',
-    sections: [
-      { subtitle: '1. Payment Isolation', content: 'To block illicit capital routes, we strictly forbid third-party funding. Deposit and withdrawal pathways must match the verified trader name.' },
-      { subtitle: '2. Suspicious Transaction Audits', content: 'Axi security engines constantly scan for anomalous deposit bursts or transfer vectors, and will initiate immediate regulatory locks on suspected profiles.' }
-    ]
-  },
-  {
-    id: 'kyc',
-    title: 'KYC Policy',
-    summary: 'Know Your Customer rules enforcing identity and photo address verification.',
-    sections: [
-      { subtitle: '1. Identity Verification', content: 'All active trading profiles must submit a high-definition photo or scan of a current Passport, Driving License, or Government National ID Card.' },
-      { subtitle: '2. Address Authentication', content: 'To verify residency, we require a utility bill or bank ledger dated within 90 days. We do not accept P.O. Box addresses.' }
-    ]
-  },
-  {
-    id: 'refund',
-    title: 'Refund Policy',
-    summary: 'Processing rules for card deposit reversals, account closures, and cashier refunds.',
-    sections: [
-      { subtitle: '1. Original Source Reversals', content: 'Refunds must be processed back to the original funding source (e.g., credit card ending 4102 or Skrill email match).' },
-      { subtitle: '2. Free Margin Restrictions', content: 'Refunds are only eligible on free margins not actively supporting open positions on your MetaTrader 5 terminal.' }
-    ]
-  },
-  {
-    id: 'disclaimer',
-    title: 'Disclaimer',
-    summary: 'Defining limits of third-party educational guidelines, market news, and tool calculations.',
-    sections: [
-      { subtitle: '1. Educational Intent', content: 'All market commentary, blog analysis, academy quizzes, and interactive calculators represent general education. They do not constitute investment advice.' },
-      { subtitle: '2. Accuracy of Rates', content: 'While Axi strives for millisecond rate precision, we do not guarantee the absolute accuracy of live ticker indices shown in educational tools.' }
-    ]
-  },
-  {
-    id: 'complaints',
-    title: 'Complaints Procedure',
-    summary: 'Step-by-step guidelines for submitting official complaints and invoking Financial Ombudsman arbitration.',
-    sections: [
-      { subtitle: '1. Formal Resolution', content: 'In case of disputes, submit a secure ticket referencing your trading ID. Our compliance board will issue a written response within 5 business days.' },
-      { subtitle: '2. Ombudsman Escalation', content: 'If dissatisfied with our resolution, UK clients possess the statutory right to escalate the dispute to the Financial Ombudsman Service (FOS).' }
-    ]
-  },
-  {
-    id: 'conflicts',
-    title: 'Conflicts of Interest',
-    summary: 'Broker policy for managing transaction routing transparency and eliminating trade execution conflicts.',
-    sections: [
-      { subtitle: '1. ECN Routing Transparency', content: 'Axi avoids trading conflicts of interest by routing trades directly to Tier-1 interbank liquidity pools under STP/ECN models.' },
-      { subtitle: '2. Employee Trading Policies', content: 'Axi staff are prohibited from executing trades on customer platforms that conflict with open client position blocks.' }
-    ]
-  },
-  {
-    id: 'best_execution',
-    title: 'Best Execution Policy',
-    summary: 'Commitment to execute trades at the most favorable market rates with minimum slippage.',
-    sections: [
-      { subtitle: '1. Order Quality', content: 'Axi continuously audits execution feeds. We match orders with global banks to ensure spreads from 0.0 pips and sub-10ms latency.' },
-      { subtitle: '2. Slippage Tolerances', content: 'Under rapid volatility, price gaps may occur. Trades are matched at the next optimal market rate with zero manual intervention.' }
-    ]
-  },
-  {
-    id: 'leverage',
-    title: 'Leverage Policy',
-    summary: 'Enforcing regulatory leverage boundaries and margin requirement calculations.',
-    sections: [
-      { subtitle: '1. Regulatory Caps', content: 'Leverage ranges from 1:30 (FCA/ASIC Retail) to 1:1000 (Axi Max ECN Offshore accounts) based on jurisdiction.' },
-      { subtitle: '2. Leverage Reductions', content: 'Axi reserves the right to reduce leverage limits ahead of high-impact weekend events or during extreme liquidity stress.' }
-    ]
-  },
-  {
-    id: 'protection',
-    title: 'Negative Balance Protection',
-    summary: 'Commitment to protect retail client profiles from losing more capital than their balance.',
-    sections: [
-      { subtitle: '1. Deficit Forgiveness', content: 'If severe market volatility pushes your balance below zero, Axi auto-resets your profile. Your losses are mathematically capped at your deposit.' },
-      { subtitle: '2. Professional Exclusions', content: 'Please note that institutional and professional tier accounts are excluded from automatic negative balance forgiveness.' }
-    ]
-  },
-  {
-    id: 'compensation',
-    title: 'Investor Compensation',
-    summary: 'Client capital coverage under the Financial Services Compensation Scheme (FSCS) up to £85,000.',
-    sections: [
-      { subtitle: '1. FSCS Security Net', content: 'Eligible UK client funds are insured under the FSCS. In the unlikely event of Axi default, claims are covered up to £85,000 per person.' },
-      { subtitle: '2. Australian Safeguards', content: 'Australian retail clients are protected under ASIC Segregated Trust account rules with direct recourse to assets held.' }
-    ]
-  },
-  {
-    id: 'regulatory',
-    title: 'Regulatory Information',
-    summary: 'Full corporate mapping, registration coordinates, and financial oversight details.',
-    sections: [
-      { subtitle: '1. Global Supervision', content: 'Axi is a registered brand name of AxiCorp Financial Services Pty Ltd. We operate under oversight by FCA (UK), ASIC (Australia), and DFSA (Dubai).' },
-      { subtitle: '2. Audit Disclosures', content: 'We undergo rigorous quarterly third-party financial audits to verify capital solvency and complete segregation of client money vaults.' }
-    ]
-  },
-  {
-    id: 'licenses',
-    title: 'Licenses',
-    summary: 'Active financial services licenses held across global jurisdictions.',
-    sections: [
-      { subtitle: '1. FCA Licence', content: 'UK Operations: Axi Financial Services (UK) Limited, authorized and regulated by the Financial Conduct Authority under FRN 466201.' },
-      { subtitle: '2. ASIC AFSL Licence', content: 'Australian Operations: AxiCorp Financial Services Pty Ltd, licensed by the Australian Securities & Investments Commission under AFSL 318232.' }
-    ]
-  },
-  {
-    id: 'fees',
-    title: 'Fees Schedule',
-    summary: 'Details regarding standard spreads, swap overnight financing rates, and commission fees.',
-    sections: [
-      { subtitle: '1. Zero Commission spreads', content: 'Standard accounts trade commission-free, with costs factored into a slight spread markup starting at 0.9 pips.' },
-      { subtitle: '2. Swap Overnight financing', content: 'Holding positions past 22:00 GMT triggers overnight swap debits or credits, calculated directly from benchmark interbank rate differences.' }
-    ]
-  },
-  {
-    id: 'hours',
-    title: 'Trading Hours',
-    summary: 'CFD and Forex market session clocks, maintenance downtime, and weekend locks.',
-    sections: [
-      { subtitle: '1. Market Open Cycle', content: 'Forex pairs are tradeable 24 hours a day, commencing Sunday at 22:00 GMT and locking Friday at 22:00 GMT.' },
-      { subtitle: '2. Crypto Exclusions', content: 'Cryptocurrency CFDs are tradeable 24/7, except during brief scheduled server optimization windows on Saturdays.' }
-    ]
-  },
-  {
-    id: 'accessibility',
-    title: 'Accessibility',
-    summary: 'UI accessibility commitment in strict adherence with WCAG 2.1 AA digital standards.',
-    sections: [
-      { subtitle: '1. Accessible Reading layouts', content: 'We maintain a minimum contrast ratio of 4.5:1 across all typography and support full screen-reader text parsing.' },
-      { subtitle: '2. Keyboard Navigation', content: 'Our website, including registration wizards and charting widgets, supports complete keyboard navigation via tab loops.' }
+      { heading: '1. Acceptance and scope', paragraphs: [
+        'By accessing or using the website, you agree to these Terms. If you do not agree, do not use the website or create an account.',
+        'These Terms govern website use. If you open an account or use a financial product, the separate customer agreement, product terms, execution policy, risk disclosure and other documents presented for that service will also apply. If there is a conflict, the service-specific agreement governs the relevant product or transaction to the extent stated in that agreement.'
+      ]},
+      { heading: '2. International availability and eligibility', paragraphs: [
+        'AXI Trades is designed for an international audience, but not every product or service is necessarily available in every country or territory. Availability may depend on local law, sanctions, licensing requirements, the relevant contracting entity and the service involved.',
+        'You are responsible for ensuring that your use of the website and services is lawful where you are located. We may restrict access, decline an application or limit a product where required by law or where we do not offer that service in your jurisdiction.',
+        'You must meet the minimum legal age, capacity and eligibility requirements applicable to the service in your location. We do not represent that every service is authorized or suitable in every jurisdiction.'
+      ]},
+      { heading: '3. Registration and account security', paragraphs: [
+        'You must provide accurate, complete and current information when registering and keep that information updated. You must not impersonate another person, misrepresent your location or provide misleading documents.',
+        'You are responsible for keeping credentials and authentication methods secure, using reasonable device security and notifying us promptly if you suspect unauthorized access. Do not share one-time codes or passwords with anyone claiming to represent AXI Trades.',
+        'We may apply reasonable security checks and account restrictions to protect customers, the platform and the integrity of transactions.'
+      ]},
+      { heading: '4. Identity checks and compliance', paragraphs: [
+        'Before or during the provision of certain services, we may request identity, address, source-of-funds, source-of-wealth or other information. The scope of checks depends on the service and applicable legal requirements.',
+        'Some functions may remain unavailable while checks are incomplete. We may be required to delay, reject, freeze or report a transaction or account activity where applicable law requires or permits this.'
+      ]},
+      { heading: '5. Trading and investment risk', paragraphs: [
+        'Trading leveraged products, contracts for difference, foreign exchange, cryptocurrencies or other financial instruments involves significant risk. Leverage can magnify both gains and losses. Market prices can move rapidly, liquidity may decline, and you may lose some or all of the money committed to trading.',
+        'You should understand the product, costs, margin requirements and risks before trading and should not trade with money you cannot afford to lose. Nothing on this website is personal investment advice, a recommendation, or a guarantee of profit.',
+        'Past performance, examples, forecasts and market commentary are not reliable indicators of future results. Tax treatment depends on your circumstances and jurisdiction; seek independent advice where necessary.'
+      ]},
+      { heading: '6. Market information and execution', paragraphs: [
+        'Market prices, charts, calendars, news and other information may be supplied by third parties and may be indicative, delayed, incomplete or subject to technical interruption. Displayed information is not necessarily an executable price or an offer to transact.',
+        'Actual order handling, execution, spreads, slippage, financing, margin and trading hours are governed by the applicable product terms and customer agreement. AXI Trades does not guarantee uninterrupted market data, order execution at a displayed price, or availability of a particular market.'
+      ]},
+      { heading: '7. Deposits and payment transactions', paragraphs: [
+        'Use only payment methods and instructions presented through an official AXI Trades account interface or otherwise confirmed through an authorized AXI Trades channel. You must be authorized to use the payment method and provide accurate payment details.',
+        'A submitted deposit request, transfer receipt or payment notification is not proof that funds have cleared. Account credit is subject to confirmation by the relevant payment provider and reconciliation under the applicable process. Do not assume funds are available for trading until the account records show the confirmed credit.',
+        'Payment methods, currencies, minimums, maximums, fees and processing times may vary by country, account and provider. Any applicable terms will be displayed or supplied for the relevant service.'
+      ]},
+      { heading: '8. Withdrawals', paragraphs: [
+        'Withdrawal requests are subject to account ownership checks, cleared and available funds, open-position or margin requirements where applicable, payment-provider rules and legal obligations.',
+        'We may request additional information or return funds to an eligible original funding source where required by the relevant payment rules or compliance process. Processing times can vary and are not guaranteed unless expressly stated in the applicable service terms.'
+      ]},
+      { heading: '9. Fees, charges and taxes', paragraphs: [
+        'Spreads, commissions, financing charges, conversion costs, payment fees and other charges may apply. The applicable charges will be described in the relevant account or product information before the service is used, where required.',
+        'You are responsible for determining and meeting any tax obligations arising from your use of the services.'
+      ]},
+      { heading: '10. Acceptable use', paragraphs: ['You must not:'], bullets: [
+        'Use the website or services for unlawful activity, fraud, money laundering, terrorist financing, sanctions evasion or market abuse.',
+        'Submit false identity, residency, payment or account information.',
+        'Attempt unauthorized access, interfere with security controls, introduce malicious code or disrupt platform availability.',
+        'Exploit errors, vulnerabilities, pricing or processing defects, or attempt to manipulate account records or transactions.',
+        'Copy, scrape, reverse engineer, resell or commercially exploit protected content or systems except where permitted by law or with our written authorization.',
+        'Use the website in a way that infringes another person’s rights or violates applicable law.'
+      ]},
+      { heading: '11. Suspension and termination', paragraphs: [
+        'We may suspend, restrict or terminate access where reasonably necessary for security, suspected misuse, legal or regulatory obligations, service availability, or a material breach of these Terms. Where permitted and appropriate, we will provide information about the restriction and any available review process.',
+        'Closing website access does not automatically settle outstanding transactions or remove obligations that arose before closure. Account closure and the handling of funds are governed by the applicable customer agreement and law.'
+      ]},
+      { heading: '12. Website availability and changes', paragraphs: [
+        'We may update, maintain, suspend or discontinue parts of the website. Access may be interrupted by maintenance, telecommunications failures, cyber incidents, third-party outages or events outside our reasonable control.',
+        'We will take reasonable steps to maintain service quality, but do not guarantee uninterrupted or error-free availability.'
+      ]},
+      { heading: '13. Intellectual property', paragraphs: [
+        'The website and its content, branding, design, software, text, graphics and other materials are owned by AXI Trades or its licensors and are protected by applicable intellectual-property laws.',
+        'You may use the website for its intended personal or business purpose in accordance with these Terms. You may not reproduce, modify, distribute or commercially exploit protected materials without permission, except where applicable law permits.'
+      ]},
+      { heading: '14. Third-party services and links', paragraphs: [
+        'The website may integrate with or link to third-party services, including authentication, payment, market-data, communication and hosting providers. Those services may be subject to separate terms and privacy notices.',
+        'We are not responsible for independent third-party content or services, except to the extent responsibility cannot be excluded under applicable law or arises from our own contractual obligations.'
+      ]},
+      { heading: '15. Disclaimers and liability', paragraphs: [
+        'To the extent permitted by applicable law, the website is provided on an “as available” basis and we do not warrant that it will always be uninterrupted, secure or free from errors.',
+        'Nothing in these Terms excludes or limits liability that cannot lawfully be excluded or limited. Any liability limits applicable to a financial product or customer relationship will be stated in the relevant customer agreement and must comply with applicable law.'
+      ]},
+      { heading: '16. Changes to these Terms', paragraphs: [
+        'We may revise these Terms to reflect changes in services, operations or legal requirements. The current version will be published on this page with its effective date. Where required, we will notify affected users of material changes and obtain any necessary acceptance.'
+      ]},
+      { heading: '17. Governing law and disputes', paragraphs: [
+        'The governing law, competent courts and any complaint or dispute-resolution process for a particular financial service will be identified in the applicable customer agreement and required disclosures. Website access alone does not establish that AXI Trades is licensed or authorized to provide every financial product in every country.',
+        'Nothing in these Terms removes any mandatory consumer or statutory rights that apply in your jurisdiction.'
+      ]},
+      { heading: '18. Contact', paragraphs: [
+        'For questions about these Terms, contact AXI Trades at support@axitrades.com.'
+      ]}
     ]
   }
-];
+};
 
 interface LegalProps {
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
 }
 
 export default function LegalView({ showToast }: LegalProps) {
-  const [activeDocId, setActiveDocId] = useState('terms');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [acceptedDocs, setAcceptedDocs] = useState<Record<string, boolean>>({});
-
-  const filteredDocs = LEGAL_DOCUMENTS.filter(doc => 
-    doc.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    doc.summary.toLowerCase().includes(searchTerm.toLowerCase())
+  const [activeDoc, setActiveDoc] = useState<DocumentKey>(() =>
+    window.location.hash === '#privacy-policy' ? 'privacy' : 'terms'
   );
 
-  const activeDoc = LEGAL_DOCUMENTS.find(doc => doc.id === activeDocId) || LEGAL_DOCUMENTS[0];
-  const isAccepted = acceptedDocs[activeDoc.id] || false;
+  useEffect(() => {
+    const syncHash = () => setActiveDoc(window.location.hash === '#privacy-policy' ? 'privacy' : 'terms');
+    window.addEventListener('hashchange', syncHash);
+    return () => window.removeEventListener('hashchange', syncHash);
+  }, []);
 
-  const handleAcceptDoc = () => {
-    setAcceptedDocs(prev => ({ ...prev, [activeDoc.id]: true }));
-    showToast(`You have officially acknowledged and agreed to the ${activeDoc.title} directive.`, 'success');
+  const selectDoc = (doc: DocumentKey) => {
+    setActiveDoc(doc);
+    const hash = doc === 'privacy' ? '#privacy-policy' : '#terms-and-conditions';
+    if (window.location.hash !== hash) window.history.replaceState({}, '', window.location.pathname + hash);
   };
+
+  const document = DOCUMENTS[activeDoc];
 
   return (
     <div className="site-editorial-page">
-      <PageHero label="Legal & compliance" title="Legal documents and disclosures" description="Find policies and disclosures about trading risks, account terms and privacy." />
-      <div className="home-shell flex flex-col gap-12 py-12 md:py-16">
+      <PageHero
+        label="Legal information"
+        title="Policies & terms"
+        description="Privacy information and website terms for AXI Trades visitors and clients worldwide."
+      />
+      <div className="home-shell py-10 md:py-14">
+        <div className="mb-7 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
+          <Globe2 className="h-4 w-4" />
+          <span>International website policy</span>
+          <span aria-hidden="true">·</span>
+          <span>Effective 12 December 2026</span>
+        </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-8 items-start">
+          <aside className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+            <p className="px-3 py-2 text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Legal documents</p>
+            <button
+              type="button"
+              onClick={() => selectDoc('privacy')}
+              aria-current={activeDoc === 'privacy' ? 'page' : undefined}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold transition-colors ${activeDoc === 'privacy' ? 'bg-brand-red text-white' : 'text-slate-700 hover:bg-slate-50'}`}
+            >
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <span className="flex-1">Privacy Policy</span>
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => selectDoc('terms')}
+              aria-current={activeDoc === 'terms' ? 'page' : undefined}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold transition-colors ${activeDoc === 'terms' ? 'bg-brand-red text-white' : 'text-slate-700 hover:bg-slate-50'}`}
+            >
+              <FileText className="h-4 w-4 shrink-0" />
+              <span className="flex-1">Terms & Conditions</span>
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            <div className="mt-4 border-t border-slate-100 px-3 pt-4">
+              <p className="text-xs leading-5 text-slate-500">The rules that apply to a financial product may also appear in a separate customer agreement and product disclosure for your location.</p>
+            </div>
+          </aside>
 
-      {/* Main Split Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        
-        {/* Document Selector Sidebar (Left Columns) */}
-        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col gap-4">
-          
-          {/* Document Search */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-3.5 h-3.5" />
-            <input
-              type="text"
-              placeholder="Search 20 legal documents..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 focus:border-brand-red focus:bg-white rounded-xl pl-9 pr-3 py-2 text-xs text-slate-800 font-semibold focus:outline-none transition shadow-inner"
-            />
-          </div>
+          <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+            <div className="border-b border-slate-100 pb-6">
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-slate-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">
+                {activeDoc === 'privacy' ? <ShieldCheck className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
+                AXI Trades · Legal
+              </div>
+              <h2 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">{document.title}</h2>
+              <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-600">{document.intro}</p>
+              <p className="mt-4 text-xs font-semibold text-slate-400">Effective date: 12 December 2026</p>
+            </div>
 
-          {/* List of 20 Documents */}
-          <div className="flex flex-col gap-1 max-h-[480px] overflow-y-auto pr-1">
-            {filteredDocs.map((doc, idx) => {
-              const isActive = activeDocId === doc.id;
-              const acknowledged = acceptedDocs[doc.id] || false;
-              
-              return (
-                <button
-                  key={doc.id}
-                  onClick={() => setActiveDocId(doc.id)}
-                  className={`w-full text-left p-3 rounded-xl text-xs flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                    isActive 
-                      ? 'bg-brand-red text-white' 
-                      : 'hover:bg-slate-50 text-slate-600'
-                  }`}
-                >
-                  <div className="truncate">
-                    <div className="font-black uppercase tracking-wider flex items-center gap-1.5 truncate">
-                      <span className="font-mono text-[10px] opacity-60">{(idx + 1).toString().padStart(2, '0')}.</span>
-                      {doc.title}
-                    </div>
-                    <div className={`text-[9px] truncate mt-0.5 font-medium ${isActive ? 'text-white/80' : 'text-slate-400'}`}>
-                      {doc.summary}
-                    </div>
+            <div className="divide-y divide-slate-100">
+              {document.sections.map(section => (
+                <section key={section.heading} className="py-6 first:pt-6 last:pb-2">
+                  <h3 className="text-sm font-extrabold tracking-tight text-slate-900">{section.heading}</h3>
+                  <div className="mt-3 space-y-3 text-sm leading-7 text-slate-600">
+                    {section.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+                    {section.bullets && (
+                      <ul className="list-disc space-y-2 pl-5 marker:text-brand-red">
+                        {section.bullets.map(item => <li key={item}>{item}</li>)}
+                      </ul>
+                    )}
                   </div>
-                  {acknowledged && (
-                    <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-brand-yellow' : 'text-emerald-500'}`} />
-                  )}
-                </button>
-              );
-            })}
-
-            {filteredDocs.length === 0 && (
-              <div className="text-center py-8 text-slate-400 text-xs font-semibold uppercase">
-                No matching documents
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Document Reader Board (Right Columns) */}
-        <div className="lg:col-span-8 bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-sm flex flex-col gap-6">
-          
-          {/* Header */}
-          <div className="border-b border-slate-100 pb-4">
-            <span className="text-[9px] font-black uppercase text-brand-red tracking-widest font-mono">Official Regulatory Document</span>
-            <h2 className="text-xl md:text-2xl font-black text-brand-dark uppercase tracking-tight mt-1">
-              {activeDoc.title}
-            </h2>
-            <p className="text-xs text-slate-500 font-semibold mt-1">
-              {activeDoc.summary}
-            </p>
-          </div>
-
-          {/* Fully articulated legal clauses */}
-          <div className="flex flex-col gap-6 text-xs text-slate-700 leading-relaxed font-semibold">
-            {activeDoc.sections.map((section) => (
-              <div key={section.subtitle} className="flex flex-col gap-1.5">
-                <h3 className="text-slate-900 font-black uppercase tracking-wide border-l-2 border-brand-red pl-2">
-                  {section.subtitle}
-                </h3>
-                <p className="text-slate-500 font-medium pl-2 text-[11px]">
-                  {section.content}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          {/* Interactive Sig Checklist */}
-          <div className="border-t border-slate-100 pt-6 mt-4 flex flex-col gap-4">
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-start gap-2.5">
-                <input
-                  type="checkbox"
-                  id={`check-${activeDoc.id}`}
-                  checked={isAccepted}
-                  onChange={handleAcceptDoc}
-                  disabled={isAccepted}
-                  className="mt-0.5 w-4 h-4 text-brand-red focus:ring-brand-red border-slate-350 rounded accent-brand-red cursor-pointer disabled:opacity-50"
-                />
-                <label htmlFor={`check-${activeDoc.id}`} className="text-[10px] text-slate-500 font-bold leading-normal cursor-pointer">
-                  <span className="font-black text-slate-800 block uppercase">Digitally Acknowledge and Accept Document</span>
-                  I have read, understood, and accept all listed parameters of the {activeDoc.title} policy.
-                </label>
-              </div>
+                </section>
+              ))}
             </div>
 
-            <div className="flex items-center gap-2 text-[10px] text-slate-400 font-bold">
-              <Lock className="w-3.5 h-3.5 text-slate-300" />
-              <span>Signed securely via verified IP credentials. Time Stamp: 2026-07-12 GMT.</span>
+            <div className="mt-8 flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center">
+              <Mail className="h-5 w-5 shrink-0 text-brand-red" />
+              <div>
+                <p className="text-sm font-bold text-slate-900">Questions about this document?</p>
+                <a className="text-sm font-semibold text-brand-red hover:underline" href="mailto:support@axitrades.com">support@axitrades.com</a>
+              </div>
             </div>
-          </div>
+            <div className="mt-6 text-[11px] leading-5 text-slate-400">
+              These website documents do not replace a service-specific customer agreement, product disclosure or jurisdictional notice. AXI Trades must identify the correct contracting entity and applicable regulatory information in those documents before offering regulated services.
+            </div>
+          </article>
         </div>
-      </div>
-
       </div>
     </div>
   );
