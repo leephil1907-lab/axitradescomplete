@@ -545,8 +545,8 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
 
     const newDoc = {
       id: newId,
-      user: user?.displayName || auth.currentUser?.displayName || 'Active Trader',
-      userEmail: (user?.email || auth.currentUser?.email || localStorage.getItem('axi_remembered_email') || 'trader@axi.com').toLowerCase(),
+      user: user?.displayName || user?.displayName || user?.name || 'Active Trader',
+      userEmail: (user?.email || user?.email || localStorage.getItem('axi_remembered_email') || 'trader@axi.com').toLowerCase(),
       type: selectedDocType,
       fileName: file.name,
       fileSize: actualFileSize,
