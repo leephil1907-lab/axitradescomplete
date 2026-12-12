@@ -210,22 +210,22 @@ export default function DashboardView({
   const executionVenue = 'Broker execution unavailable';
 
   const registerFill = (_spec: { symbol: string; type: 'BUY' | 'SELL'; volume: number; entryPrice: number; sl?: number; tp?: number; source: string }): boolean => {
-    if (showToast) showToast('Order execution is disabled. AXI has no connected broker execution adapter; no order was placed.', 'error');
+    if (showToast) showToast('Trading is currently unavailable. No order was placed and your balance was not changed.', 'error');
     return false;
   };
 
   const executeMarketOrder = (_type: 'BUY' | 'SELL'): boolean => {
-    if (showToast) showToast('Live order execution is unavailable until a broker adapter is connected and verified.', 'error');
+    if (showToast) showToast('Trading is currently unavailable. No order was placed.', 'error');
     return false;
   };
 
   const handleExecuteMarketOrder = (_type: 'BUY' | 'SELL') => {
     setIsExecutingTrade(false);
-    if (showToast) showToast('Order not submitted. No broker execution service is connected.', 'error');
+    if (showToast) showToast('Order not submitted. Trading is currently unavailable.', 'error');
   };
 
   const closePositionNow = (_pos: TradeOrder, _reason: string, _exitPrice?: number) => {
-    if (showToast) showToast('Position management is unavailable because no broker position service is connected.', 'error');
+    if (showToast) showToast('Position management is currently unavailable for this account.', 'error');
   };
 
   // Close Position
@@ -241,17 +241,17 @@ export default function DashboardView({
   // Bulk close
   const handleCloseAllPositions = () => {
     if (!openPositions.length) return;
-    if (showToast) showToast('Bulk close is unavailable until a broker position service is connected.', 'error');
+    if (showToast) showToast('Closing all positions is currently unavailable for this account.', 'error');
   };
 
   // Pending orders must be created and monitored by the broker, not a browser timer.
   const handlePlacePendingOrder = (e: React.FormEvent) => {
     e.preventDefault();
-    if (showToast) showToast('Pending orders are unavailable until a broker execution adapter is connected.', 'error');
+    if (showToast) showToast('Pending orders are currently unavailable for this account.', 'error');
   };
 
   const triggerPendingFill = (_pending: PendingOrder) => {
-    if (showToast) showToast('Pending order execution is unavailable until a broker execution adapter is connected.', 'error');
+    if (showToast) showToast('Pending order placement is currently unavailable for this account.', 'error');
   };
 
   // Pending triggers, stop-loss exits and margin liquidation must be broker-side.
@@ -267,7 +267,7 @@ export default function DashboardView({
   const handleSavePositionEdit = (e: React.FormEvent) => {
     e.preventDefault();
     setEditingPosition(null);
-    if (showToast) showToast('Stop Loss / Take Profit changes are unavailable until a broker position service is connected.', 'error');
+    if (showToast) showToast('Stop Loss and Take Profit changes are currently unavailable for this account.', 'error');
   };
 
   // Create Price Alert
@@ -311,13 +311,13 @@ export default function DashboardView({
             <div className="flex items-center gap-2 pr-3.5 border-r border-slate-200">
               <div>
                 <h1 className="text-base font-semibold">Trading workspace</h1>
-                <p className="text-xs text-slate-600">Live trading · broker connection unavailable</p>
+                <p className="text-xs text-slate-600">Trading is temporarily unavailable.</p>
               </div>
             </div>
 
             <div className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-800" role="status">
               <ShieldCheck className="h-3 w-3" />
-              Live execution unavailable
+              Order placement unavailable
             </div>
 
             <div className="hidden sm:flex items-center text-[11px] text-slate-500 gap-2 pl-2">
@@ -644,7 +644,7 @@ export default function DashboardView({
                 <span className="text-slate-500">1-Click</span>
                 <button
                   type="button"
-                  onClick={() => showToast('1-Click trading is disabled until broker execution is verified.', 'info')}
+                  onClick={() => showToast('1-Click trading is currently unavailable.', 'info')}
                   className={`w-7 h-4 rounded-full transition relative cursor-pointer ${
                     oneClickTrading ? 'bg-emerald-500' : 'bg-slate-700'
                   }`}
