@@ -24,7 +24,7 @@ function cookieValue(req: Request, name: string) {
   for (const part of raw.split(';')) {
     const index = part.indexOf('=');
     if (index < 0) continue;
-    if (part.slice(0, index).trim() === name) return decodeURIComponent(part.slice(index + 1).trim());
+    if (part.slice(0, index).trim() === name) { try { return decodeURIComponent(part.slice(index + 1).trim()); } catch { return ''; } }
   }
   return '';
 }
@@ -291,7 +291,19 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
   app.post('/api/auth/logout', async (req, res) => {
     const token = cookieValue(req,COOKIE);
     const db = getPool();
-    if (token && db && schemaReady) await db.query('UPDATE axi_auth_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL',[tokenHash(token)]).catch(error=>console.error('[Axi auth] logout revoke failed:',error));
+    if (token) {
+      if (!db || !schemaReady) return res.status(503).json({ success:false, error:'Session revocation is temporarily unavailable. Please retry.' });
+      try {
+        const result = await db.query('UPDATE axi_auth_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL',[tokenHash(token)]);
+        if (!result.rowCount) {
+          clearCookie(res,COOKIE);
+          return res.json({success:true});
+        }
+      } catch (error) {
+        console.error('[Axi auth] logout revoke failed:',error);
+        return res.status(503).json({success:false,error:'The session could not be securely revoked. Please retry.'});
+      }
+    }
     clearCookie(res,COOKIE);
     return res.json({success:true});
   });
@@ -540,7 +552,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
         return res.status(400).json({error:'Invalid or expired reset code.'});
       }
       const passwordHash = await hashCustomerPassword(password);
-      await client.query('UPDATE axi_users SET password_hash=$1,provider=CASE WHEN provider LIKE \'%Google%\' THEN provider ELSE \'Email / Password\' END,updated_at=NOW() WHERE id=$2',[passwordHash,record.user_id]);
+      await client.query('UPDATE axi_users SET password_hash=$1,email_verified=TRUE,provider=CASE WHEN provider LIKE \'%Google%\' THEN provider ELSE \'Email / Password\' END,updated_at=NOW() WHERE id=$2',[passwordHash,record.user_id]);
       await client.query('UPDATE axi_password_reset_tokens SET used_at=NOW() WHERE id=$1',[record.id]);
       await client.query('UPDATE axi_auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',[record.user_id]);
       await client.query('COMMIT');
