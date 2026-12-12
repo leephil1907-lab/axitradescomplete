@@ -12,7 +12,7 @@ import { sendRegistrationEmails, sendPasswordResetEmail, accountEmailConfigured,
 import { hasPostgres, checkPostgres, initPostgres, dbUsers, dbFindUser, dbUpsertUser, dbUpdateUser, dbAdjustBalance, dbBalanceLedger, audit, dbAuditLogs, dbPaymentMethods, dbSavePaymentMethods, dbCreateFunding } from './server/postgres';
 import YahooFinanceRaw from 'yahoo-finance2';
 import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured, verifyBearer, verifyAdminSession } from './server/adminAuth';
-import { registerCustomerAuthRoutes, initCustomerAuth } from './server/customerAuth';
+import { registerCustomerAuthRoutes, initCustomerAuth, isCustomerAuthReady } from './server/customerAuth';
 import { initControlPlane, registerControlPlane } from './server/controlPlane';
 import { initFundingControlPlane, registerFundingControlPlane } from './server/fundingControlPlane';
 
@@ -92,13 +92,14 @@ initPostgres()
 
 app.get('/api/health', async (_req, res) => {
   const databaseReady = await checkPostgres();
-  const ready = process.env.NODE_ENV !== 'production' || (hasPostgres() && databaseReady);
+  const authReady = isCustomerAuthReady();
+  const ready = process.env.NODE_ENV !== 'production' || (hasPostgres() && databaseReady && authReady);
   res.setHeader('Cache-Control', 'no-store');
   return res.status(ready ? 200 : 503).json({
     ok: ready,
     service: 'axi-trades',
     environment: process.env.NODE_ENV || 'development',
-    dependencies: { postgres: databaseReady ? 'ready' : (hasPostgres() ? 'unavailable' : 'not_configured') },
+    dependencies: { postgres: databaseReady ? 'ready' : (hasPostgres() ? 'unavailable' : 'not_configured'), customer_auth: authReady ? 'ready' : 'unavailable' },
     timestamp: new Date().toISOString()
   });
 });
