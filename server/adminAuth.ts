@@ -57,7 +57,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   try {
     const session = await resolveCustomerSession(req);
     if (!session) return res.status(401).json({ error: 'Authentication required' });
-    (req as any).user = { uid: session.uid, email: session.email, role: session.role, sessionId: session.sessionId };
+    (req as any).user = { uid: session.uid, email: session.email, role: session.role, sessionId: session.sessionId, allow_login: session.allow_login, allow_trading: session.allow_trading, allow_deposits: session.allow_deposits, allow_withdrawals: session.allow_withdrawals, risk_status: session.risk_status, session_status: session.session_status };
     return next();
   } catch (error) {
     console.error('[Axi auth] session validation unavailable:', error instanceof Error ? error.message : error);
