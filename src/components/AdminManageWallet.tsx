@@ -40,11 +40,11 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
     cryptoWallets: defaultCryptoWallets,
     bankSettings: defaultBankSettings,
     paymentMethods: defaultPaymentMethods,
-    autoApproveLimit: 5000,
-    requireKycForDeposit: false
+    autoApproveLimit: 0,
+    requireKycForDeposit: true
   });
 
-  const [isFirestoreLive, setIsFirestoreLive] = useState<boolean>(false);
+  const [isPostgresLive, setIsPostgreSQLLive] = useState<boolean>(false);
   const [activeSubTab, setActiveSubTab] = useState<'methods' | 'crypto' | 'bank' | 'controls'>(initialSubTab);
   const [view, setView] = useState<'list' | 'create_crypto' | 'create_bank' | 'create_wallet' | 'edit'>('list');
   const [search, setSearch] = useState('');
@@ -118,10 +118,10 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
         cryptoWallets: defaultCryptoWallets,
         bankSettings: defaultBankSettings,
         paymentMethods: defaultPaymentMethods,
-        autoApproveLimit: 5000,
-        requireKycForDeposit: false
+        autoApproveLimit: 0,
+        requireKycForDeposit: true
       };
-      handleSaveCentralConfig(defaultConfig, "Reset central payment configuration to official Axi defaults.");
+      handleSaveCentralConfig(defaultConfig, "Cleared unverified payment details. All receiving methods are disabled until verified and configured.");
     }
   };
 
@@ -168,7 +168,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
           </div>
           <div>
             <h2 className="text-xl font-black tracking-tight text-white flex items-center gap-2">
-              Payment Control Panel <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#E3000F]/20 text-red-400 font-bold border border-[#E3000F]/40">Firestore Sync</span>
+              Payment Control Panel <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#E3000F]/20 text-red-400 font-bold border border-[#E3000F]/40">PostgreSQL Sync</span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
               Manage live deposit methods, receiving crypto wallet addresses, and bank wire details stored in Firestore central configuration.
