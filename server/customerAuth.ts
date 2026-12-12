@@ -137,7 +137,14 @@ export async function initCustomerAuth() {
       ADD COLUMN IF NOT EXISTS google_subject TEXT,
       ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE,
       ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user',
-      ADD COLUMN IF NOT EXISTS profile_data JSONB NOT NULL DEFAULT '{}'::jsonb;
+      ADD COLUMN IF NOT EXISTS profile_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+      ADD COLUMN IF NOT EXISTS allow_login BOOLEAN NOT NULL DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS allow_trading BOOLEAN NOT NULL DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS allow_deposits BOOLEAN NOT NULL DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS allow_withdrawals BOOLEAN NOT NULL DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS risk_status TEXT NOT NULL DEFAULT 'NORMAL',
+      ADD COLUMN IF NOT EXISTS session_status TEXT NOT NULL DEFAULT 'ACTIVE',
+      ADD COLUMN IF NOT EXISTS admin_notes TEXT NOT NULL DEFAULT '';
     CREATE UNIQUE INDEX IF NOT EXISTS axi_users_google_subject_unique ON axi_users(google_subject) WHERE google_subject IS NOT NULL;
     CREATE TABLE IF NOT EXISTS axi_auth_sessions (
       id UUID PRIMARY KEY, user_id TEXT NOT NULL REFERENCES axi_users(id) ON DELETE CASCADE,
