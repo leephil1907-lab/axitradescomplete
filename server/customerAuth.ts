@@ -238,7 +238,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     const result = await db.query('SELECT * FROM axi_users WHERE email=$1 LIMIT 1', [email]);
     const user = result.rows[0];
     if (!user || accountDisabled(user.status)) return res.status(401).json({ error: 'Invalid email or password.' });
-    if (!user.password_hash) return res.status(401).json({ code: 'legacy_auth_required', error: 'This account requires a one-time secure sign-in migration.' });
+    if (!user.password_hash) return res.status(401).json({ code: 'legacy_auth_required', error: 'This account needs a password reset before email/password sign-in. Use Forgot Password to set a new password.' });
     if (!(await verifyCustomerPassword(password,user.password_hash))) return res.status(401).json({ error: 'Invalid email or password.' });
     const client = await db.connect();
     try {
