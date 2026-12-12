@@ -12,6 +12,7 @@ import { sendRegistrationEmails, sendPasswordResetEmail, accountEmailConfigured,
 import { hasPostgres, checkPostgres, initPostgres, dbUsers, dbFindUser, dbUpsertUser, dbUpdateUser, dbAdjustBalance, dbBalanceLedger, audit, dbAuditLogs, dbPaymentMethods, dbSavePaymentMethods, dbCreateFunding } from './server/postgres';
 import YahooFinanceRaw from 'yahoo-finance2';
 import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured, verifyBearer, verifyAdminSession } from './server/adminAuth';
+import { registerCustomerAuthRoutes, initCustomerAuth } from './server/customerAuth';
 import { initControlPlane, registerControlPlane } from './server/controlPlane';
 import { initFundingControlPlane, registerFundingControlPlane } from './server/fundingControlPlane';
 
@@ -75,6 +76,8 @@ app.use((req, res, next) => {
 initPostgres()
   .then(async () => {
     if (hasPostgres()) console.log('PostgreSQL persistence initialized');
+    await initCustomerAuth();
+    console.log('Axi-Trader customer authentication schema initialized');
     // Eagerly run the control-plane schema migrations and hydrate the legacy in-memory
     // user store only after the base tables exist (avoids first-boot race failures).
     await Promise.all([
@@ -338,6 +341,9 @@ app.use((req, res, next) => {
 
 // General Express JSON middleware for all other API routes
 app.use(express.json());
+
+// Axi-Trader customer identity, Google OAuth and revocable PostgreSQL sessions.
+registerCustomerAuthRoutes(app, requireAuth);
 
 // AUTHORITATIVE_CONTROL_PLANE_WIRED
 registerControlPlane(app);
