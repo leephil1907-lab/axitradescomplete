@@ -51,7 +51,7 @@ export async function dbPaymentMethods(){const db=getPool();if(!db)return null;c
 export async function dbSavePaymentMethods(methods:any,actor='admin'){
   const db=getPool();if(!db)return false;
   const slug=(v:string)=>String(v||'').trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'-').slice(0,32)||'CRYPTO';
-  const fixed:[string,any][]=[['bankTransfer',methods?.bankTransfer],['instantTransfer',methods?.instantTransfer],['paypal',methods?.paypal],['skrill',methods?.skrill],['neteller',methods?.neteller],['platformConfig',{enabled:true,maintenanceMode:methods?.maintenanceMode || null,requireKycForDeposit:methods?.requireKycForDeposit ?? true}]];
+  const fixed:[string,any][]=[['bankTransfer',methods?.bankTransfer],['instantTransfer',methods?.instantTransfer],['paypal',methods?.paypal],['skrill',methods?.skrill],['neteller',methods?.neteller]];
   const crypto=Array.isArray(methods?.crypto)?methods.crypto:(methods?.crypto?[methods.crypto]:[]);
   const client=await db.connect();
   try{
@@ -62,6 +62,14 @@ export async function dbSavePaymentMethods(methods:any,actor='admin'){
       // shape, including instantTransfer: { enabled, methods: [...] }).
       await client.query(`INSERT INTO axi_payment_methods(id,method_type,enabled,details,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,NOW()) ON CONFLICT(id) DO UPDATE SET enabled=EXCLUDED.enabled,details=EXCLUDED.details,updated_by=EXCLUDED.updated_by,updated_at=NOW()`,[type,type,Boolean(d.enabled),JSON.stringify(d),actor]);
     }
+    const platformExisting = await client.query("SELECT details FROM axi_payment_methods WHERE id='platformConfig' FOR UPDATE");
+    const previousPlatform = platformExisting.rows[0]?.details && typeof platformExisting.rows[0].details === 'object' ? platformExisting.rows[0].details : {};
+    const platformDetails = {
+      enabled:true,
+      maintenanceMode:Object.prototype.hasOwnProperty.call(methods || {},'maintenanceMode') ? methods.maintenanceMode : (previousPlatform.maintenanceMode ?? null),
+      requireKycForDeposit:true
+    };
+    await client.query(`INSERT INTO axi_payment_methods(id,method_type,enabled,details,updated_by,updated_at) VALUES('platformConfig','platformConfig',TRUE,$1,$2,NOW()) ON CONFLICT(id) DO UPDATE SET enabled=TRUE,details=EXCLUDED.details,updated_by=EXCLUDED.updated_by,updated_at=NOW()`,[JSON.stringify(platformDetails),actor]);
     // Idempotent crypto upsert: match existing wallets by (asset|network|address)
     // so saved ids are stable across saves (no delete + re-insert with new ids).
     const existing=await client.query("SELECT id,details FROM axi_payment_methods WHERE method_type='crypto'");
