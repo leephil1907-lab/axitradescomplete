@@ -39,7 +39,7 @@ export default function BalanceHistoryChart({
   const firebaseClosedPositions: ClosedPosition[] = [];
   const isFirebaseConnected = false;
 
-  // Merge real-time Firebase data with props as fallback
+  // Merge real-time server data with props as fallback
   const effectiveTransactions = useMemo(() => {
     return firebaseTransactions.length > 0 ? firebaseTransactions : (transactions || []);
   }, [firebaseTransactions, transactions]);
@@ -52,7 +52,7 @@ export default function BalanceHistoryChart({
   const { historyData, totalTradePnL, totalDeposits, totalWithdrawals } = useMemo(() => {
     const events: any[] = [];
 
-    // Parse Firebase transactions
+    // Parse account transactions
     effectiveTransactions.forEach((tx) => {
       const isApproved = !tx.status || tx.status === 'Approved' || tx.status === 'Completed' || tx.status === 'Success';
       if (!isApproved) return;
@@ -298,7 +298,7 @@ export default function BalanceHistoryChart({
   return (
     <div className={`rounded-xl border shadow-sm p-6 flex flex-col gap-5 ${isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
       
-      {/* Header with Title, Real-Time Firebase Badge, and Controls */}
+      {/* Header with Title, Server Ledger Status, and Controls */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-200/40 pb-4">
         <div>
           <div className="flex items-center gap-2">
@@ -316,7 +316,7 @@ export default function BalanceHistoryChart({
             </h3>
           </div>
           <p className={`text-xs font-semibold mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-            Real-time balance fluctuations & historical trade P&L synced directly from Firebase transaction history.
+            Balance changes and trade P&L are calculated from account history returned by the Axi server.
           </p>
         </div>
 
@@ -388,7 +388,7 @@ export default function BalanceHistoryChart({
         </div>
 
         <div className={`p-3.5 rounded-xl border ${isDark ? 'bg-slate-900/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-          <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider block">Firebase Log Records</span>
+          <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider block">Account Ledger Records</span>
           <div className="text-base font-black mt-0.5 font-mono text-cyan-400">
             {effectiveTransactions.length + effectiveClosedPositions.length} Events
           </div>
