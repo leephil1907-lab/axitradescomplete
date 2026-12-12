@@ -750,12 +750,9 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
             <p className="text-xs text-slate-500">
               Reference threshold for compliance review. All deposits — regardless of amount — require manual administrator approval before being credited to a trader's live balance. No deposit is ever auto-approved.
             </p>
-            <input
-              type="number"
-              value={config.autoApproveLimit ?? 0}
-              onChange={(e) => setConfig({ ...config, autoApproveLimit: parseFloat(e.target.value) || 0 })}
-              className="w-full border border-slate-300 rounded-lg p-2.5 text-sm font-bold bg-white outline-none focus:border-[#E3000F]"
-            />
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm font-bold text-emerald-800">
+              Automatic approval is disabled. Threshold: $0. Every deposit requires manual review.
+            </div>
           </div>
 
           <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4">
@@ -768,12 +765,13 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
             <label className="flex items-center gap-3 cursor-pointer pt-2">
               <input
                 type="checkbox"
-                checked={config.requireKycForDeposit ?? true}
-                onChange={(e) => setConfig({ ...config, requireKycForDeposit: e.target.checked })}
+                checked={true}
+                disabled
+                readOnly
                 className="w-5 h-5 text-[#E3000F] rounded border-slate-300 focus:ring-[#E3000F]"
               />
               <span className="text-sm font-bold text-slate-800">
-                Require Verified Account Status Before Deposit
+                Require Verified Account Status Before Deposit (mandatory)
               </span>
             </label>
           </div>
