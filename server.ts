@@ -1888,7 +1888,7 @@ app.post('/api/translate', async (req, res) => {
 app.get('/api/users', requireAdmin,  async (req, res) => {
   try {
     const persisted = await dbUsers();
-    if (persisted) return res.json({ success: true, users: persisted.map((u) => ({ ...u, verificationStatus: u.verification_status, kycStatus: u.kyc_status, demoBalance: Number(u.demo_balance), balance: Number(u.balance) })), total: persisted.length, source: 'postgres' });
+    if (persisted) return res.json({ success: true, users: persisted.map((u) => { const { password_hash, google_subject, ...safe } = u; return { ...safe, verificationStatus: u.verification_status, kycStatus: u.kyc_status, demoBalance: Number(u.demo_balance), balance: Number(u.balance) }; }), total: persisted.length, source: 'postgres' });
   } catch (error) { console.error('Postgres users read failed:', error); }
   res.json({ success: true, users: appUsersStore, total: appUsersStore.length, source: 'fallback' });
 });
