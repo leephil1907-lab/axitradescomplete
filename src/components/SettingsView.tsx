@@ -8,8 +8,6 @@ import React, { useState, useEffect } from 'react';
 import { Settings, Moon, Sun, Monitor, Bell, Shield, Key, CheckCircle2, Lock, Smartphone, Copy, Check, QrCode, X, FileText, UploadCloud, Clock, AlertTriangle, ShieldCheck, BadgeCheck, FileCheck, ArrowRight, Upload, Info, RefreshCw, ChevronRight, User as UserIcon, Mail, CreditCard, Plus, Trash2, Landmark, Building2, Fingerprint, ScanFace, Laptop, Globe, Hash, ShieldAlert, Send } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ViewType, KYCDocument } from '../types';
-import { db } from '../firebase';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 
 interface SettingsViewProps {
   /** Authenticated Axi customer returned by the PostgreSQL session API. */
@@ -89,14 +87,17 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
   const [isAddPaymentModalOpen, setIsAddPaymentModalOpen] = useState(false);
 
   useEffect(() => {
-    if (user?.uid) {
-      getDoc(doc(db, 'users', user.uid)).then(d => {
-        if (d.exists() && d.data().paymentMethods) {
-          setPaymentAccounts(d.data().paymentMethods);
-        }
-      });
-    }
-  }, [user]);
+    if (!user?.uid) { setPaymentAccounts([]); return; }
+    let active = true;
+    fetch('/api/user/payment-methods', { credentials:'include', cache:'no-store' })
+      .then(async response => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Payment accounts could not be loaded.');
+        if (active) setPaymentAccounts(Array.isArray(result.paymentMethods) ? result.paymentMethods : []);
+      })
+      .catch(error => { if (active) showToast(error?.message || 'Payment accounts could not be loaded.', 'error'); });
+    return () => { active = false; };
+  }, [user?.uid]);
 
   const [newPaymentType, setNewPaymentType] = useState<'bank' | 'card' | 'wallet' | 'crypto'>('bank');
   const [newPaymentBank, setNewPaymentBank] = useState('');
@@ -104,49 +105,49 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
   const [newPaymentNumber, setNewPaymentNumber] = useState('');
   const [newPaymentCurrency, setNewPaymentCurrency] = useState('USD');
 
-  const handleAddPaymentAccount = (e: React.FormEvent) => {
+  const handleAddPaymentAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPaymentBank.trim() || !newPaymentNumber.trim()) {
       showToast('Please enter the bank/issuer name and account identifier.', 'error');
       return;
     }
-
-    const newAcc = {
-      id: `acc_${Date.now()}`,
+    const method = {
       type: newPaymentType,
       bankName: newPaymentBank.trim(),
-      holderName: newPaymentHolder.trim() || user?.displayName || 'Registered Individual',
+      holderName: newPaymentHolder.trim() || user?.displayName || user?.name || '',
       accountNumberMasked: newPaymentNumber.trim().length > 4 ? `•••• ${newPaymentNumber.trim().slice(-4)}` : newPaymentNumber.trim(),
-      fullAccountNumber: 'REDACTED', // Securely handled by Stripe Backend in production
       currency: newPaymentCurrency,
       isPrimary: paymentAccounts.length === 0,
-      createdAt: new Date().toISOString().split('T')[0]
     };
-
-    
-    const updated = [newAcc, ...paymentAccounts];
-    setPaymentAccounts(updated);
-    if (user) {
-      updateDoc(doc(db, 'users', user.uid), { paymentMethods: updated }).catch(e => console.error(e));
+    try {
+      const response = await fetch('/api/user/payment-methods', {
+        method:'POST', credentials:'include',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify(method)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Payment account could not be saved.');
+      setPaymentAccounts(Array.isArray(result.paymentMethods) ? result.paymentMethods : [result.paymentMethod, ...paymentAccounts]);
+      showToast(`Registered payment account (${method.bankName}) saved.`, 'success');
+      setIsAddPaymentModalOpen(false);
+      setNewPaymentBank('');
+      setNewPaymentNumber('');
+    } catch (error: any) {
+      showToast(error?.message || 'Payment account could not be saved.', 'error');
     }
-
-    
-    showToast(`✅ Registered Payment Account (${newAcc.bankName}) added successfully!`, 'success');
-    setIsAddPaymentModalOpen(false);
-    setNewPaymentBank('');
-    setNewPaymentNumber('');
   };
 
-  const handleRemovePaymentAccount = (id: string) => {
-    
-    const updated = paymentAccounts.filter(a => a.id !== id);
-    setPaymentAccounts(updated);
-    if (user) {
-      updateDoc(doc(db, 'users', user.uid), { paymentMethods: updated }).catch(e => console.error(e));
+  const handleRemovePaymentAccount = async (id: string) => {
+    try {
+      const response = await fetch(`/api/user/payment-methods/${encodeURIComponent(id)}`, { method:'DELETE', credentials:'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Payment account could not be removed.');
+      setPaymentAccounts(Array.isArray(result.paymentMethods) ? result.paymentMethods : paymentAccounts.filter(account => account.id !== id));
+      showToast('Payment account removed.', 'info');
+    } catch (error: any) {
+      showToast(error?.message || 'Payment account could not be removed.', 'error');
     }
-
-    showToast('Payment account removed.', 'info');
   };
+
 
   // 2FA Security State
   const [is2FAEnabled, setIs2FAEnabled] = useState(() => localStorage.getItem('axi_2fa_enabled') === 'true');
