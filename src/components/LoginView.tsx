@@ -229,13 +229,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
             <span className="absolute left-4 top-1/2 -translate-y-1/2"><AppleGlyph /></span>
             Log In with Apple
           </button>
-          <button
-            onClick={() => handleSocialLogin('facebook')}
-            className="relative w-full h-[3.25rem] rounded-lg border border-[#E2E2E2] bg-white text-[1rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"
-          >
-            <span className="absolute left-4 top-1/2 -translate-y-1/2"><FacebookGlyph /></span>
-            Log In with Facebook
-          </button>
+          
         </div>
 
         <p className="text-center mt-8 text-sm text-slate-500">
