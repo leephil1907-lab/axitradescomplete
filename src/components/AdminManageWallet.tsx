@@ -40,11 +40,11 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
     cryptoWallets: defaultCryptoWallets,
     bankSettings: defaultBankSettings,
     paymentMethods: defaultPaymentMethods,
-    autoApproveLimit: 5000,
-    requireKycForDeposit: false
+    autoApproveLimit: 0,
+    requireKycForDeposit: true
   });
 
-  const [isFirestoreLive, setIsFirestoreLive] = useState<boolean>(false);
+  const [isPostgresLive, setIsPostgresLive] = useState<boolean>(false);
   const [activeSubTab, setActiveSubTab] = useState<'methods' | 'crypto' | 'bank' | 'controls'>(initialSubTab);
   const [view, setView] = useState<'list' | 'create_crypto' | 'create_bank' | 'create_wallet' | 'edit'>('list');
   const [search, setSearch] = useState('');
@@ -82,17 +82,17 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
     checkStripeStatus();
     const unsubscribe = subscribePaymentConfig((data, isLive) => {
       setConfig(data);
-      setIsFirestoreLive(isLive);
+      setIsPostgresLive(isLive);
     });
     return () => unsubscribe();
   }, []);
 
   const handleSaveCentralConfig = async (newConfig: CentralPaymentConfig, notificationMsg?: string) => {
     setIsSaving(true);
-    setConfig(newConfig);
     const result = await updateCentralPaymentConfig(newConfig);
     setIsSaving(false);
-    showNotification(notificationMsg || result.message);
+    if (result.success) setConfig(newConfig);
+    showNotification(result.success ? (notificationMsg || result.message) : result.message);
   };
 
   const deleteMethod = (id: string) => {
@@ -112,16 +112,16 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
   };
 
   const handleResetDefaults = () => {
-    if (window.confirm("Reset all payment methods, crypto wallets, and bank details to official Axi defaults in Firestore?")) {
+    if (window.confirm("Clear all unverified payment methods and return to a disabled, review-required configuration?")) {
       const defaultConfig: CentralPaymentConfig = {
         updatedAt: Date.now(),
         cryptoWallets: defaultCryptoWallets,
         bankSettings: defaultBankSettings,
         paymentMethods: defaultPaymentMethods,
-        autoApproveLimit: 5000,
-        requireKycForDeposit: false
+        autoApproveLimit: 0,
+        requireKycForDeposit: true
       };
-      handleSaveCentralConfig(defaultConfig, "Reset central payment configuration to official Axi defaults.");
+      handleSaveCentralConfig(defaultConfig, "Cleared unverified payment details. All receiving methods are disabled until verified and configured.");
     }
   };
 
@@ -156,7 +156,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
   };
 
   const handleSaveBankDetails = () => {
-    handleSaveCentralConfig(config, "Updated bank wire routing instructions in Firestore!");
+    handleSaveCentralConfig(config, "Updated bank wire routing instructions in PostgreSQL!");
   };
 
   const renderHeader = () => (
@@ -168,19 +168,19 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
           </div>
           <div>
             <h2 className="text-xl font-black tracking-tight text-white flex items-center gap-2">
-              Payment Control Panel <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#E3000F]/20 text-red-400 font-bold border border-[#E3000F]/40">Firestore Sync</span>
+              Payment Control Panel <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#E3000F]/20 text-red-400 font-bold border border-[#E3000F]/40">PostgreSQL Sync</span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Manage live deposit methods, receiving crypto wallet addresses, and bank wire details stored in Firestore central configuration.
+              Manage live deposit methods, receiving crypto wallet addresses, and bank wire details stored in PostgreSQL central configuration.
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700 text-xs">
-            <span className={`w-2.5 h-2.5 rounded-full ${isFirestoreLive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
+            <span className={`w-2.5 h-2.5 rounded-full ${isPostgresLive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
             <span className="font-semibold text-slate-200">
-              {isFirestoreLive ? 'Firestore Live Connected' : 'Local Storage Fallback'}
+              {isPostgresLive ? 'PostgreSQL Live Connected' : 'PostgreSQL Not Connected'}
             </span>
           </div>
 
@@ -400,7 +400,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
               <Globe className="w-5 h-5 text-amber-500" /> Central Receiving Crypto Wallet Addresses
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Updates saved here synchronize directly to Firestore document `/config/paymentConfig` and reflect on `FundsView` and `QuickDepositModal` immediately.
+              Updates saved here synchronize directly to PostgreSQL document `/config/paymentConfig` and reflect on `FundsView` and `QuickDepositModal` immediately.
             </p>
           </div>
 
@@ -409,7 +409,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
             disabled={isSaving}
             className="px-5 py-2 bg-[#E3000F] hover:bg-[#c4000d] text-white font-bold rounded-lg text-sm shadow transition flex items-center gap-2"
           >
-            <Save className="w-4 h-4" /> Save & Push to Firestore
+            <Save className="w-4 h-4" /> Save & Push to PostgreSQL
           </button>
         </div>
 
@@ -502,7 +502,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
             disabled={isSaving}
             className="px-5 py-2 bg-[#E3000F] hover:bg-[#c4000d] text-white font-bold rounded-lg text-sm shadow transition flex items-center gap-2"
           >
-            <Save className="w-4 h-4" /> Save Bank Details to Firestore
+            <Save className="w-4 h-4" /> Save Bank Details to PostgreSQL
           </button>
         </div>
 
@@ -603,12 +603,12 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
               <Sliders className="w-5 h-5 text-purple-600" /> Platform Deposit Limits & Policy Controls
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Set auto-approval thresholds and deposit compliance requirements stored centrally in Firestore.
+              Set auto-approval thresholds and deposit compliance requirements stored centrally in PostgreSQL.
             </p>
           </div>
 
           <button
-            onClick={() => handleSaveCentralConfig(config, "Saved platform deposit controls to Firestore!")}
+            onClick={() => handleSaveCentralConfig(config, "Saved platform deposit controls to PostgreSQL!")}
             disabled={isSaving}
             className="px-5 py-2 bg-[#E3000F] hover:bg-[#c4000d] text-white font-bold rounded-lg text-sm shadow transition flex items-center gap-2"
           >
@@ -750,12 +750,9 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
             <p className="text-xs text-slate-500">
               Reference threshold for compliance review. All deposits — regardless of amount — require manual administrator approval before being credited to a trader's live balance. No deposit is ever auto-approved.
             </p>
-            <input
-              type="number"
-              value={config.autoApproveLimit ?? 5000}
-              onChange={(e) => setConfig({ ...config, autoApproveLimit: parseFloat(e.target.value) || 0 })}
-              className="w-full border border-slate-300 rounded-lg p-2.5 text-sm font-bold bg-white outline-none focus:border-[#E3000F]"
-            />
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm font-bold text-emerald-800">
+              Automatic approval is disabled. Threshold: $0. Every deposit requires manual review.
+            </div>
           </div>
 
           <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4">
@@ -768,12 +765,13 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
             <label className="flex items-center gap-3 cursor-pointer pt-2">
               <input
                 type="checkbox"
-                checked={config.requireKycForDeposit ?? false}
-                onChange={(e) => setConfig({ ...config, requireKycForDeposit: e.target.checked })}
+                checked={true}
+                disabled
+                readOnly
                 className="w-5 h-5 text-[#E3000F] rounded border-slate-300 focus:ring-[#E3000F]"
               />
               <span className="text-sm font-bold text-slate-800">
-                Require Verified Account Status Before Deposit
+                Require Verified Account Status Before Deposit (mandatory)
               </span>
             </label>
           </div>
@@ -1053,7 +1051,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
               Cancel
             </button>
             <button onClick={handleSave} className="bg-[#E3000F] text-white px-6 py-2.5 rounded-lg font-bold shadow hover:bg-[#c4000d] transition">
-              Add Method to Firestore
+              Add Method to PostgreSQL
             </button>
           </div>
         </div>
@@ -1297,7 +1295,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
               Cancel
             </button>
             <button onClick={handleUpdate} className="bg-[#E3000F] text-white px-6 py-2.5 rounded-lg font-bold shadow hover:bg-[#c4000d] transition">
-              Save Changes to Firestore
+              Save Changes to PostgreSQL
             </button>
           </div>
         </div>

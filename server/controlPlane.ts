@@ -127,13 +127,68 @@ export function registerControlPlane(app: Express) {
 
   app.get('/api/admin/users/:id', adminMiddleware, async (req, res) => {
       // ADMIN_USER_DETAIL_AUDIT_V1
-    try { await ensureSchema(); const user = await findUser(String(req.params.id)); if (!user) return res.status(404).json({ success: false, error: 'User not found' }); const d = db()!; const [ledger, withdrawals, audit] = await Promise.all([d.query('SELECT * FROM axi_balance_ledger WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200',[user.id]), d.query('SELECT * FROM axi_withdrawal_records WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100',[user.id]), d.query('SELECT * FROM axi_audit_logs WHERE target_user_id=$1 ORDER BY created_at DESC LIMIT 200',[user.id])]); return res.json({ success:true, user, ledger: ledger.rows, withdrawals: withdrawals.rows }); }
+    try { await ensureSchema(); const user = await findUser(String(req.params.id)); if (!user) return res.status(404).json({ success: false, error: 'User not found' }); const d = db()!; const [ledger, withdrawals, audit] = await Promise.all([d.query('SELECT * FROM axi_balance_ledger WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200',[user.id]), d.query('SELECT * FROM axi_withdrawal_records WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100',[user.id]), d.query('SELECT * FROM axi_audit_logs WHERE target_user_id=$1 ORDER BY created_at DESC LIMIT 200',[user.id])]); const { password_hash, google_subject, ...safeUser } = user; return res.json({ success:true, user: safeUser, ledger: ledger.rows, withdrawals: withdrawals.rows }); }
     catch(e){ return res.status(503).json({success:false,error:'User control data unavailable'}); }
   });
 
   app.post('/api/admin/users/:id/controls', adminMiddleware, async (req, res) => {
-    try { await ensureSchema(); const d=db(); if(!d) return res.status(503).json({success:false,error:'PostgreSQL is not configured'}); const id=String(req.params.id); const before=await findUser(id); if(!before) return res.status(404).json({success:false,error:'User not found'}); const allowed=['allow_login','allow_trading','allow_deposits','allow_withdrawals','risk_status','session_status','status','admin_notes']; const patch:any={}; for(const key of allowed){if(Object.prototype.hasOwnProperty.call(req.body||{},key)) patch[key]=req.body[key];} if(!Object.keys(patch).length) return res.status(400).json({success:false,error:'No account control changes supplied'}); const fields=Object.keys(patch); const values:any[]=[]; const sets:string[]=[]; fields.forEach((k,i)=>{values.push(patch[k]);sets.push(`${k}=$${i+2}`)}); values.unshift(id); const result=await d.query(`UPDATE axi_users SET ${sets.join(',')},updated_at=NOW() WHERE id=$1 RETURNING *`,values); const after=result.rows[0]; await auditEvent(String((req as any).adminEmail||'admin'),'ACCOUNT_CONTROLS_CHANGED',after,{changes:patch,previous:{allow_login:before.allow_login,allow_trading:before.allow_trading,allow_deposits:before.allow_deposits,allow_withdrawals:before.allow_withdrawals,risk_status:before.risk_status,session_status:before.session_status,status:before.status}}); return res.json({success:true,user:after}); }
-    catch(e:any){ return res.status(400).json({success:false,error:e?.message||'Account controls could not be updated'}); }
+    try {
+      await ensureSchema();
+      const d = db();
+      if (!d) return res.status(503).json({ success: false, error: 'PostgreSQL is not configured' });
+      const id = String(req.params.id);
+      const before = await findUser(id);
+      if (!before) return res.status(404).json({ success: false, error: 'User not found' });
+      const input = req.body || {};
+      const patch: Record<string, any> = {};
+      const booleanKeys = ['allow_login', 'allow_trading', 'allow_deposits', 'allow_withdrawals'];
+      for (const key of booleanKeys) {
+        if (Object.prototype.hasOwnProperty.call(input, key)) {
+          if (typeof input[key] !== 'boolean') return res.status(400).json({ success: false, error: key + ' must be true or false' });
+          patch[key] = input[key];
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(input, 'risk_status')) {
+        const value = String(input.risk_status || '').toUpperCase();
+        if (!['NORMAL', 'REVIEW', 'RESTRICTED', 'HIGH'].includes(value)) return res.status(400).json({ success: false, error: 'Invalid risk status' });
+        patch.risk_status = value;
+      }
+      if (Object.prototype.hasOwnProperty.call(input, 'session_status')) {
+        const value = String(input.session_status || '').toUpperCase();
+        if (!['ACTIVE', 'REVOKED'].includes(value)) return res.status(400).json({ success: false, error: 'Session status must be ACTIVE or REVOKED' });
+        patch.session_status = value;
+      }
+      if (Object.prototype.hasOwnProperty.call(input, 'status')) {
+        const value = String(input.status || '').trim();
+        if (!['Pending', 'Active', 'Approved', 'Suspended', 'Frozen', 'Closed'].includes(value)) return res.status(400).json({ success: false, error: 'Invalid account status' });
+        patch.status = value;
+      }
+      if (Object.prototype.hasOwnProperty.call(input, 'admin_notes')) patch.admin_notes = String(input.admin_notes || '').trim().slice(0, 2000);
+      if (!Object.keys(patch).length) return res.status(400).json({ success: false, error: 'No account control changes supplied' });
+      const fields = Object.keys(patch);
+      const values: any[] = [id];
+      const sets = fields.map((key, index) => { values.push(patch[key]); return `${key}=$${index + 2}`; });
+      const result = await d.query(`UPDATE axi_users SET ${sets.join(',')},updated_at=NOW() WHERE id=$1 RETURNING *`, values);
+      const after = result.rows[0];
+      if (!after) return res.status(404).json({ success: false, error: 'User not found' });
+      const revokeSessions = patch.allow_login === false || patch.session_status === 'REVOKED' || ['Suspended', 'Frozen', 'Closed'].includes(String(patch.status || ''));
+      if (revokeSessions) {
+        await d.query('UPDATE axi_auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL', [id]);
+      }
+      await auditEvent(String((req as any).adminEmail || 'admin'), 'ACCOUNT_CONTROLS_CHANGED', after, {
+        changes: patch,
+        previous: {
+          allow_login: before.allow_login, allow_trading: before.allow_trading,
+          allow_deposits: before.allow_deposits, allow_withdrawals: before.allow_withdrawals,
+          risk_status: before.risk_status, session_status: before.session_status,
+          status: before.status, admin_notes: before.admin_notes
+        },
+        sessionsRevoked: Boolean(revokeSessions)
+      });
+      return res.json({ success: true, user: after, sessionsRevoked: Boolean(revokeSessions) });
+    } catch (e: any) {
+      return res.status(400).json({ success: false, error: e?.message || 'Account controls could not be updated' });
+    }
   });
 
   app.post('/api/admin/users/:id/balance-adjustment', adminMiddleware, async (req,res)=>{

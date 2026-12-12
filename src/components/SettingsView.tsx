@@ -1,20 +1,13 @@
-import { authHeaders } from '../utils/authHeaders';
-
-const authenticatedFetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
-  const headers = await authHeaders(init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : {});
-  return fetch(input, { ...init, headers });
-};
 import React, { useState, useEffect } from 'react';
 import { Settings, Moon, Sun, Monitor, Bell, Shield, Key, CheckCircle2, Lock, Smartphone, Copy, Check, QrCode, X, FileText, UploadCloud, Clock, AlertTriangle, ShieldCheck, BadgeCheck, FileCheck, ArrowRight, Upload, Info, RefreshCw, ChevronRight, User as UserIcon, Mail, CreditCard, Plus, Trash2, Landmark, Building2, Fingerprint, ScanFace, Laptop, Globe, Hash, ShieldAlert, Send } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ViewType, KYCDocument } from '../types';
-import { User, updateProfile, updateEmail, updatePassword, sendPasswordResetEmail } from 'firebase/auth';
-import { auth, db } from '../firebase';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+
+const authenticatedFetch = (input: RequestInfo | URL, init: RequestInit = {}) => fetch(input, { ...init, credentials: 'include' });
 
 interface SettingsViewProps {
-  /** Firebase user (legacy) or the Postgres session user from usePostgresData. */
-  user?: User | any | null;
+  /** Authenticated Axi customer returned by the PostgreSQL session API. */
+  user?: any | null;
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
   setView: (view: ViewType) => void;
   isDarkMode?: boolean;
@@ -70,7 +63,7 @@ async function verifyTotpCode(secretB32: string, code: string): Promise<boolean>
   if (!/^\d{6}$/.test(String(code || '').trim())) return false;
   // WebCrypto requires a secure context (https / localhost). If unavailable,
   // fall back to a format check so the flow is never a dead end.
-  if (typeof crypto === 'undefined' || !crypto.subtle) return true;
+  if (typeof crypto === 'undefined' || !crypto.subtle) return false;
   const step = Math.floor(Date.now() / 30000);
   for (let w = -1; w <= 1; w++) {
     if ((await totpCodeAt(secretB32, step + w)) === String(code).trim()) return true;
@@ -90,14 +83,17 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
   const [isAddPaymentModalOpen, setIsAddPaymentModalOpen] = useState(false);
 
   useEffect(() => {
-    if (user?.uid) {
-      getDoc(doc(db, 'users', user.uid)).then(d => {
-        if (d.exists() && d.data().paymentMethods) {
-          setPaymentAccounts(d.data().paymentMethods);
-        }
-      });
-    }
-  }, [user]);
+    if (!user?.uid) { setPaymentAccounts([]); return; }
+    let active = true;
+    fetch('/api/user/payment-methods', { credentials:'include', cache:'no-store' })
+      .then(async response => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Payment accounts could not be loaded.');
+        if (active) setPaymentAccounts(Array.isArray(result.paymentMethods) ? result.paymentMethods : []);
+      })
+      .catch(error => { if (active) showToast(error?.message || 'Payment accounts could not be loaded.', 'error'); });
+    return () => { active = false; };
+  }, [user?.uid]);
 
   const [newPaymentType, setNewPaymentType] = useState<'bank' | 'card' | 'wallet' | 'crypto'>('bank');
   const [newPaymentBank, setNewPaymentBank] = useState('');
@@ -105,62 +101,56 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
   const [newPaymentNumber, setNewPaymentNumber] = useState('');
   const [newPaymentCurrency, setNewPaymentCurrency] = useState('USD');
 
-  const handleAddPaymentAccount = (e: React.FormEvent) => {
+  const handleAddPaymentAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPaymentBank.trim() || !newPaymentNumber.trim()) {
       showToast('Please enter the bank/issuer name and account identifier.', 'error');
       return;
     }
-
-    const newAcc = {
-      id: `acc_${Date.now()}`,
+    const method = {
       type: newPaymentType,
       bankName: newPaymentBank.trim(),
-      holderName: newPaymentHolder.trim() || user?.displayName || 'Registered Individual',
+      holderName: newPaymentHolder.trim() || user?.displayName || user?.name || '',
       accountNumberMasked: newPaymentNumber.trim().length > 4 ? `•••• ${newPaymentNumber.trim().slice(-4)}` : newPaymentNumber.trim(),
-      fullAccountNumber: 'REDACTED', // Securely handled by Stripe Backend in production
       currency: newPaymentCurrency,
       isPrimary: paymentAccounts.length === 0,
-      createdAt: new Date().toISOString().split('T')[0]
     };
-
-    
-    const updated = [newAcc, ...paymentAccounts];
-    setPaymentAccounts(updated);
-    if (user) {
-      updateDoc(doc(db, 'users', user.uid), { paymentMethods: updated }).catch(e => console.error(e));
+    try {
+      const response = await fetch('/api/user/payment-methods', {
+        method:'POST', credentials:'include',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify(method)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Payment account could not be saved.');
+      setPaymentAccounts(Array.isArray(result.paymentMethods) ? result.paymentMethods : [result.paymentMethod, ...paymentAccounts]);
+      showToast(`Registered payment account (${method.bankName}) saved.`, 'success');
+      setIsAddPaymentModalOpen(false);
+      setNewPaymentBank('');
+      setNewPaymentNumber('');
+    } catch (error: any) {
+      showToast(error?.message || 'Payment account could not be saved.', 'error');
     }
-
-    
-    showToast(`✅ Registered Payment Account (${newAcc.bankName}) added successfully!`, 'success');
-    setIsAddPaymentModalOpen(false);
-    setNewPaymentBank('');
-    setNewPaymentNumber('');
   };
 
-  const handleRemovePaymentAccount = (id: string) => {
-    
-    const updated = paymentAccounts.filter(a => a.id !== id);
-    setPaymentAccounts(updated);
-    if (user) {
-      updateDoc(doc(db, 'users', user.uid), { paymentMethods: updated }).catch(e => console.error(e));
+  const handleRemovePaymentAccount = async (id: string) => {
+    try {
+      const response = await fetch(`/api/user/payment-methods/${encodeURIComponent(id)}`, { method:'DELETE', credentials:'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Payment account could not be removed.');
+      setPaymentAccounts(Array.isArray(result.paymentMethods) ? result.paymentMethods : paymentAccounts.filter(account => account.id !== id));
+      showToast('Payment account removed.', 'info');
+    } catch (error: any) {
+      showToast(error?.message || 'Payment account could not be removed.', 'error');
     }
-
-    showToast('Payment account removed.', 'info');
   };
+
 
   // 2FA Security State
-  const [is2FAEnabled, setIs2FAEnabled] = useState(() => localStorage.getItem('axi_2fa_enabled') === 'true');
+  const [is2FAEnabled, setIs2FAEnabled] = useState(false);
   const [is2FAWizardOpen, setIs2FAWizardOpen] = useState(false);
   const [totpCode, setTotpCode] = useState('');
   const [copiedSecret, setCopiedSecret] = useState(false);
-  const [recoveryCodes, setRecoveryCodes] = useState<string[]>(() => {
-    const saved = localStorage.getItem('axi_2fa_recovery_codes');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
-    }
-    return [];
-  });
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
 
   // Per-user random TOTP secret (RFC 6238). Each account gets its own key,
   // persisted under an email-scoped storage key so re-enabling always works.
@@ -209,8 +199,8 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
         rp: { name: 'Axitrade' },
         user: {
           id: userId,
-          name: user?.email || auth.currentUser?.email || 'trader@axi.com',
-          displayName: user?.displayName || auth.currentUser?.displayName || 'Active Trader'
+          name: user?.email || 'trader@axi.com',
+          displayName: user?.displayName || user?.name || 'Active Trader'
         },
         pubKeyCredParams: [
           { type: 'public-key', alg: -7 },   // ES256
@@ -417,20 +407,20 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
 
   // Sync KYC status from server — fetches real admin approval/rejection decisions
   useEffect(() => {
-    const activeUserEmail = (user?.email || auth.currentUser?.email || localStorage.getItem('axi_remembered_email') || '').toLowerCase();
+    const activeUserEmail = (user?.email || localStorage.getItem('axi_remembered_email') || '').toLowerCase();
     if (!activeUserEmail) return;
 
     let cancelled = false;
 
     const syncKycFromServer = async () => {
       try {
-        const res = await fetch('/api/kyc/list');
+        const res = await fetch('/api/kyc/mine', { credentials:'include', cache:'no-store' });
         if (!res.ok) return;
         const data = await res.json();
-        if (cancelled || !data.documents) return;
+        if (cancelled || !data.submissions) return;
 
         // Find documents belonging to THIS user
-        const myDocs = data.documents.filter((d: any) =>
+        const myDocs = data.submissions.filter((d: any) =>
           (d.userEmail || '').toLowerCase() === activeUserEmail
         );
 
@@ -511,114 +501,64 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
     e.preventDefault();
     const fileInput = (e.currentTarget.querySelector('input[type="file"]') as HTMLInputElement);
     const file = fileInput?.files?.[0];
-    if (!file) {
-      showToast('Please select a document file to upload.', 'error');
-      return;
-    }
-
-    // Validate file size (max 10MB)
-    if (file.size > 10 * 1024 * 1024) {
-      showToast('File exceeds 10MB limit. Please compress or choose a smaller file.', 'error');
-      return;
-    }
+    if (!file) { showToast('Please select a document file to upload.', 'error'); return; }
+    if (file.size > 10 * 1024 * 1024) { showToast('File exceeds the 10MB limit.', 'error'); return; }
+    if (!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type)) { showToast('Upload a genuine PDF, JPG, PNG or WebP file.', 'error'); return; }
+    if (!user?.uid && !user?.id) { showToast('Sign in before uploading compliance documents.', 'error'); return; }
 
     const actualFileSize = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
     const newRef = `DOC-${Date.now().toString(36).toUpperCase()}`;
-    const newId = `KYC-${Date.now().toString().slice(-6)}`;
+    const newId = `KYC-${crypto.randomUUID()}`;
     const submittedAt = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC';
-
+    let storedFileId = '';
     setIsSubmittingDoc(true);
-
-    // Read file as base64 for server-side storage (for images under 2MB; PDFs handled by filename)
-    let fileBase64 = '';
     try {
-      if (file.size < 2 * 1024 * 1024 && file.type !== 'application/pdf') {
-        fileBase64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-      }
-    } catch (readErr) {
-      console.warn('File read notice:', readErr);
-    }
-
-    const newDoc = {
-      id: newId,
-      user: user?.displayName || auth.currentUser?.displayName || 'Active Trader',
-      userEmail: (user?.email || auth.currentUser?.email || localStorage.getItem('axi_remembered_email') || 'trader@axi.com').toLowerCase(),
-      type: selectedDocType,
-      fileName: file.name,
-      fileSize: actualFileSize,
-      submittedAt,
-      status: 'Under Review',
-      reviewStep: 2,
-      adminNote: uploadNote ? `User Note: "${uploadNote}". Submitted for manual admin review.` : 'Submitted and queued for manual compliance admin review.',
-      refCode: newRef,
-      fileData: fileBase64 || undefined,
-      fileType: file.type,
-      level: 1
-    };
-
-    // 1. Submit to Backend API (POST /api/kyc/submit) — admin receives this in the KYC review queue
-    try {
-      const res = await authenticatedFetch('/api/kyc/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: newId,
-          user: newDoc.user,
-          userEmail: newDoc.userEmail,
-          type: selectedDocType,
-          fileName: file.name,
-          submittedAt,
-          refCode: newRef,
-          level: 1,
-          dateOfBirth: '',
-          address: '',
-          city: '',
-          postalCode: '',
-          country: '',
-          docType: selectedDocType,
-          docNumber: '',
-          idFrontName: file.name,
-          idBackName: '',
-          proofResName: '',
-          documents: fileBase64 ? [{ label: selectedDocType, fileName: file.name, dataUrl: fileBase64 }] : [],
-          userNote: uploadNote
+      const upload = await fetch('/api/kyc/files', {
+        method:'POST', credentials:'include',
+        headers:{'Content-Type':file.type,'X-File-Name':encodeURIComponent(file.name),'X-Document-Label':encodeURIComponent(selectedDocType)},
+        body:file
+      });
+      const stored = await upload.json().catch(() => ({}));
+      if (!upload.ok || !stored.success || !stored.file?.id) throw new Error(stored.error || 'The document could not be stored securely.');
+      storedFileId = String(stored.file.id);
+      const newDoc = {
+        id:newId, user:user?.displayName || user?.name || 'Account holder',
+        userEmail:String(user?.email || '').toLowerCase(), type:selectedDocType,
+        fileName:file.name, fileSize:actualFileSize, submittedAt,
+        status:'Under Review', reviewStep:2,
+        adminNote:uploadNote ? `User Note: "${uploadNote}". Submitted for manual admin review.` : 'Submitted and queued for manual compliance admin review.',
+        refCode:newRef, fileId:storedFileId, fileType:file.type, level:1
+      };
+      const response = await fetch('/api/kyc/submit', {
+        method:'POST', credentials:'include',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          id:newId,user:newDoc.user,userEmail:newDoc.userEmail,type:selectedDocType,fileName:file.name,
+          submittedAt,refCode:newRef,level:1,docType:selectedDocType,
+          documents:[{label:selectedDocType,fileId:storedFileId,fileName:file.name}],
+          userNote:uploadNote
         })
       });
-      if (!res.ok) {
-        console.warn('KYC submit returned non-OK:', res.status);
-      }
-    } catch (apiErr) {
-      console.warn('Backend KYC submission sync notice:', apiErr);
-    }
-
-    setIsSubmittingDoc(false);
-
-    // 2. Update local state and storage for immediate UI feedback
-    const updated = [...kycDocs];
-    const existingIdx = updated.findIndex(doc => doc.type === selectedDocType);
-    
-    if (existingIdx >= 0) {
-      updated[existingIdx] = { ...updated[existingIdx], ...newDoc, id: updated[existingIdx].id } as KYCDocument;
-    } else {
-      updated.push(newDoc as any);
-    }
-
-    setKycDocs(updated);
-    localStorage.setItem('axi_kyc_docs', JSON.stringify(updated));
-    localStorage.setItem('axi_kyc_status', 'pending');
-    setKycStatus('pending');
-    window.dispatchEvent(new Event('axi_kyc_update'));
-
-    showToast(`📄 KYC Document "${file.name}" uploaded & submitted to admin! Ref: ${newRef}. Status: Under Review.`, 'success');
-    setIsUploadModalOpen(false);
-    setUploadFileName('');
-    setUploadNote('');
-    if (fileInput) fileInput.value = '';
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) throw new Error(result.error || 'The KYC submission could not be recorded.');
+      const updated = [...kycDocs];
+      const existingIdx = updated.findIndex(doc => doc.type === selectedDocType);
+      if (existingIdx >= 0) updated[existingIdx] = { ...updated[existingIdx], ...newDoc } as KYCDocument;
+      else updated.push(newDoc as any);
+      setKycDocs(updated);
+      localStorage.setItem('axi_kyc_docs', JSON.stringify(updated));
+      localStorage.setItem('axi_kyc_status','pending');
+      setKycStatus('pending');
+      window.dispatchEvent(new Event('axi_kyc_update'));
+      showToast(`Document "${file.name}" stored and submitted for manual review. Reference: ${newRef}.`, 'success');
+      setIsUploadModalOpen(false);
+      setUploadFileName('');
+      setUploadNote('');
+      if (fileInput) fileInput.value = '';
+    } catch (error: any) {
+      if (storedFileId) await fetch(`/api/kyc/files/${encodeURIComponent(storedFileId)}`, { method:'DELETE', credentials:'include' }).catch(()=>{});
+      showToast(error?.message || 'KYC upload failed. No verification status was changed.', 'error');
+    } finally { setIsSubmittingDoc(false); }
   };
 
   const handleThemeChange = (newTheme: 'light' | 'dark') => {
@@ -637,59 +577,21 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
 
   const handleVerify2FA = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (totpCode.length < 6) {
-      showToast('Please enter a valid 6-digit authenticator code.', 'error');
-      return;
-    }
-    // Validate against the actual TOTP secret (Google Authenticator / Authy / 1Password).
-    const codeMatches = await verifyTotpCode(totpSecret, totpCode);
-    if (!codeMatches) {
-      showToast('That code does not match your secret key. Check your authenticator time sync and try again.', 'error');
-      return;
-    }
-
-    // Generate 8 single-use recovery codes
-    const generatedCodes = Array.from({ length: 8 }, () => 
-      Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase()
-    );
-
-    setRecoveryCodes(generatedCodes);
-    setIs2FAEnabled(true);
-    localStorage.setItem('axi_2fa_enabled', 'true');
-    localStorage.setItem('axi_2fa_recovery_codes', JSON.stringify(generatedCodes));
     setIs2FAWizardOpen(false);
     setTotpCode('');
-    showToast('Two-Factor Authentication (2FA) is now active on your Axi account!', 'success');
-
-    // Dispatch Telegram alert if enabled or trigger backend endpoint
-    fetch('/api/telegram/notify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'SECURITY_ALERT',
-        message: '🔒 Two-Factor Authentication (2FA) Google Authenticator TOTP was ENABLED on your Axi account.'
-      })
-    }).catch(() => {});
+    showToast('Server-side two-factor verification is not configured. Local-only authenticator codes cannot enable account protection.', 'error');
   };
 
   const handleDisable2FA = () => {
     setIs2FAEnabled(false);
     setRecoveryCodes([]);
-    localStorage.setItem('axi_2fa_enabled', 'false');
-    localStorage.setItem('axi_2fa_recovery_codes', JSON.stringify([]));
-    // Rotate the secret on disable so re-enabling uses a brand-new key.
-    try { localStorage.removeItem(totpStorageKey()); } catch (e) {}
-    setTotpSecret(randomBase32Secret(16));
-    showToast('Two-Factor Authentication disabled.', 'info');
-
-    fetch('/api/telegram/notify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'SECURITY_ALERT',
-        message: '⚠️ Two-Factor Authentication (2FA) was DISABLED on your Axi account.'
-      })
-    }).catch(() => {});
+    setIs2FAWizardOpen(false);
+    try {
+      localStorage.removeItem('axi_2fa_enabled');
+      localStorage.removeItem('axi_2fa_recovery_codes');
+      localStorage.removeItem(totpStorageKey());
+    } catch {}
+    showToast('Local-only two-factor settings cleared. Server-side 2FA is not active.', 'info');
   };
 
   const [profileName, setProfileName] = useState(user?.displayName || '');
@@ -706,33 +608,39 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
 
   const handleSaveProfile = async () => {
     if (!user) return;
+    if (profileEmail.trim().toLowerCase() !== String(user.email || '').toLowerCase()) {
+      showToast('Email changes require a separate verified email-change process.', 'error');
+      return;
+    }
     setIsSavingProfile(true);
     try {
-      if (profileName !== user.displayName) {
-        await updateProfile(user, { displayName: profileName });
-      }
-      if (profileEmail !== user.email) {
-        await updateEmail(user, profileEmail);
-      }
+      const parts = profileName.trim().split(/\\s+/);
+      const response = await authenticatedFetch('/api/user/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ firstName: parts.shift() || '', lastName: parts.join(' '), phone: user.phone || '', country: user.country || '' }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Profile could not be saved.');
+      window.dispatchEvent(new Event('axi_session_changed'));
       showToast('Profile updated successfully.', 'success');
       setIsEditingProfile(false);
     } catch (error: any) {
-      showToast(`Error updating profile: ${error.message}`, 'error');
-    } finally {
-      setIsSavingProfile(false);
-    }
+      showToast(`Error updating profile: ${error?.message || 'please try again.'}`, 'error');
+    } finally { setIsSavingProfile(false); }
   };
 
   const handleSendPasswordReset = async () => {
-    if (!user?.email) {
-      showToast('No email associated with this account.', 'error');
-      return;
-    }
+    if (!user?.email) { showToast('No email associated with this account.', 'error'); return; }
     try {
-      await sendPasswordResetEmail(auth, user.email);
-      showToast('Password reset email sent! Check your inbox.', 'success');
+      const response = await authenticatedFetch('/api/auth/password-reset/request', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: user.email }),
+      });
+      if (!response.ok) throw new Error('Password recovery is temporarily unavailable.');
+      showToast('If the account exists, a password reset code has been sent.', 'success');
     } catch (error: any) {
-      showToast(`Error: ${error.message}`, 'error');
+      showToast(`Error: ${error?.message || 'password recovery is unavailable.'}`, 'error');
     }
   };
 
@@ -1561,7 +1469,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                     </div>
                     <div>
                       <h3 className="text-base font-black text-slate-900 uppercase">Two-Factor Authentication (2FA)</h3>
-                      <p className="text-xs text-slate-500 font-semibold mt-0.5">Protect live trades and withdrawal authorizations using Google Authenticator or TOTP apps.</p>
+                      <p className="text-xs text-slate-500 font-semibold mt-0.5">Server-side authenticator enrollment is not yet configured. Local-only codes are not treated as account protection.</p>
                     </div>
                   </div>
 
@@ -1574,13 +1482,13 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div className="flex flex-col gap-1">
                       <span className="font-bold text-slate-800 text-sm">Enhance Account Security</span>
-                      <p className="text-xs text-slate-500 font-medium">Require a 6-digit TOTP token whenever you sign in or execute cashier requests.</p>
+                      <p className="text-xs text-slate-500 font-medium">Two-factor authentication remains disabled until server-side TOTP enrollment and login challenges are deployed.</p>
                     </div>
                     <button 
-                      onClick={() => setIs2FAWizardOpen(true)}
-                      className="bg-brand-red hover:bg-brand-red-hover text-white text-xs font-black px-5 py-2.5 rounded-lg uppercase tracking-wider transition shadow-sm cursor-pointer whitespace-nowrap"
+                      disabled
+                      className="bg-slate-300 text-slate-600 text-xs font-black px-5 py-2.5 rounded-lg uppercase tracking-wider cursor-not-allowed whitespace-nowrap"
                     >
-                      Setup 2FA Protection
+                      Not Available Yet
                     </button>
                   </div>
                 ) : (

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, AlertCircle, ArrowRight, Check } from 'lucide-react';
 import AxiLogo from './AxiLogo';
 
@@ -8,7 +8,7 @@ interface LoginViewProps {
   openSignUp: () => void;
   openForgotPassword: () => void;
   loginWithEmail: (email: string, password: string) => Promise<any>;
-  loginWithSocial?: (provider: 'google' | 'facebook') => Promise<any>;
+  loginWithSocial?: (provider: 'google') => Promise<any>;
 }
 
 // Brand glyphs (lucide has no brand icons) — matches the reference login exactly.
@@ -29,13 +29,7 @@ function AppleGlyph() {
     </svg>
   );
 }
-function FacebookGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="#1877F2" aria-hidden="true">
-      <path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.69 4.53-4.69 1.31 0 2.68.24 2.68.24v2.97h-1.51c-1.49 0-1.96.93-1.96 1.89v2.25h3.33l-.53 3.49h-2.8V24C19.61 23.1 24 18.1 24 12.07z" />
-    </svg>
-  );
-}
+
 
 export default function LoginView({ setView, showToast, openSignUp, openForgotPassword, loginWithEmail, loginWithSocial }: LoginViewProps) {
   const [email, setEmail] = useState('');
@@ -44,10 +38,31 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('error');
+    const messages: Record<string, string> = {
+      google_unavailable: 'Google sign-in is not configured on this deployment.',
+      google_cancelled: 'Google sign-in was cancelled.',
+      google_state: 'The Google sign-in session expired. Please try again.',
+      google_exchange: 'Google could not complete the sign-in exchange.',
+      google_profile: 'Google did not return a valid verified account.',
+      google_email_unverified: 'Your Google email address must be verified before sign-in.',
+      google_link_required: 'A different Google account is already linked to this email.',
+      account_inactive: 'This account is not active. Contact support.',
+      service_unavailable: 'The account service is temporarily unavailable.',
+      google_signin_failed: 'Google sign-in could not be completed. Please try again.',
+    };
+    if (code) {
+      setError(messages[code] || 'Sign-in could not be completed. Please try again.');
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    if (password.length < 6) { setError('Password must be at least 6 characters.'); return; }
+    if (password.length < 8) { setError('Password must be at least 8 characters.'); return; }
     setBusy(true);
     try {
       await loginWithEmail(email, password);
@@ -59,8 +74,15 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
     } finally { setBusy(false); }
   };
 
-  const handleSocialLogin = async (provider: 'google' | 'facebook') => {
+  const handleSocialLogin = async (provider: 'google') => {
     setError('');
+    if (provider === 'google') {
+      try { await loginWithSocial?.('google'); } catch (err: any) {
+        const message = err?.message || 'Google sign-in could not be completed.';
+        setError(message); showToast(message, 'error');
+      }
+      return;
+    }
     try {
       await loginWithSocial?.(provider);
       setView('dashboard');
@@ -192,7 +214,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
             className="relative w-full h-[3.25rem] rounded-lg border border-[#E2E2E2] bg-white text-[1rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"
           >
             <span className="absolute left-4 top-1/2 -translate-y-1/2"><GoogleGlyph /></span>
-            Log In with Google
+            Continue with Google
           </button>
           <button
             onClick={() => showToast('Apple sign-in is not available yet.', 'info')}
@@ -201,13 +223,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
             <span className="absolute left-4 top-1/2 -translate-y-1/2"><AppleGlyph /></span>
             Log In with Apple
           </button>
-          <button
-            onClick={() => handleSocialLogin('facebook')}
-            className="relative w-full h-[3.25rem] rounded-lg border border-[#E2E2E2] bg-white text-[1rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"
-          >
-            <span className="absolute left-4 top-1/2 -translate-y-1/2"><FacebookGlyph /></span>
-            Log In with Facebook
-          </button>
+          
         </div>
 
         <p className="text-center mt-8 text-sm text-slate-500">

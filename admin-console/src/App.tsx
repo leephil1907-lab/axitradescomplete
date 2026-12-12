@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronRight,
   CircleAlert, ClipboardList, CreditCard, LayoutDashboard, LockKeyhole,
-  LogOut, RefreshCw, Search, ShieldCheck, Users, Wallet, XCircle
+  LogOut, RefreshCw, Search, ShieldCheck, Users, Wallet, XCircle, FileCheck, MessageCircle, Mail, Send
 } from 'lucide-react';
 
 const API = String(import.meta.env.VITE_ADMIN_API_BASE_URL || '').replace(/\/$/, '');
@@ -60,7 +60,20 @@ export default function App() {
   const [funding, setFunding] = useState<LoadState>(emptyState());
   const [withdrawals, setWithdrawals] = useState<LoadState>(emptyState());
   const [activity, setActivity] = useState<LoadState>(emptyState());
+  const [kyc, setKyc] = useState<LoadState>(emptyState());
+  const [conversations, setConversations] = useState<LoadState>(emptyState());
+  const [emailHistory, setEmailHistory] = useState<LoadState>(emptyState());
+  const [selectedConversation, setSelectedConversation] = useState<Row | null>(null);
+  const [chatMessages, setChatMessages] = useState<Row[]>([]);
+  const [chatReply, setChatReply] = useState('');
+  const [emailDraft, setEmailDraft] = useState({ userId: '', email: '', subject: '', title: '', message: '' });
+  const [riskDraft, setRiskDraft] = useState('NORMAL');
+  const [statusDraft, setStatusDraft] = useState('Pending');
+  const [sessionDraft, setSessionDraft] = useState('ACTIVE');
+  const [notesDraft, setNotesDraft] = useState('');
   const [methods, setMethods] = useState<Row | null>(null);
+  const [methodsDraft, setMethodsDraft] = useState('');
+  const [methodsDraftDirty, setMethodsDraftDirty] = useState(false);
   const [methodSource, setMethodSource] = useState('unavailable');
   const [selectedUser, setSelectedUser] = useState<Row | null>(null);
   const [adjustment, setAdjustment] = useState({ amount: '', reason: '' });
@@ -73,10 +86,9 @@ export default function App() {
     setSelectedUser(null);
   }, []);
 
-  const load = useCallback(async (authToken = token) => {
+  const load = useCallback(async (authToken = token, quiet = false) => {
     if (!authToken) return;
-    setLoading(true);
-    setNotice('');
+    if (!quiet) { setLoading(true); setNotice(''); }
     const read = async (path: string, key: string): Promise<LoadState> => {
       try {
         const result = await api(path, authToken);
@@ -85,18 +97,21 @@ export default function App() {
         return { data: [], source: 'unavailable', error: error.message || 'Unable to load records' };
       }
     };
-    const [u, f, w, a, p] = await Promise.all([
+    const [u, f, w, a, k, chats, emails, p] = await Promise.all([
       read('/api/users', 'users'),
       read('/api/admin/funding/pending', 'deposits'),
       read('/api/admin/withdrawals/pending', 'withdrawals'),
       read('/api/admin/activity?limit=200', 'logs'),
+      read('/api/kyc/list', 'submissions'),
+      read('/api/admin/support/conversations', 'conversations'),
+      read('/api/admin/email-history', 'emails'),
       api('/api/admin/payment-methods', authToken).catch((error: any) => ({ success: false, error: error.message }))
     ]);
-    setUsers(u); setFunding(f); setWithdrawals(w); setActivity(a);
-    if (p.success) { setMethods(p.methods || {}); setMethodSource(p.source || 'api'); }
+    setUsers(u); setFunding(f); setWithdrawals(w); setActivity(a); setKyc(k); setConversations(chats); setEmailHistory(emails);
+    if (p.success) { setMethods(p.methods || {}); if (!quiet || !methodsDraftDirty) setMethodsDraft(JSON.stringify(p.methods || {}, null, 2)); setMethodSource(p.source || 'api'); }
     else { setMethods(null); setMethodSource('unavailable'); }
-    setLoading(false);
-  }, [token]);
+    if (!quiet) setLoading(false);
+  }, [token, methodsDraftDirty]);
 
   useEffect(() => {
     if (!token) return;
@@ -104,6 +119,13 @@ export default function App() {
       .then(result => { setAdminEmail(result.admin?.email || 'Administrator'); void load(token); })
       .catch(() => logout());
   }, [token, load, logout]);
+
+  // Keep customer registrations, KYC, funding and support inboxes current while the admin is signed in.
+  useEffect(() => {
+    if (!token) return;
+    const timer = window.setInterval(() => void load(token, true), 12000);
+    return () => window.clearInterval(timer);
+  }, [token, load]);
 
   const login = async (event: FormEvent) => {
     event.preventDefault();
@@ -132,10 +154,111 @@ export default function App() {
       await load();
       if (selectedUser) {
         const refreshed = await api(`/api/admin/users/${encodeURIComponent(selectedUser.id)}`, token).catch(() => null);
-        if (refreshed?.user) setSelectedUser(refreshed.user);
+        if (refreshed?.user) selectUser(refreshed.user);
       }
     } catch (error: any) { setNotice(error.message || 'Action failed'); }
     finally { setBusyAction(''); }
+  };
+
+  const selectUser = (user: Row) => {
+    setSelectedUser(user);
+    setRiskDraft(String(user.risk_status || 'NORMAL'));
+    setStatusDraft(String(user.status || 'Pending'));
+    setSessionDraft(String(user.session_status || 'ACTIVE').toUpperCase());
+    setNotesDraft(String(user.admin_notes || ''));
+  };
+
+  const openUser = async (userId: string) => {
+    try {
+      const result = await api(`/api/admin/users/${encodeURIComponent(userId)}`, token);
+      if (result.user) selectUser(result.user);
+      else setNotice('Customer account details are unavailable.');
+    } catch (error: any) { setNotice(error.message || 'Customer account details are unavailable.'); }
+  };
+
+  const openConversation = async (row: Row) => {
+    setSelectedConversation(row);
+    setChatMessages([]);
+    try {
+      const result = await api(`/api/admin/support/conversations/${encodeURIComponent(row.id)}/messages`, token);
+      setChatMessages(Array.isArray(result.messages) ? result.messages : []);
+      await load();
+    } catch (error: any) {
+      setNotice(error.message || 'Conversation could not be opened.');
+    }
+  };
+
+  const sendChatReply = async () => {
+    if (!selectedConversation || !chatReply.trim()) return;
+    setBusyAction('chat-reply');
+    try {
+      await api(`/api/admin/support/conversations/${encodeURIComponent(selectedConversation.id)}/reply`, token, {
+        method: 'POST', body: JSON.stringify({ message: chatReply.trim() })
+      });
+      setChatReply('');
+      await openConversation(selectedConversation);
+      setNotice('Reply saved to the customer conversation.');
+    } catch (error: any) {
+      setNotice(error.message || 'Reply could not be sent.');
+    } finally { setBusyAction(''); }
+  };
+
+  const savePaymentSettings = async () => {
+    let parsed: Row;
+    try { parsed = JSON.parse(methodsDraft); }
+    catch { setNotice('Payment settings are not valid JSON. No changes were saved.'); return; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { setNotice('Payment settings must be a JSON object.'); return; }
+    setBusyAction('payment-settings');
+    try {
+      await api('/api/admin/payment-methods', token, { method: 'POST', body: JSON.stringify({ methods: parsed }) });
+      setMethodsDraftDirty(false);
+      setNotice('Payment and platform settings were saved to PostgreSQL.');
+      await load(token, false);
+    } catch (error: any) { setNotice(error.message || 'Payment settings could not be saved.'); }
+    finally { setBusyAction(''); }
+  };
+
+  const sendBrandedEmail = async () => {
+    if (!emailDraft.subject.trim() || !emailDraft.message.trim() || (!emailDraft.userId && !emailDraft.email.trim())) return;
+    setBusyAction('email-send');
+    try {
+      await api('/api/admin/send-email', token, {
+        method: 'POST', body: JSON.stringify(emailDraft)
+      });
+      setNotice('Branded email was accepted by the configured SMTP service.');
+      setEmailDraft({ userId: '', email: '', subject: '', title: '', message: '' });
+      await load();
+    } catch (error: any) {
+      setNotice(error.message || 'Email delivery failed.');
+      await load();
+    } finally { setBusyAction(''); }
+  };
+
+  const openKycDocument = async (fileId: string) => {
+    const popup = window.open('about:blank', '_blank');
+    try {
+      const response = await fetch(API + `/api/kyc/files/${encodeURIComponent(fileId)}`, {
+        headers: { Authorization: `Bearer ${token}` }, cache: 'no-store'
+      });
+      if (!response.ok) throw new Error('KYC document could not be retrieved.');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      if (popup) popup.location.href = url;
+      else {
+        const link = document.createElement('a');
+        link.href = url; link.download = 'axi-kyc-document'; link.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error: any) {
+      popup?.close();
+      setNotice(error.message || 'KYC document could not be opened.');
+    }
+  };
+
+  const prepareUserEmail = (user: Row) => {
+    setEmailDraft({ userId: String(user.id), email: String(user.email || ''), subject: '', title: '', message: '' });
+    setSelectedUser(null);
+    setActive('email');
   };
 
   const filteredUsers = useMemo(() => users.data.filter(u =>
@@ -146,6 +269,8 @@ export default function App() {
     { label: 'Registered accounts', value: users.data.length, icon: Users },
     { label: 'Pending funding', value: funding.data.length, icon: Wallet },
     { label: 'Withdrawal reviews', value: withdrawals.data.length, icon: ArrowUpFromLine },
+    { label: 'Pending KYC', value: kyc.data.filter(r => String(r.status || '').toLowerCase() === 'pending').length, icon: FileCheck },
+    { label: 'Unread support chats', value: conversations.data.reduce((sum, r) => sum + Number(r.unread_admin || 0), 0), icon: MessageCircle },
     { label: 'Audit events', value: activity.data.length, icon: Activity }
   ];
 
@@ -168,8 +293,11 @@ export default function App() {
   const nav = [
     ['overview', 'Overview', LayoutDashboard],
     ['accounts', 'Accounts', Users],
+    ['kyc', 'KYC review', FileCheck],
     ['funding', 'Funding queue', ArrowDownToLine],
     ['withdrawals', 'Withdrawals', ArrowUpFromLine],
+    ['chat', 'Live chat', MessageCircle],
+    ['email', 'Email centre', Mail],
     ['activity', 'Audit activity', ClipboardList],
     ['payments', 'Payment setup', CreditCard]
   ] as const;
@@ -183,7 +311,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="side-brand"><span className="brand-mark small"><ShieldCheck size={18} /></span><div><b>AXI CONTROL</b><small>Independent admin console</small></div></div>
         <div className="side-label">WORKSPACE</div>
-        <nav>{nav.map(([key, label, Icon]) => <button key={key} className={active === key ? 'nav-item active' : 'nav-item'} onClick={() => setActive(key)}><Icon size={17}/><span>{label}</span>{key === 'funding' && funding.data.length > 0 && <i>{funding.data.length}</i>}</button>)}</nav>
+        <nav>{nav.map(([key, label, Icon]) => <button key={key} className={active === key ? 'nav-item active' : 'nav-item'} onClick={() => setActive(key)}><Icon size={17}/><span>{label}</span>{key === 'funding' && funding.data.length > 0 && <i>{funding.data.length}</i>}{key === 'kyc' && kyc.data.filter(r => String(r.status || '').toLowerCase() === 'pending').length > 0 && <i>{kyc.data.filter(r => String(r.status || '').toLowerCase() === 'pending').length}</i>}{key === 'chat' && conversations.data.reduce((sum, r) => sum + Number(r.unread_admin || 0), 0) > 0 && <i>{conversations.data.reduce((sum, r) => sum + Number(r.unread_admin || 0), 0)}</i>}</button>)}</nav>
         <div className="sidebar-bottom"><div className="secure-line"><span className="pulse-dot"/><span>Authenticated session</span></div><small>{adminEmail}</small><button className="logout" onClick={logout}><LogOut size={16}/> Sign out</button></div>
       </aside>
 
@@ -202,6 +330,8 @@ export default function App() {
             <article className="panel"><div className="panel-head"><div><h3>Funding awaiting review</h3><p>Server-side payment records only</p></div><button className="text-button" onClick={() => setActive('funding')}>Open queue <ChevronRight size={15}/></button></div>{sourceNotice(funding)}<RecordList rows={funding.data.slice(0,5)} primary={r => r.userEmail} secondary={r => `${r.method || 'Funding'} · ${date(r.receivedAt || r.created_at)}`} trailing={r => money(r.amount,r.currency)} empty="No pending funding records." /></article>
             <article className="panel"><div className="panel-head"><div><h3>Withdrawal reviews</h3><p>Requests awaiting administrator review</p></div><button className="text-button" onClick={() => setActive('withdrawals')}>Open queue <ChevronRight size={15}/></button></div>{sourceNotice(withdrawals)}<RecordList rows={withdrawals.data.slice(0,5)} primary={r => r.user_email} secondary={r => `${r.method || 'Withdrawal'} · ${date(r.created_at)}`} trailing={r => money(r.amount,r.currency)} empty="No withdrawal reviews." /></article>
           </div>
+          <article className="panel"><div className="panel-head"><div><h3>Recent registrations</h3><p>New customer accounts from the PostgreSQL register</p></div><button className="text-button" onClick={() => setActive('accounts')}>All accounts <ChevronRight size={15}/></button></div>
+            <div className="record-list">{users.data.slice(0,8).map(u=><div className="record-row" key={u.id}><div><b>{u.name || 'New customer'}</b><small>{u.email} · {date(u.registered_at)}</small></div><button className="row-button" onClick={()=>void openUser(String(u.id))}>Manage</button></div>)}{users.data.length===0&&<p className="empty-inline">{users.error || 'No registered accounts returned.'}</p>}</div></article>
           <article className="panel"><div className="panel-head"><div><h3>Recent audit activity</h3><p>Administrative and account events</p></div><button className="text-button" onClick={() => setActive('activity')}>View audit log <ChevronRight size={15}/></button></div>{sourceNotice(activity)}<RecordList rows={activity.data.slice(0,7)} primary={r => r.action} secondary={r => `${r.actor} · ${date(r.created_at)}`} trailing={r => r.target_email || r.target_user_id || 'System'} empty="No audit records returned." /></article>
         </section>}
 
@@ -210,7 +340,7 @@ export default function App() {
           {sourceNotice(users)}
           <div className="toolbar"><div className="searchbox"><Search size={16}/><input placeholder="Search name, email or account ID" value={query} onChange={e => setQuery(e.target.value)}/></div><span>{filteredUsers.length} records</span></div>
           <div className="table-wrap"><table><thead><tr><th>Client</th><th>Account ID</th><th>Verification</th><th>Status</th><th>Balance</th><th></th></tr></thead><tbody>
-            {filteredUsers.map(u => <tr key={u.id}><td><b>{u.name || '—'}</b><small>{u.email}</small></td><td className="mono">{u.id}</td><td><span className={`status ${stateClass(u.kyc_status || u.kycStatus)}`}>{u.kyc_status || u.kycStatus || 'Unknown'}</span></td><td><span className={`status ${stateClass(u.status)}`}>{u.status || 'Unknown'}</span></td><td>{money(u.balance)}</td><td><button className="row-button" disabled={users.source!=="postgres"} onClick={async () => { const d=await api(`/api/admin/users/${encodeURIComponent(u.id)}`,token).catch((e:any)=>({error:e.message})); if(d.user)setSelectedUser(d.user); else setNotice(d.error || 'Account details unavailable'); }}>Manage <ChevronRight size={14}/></button></td></tr>)}
+            {filteredUsers.map(u => <tr key={u.id}><td><b>{u.name || '—'}</b><small>{u.email}</small></td><td className="mono">{u.id}</td><td><span className={`status ${stateClass(u.kyc_status || u.kycStatus)}`}>{u.kyc_status || u.kycStatus || 'Unknown'}</span></td><td><span className={`status ${stateClass(u.status)}`}>{u.status || 'Unknown'}</span></td><td>{money(u.balance)}</td><td><button className="row-button" disabled={users.source!=="postgres"} onClick={async () => { const d=await api(`/api/admin/users/${encodeURIComponent(u.id)}`,token).catch((e:any)=>({error:e.message})); if(d.user)selectUser(d.user); else setNotice(d.error || 'Account details unavailable'); }}>Manage <ChevronRight size={14}/></button></td></tr>)}
             {filteredUsers.length===0 && <tr><td colSpan={6} className="empty-cell">{users.error || 'No matching accounts.'}</td></tr>}
           </tbody></table></div>
         </section>}
@@ -233,6 +363,56 @@ export default function App() {
           </tbody></table></div>
         </section>}
 
+        {active === 'kyc' && <section className="content">
+          <div className="page-intro"><div><h2>Identity verification review</h2><p>Review customer submissions and documents stored in private PostgreSQL storage.</p></div><span className={kyc.source==='postgres'?'source-good':'source-warn'}>{kyc.source}</span></div>
+          {sourceNotice(kyc)}
+          <div className="table-wrap"><table><thead><tr><th>Applicant</th><th>Customer</th><th>Document details</th><th>Submitted</th><th>Status</th><th>Documents</th><th>Decision</th></tr></thead><tbody>
+            {kyc.data.map(r => <tr key={r.id}><td><b>{r.fullName || r.name || '—'}</b><small>{r.country || r.userEmail}</small></td><td>{r.userEmail || '—'}<small className="mono">{r.userId}</small></td><td>{r.type || r.docType || r.idType || 'Identity verification'}<small>{r.idNumber || r.documentNumber || ''}</small></td><td>{date(r.createdAt || r.created_at)}</td><td><span className={`status ${stateClass(r.status)}`}>{r.status || 'Pending'}</span></td><td>{(Array.isArray(r.documents)?r.documents:[]).map((d:Row,i:number)=><button key={d.fileId||d.id||i} className="text-button" onClick={()=>void openKycDocument(String(d.fileId||d.id||''))} disabled={!d.fileId&&!d.id}>Open {d.fileName||d.name||d.kind||`file ${i+1}`}</button>)}</td><td className="actions">{String(r.status).toLowerCase()==='pending'?<><button className="approve" disabled={kyc.source!=='postgres'||busyAction===String(r.id)} onClick={()=>void action(String(r.id),'/api/kyc/approve',{id:r.id},`Approve KYC for ${r.userEmail || r.fullName || 'this customer'}?`)}>Approve</button><button className="reject" disabled={kyc.source!=='postgres'||busyAction===String(r.id)} onClick={()=>{const reason=window.prompt('Reason for rejecting this KYC submission:');if(reason?.trim())void action(String(r.id),'/api/kyc/reject',{id:r.id,reason},`Reject KYC for ${r.userEmail || 'this customer'}?`)}}>Reject</button></>:<span className="muted">Reviewed</span>}</td></tr>)}
+            {kyc.data.length===0 && <tr><td colSpan={7} className="empty-cell">{kyc.error || 'No KYC submissions are recorded.'}</td></tr>}
+          </tbody></table></div>
+        </section>}
+
+        {active === 'chat' && <section className="content">
+          <div className="page-intro"><div><h2>Customer live chat</h2><p>Authenticated conversations saved in PostgreSQL. Replies are delivered to the customer's signed-in support widget.</p></div><span className={conversations.source==='postgres'?'source-good':'source-warn'}>{conversations.source}</span></div>
+          {sourceNotice(conversations)}
+          <div className="two-col">
+            <article className="panel"><div className="panel-head"><div><h3>Inbox</h3><p>{conversations.data.filter(r=>Number(r.unread_admin)>0).length} conversations with unread customer messages</p></div></div>
+              <div className="record-list">{conversations.data.map(r=><button type="button" key={r.id} className="record-row inbox-row" onClick={()=>void openConversation(r)}><div><b>{r.user_name || r.user_email}</b><small>{r.user_email} · {date(r.last_message_at)}</small><small>{String(r.last_message||'No message').slice(0,100)}</small></div><strong>{Number(r.unread_admin)>0?<span className="status warning">{r.unread_admin} new</span>:<span className={`status ${stateClass(r.status)}`}>{r.status}</span>}</strong></button>)}
+              {conversations.data.length===0 && <p className="empty-inline">{conversations.error || 'No customer conversations yet.'}</p>}</div>
+            </article>
+            <article className="panel"><div className="panel-head"><div><h3>{selectedConversation ? (selectedConversation.user_name || selectedConversation.user_email) : 'Conversation'}</h3><p>{selectedConversation ? selectedConversation.user_email : 'Select a conversation from the inbox.'}</p></div>
+              {selectedConversation && <button className="text-button" onClick={()=>void action('chat-status',`/api/admin/support/conversations/${encodeURIComponent(selectedConversation.id)}/status`,{status:selectedConversation.status==='OPEN'?'CLOSED':'OPEN'},`${selectedConversation.status==='OPEN'?'Close':'Reopen'} this support conversation?`)}>{selectedConversation.status==='OPEN'?'Close chat':'Reopen chat'}</button>}
+            </div>
+            {selectedConversation ? <>
+              <div className="chat-message-list">{chatMessages.map(m=><div key={m.id} className={m.sender_role==='ADMIN'?'chat-message-wrap admin':'chat-message-wrap customer'}><div className={m.sender_role==='ADMIN'?'chat-bubble admin':'chat-bubble customer'}><b >{m.sender_role==='ADMIN'?'AXI Support':m.sender_email || 'Customer'}</b><p >{m.body}</p><small>{date(m.created_at)}</small></div></div>)}
+                {chatMessages.length===0 && <p className="empty-inline">No messages in this conversation.</p>}</div>
+              <div className="border-t pt-3"><textarea rows={3} value={chatReply} onChange={e=>setChatReply(e.target.value)} placeholder="Write a reply to this customer…" className="form-textarea"/><button className="primary" disabled={!chatReply.trim()||busyAction==='chat-reply'||selectedConversation.status!=='OPEN'} onClick={()=>void sendChatReply()}><Send size={14}/> Send reply</button></div>
+            </>:<div className="empty-panel">Select a customer conversation to read and reply.</div>}
+            </article>
+          </div>
+        </section>}
+
+        {active === 'email' && <section className="content">
+          <div className="page-intro"><div><h2>Branded email centre</h2><p>Send one-to-one Axi Trades messages using the configured SMTP service and branded email template.</p></div><span className="data-source">Server delivery</span></div>
+          <article className="panel">
+            <div className="panel-head"><div><h3>Compose email</h3><p>Delivery is recorded in the administrator email history.</p></div></div>
+            <div className="form-grid">
+              <label>Registered customer<select value={emailDraft.userId} onChange={e=>{const u=users.data.find(x=>String(x.id)===e.target.value);setEmailDraft(v=>({...v,userId:e.target.value,email:u?.email||''}));}}><option value="">Enter an email address instead</option>{users.data.map(u=><option key={u.id} value={u.id}>{u.name||u.email} · {u.email}</option>)}</select></label>
+              <label>Recipient email<input type="email" value={emailDraft.email} disabled={!!emailDraft.userId} onChange={e=>setEmailDraft(v=>({...v,email:e.target.value}))} placeholder="client@example.com"/></label>
+              <label>Subject<input value={emailDraft.subject} onChange={e=>setEmailDraft(v=>({...v,subject:e.target.value}))} maxLength={180} placeholder="Account update"/></label>
+              <label>Email heading<input value={emailDraft.title} onChange={e=>setEmailDraft(v=>({...v,title:e.target.value}))} maxLength={140} placeholder="A message from Axi Trades"/></label>
+            </div>
+            <label className="form-field full-span">Message<textarea rows={7} value={emailDraft.message} onChange={e=>setEmailDraft(v=>({...v,message:e.target.value}))} maxLength={8000} placeholder="Write the message to the customer…"/></label>
+            <button className="primary" disabled={busyAction==='email-send'||!emailDraft.subject.trim()||!emailDraft.message.trim()||(!emailDraft.userId&&!emailDraft.email.trim())} onClick={()=>void sendBrandedEmail()}><Send size={14}/>{busyAction==='email-send'?'Sending…':'Send branded email'}</button>
+          </article>
+          <article className="panel"><div className="panel-head"><div><h3>Recent email activity</h3><p>Delivery attempts recorded by the server</p></div></div>
+            <div className="table-wrap"><table><thead><tr><th>Recipient</th><th>Subject</th><th>Status</th><th>Sent by</th><th>Date</th></tr></thead><tbody>
+              {emailHistory.data.map(r=><tr key={r.id}><td>{r.recipient_email}</td><td>{r.subject}</td><td><span className={`status ${stateClass(r.status)}`}>{r.status}</span>{r.error_message&&<small>{r.error_message}</small>}</td><td>{r.sent_by}</td><td>{date(r.created_at)}</td></tr>)}
+              {emailHistory.data.length===0&&<tr><td colSpan={5} className="empty-cell">{emailHistory.error||'No email activity recorded.'}</td></tr>}
+            </tbody></table></div>
+          </article>
+        </section>}
+
         {active === 'activity' && <section className="content">
           <div className="page-intro"><div><h2>Audit activity</h2><p>Chronological server-side audit records. Missing persistence is shown as unavailable.</p></div><span className={activity.source==='postgres'?'source-good':'source-warn'}>{activity.source}</span></div>
           {sourceNotice(activity)}
@@ -243,8 +423,9 @@ export default function App() {
         </section>}
 
         {active === 'payments' && <section className="content">
-          <div className="page-intro"><div><h2>Payment configuration</h2><p>Read-only view of configured destinations. Editing is withheld until persistent storage is confirmed.</p></div><span className={methodSource==='postgres'?'source-good':'source-warn'}>{methodSource}</span></div>
-          {methods ? <pre className="json-panel">{JSON.stringify(methods,null,2)}</pre> : <div className="empty-panel">Payment configuration is unavailable from the backend.</div>}
+          <div className="page-intro"><div><h2>Payment and platform settings</h2><p>Manage deposit destinations, crypto networks, payment availability, KYC requirements and payment maintenance mode.</p></div><span className={methodSource==='postgres'?'source-good':'source-warn'}>{methodSource}</span></div>
+          {methodSource!=='postgres' && <div className="error-box compact">PostgreSQL settings are unavailable. Editing is disabled to prevent unsaved or fallback configuration.</div>}
+          {methods ? <article className="panel"><div className="panel-head"><div><h3>Live payment configuration</h3><p>Changes are saved to PostgreSQL and audited by the server.</p></div></div><textarea className="form-textarea" rows={24} spellCheck={false} value={methodsDraft} onChange={e=>{setMethodsDraft(e.target.value);setMethodsDraftDirty(true);}}/><div className="inline-actions"><button className="primary" disabled={methodSource!=='postgres'||busyAction==='payment-settings'} onClick={()=>void savePaymentSettings()}>{busyAction==='payment-settings'?'Saving…':'Save payment settings'}</button><button className="row-button" onClick={()=>{setMethodsDraft(JSON.stringify(methods,null,2));setMethodsDraftDirty(false);}}>Discard edits</button></div></article> : <div className="empty-panel">Payment configuration is unavailable from the backend.</div>}
         </section>}
 
         <footer className="footer-note"><LockKeyhole size={14}/> Privileged operations are validated by the AXI backend. Every balance or account-control change requires a separate administrator action.</footer>
@@ -253,6 +434,18 @@ export default function App() {
       {selectedUser && <div className="modal-backdrop" onClick={() => setSelectedUser(null)}><section className="user-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-head"><div><p className="eyebrow">ACCOUNT CONTROL</p><h2>{selectedUser.name || selectedUser.email}</h2><p>{selectedUser.email}</p></div><button className="icon-button" onClick={() => setSelectedUser(null)}>×</button></div>
         <div className="detail-grid"><span>Account ID</span><b>{selectedUser.id}</b><span>Balance</span><b>{money(selectedUser.balance)}</b><span>KYC</span><b>{selectedUser.kyc_status || selectedUser.kycStatus || 'Unknown'}</b><span>Account status</span><b>{selectedUser.status || 'Unknown'}</b></div>
+        <div className="inline-actions"><button className="text-button" onClick={()=>prepareUserEmail(selectedUser)}><Mail size={14}/> Email customer</button><button className="text-button" onClick={()=>{setSelectedUser(null);setActive('kyc');}}><FileCheck size={14}/> Open KYC review</button></div>
+        <div className="adjust-box">
+          <h3>Account-wide controls</h3>
+          <p>Changes are enforced by the AXI backend and recorded in the audit log.</p>
+          <div className="control-fields">
+            <label className="form-field">Account status<select value={statusDraft} onChange={e=>setStatusDraft(e.target.value)}><option>Pending</option><option>Active</option><option>Suspended</option><option>Frozen</option><option>Closed</option></select></label>
+            <label className="form-field">Risk status<select value={riskDraft} onChange={e=>setRiskDraft(e.target.value)}><option value="NORMAL">Normal</option><option value="REVIEW">Under review</option><option value="RESTRICTED">Restricted</option><option value="HIGH">High risk</option></select></label>
+            <label className="form-field">Session status<select value={sessionDraft} onChange={e=>setSessionDraft(e.target.value)}><option value="ACTIVE">Active sessions</option><option value="REVOKED">Revoke all sessions</option></select></label>
+          </div>
+          <label className="form-field">Administrator notes<textarea rows={3} value={notesDraft} onChange={e=>setNotesDraft(e.target.value)} placeholder="Internal account notes…"/></label>
+          <button className="primary" onClick={()=>void action('account-controls',`/api/admin/users/${encodeURIComponent(selectedUser.id)}/controls`,{status:statusDraft,risk_status:riskDraft,session_status:sessionDraft,admin_notes:notesDraft},`Save account status, risk and administrator notes for ${selectedUser.email}?`)}>Save account controls</button>
+        </div>
         <div className="control-list">{[['allow_login','Login access'],['allow_trading','Trading access'],['allow_deposits','Deposits'],['allow_withdrawals','Withdrawals']].map(([key,label])=><button key={key} className="control-row" onClick={() => void action(key,`/api/admin/users/${encodeURIComponent(selectedUser.id)}/controls`,{[key]:!Boolean(selectedUser[key])},`${Boolean(selectedUser[key])?'Disable':'Enable'} ${label.toLowerCase()} for ${selectedUser.email}?`)}><span>{label}</span><span className={selectedUser[key]?'toggle on':'toggle'}>{selectedUser[key]?'Enabled':'Disabled'}</span></button>)}</div>
         <div className="adjust-box"><h3>Balance adjustment</h3><p>Only use for a verified accounting correction. This writes to the balance ledger.</p><div className="adjust-fields"><input type="number" step="0.01" placeholder="Amount (+ or −)" value={adjustment.amount} onChange={e=>setAdjustment(v=>({...v,amount:e.target.value}))}/><input placeholder="Reason / reference" value={adjustment.reason} onChange={e=>setAdjustment(v=>({...v,reason:e.target.value}))}/></div><button className="primary" disabled={!adjustment.amount||!adjustment.reason.trim()||users.source!=='postgres'} onClick={() => {const amount=Number(adjustment.amount);if(!Number.isFinite(amount)||amount===0)return;void action('balance',`/api/admin/users/${encodeURIComponent(selectedUser.id)}/balance-adjustment`,{amount,reason:adjustment.reason},`Apply ${money(amount)} balance adjustment to ${selectedUser.email}? This will be permanently recorded in the ledger.`).then(()=>setAdjustment({amount:'',reason:''}));}}>Submit adjustment</button></div>
       </section></div>}

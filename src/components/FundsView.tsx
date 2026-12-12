@@ -2,7 +2,7 @@ import { authHeaders } from '../utils/authHeaders';
 
 const authenticatedFetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
   const headers = await authHeaders(init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : {});
-  return fetch(input, { ...init, headers });
+  return fetch(input, { ...init, credentials: 'include', headers });
 };
 import React, { useState, useEffect } from 'react';
 
@@ -51,7 +51,6 @@ import CurrencySelector from './CurrencySelector';
 import { copyToClipboard } from '../utils/copy';
 import { defaultCryptoWallets, defaultBankSettings, subscribePaymentConfig, getLocalPaymentConfig, CentralPaymentConfig } from '../services/paymentConfigService';
 import { safeStorage } from '../utils/storage';
-import { auth } from '../firebase';
 
 export function PaymentMethodBrandIcon({ id, className = "w-6 h-6" }: { id: string; className?: string }) {
   switch (id) {
@@ -219,6 +218,7 @@ interface FundsViewProps {
   setDisplayCurrency: (c: DisplayCurrency) => void;
   formatCurrency: (amount: number, override?: DisplayCurrency) => string;
   convertFromUSD: (amount: number, target?: DisplayCurrency) => number;
+  user?: any;
 }
 
 type TabType = 'add_funds' | 'withdraw' | 'history' | 'my_methods';
@@ -237,7 +237,8 @@ export default function FundsView({
   displayCurrency,
   setDisplayCurrency,
   formatCurrency,
-  convertFromUSD
+  convertFromUSD,
+  user
 }: FundsViewProps) {
   const [activeTab, setActiveTab] = useState<TabType>('add_funds');
   
@@ -532,12 +533,8 @@ export default function FundsView({
   // Real-world Transfer Confirmation Handler with Mandatory Validation
   const handleTransferCompletionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!auth.currentUser) {
-      showToast('Please sign in before submitting a funding request.', 'error');
-      return;
-    }
-    if (!auth.currentUser) {
-      showToast('Please sign in before submitting a funding request.', 'error');
+    if (!user) {
+      showToast('Your secure account session has expired. Sign in again to continue.', 'error');
       return;
     }
     const amountNum = parseFloat(depositAmount);
@@ -596,8 +593,7 @@ export default function FundsView({
 
     setIsProcessingDeposit(true);
     try {
-      const currentUser = auth.currentUser;
-      const userId = currentUser?.uid || currentUser?.email || '';
+      const userId = user?.id || '';
       const depositId = `DEP-${Date.now()}`;
       const res = await authenticatedFetch('/api/stripe/create-checkout-session', {
         method: 'POST',

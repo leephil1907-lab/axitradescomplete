@@ -78,7 +78,8 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
     try {
       const res = await fetch('/api/email/send', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('axi_auth_token') || ''}` },
+        credentials: 'include',
+        headers: await adminAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           to: emailRecipient,
           template: emailTemplate.id,

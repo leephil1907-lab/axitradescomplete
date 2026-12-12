@@ -32,7 +32,6 @@ Set these in the Render dashboard (**Environment** tab). Variables marked `sync:
 | `PORT` | Yes | Set to `8080` |
 | `APP_URL` | Yes | Your deployment URL (e.g. `https://axitrades.com`) |
 | `GEMINI_API_KEY` | Yes | Google Gemini AI API key |
-| `FIREBASE_SERVICE_ACCOUNT_JSON` | Yes | Firebase Admin SDK service account JSON |
 | `RESEND_API_KEY` | Yes | Resend API key for email delivery |
 | `RESEND_FROM_EMAIL` | Yes | Verified sender email (e.g. `no-reply@axitrades.com`) |
 | `STRIPE_SECRET_KEY` | For payments | Stripe live or test secret key |
@@ -40,7 +39,6 @@ Set these in the Render dashboard (**Environment** tab). Variables marked `sync:
 | `TELEGRAM_BOT_TOKEN` | Optional | Telegram bot token for admin alerts |
 | `TELEGRAM_CHAT_ID` | Optional | Telegram chat ID for admin alerts |
 | `GOOGLE_TRANSLATE_API_KEY` | Optional | Google Cloud Translation v2 API key |
-| `VITE_FIREBASE_*` | For auth | Firebase client config (7 vars) |
 | `VITE_STRIPE_PUBLISHABLE_KEY` | For payments | Stripe publishable key |
 | `ADMIN_NOTIFICATION_EMAIL` | Optional | Email for admin notifications |
 

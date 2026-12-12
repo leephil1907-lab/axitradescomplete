@@ -94,10 +94,10 @@ export default function DashboardView({
   formatCurrency = (amt) => `$${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
   convertFromUSD = (amt) => amt
 }: DashboardViewProps) {
-  const [accountMode, setAccountMode] = useState<'live' | 'demo'>('demo');
+  const [accountMode] = useState<'live' | 'demo'>('live');
 
   // Ledger used by the active account mode (demo = practice balance, live = live).
-  const ledger = accountMode === 'demo' ? balance : liveBalance;
+  const ledger = liveBalance;
   const applyLedgerDelta = (delta: number) => {
     const next = accountMode === 'demo' ? setBalance : setLiveBalance;
     next((prev) => Math.max(0, Number(prev || 0) + Number(delta || 0)));
@@ -147,24 +147,22 @@ export default function DashboardView({
   // Live Quote for selected symbol
   const activeQuote = useMemo(() => {
     const raw = quotes[selectedSymbol];
-    if (raw && raw.price) {
-      const spreadVal = (raw.askDiff || activeInstrument.baseSpread * 0.0001);
-      const bid = raw.bid || (raw.price - spreadVal / 2);
-      const ask = raw.ask || (raw.price + spreadVal / 2);
+    if (raw && Number.isFinite(Number(raw.price)) && Number(raw.price) > 0) {
+      const bid = Number.isFinite(Number(raw.bid)) ? Number(raw.bid) : 0;
+      const ask = Number.isFinite(Number(raw.ask)) ? Number(raw.ask) : 0;
       return {
-        price: raw.price,
+        price: Number(raw.price),
         bid,
         ask,
-        spreadPips: Number(((ask - bid) * (selectedSymbol.includes('JPY') ? 100 : selectedSymbol.includes('BTC') ? 1 : 10000)).toFixed(1)),
-        change: raw.change || 0.15,
-        high: raw.high || (raw.price * 1.004),
-        low: raw.low || (raw.price * 0.996)
+        spreadPips: bid > 0 && ask > 0 ? Number(((ask - bid) * (selectedSymbol.includes('JPY') ? 100 : selectedSymbol.includes('BTC') ? 1 : 10000)).toFixed(1)) : 0,
+        change: Number.isFinite(Number(raw.change)) ? Number(raw.change) : 0,
+        high: Number.isFinite(Number(raw.high)) ? Number(raw.high) : 0,
+        low: Number.isFinite(Number(raw.low)) ? Number(raw.low) : 0
       };
     }
-    // No provider quote means no executable quote.
     return { price: 0, bid: 0, ask: 0, spreadPips: 0, change: 0, high: 0, low: 0 };
-  }, [quotes, selectedSymbol, activeInstrument]);
-
+  }, [quotes, selectedSymbol]);
+ 
   // Filtered Instruments List
   const filteredInstruments = useMemo(() => {
     return INSTRUMENTS.filter(inst => {
@@ -207,114 +205,27 @@ export default function DashboardView({
     return tradeVolume * 10;
   }, [tradeVolume, selectedSymbol]);
 
-  // ── Practice (demo) execution engine ─────────────────────────────────────
-  // Market/pending orders are filled locally against the live quote feed using
-  // the DEMO balance only. Live trading is never simulated: no broker execution
-  // gateway is connected, so live orders are declined honestly.
-  const executionVenue = accountMode === 'demo' ? 'Demo practice server' : 'Live (not connected)';
+  // Trading remains unavailable until a real broker adapter is connected.
+  // Live quotes are informational and must never be treated as executable prices.
+  const executionVenue = 'Broker execution unavailable';
 
-  const instrumentFor = (symbol: string) => INSTRUMENTS.find((i) => i.symbol === symbol) || INSTRUMENTS[0];
-
-  const positionMultiplier = (symbol: string) =>
-    symbol.includes('BTC') ? 1 : symbol.includes('XAU') ? 100 : symbol.includes('JPY') ? 1000 : 100000;
-
-  const marginFor = (symbol: string, volume: number) => {
-    const inst = instrumentFor(symbol);
-    const quotePrice = quotes[symbol]?.price || 0;
-    const notional = quotePrice * volume * (symbol.includes('BTC') || symbol.includes('SOL') ? 1 : symbol.includes('XAU') ? 100 : 100000);
-    return notional / (inst.leverage || 100);
+  const registerFill = (_spec: { symbol: string; type: 'BUY' | 'SELL'; volume: number; entryPrice: number; sl?: number; tp?: number; source: string }): boolean => {
+    if (showToast) showToast('Order execution is disabled. AXI has no connected broker execution adapter; no order was placed.', 'error');
+    return false;
   };
 
-  const realizedPnl = (pos: TradeOrder, exitPrice: number) => {
-    const mult = positionMultiplier(pos.symbol);
-    return pos.type === 'BUY'
-      ? (exitPrice - pos.entryPrice) * pos.volume * mult
-      : (pos.entryPrice - exitPrice) * pos.volume * mult;
+  const executeMarketOrder = (_type: 'BUY' | 'SELL'): boolean => {
+    if (showToast) showToast('Live order execution is unavailable until a broker adapter is connected and verified.', 'error');
+    return false;
   };
 
-  const registerFill = (spec: { symbol: string; type: 'BUY' | 'SELL'; volume: number; entryPrice: number; sl?: number; tp?: number; source: string }): boolean => {
-    if (accountMode === 'live') {
-      if (showToast) showToast('Live execution is not connected yet. Switch to Demo to place practice orders.', 'error');
-      return false;
-    }
-    const id = `ORD-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const order: TradeOrder = {
-      id,
-      symbol: spec.symbol,
-      type: spec.type,
-      entryPrice: spec.entryPrice,
-      currentPrice: spec.entryPrice,
-      volume: spec.volume,
-      profit: 0,
-      timestamp: new Date().toISOString(),
-      sl: spec.sl,
-      tp: spec.tp
-    };
-    if (addOpenPosition) {
-      void addOpenPosition(order);
-    } else if (setOpenPositions) {
-      setOpenPositions((prev) => [...(prev || []), order]);
-    } else {
-      if (showToast) showToast('Could not open position: trading store is unavailable.', 'error');
-      return false;
-    }
-    if (showToast) {
-      showToast(`${spec.source}: ${spec.type} ${spec.volume} ${spec.symbol} @ ${spec.entryPrice.toLocaleString(undefined, { minimumFractionDigits: spec.symbol.includes('JPY') ? 2 : 5 })} · ${executionVenue}`, 'success');
-    }
-    return true;
+  const handleExecuteMarketOrder = (_type: 'BUY' | 'SELL') => {
+    setIsExecutingTrade(false);
+    if (showToast) showToast('Order not submitted. No broker execution service is connected.', 'error');
   };
 
-  const executeMarketOrder = (type: 'BUY' | 'SELL'): boolean => {
-    const price = activeQuote.price;
-    if (!price || price <= 0) {
-      if (showToast) showToast('No executable quote is available for this instrument.', 'error');
-      return false;
-    }
-    const margin = marginFor(selectedSymbol, tradeVolume);
-    if (margin > freeMargin + 0.0001) {
-      if (showToast) showToast(`Insufficient free margin on the ${accountMode} account — required ≈ ${formatCurrency(margin)}.`, 'error');
-      return false;
-    }
-    const sl = enableStopLoss && stopLossPrice ? parseFloat(stopLossPrice) : undefined;
-    const tp = enableTakeProfit && takeProfitPrice ? parseFloat(takeProfitPrice) : undefined;
-    return registerFill({ symbol: selectedSymbol, type, volume: tradeVolume, entryPrice: price, sl, tp, source: 'Market order filled' });
-  };
-
-  // Execute Market Order (public handler)
-  const handleExecuteMarketOrder = (type: 'BUY' | 'SELL') => {
-    setIsExecutingTrade(true);
-    try {
-      executeMarketOrder(type);
-    } finally {
-      setTimeout(() => setIsExecutingTrade(false), 400);
-    }
-  };
-
-  const closePositionNow = (pos: TradeOrder, reason: string, exitPrice?: number) => {
-    const quote = quotes[pos.symbol];
-    const exit = exitPrice || quote?.price || pos.currentPrice || pos.entryPrice;
-    const pnl = realizedPnl(pos, exit);
-    applyLedgerDelta(pnl);
-    setLocalClosed((prev) => [
-      {
-        id: pos.id,
-        symbol: pos.symbol,
-        type: pos.type,
-        volume: pos.volume,
-        entryPrice: pos.entryPrice,
-        exitPrice: exit,
-        profit: Number(pnl.toFixed(2)),
-        entryTime: pos.timestamp,
-        exitTime: new Date().toISOString(),
-        closeTime: new Date().toISOString()
-      },
-      ...prev
-    ]);
-    if (setOpenPositions) setOpenPositions((prev) => (prev || []).filter((p) => p.id !== pos.id));
-    if (showToast) {
-      const sign = pnl >= 0 ? '+' : '';
-      showToast(`${reason} — P/L ${sign}${formatCurrency(pnl)} settled to ${accountMode} balance.`, 'success');
-    }
+  const closePositionNow = (_pos: TradeOrder, _reason: string, _exitPrice?: number) => {
+    if (showToast) showToast('Position management is unavailable because no broker position service is connected.', 'error');
   };
 
   // Close Position
@@ -324,96 +235,27 @@ export default function DashboardView({
       if (showToast) showToast('Position no longer open.', 'info');
       return;
     }
-    closePositionNow(pos, `Position #${posId} closed`);
+    closePositionNow(pos, `Position #${posId} close requested`);
   };
 
   // Bulk close
   const handleCloseAllPositions = () => {
     if (!openPositions.length) return;
-    const snapshot = [...openPositions];
-    if (showToast) showToast(`Closing all ${snapshot.length} open position(s)...`, 'info');
-    snapshot.forEach((pos) => closePositionNow(pos, `Position #${pos.id} closed`));
+    if (showToast) showToast('Bulk close is unavailable until a broker position service is connected.', 'error');
   };
 
-  // Place Pending Order (limit / stop)
+  // Pending orders must be created and monitored by the broker, not a browser timer.
   const handlePlacePendingOrder = (e: React.FormEvent) => {
     e.preventDefault();
-    const price = parseFloat(pendingPrice);
-    if (!price || price <= 0) {
-      if (showToast) showToast('Enter a valid trigger price for the pending order.', 'error');
-      return;
-    }
-    const id = `PND-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
-    setPendingOrders((prev) => [
-      {
-        id,
-        symbol: selectedSymbol,
-        type: pendingType,
-        volume: tradeVolume,
-        targetPrice: price,
-        currentPrice: activeQuote.price || price,
-        timestamp: new Date().toISOString(),
-        sl: enableStopLoss && stopLossPrice ? parseFloat(stopLossPrice) : undefined,
-        tp: enableTakeProfit && takeProfitPrice ? parseFloat(takeProfitPrice) : undefined
-      },
-      ...prev
-    ]);
-    setPendingPrice('');
-    if (showToast) showToast(`${pendingType} placed: ${selectedSymbol} @ ${price}`, 'success');
+    if (showToast) showToast('Pending orders are unavailable until a broker execution adapter is connected.', 'error');
   };
 
-  // Fill a pending order when price reaches its trigger
-  const triggerPendingFill = (p: PendingOrder) => {
-    const margin = marginFor(p.symbol, p.volume);
-    if (margin > freeMargin + 0.0001) {
-      if (showToast) showToast(`Pending ${p.type} could not fill — insufficient free margin on ${accountMode} account.`, 'error');
-      return;
-    }
-    const type: 'BUY' | 'SELL' = p.type.startsWith('BUY') ? 'BUY' : 'SELL';
-    registerFill({ symbol: p.symbol, type, volume: p.volume, entryPrice: p.targetPrice, sl: p.sl, tp: p.tp, source: 'Pending order triggered' });
+  const triggerPendingFill = (_pending: PendingOrder) => {
+    if (showToast) showToast('Pending order execution is unavailable until a broker execution adapter is connected.', 'error');
   };
 
-  // Automatic engine: pending order triggers
-  useEffect(() => {
-    const triggered = pendingOrders.filter((p) => {
-      const q = quotes[p.symbol];
-      if (!q || !q.price) return false;
-      if (p.type === 'BUY_LIMIT' && q.price <= p.targetPrice) return true;
-      if (p.type === 'SELL_LIMIT' && q.price >= p.targetPrice) return true;
-      if (p.type === 'BUY_STOP' && q.price >= p.targetPrice) return true;
-      if (p.type === 'SELL_STOP' && q.price <= p.targetPrice) return true;
-      return false;
-    });
-    if (!triggered.length) return;
-    triggered.forEach((p) => triggerPendingFill(p));
-    setPendingOrders((prev) => prev.filter((p) => !triggered.some((t) => t.id === p.id)));
-  }, [pendingOrders, quotes]);
-
-  // Automatic engine: stop loss / take profit exits
-  useEffect(() => {
-    const exits: { pos: TradeOrder; price: number; reason: string }[] = [];
-    openPositions.forEach((pos) => {
-      const q = quotes[pos.symbol];
-      if (!q || !q.price) return;
-      const price = q.price;
-      if (typeof pos.sl === 'number' && (pos.type === 'BUY' ? price <= pos.sl : price >= pos.sl)) {
-        exits.push({ pos, price: pos.sl, reason: `Stop Loss hit on #${pos.id}` });
-      } else if (typeof pos.tp === 'number' && (pos.type === 'BUY' ? price >= pos.tp : price <= pos.tp)) {
-        exits.push({ pos, price: pos.tp, reason: `Take Profit hit on #${pos.id}` });
-      }
-    });
-    exits.forEach((e) => closePositionNow(e.pos, e.reason, e.price));
-  }, [quotes, openPositions]);
-
-  // Automatic engine: margin stop-out protecting the active ledger
-  useEffect(() => {
-    if (!openPositions.length) return;
-    if (ledger + currentFloatingProfit < usedMargin * 0.1) {
-      if (showToast) showToast('Margin call — equity fell below the stop-out level. All positions closed.', 'error');
-      const snapshot = [...openPositions];
-      snapshot.forEach((pos) => closePositionNow(pos, `Margin stop-out #${pos.id}`));
-    }
-  }, [quotes, openPositions, ledger, currentFloatingProfit, usedMargin]);
+  // Pending triggers, stop-loss exits and margin liquidation must be broker-side.
+  // No browser timer is permitted to create fills or settle positions.
 
   // Cancel Pending Order
   const handleCancelPendingOrder = (id: string) => {
@@ -421,23 +263,11 @@ export default function DashboardView({
     if (showToast) showToast(`Pending order #${id} cancelled.`, 'info');
   };
 
-  // Save Position SL/TP Modification
+  // Position changes must be acknowledged by the broker, never edited locally.
   const handleSavePositionEdit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingPosition || !setOpenPositions) return;
-
-    const newSl = editSl ? parseFloat(editSl) : undefined;
-    const newTp = editTp ? parseFloat(editTp) : undefined;
-
-    setOpenPositions(prev => prev.map(p => {
-      if (p.id === editingPosition.id) {
-        return { ...p, sl: newSl, tp: newTp };
-      }
-      return p;
-    }));
-
     setEditingPosition(null);
-    showToast(`Updated Stop Loss & Take Profit limits for position #${editingPosition.id}`, 'success');
+    if (showToast) showToast('Stop Loss / Take Profit changes are unavailable until a broker position service is connected.', 'error');
   };
 
   // Create Price Alert
@@ -481,39 +311,13 @@ export default function DashboardView({
             <div className="flex items-center gap-2 pr-3.5 border-r border-slate-200">
               <div>
                 <h1 className="text-base font-semibold">Trading workspace</h1>
-                <p className="text-xs text-slate-600">Demo practice execution</p>
+                <p className="text-xs text-slate-600">Live trading · broker connection unavailable</p>
               </div>
             </div>
 
-            {/* Account Selector & Mode Switch */}
-            <div className="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200 text-xs">
-              <button
-                type="button"
-                onClick={() => setAccountMode('demo')}
-                title="Practice account — uses the demo balance"
-                aria-pressed={accountMode === 'demo'}
-                className={`px-3 py-1 rounded font-black uppercase text-[10px] tracking-wider transition cursor-pointer flex items-center gap-1.5 ${
-                  accountMode === 'demo'
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                Demo
-              </button>
-              <button
-                type="button"
-                onClick={() => setAccountMode('live')}
-                title="Live account — live execution is not connected yet"
-                aria-pressed={accountMode === 'live'}
-                className={`px-3 py-1 rounded font-black uppercase text-[10px] tracking-wider transition cursor-pointer flex items-center gap-1.5 ${
-                  accountMode === 'live'
-                    ? 'bg-[#E3000F] text-white shadow-xs'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                <ShieldCheck className="w-3 h-3" />
-                Live
-              </button>
+            <div className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-800" role="status">
+              <ShieldCheck className="h-3 w-3" />
+              Live execution unavailable
             </div>
 
             <div className="hidden sm:flex items-center text-[11px] text-slate-500 gap-2 pl-2">
@@ -527,7 +331,7 @@ export default function DashboardView({
           <div className="flex items-center gap-2 sm:gap-4 overflow-x-auto py-1 text-xs">
             
             <div className="bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0">
-              <div className="text-[10px] uppercase font-bold text-slate-500">Balance · {accountMode === 'demo' ? 'Demo' : 'Live'}</div>
+              <div className="text-[10px] uppercase font-bold text-slate-500">Account balance</div>
               <div className="font-mono font-black text-slate-900 text-sm">
                 {formatCurrency(ledger)}
               </div>

@@ -11,12 +11,7 @@ const go = (path: string) => window.history.pushState({}, '', path);
 // Every console.error during the suite is a defect (React warnings, crashed
 // render paths, missing keys, ...). Fail the suite if any fire.
 // ---------------------------------------------------------------------------
-const ALLOWED_CONSOLE_ERRORS: string[] = [
-  // jsdom has no route to Firebase's backends; Firestore falls back to its
-  // documented offline mode. Environmental, not an application defect.
-  '@firebase/firestore',
-  'Could not reach Cloud Firestore backend',
-];
+const ALLOWED_CONSOLE_ERRORS: string[] = [];
 let caughtErrors: string[] = [];
 
 beforeEach(() => {
@@ -266,7 +261,7 @@ describe('login + password recovery', () => {
     fireEvent.change(screen.getByPlaceholderText('Email address *'), { target: { value: 'a@b.com' } });
     fireEvent.change(screen.getByPlaceholderText('Password *'), { target: { value: '123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Login' }));
-    expect(screen.getByText('Password must be at least 6 characters.')).toBeTruthy();
+    expect(screen.getByText('Password must be at least 8 characters.')).toBeTruthy();
   });
 
   it('forgot-password modal validates and completes the request', async () => {
@@ -281,8 +276,8 @@ describe('login + password recovery', () => {
     expect(screen.getByText('Please enter a valid email address.')).toBeTruthy();
 
     fireEvent.change(input, { target: { value: 'trader@example.com' } });
-    fireEvent.click(screen.getByRole('button', { name: /Send secure reset link/ }));
-    await screen.findByText('Check your email');
+    fireEvent.click(screen.getByRole('button', { name: /Send reset code/ }));
+    await screen.findByText('Set a new password');
   });
 });
 

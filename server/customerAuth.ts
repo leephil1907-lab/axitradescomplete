@@ -1,0 +1,573 @@
+import crypto from 'node:crypto';
+import { promisify } from 'node:util';
+import type { Express, Request, Response, NextFunction } from 'express';
+import { getPool } from './postgres';
+import { sendAxiEmail, renderAxiEmail } from '../emailService';
+
+const scrypt = promisify(crypto.scrypt);
+const COOKIE = 'axi_token';
+const STATE_COOKIE = 'axi_oauth_state';
+const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+const buckets = new Map<string, number[]>();
+let schemaReady = false;
+
+function secret() {
+  const value = process.env.JWT_SECRET || process.env.CUSTOMER_SESSION_SECRET || process.env.SESSION_SECRET || '';
+  if (value.length < 32) throw new Error('JWT_SECRET (or CUSTOMER_SESSION_SECRET) must contain at least 32 characters');
+  return value;
+}
+function b64(value: Buffer | string) { return Buffer.from(value).toString('base64url'); }
+function tokenHash(token: string) { return crypto.createHash('sha256').update(token).digest('hex'); }
+function safeEqual(a: Buffer, b: Buffer) { return a.length === b.length && crypto.timingSafeEqual(a, b); }
+function cookieValue(req: Request, name: string) {
+  const raw = String(req.headers.cookie || '');
+  for (const part of raw.split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0) continue;
+    if (part.slice(0, index).trim() === name) { try { return decodeURIComponent(part.slice(index + 1).trim()); } catch { return ''; } }
+  }
+  return '';
+}
+function setCookie(res: Response, name: string, value: string, maxAge: number, httpOnly = true) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; SameSite=Lax${httpOnly ? '; HttpOnly' : ''}${secure}`);
+}
+function clearCookie(res: Response, name: string) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.append('Set-Cookie', `${name}=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly${secure}`);
+}
+function rateLimit(key: string, limit: number, windowMs: number) {
+  const now = Date.now();
+  const recent = (buckets.get(key) || []).filter(value => now - value < windowMs);
+  if (recent.length >= limit) { buckets.set(key, recent); return false; }
+  recent.push(now); buckets.set(key, recent);
+  if (buckets.size > 8000) buckets.delete(buckets.keys().next().value as string);
+  return true;
+}
+function clientIp(req: Request) {
+  return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim().slice(0, 60);
+}
+function signToken(userId: string, role: string, sessionId: string) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payload = b64(JSON.stringify({ sub: userId, role, sid: sessionId, iat: now, exp: now + Math.floor(SESSION_MS / 1000) }));
+  const unsigned = header + '.' + payload;
+  const signature = crypto.createHmac('sha256', secret()).update(unsigned).digest('base64url');
+  return unsigned + '.' + signature;
+}
+function decodeToken(token: string) {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const expected = crypto.createHmac('sha256', secret()).update(parts[0] + '.' + parts[1]).digest();
+    const supplied = Buffer.from(parts[2], 'base64url');
+    if (!safeEqual(expected, supplied)) return null;
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    if (!payload.sub || !payload.sid || !payload.role || !Number.isFinite(payload.exp) || payload.exp <= Date.now() / 1000) return null;
+    return { userId: String(payload.sub), sessionId: String(payload.sid), role: String(payload.role) };
+  } catch { return null; }
+}
+export async function resolveCustomerSession(req: Request) {
+  const bearer = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1] || '';
+  const token = cookieValue(req, COOKIE) || bearer;
+  if (!token) return null;
+  const decoded = decodeToken(token);
+  if (!decoded) return null;
+  const db = getPool();
+  if (!db || !schemaReady) return null;
+  const result = await db.query(
+    'SELECT s.id, s.user_id, s.expires_at, s.revoked_at, u.email, u.role, u.status, u.kyc_status, u.allow_login, u.allow_trading, u.allow_deposits, u.allow_withdrawals, u.risk_status, u.session_status FROM axi_auth_sessions s JOIN axi_users u ON u.id=s.user_id WHERE s.token_hash=$1 LIMIT 1',
+    [tokenHash(token)]
+  );
+  const row = result.rows[0];
+  if (!row || row.revoked_at || new Date(row.expires_at).getTime() <= Date.now()) return null;
+  if (String(row.user_id) !== decoded.userId || String(row.id) !== decoded.sessionId) return null;
+  if (accountDisabled(row.status) || row.allow_login === false || String(row.session_status || 'ACTIVE').toUpperCase() !== 'ACTIVE') return null;
+  return { uid: String(row.user_id), email: String(row.email), role: String(row.role || decoded.role), sessionId: String(row.id), token, allow_login: row.allow_login !== false, allow_trading: row.allow_trading !== false, allow_deposits: row.allow_deposits !== false, allow_withdrawals: row.allow_withdrawals !== false, risk_status: String(row.risk_status || 'NORMAL'), session_status: String(row.session_status || 'ACTIVE'), kyc_status: String(row.kyc_status || 'NOT_STARTED') };
+}
+export async function hashCustomerPassword(password: string) {
+  const salt = crypto.randomBytes(16);
+  const derived = await scrypt(password, salt, 64) as Buffer;
+  return `scrypt$${salt.toString('base64url')}$${derived.toString('base64url')}`;
+}
+async function verifyCustomerPassword(password: string, encoded: string) {
+  try {
+    const [scheme, saltText, hashText] = encoded.split('$');
+    if (scheme !== 'scrypt' || !saltText || !hashText) return false;
+    const expected = Buffer.from(hashText, 'base64url');
+    const actual = await scrypt(password, Buffer.from(saltText, 'base64url'), expected.length) as Buffer;
+    return safeEqual(expected, actual);
+  } catch { return false; }
+}
+async function createSession(db: any, userId: string, role: string, req: Request, res: Response) {
+  const id = crypto.randomUUID();
+  const token = signToken(userId, role, id);
+  const expiresAt = new Date(Date.now() + SESSION_MS);
+  await db.query(
+    'INSERT INTO axi_auth_sessions(id,user_id,token_hash,user_agent,ip_address,expires_at) VALUES($1,$2,$3,$4,$5,$6)',
+    [id, userId, tokenHash(token), String(req.headers['user-agent'] || '').slice(0, 300), clientIp(req), expiresAt]
+  );
+  setCookie(res, COOKIE, token, Math.floor(SESSION_MS / 1000));
+  return token;
+}
+function publicUser(row: any) {
+  const metadata = row.profile_data && typeof row.profile_data === 'object' ? row.profile_data : {};
+  return {
+    id: row.id, uid: row.id, email: row.email, name: row.name, displayName: row.name,
+    phone: row.phone, country: row.country, status: row.status,
+    verificationStatus: row.verification_status, kycStatus: row.kyc_status,
+    balance: Number(row.balance || 0), liveBalance: Number(row.balance || 0),
+    demoBalance: Number(row.demo_balance || 0), provider: row.provider,
+    registeredAt: row.registered_at, accountType: metadata.accountType || metadata.account_type || '',
+    tradingPlatform: metadata.tradingPlatform || metadata.trading_platform || '',
+    currency: metadata.currency || 'USD', emailVerified: Boolean(row.email_verified),
+  };
+}
+function accountDisabled(status: unknown) {
+  return ['disabled', 'suspended', 'closed', 'blocked', 'frozen'].includes(String(status || '').toLowerCase());
+}
+
+export function isCustomerAuthReady() { try { secret(); return schemaReady; } catch { return false; } }
+
+export async function initCustomerAuth() {
+  const db = getPool();
+  if (!db) throw new Error('DATABASE_URL is required for customer authentication');
+  await db.query(`
+    ALTER TABLE axi_users ADD COLUMN IF NOT EXISTS password_hash TEXT,
+      ADD COLUMN IF NOT EXISTS google_subject TEXT,
+      ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user',
+      ADD COLUMN IF NOT EXISTS profile_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+      ADD COLUMN IF NOT EXISTS allow_login BOOLEAN NOT NULL DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS allow_trading BOOLEAN NOT NULL DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS allow_deposits BOOLEAN NOT NULL DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS allow_withdrawals BOOLEAN NOT NULL DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS risk_status TEXT NOT NULL DEFAULT 'NORMAL',
+      ADD COLUMN IF NOT EXISTS session_status TEXT NOT NULL DEFAULT 'ACTIVE',
+      ADD COLUMN IF NOT EXISTS admin_notes TEXT NOT NULL DEFAULT '';
+    CREATE UNIQUE INDEX IF NOT EXISTS axi_users_google_subject_unique ON axi_users(google_subject) WHERE google_subject IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS axi_auth_sessions (
+      id UUID PRIMARY KEY, user_id TEXT NOT NULL REFERENCES axi_users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE, user_agent TEXT, ip_address TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL, revoked_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS axi_auth_sessions_user_idx ON axi_auth_sessions(user_id, revoked_at);
+    CREATE INDEX IF NOT EXISTS axi_auth_sessions_expiry_idx ON axi_auth_sessions(expires_at);
+    CREATE TABLE IF NOT EXISTS axi_password_reset_tokens (
+      id UUID PRIMARY KEY, user_id TEXT NOT NULL REFERENCES axi_users(id) ON DELETE CASCADE,
+      code_hash TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS axi_password_reset_user_idx ON axi_password_reset_tokens(user_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS axi_email_verification_tokens (
+      id UUID PRIMARY KEY, user_id TEXT NOT NULL REFERENCES axi_users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE, expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS axi_email_verification_user_idx ON axi_email_verification_tokens(user_id, created_at DESC);
+  `);
+  // Backfill legacy account roles without changing existing status, balances, KYC or history.
+  await db.query("UPDATE axi_users SET role='user' WHERE role IS NULL OR role=''");
+  schemaReady = true;
+  return true;
+}
+
+async function sendCustomerEmail(to: string, subject: string, title: string, bodyHtml: string, preheader: string) {
+  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+  const from = String(process.env.RESEND_FROM_EMAIL || '').trim();
+  if (apiKey && from) {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: [to], subject, html: renderAxiEmail(title, bodyHtml, preheader) })
+    });
+    if (!response.ok) throw new Error(`Resend rejected the email request (HTTP ${response.status}).`);
+    return;
+  }
+  await sendAxiEmail(to, subject, title, bodyHtml, preheader);
+}
+
+async function issueEmailVerification(db: any, user: { id: string; email: string; name?: string }) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const hash = tokenHash(token);
+  await db.query('DELETE FROM axi_email_verification_tokens WHERE user_id=$1 AND used_at IS NULL',[user.id]);
+  await db.query('INSERT INTO axi_email_verification_tokens(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL \'24 hours\')',[crypto.randomUUID(),user.id,hash]);
+  const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
+  const url = `${base}/verify-email?token=${encodeURIComponent(token)}`;
+  try {
+    await sendCustomerEmail(user.email,'Verify your Axi Trades email','Confirm your Axi Trades email address',`<p>Hello ${String(user.name || user.email).replace(/[&<>"]/g, '')},</p><p>Confirm that this email address belongs to you. The link expires in 24 hours.</p><p><a href="${url}">Verify email address</a></p>`,'Use the secure link below to verify your email address.');
+    return true;
+  } catch (error) {
+    await db.query('DELETE FROM axi_email_verification_tokens WHERE user_id=$1 AND token_hash=$2',[user.id,hash]);
+    console.error('[Axi auth] verification email send failed:',error);
+    return false;
+  }
+}
+
+export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Request, res: Response, next: NextFunction) => unknown) {
+  app.post('/api/auth/register', async (req, res) => {
+    const ip = clientIp(req);
+    if (!rateLimit('register:' + ip, 5, 60 * 60_000)) return res.status(429).json({ error: 'Too many registration attempts. Try again later.' });
+    if (!schemaReady) return res.status(503).json({ error: 'Account service is starting. Please retry shortly.' });
+    const body = req.body || {};
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+    const firstName = typeof body.firstName === 'string' ? body.firstName.trim().slice(0, 100) : '';
+    const lastName = typeof body.lastName === 'string' ? body.lastName.trim().slice(0, 100) : '';
+    const country = typeof body.country === 'string' ? body.country.trim().slice(0, 100) : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || !password || password.length < 8 || password.length > 128 || !firstName || !lastName || !country) {
+      return res.status(400).json({ error: 'Enter a valid email, password, first name, last name and country.' });
+    }
+    const db = getPool()!;
+    const passwordHash = await hashCustomerPassword(password);
+    const id = crypto.randomUUID();
+    const name = `${firstName} ${lastName}`;
+    const profileData = {
+      accountType: body.accountType || 'Standard', tradingPlatform: body.tradingPlatform || 'MT5',
+      leverage: body.leverage || '', currency: body.currency || 'USD',
+      employment: body.employment || '', avgIncome: body.avgIncome || '',
+      savingsValue: body.savingsValue || '', sourceFunds: Array.isArray(body.sourceFunds) ? body.sourceFunds : [],
+      authMethod: body.authMethod || 'Authenticator',
+    };
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query('SELECT id FROM axi_users WHERE email=$1 FOR UPDATE', [email]);
+      if (existing.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'An account already exists for this email. Sign in or recover your password.' }); }
+      await client.query(
+        `INSERT INTO axi_users(id,email,name,phone,country,status,verification_status,kyc_status,balance,demo_balance,provider,registered_at,last_active,updated_at,password_hash,email_verified,role,profile_data)
+         VALUES($1,$2,$3,$4,$5,'Pending','Pending','NOT_STARTED',0,0,'Email / Password',NOW(),NOW(),NOW(),$6,FALSE,'user',$7::jsonb)`,
+        [id,email,name,String(body.phone || '').slice(0,40),country,passwordHash,JSON.stringify(profileData)]
+      );
+      await createSession(client,id,'user',req,res);
+      await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)', [email,'USER_REGISTERED',id,email,JSON.stringify({provider:'Email / Password'})]);
+      await client.query('COMMIT');
+      const verificationEmailSent = await issueEmailVerification(db, { id, email, name }).catch(error => { console.error('[Axi auth] verification email delivery failed:', error); return false; });
+      return res.status(201).json({ success: true, verificationEmailSent, user: { id, email, name, status: 'Pending', kycStatus: 'NOT_STARTED', balance: 0, country } });
+    } catch (error: any) {
+      await client.query('ROLLBACK').catch(() => {});
+      if (error?.code === '23505') return res.status(409).json({ error: 'An account already exists for this email.' });
+      console.error('[Axi auth] registration failed:', error?.message || error);
+      return res.status(500).json({ error: 'Registration could not be completed. No account was created.' });
+    } finally { client.release(); }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    const ip = clientIp(req);
+    if (!rateLimit('login:' + ip, 10, 15 * 60_000)) return res.status(429).json({ error: 'Too many login attempts. Try again later.' });
+    if (!schemaReady) return res.status(503).json({ error: 'Account service is starting. Please retry shortly.' });
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!email || !password) return res.status(400).json({ error: 'Email and password are required.' });
+    const db = getPool()!;
+    const result = await db.query('SELECT * FROM axi_users WHERE email=$1 LIMIT 1', [email]);
+    const user = result.rows[0];
+    if (!user || accountDisabled(user.status) || user.allow_login === false || String(user.session_status || 'ACTIVE').toUpperCase() !== 'ACTIVE') return res.status(401).json({ error: 'Invalid email or password.' });
+    if (!user.password_hash) return res.status(401).json({ code: 'legacy_auth_required', error: 'This account needs a password reset before email/password sign-in. Use Forgot Password to set a new password.' });
+    if (!(await verifyCustomerPassword(password,user.password_hash))) return res.status(401).json({ error: 'Invalid email or password.' });
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('UPDATE axi_users SET last_active=NOW(),updated_at=NOW() WHERE id=$1',[user.id]);
+      await createSession(client,user.id,user.role || 'user',req,res);
+      await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)', [email,'USER_LOGIN',user.id,email,JSON.stringify({provider:'Email / Password'})]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      clearCookie(res,COOKIE);
+      console.error('[Axi auth] login session failed:',error);
+      return res.status(503).json({error:'A secure session could not be created. Please retry.'});
+    } finally { client.release(); }
+    return res.json({ success:true, user:publicUser(user) });
+  });
+
+  app.get('/api/auth/me', requireAuth as any, async (req: any, res) => {
+    const identity = req.user || {};
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({error:'Account persistence is unavailable.'});
+    const result = await db.query('SELECT * FROM axi_users WHERE id=$1 OR lower(email)=lower($2) ORDER BY CASE WHEN id=$1 THEN 0 ELSE 1 END LIMIT 1',[String(identity.uid || ''),String(identity.email || '')]);
+    const user = result.rows[0];
+    if (!user) return res.status(404).json({error:'The authenticated identity has no registered Axi account.'});
+    if (accountDisabled(user.status)) return res.status(403).json({error:'This account is not active. Contact support.'});
+    const balance = Number(user.balance || 0);
+    return res.set('Cache-Control','no-store').json({user:publicUser(user),balance,liveBalance:balance,kycStatus:user.kyc_status || 'NOT_STARTED'});
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
+    const token = cookieValue(req,COOKIE);
+    const db = getPool();
+    if (token) {
+      if (!db || !schemaReady) return res.status(503).json({ success:false, error:'Session revocation is temporarily unavailable. Please retry.' });
+      try {
+        const result = await db.query('UPDATE axi_auth_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL',[tokenHash(token)]);
+        if (!result.rowCount) {
+          clearCookie(res,COOKIE);
+          return res.json({success:true});
+        }
+      } catch (error) {
+        console.error('[Axi auth] logout revoke failed:',error);
+        return res.status(503).json({success:false,error:'The session could not be securely revoked. Please retry.'});
+      }
+    }
+    clearCookie(res,COOKIE);
+    return res.json({success:true});
+  });
+
+  app.get('/api/auth/google/start', (req, res) => {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
+    const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${base}/api/auth/google/callback`;
+    if (!clientId || !clientSecret) return res.redirect(302,'/login?error=google_unavailable');
+    const state = crypto.randomBytes(24).toString('hex');
+    const verifier = crypto.randomBytes(48).toString('base64url').slice(0,64);
+    const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+    const callback = redirectUri;
+    const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    url.searchParams.set('client_id',clientId); url.searchParams.set('redirect_uri',callback);
+    url.searchParams.set('response_type','code'); url.searchParams.set('scope','openid email profile');
+    url.searchParams.set('state',state); url.searchParams.set('code_challenge',challenge);
+    url.searchParams.set('code_challenge_method','S256'); url.searchParams.set('prompt','select_account');
+    setCookie(res,STATE_COOKIE,state,600); setCookie(res,STATE_COOKIE+'_verifier',verifier,600);
+    return res.redirect(302,url.toString());
+  });
+
+  app.get('/api/auth/google/callback', async (req, res) => {
+    const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
+    const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${base}/api/auth/google/callback`;
+    const fail = (code: string) => { clearCookie(res,STATE_COOKIE); clearCookie(res,STATE_COOKIE+'_verifier'); return res.redirect(302,`${base}/login?error=${encodeURIComponent(code)}`); };
+    const clientId = process.env.GOOGLE_CLIENT_ID, clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    const state = String(req.query.state || '');
+    const expected = cookieValue(req,STATE_COOKIE);
+    const verifier = cookieValue(req,STATE_COOKIE+'_verifier');
+    const code = String(req.query.code || '');
+    if (req.query.error || !clientId || !clientSecret || !code || !state || !expected || !verifier || !safeEqual(Buffer.from(state),Buffer.from(expected))) return fail(req.query.error ? 'google_cancelled' : 'google_state');
+    try {
+      const tokenResponse = await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,code,grant_type:'authorization_code',redirect_uri:redirectUri,code_verifier:verifier})});
+      if (!tokenResponse.ok) return fail('google_exchange');
+      const tokenData = await tokenResponse.json() as {access_token?:string};
+      if (!tokenData.access_token) return fail('google_exchange');
+      const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:`Bearer ${tokenData.access_token}`}});
+      if (!profileResponse.ok) return fail('google_profile');
+      const profile = await profileResponse.json() as {sub?:string,email?:string,email_verified?:boolean,given_name?:string,family_name?:string,name?:string};
+      if (!profile.sub || !profile.email || profile.email_verified !== true) return fail('google_email_unverified');
+      const db = getPool();
+      if (!db || !schemaReady) return fail('service_unavailable');
+      const email = profile.email.trim().toLowerCase();
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        let result = await client.query('SELECT * FROM axi_users WHERE google_subject=$1 OR lower(email)=lower($2) ORDER BY CASE WHEN google_subject=$1 THEN 0 ELSE 1 END LIMIT 1 FOR UPDATE',[profile.sub,email]);
+        let user = result.rows[0];
+        if (user && user.google_subject && user.google_subject !== profile.sub) { await client.query('ROLLBACK'); return fail('google_link_required'); }
+        if (user && (accountDisabled(user.status) || user.allow_login === false || String(user.session_status || 'ACTIVE').toUpperCase() !== 'ACTIVE')) { await client.query('ROLLBACK'); return fail('account_inactive'); }
+        if (!user) {
+          const id = crypto.randomUUID();
+          const inserted = await client.query(
+            `INSERT INTO axi_users(id,email,name,phone,country,status,verification_status,kyc_status,balance,demo_balance,provider,registered_at,last_active,updated_at,password_hash,google_subject,email_verified,role)
+             VALUES($1,$2,$3,'','','Pending','Pending','NOT_STARTED',0,0,'Google OAuth',NOW(),NOW(),NOW(),NULL,$4,TRUE,'user') RETURNING *`,
+            [id,email,String(profile.name || email.split('@')[0]).slice(0,200),profile.sub]
+          );
+          user = inserted.rows[0];
+        } else {
+          const linked = await client.query(`UPDATE axi_users SET google_subject=$1,email_verified=TRUE,provider=CASE WHEN password_hash IS NOT NULL THEN 'Google OAuth + Password' ELSE 'Google OAuth' END,last_active=NOW(),updated_at=NOW() WHERE id=$2 RETURNING *`,[profile.sub,user.id]);
+          user = linked.rows[0];
+        }
+        await createSession(client,user.id,user.role || 'user',req,res);
+        await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)',[email,'USER_GOOGLE_LOGIN',user.id,email,JSON.stringify({provider:'Google OAuth',emailVerified:true})]);
+        await client.query('COMMIT');
+      } catch(error) {
+        await client.query('ROLLBACK').catch(()=>{});
+        clearCookie(res,COOKIE);
+        console.error('[Axi auth] Google sign-in failed:',error);
+        return fail('google_signin_failed');
+      } finally { client.release(); }
+      clearCookie(res,STATE_COOKIE); clearCookie(res,STATE_COOKIE+'_verifier');
+      return res.redirect(302,'/dashboard');
+    } catch(error) {
+      console.error('[Axi auth] Google OAuth error:',error);
+      return fail('google_signin_failed');
+    }
+  });
+
+  app.get('/api/user/payment-methods', requireAuth as any, async (req: any, res) => {
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({ error:'Payment account storage is unavailable.' });
+    try {
+      const result = await db.query("SELECT COALESCE(profile_data->'paymentMethods','[]'::jsonb) AS methods FROM axi_users WHERE id=$1",[String(req.user?.uid || '')]);
+      if (!result.rows[0]) return res.status(404).json({ error:'Account not found.' });
+      return res.set('Cache-Control','no-store').json({ success:true, paymentMethods:Array.isArray(result.rows[0].methods) ? result.rows[0].methods : [] });
+    } catch (error) {
+      console.error('[Axi auth] payment account read failed:',error);
+      return res.status(503).json({ error:'Payment accounts could not be loaded.' });
+    }
+  });
+
+  app.post('/api/user/payment-methods', requireAuth as any, async (req: any, res) => {
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({ error:'Payment account storage is unavailable.' });
+    const body = req.body || {};
+    const type = ['bank','card','wallet','crypto'].includes(String(body.type)) ? String(body.type) : '';
+    const bankName = typeof body.bankName === 'string' ? body.bankName.trim().slice(0,100) : '';
+    const holderName = typeof body.holderName === 'string' ? body.holderName.trim().slice(0,120) : '';
+    const masked = typeof body.accountNumberMasked === 'string' ? body.accountNumberMasked.trim().slice(0,40) : '';
+    const currency = ['USD','EUR','GBP','NGN'].includes(String(body.currency)) ? String(body.currency) : 'USD';
+    if (!type || !bankName || !masked || /\d{5,}/.test(masked.replace(/[•*\s-]/g,''))) return res.status(400).json({ error:'Enter a valid payment account and only a masked account identifier.' });
+    const method = { id:crypto.randomUUID(), type, bankName, holderName, accountNumberMasked:masked, currency, isPrimary:Boolean(body.isPrimary), createdAt:new Date().toISOString() };
+    try {
+      const result = await db.query(
+        "UPDATE axi_users SET profile_data=jsonb_set(COALESCE(profile_data,'{}'::jsonb),'{paymentMethods}',COALESCE(profile_data->'paymentMethods','[]'::jsonb) || $1::jsonb,TRUE),updated_at=NOW() WHERE id=$2 RETURNING profile_data->'paymentMethods' AS methods",
+        [JSON.stringify([method]),String(req.user?.uid || '')]
+      );
+      if (!result.rows[0]) return res.status(404).json({ error:'Account not found.' });
+      return res.status(201).json({ success:true, paymentMethod:method, paymentMethods:result.rows[0].methods });
+    } catch (error) {
+      console.error('[Axi auth] payment account save failed:',error);
+      return res.status(503).json({ error:'Payment account could not be saved.' });
+    }
+  });
+
+  app.delete('/api/user/payment-methods/:id', requireAuth as any, async (req: any, res) => {
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({ error:'Payment account storage is unavailable.' });
+    try {
+      const result = await db.query(
+        "UPDATE axi_users SET profile_data=jsonb_set(COALESCE(profile_data,'{}'::jsonb),'{paymentMethods}',COALESCE((SELECT jsonb_agg(item) FROM jsonb_array_elements(COALESCE(profile_data->'paymentMethods','[]'::jsonb)) item WHERE item->>'id'<>$1),'[]'::jsonb),TRUE),updated_at=NOW() WHERE id=$2 RETURNING profile_data->'paymentMethods' AS methods",
+        [String(req.params.id),String(req.user?.uid || '')]
+      );
+      if (!result.rows[0]) return res.status(404).json({ error:'Account not found.' });
+      return res.json({ success:true, paymentMethods:result.rows[0].methods });
+    } catch (error) {
+      console.error('[Axi auth] payment account removal failed:',error);
+      return res.status(503).json({ error:'Payment account could not be removed.' });
+    }
+  });
+
+  app.patch('/api/user/profile', requireAuth as any, async (req: any, res) => {
+    const identity = req.user || {};
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({ error: 'Profile storage is unavailable.' });
+    const userId = String(identity.uid || '');
+    const firstName = typeof req.body?.firstName === 'string' ? req.body.firstName.trim().slice(0,100) : '';
+    const lastName = typeof req.body?.lastName === 'string' ? req.body.lastName.trim().slice(0,100) : '';
+    const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim().slice(0,40) : '';
+    const country = typeof req.body?.country === 'string' ? req.body.country.trim().slice(0,100) : '';
+    const language = typeof req.body?.language === 'string' ? req.body.language.trim().slice(0,12) : 'en';
+    const timezone = typeof req.body?.timezone === 'string' ? req.body.timezone.trim().slice(0,80) : 'UTC';
+    const name = `${firstName} ${lastName}`.trim();
+    if (!name) return res.status(400).json({ error: 'Enter your first and last name.' });
+    if (req.body?.email && String(req.body.email).trim().toLowerCase() !== String(identity.email || '').toLowerCase()) {
+      return res.status(409).json({ error: 'Email changes require a separate verified email-change process.' });
+    }
+    try {
+      const result = await db.query(
+        `UPDATE axi_users SET name=$1,phone=$2,country=$3,profile_data=profile_data || $4::jsonb,updated_at=NOW()
+         WHERE id=$5 RETURNING *`,
+        [name,phone,country,JSON.stringify({language,timezone}),userId]
+      );
+      if (!result.rows[0]) return res.status(404).json({ error: 'Account not found.' });
+      await db.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)',
+        [String(identity.email || ''),'USER_PROFILE_UPDATED',userId,String(identity.email || ''),JSON.stringify({fields:['name','phone','country','language','timezone']})]);
+      return res.json({ success:true, user:publicUser(result.rows[0]) });
+    } catch (error) {
+      console.error('[Axi auth] profile update failed:',error);
+      return res.status(503).json({ error:'Profile could not be saved. Please retry.' });
+    }
+  });
+
+  app.post('/api/auth/verification/resend', requireAuth as any, async (req: any, res) => {
+    const identity = req.user || {};
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({ error: 'Email verification is temporarily unavailable.' });
+    if (!rateLimit('verification-resend:' + String(identity.uid || ''), 3, 60 * 60_000)) return res.status(429).json({ error: 'Please wait before requesting another verification email.' });
+    const found = await db.query('SELECT id,email,name,email_verified FROM axi_users WHERE id=$1 LIMIT 1',[String(identity.uid || '')]);
+    const user = found.rows[0];
+    if (!user) return res.status(404).json({ error: 'Account not found.' });
+    if (user.email_verified) return res.json({ verified: true, message: 'Your email address is already verified.' });
+    const sent = await issueEmailVerification(db,user);
+    if (!sent) return res.status(503).json({ error: 'Verification email could not be delivered. Please try again later.' });
+    return res.json({ verified: false, message: 'A verification link has been sent to your registered email address.' });
+  });
+
+  app.post('/api/auth/verification/confirm', async (req, res) => {
+    const token = typeof req.body?.token === 'string' ? req.body.token : '';
+    if (token.length < 32 || token.length > 128) return res.status(400).json({ error: 'The verification link is invalid or expired.' });
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({ error: 'Email verification is temporarily unavailable.' });
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query('SELECT t.id,t.user_id,t.expires_at,t.used_at FROM axi_email_verification_tokens t WHERE t.token_hash=$1 LIMIT 1 FOR UPDATE',[tokenHash(token)]);
+      const record = found.rows[0];
+      if (!record || record.used_at || new Date(record.expires_at).getTime() <= Date.now()) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'The verification link is invalid or expired.' });
+      }
+      await client.query('UPDATE axi_users SET email_verified=TRUE,updated_at=NOW() WHERE id=$1',[record.user_id]);
+      await client.query('UPDATE axi_email_verification_tokens SET used_at=NOW() WHERE id=$1',[record.id]);
+      await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,metadata) VALUES($1,$2,$3,$4::jsonb)',[String(record.user_id),'USER_EMAIL_VERIFIED',String(record.user_id),JSON.stringify({method:'email_link'})]);
+      await client.query('COMMIT');
+      return res.json({ success: true, message: 'Your email address has been verified.' });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      console.error('[Axi auth] email verification failed:',error);
+      return res.status(503).json({ error: 'Email verification could not be completed. Please try again.' });
+    } finally { client.release(); }
+  });
+
+  app.post('/api/auth/password-reset/request', async (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const generic = {ok:true,message:'If an account exists for this email, a reset code has been sent.'};
+    if (!rateLimit('password-reset:' + clientIp(req),5,60*60_000) || !schemaReady || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return res.json(generic);
+    const db = getPool()!;
+    const found = await db.query('SELECT id,email,name FROM axi_users WHERE email=$1 LIMIT 1',[email]);
+    const user = found.rows[0];
+    if (!user) return res.json(generic);
+    const code = String(crypto.randomInt(0,1_000_000)).padStart(6,'0');
+    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+    await db.query('DELETE FROM axi_password_reset_tokens WHERE user_id=$1 AND used_at IS NULL',[user.id]);
+    await db.query('INSERT INTO axi_password_reset_tokens(id,user_id,code_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL \'15 minutes\')',[crypto.randomUUID(),user.id,codeHash]);
+    try {
+      await sendCustomerEmail(user.email,'Axi Trades password reset code','Reset your Axi Trades password',`<p>Your password reset code is:</p><p style="font-size:30px;font-weight:800;letter-spacing:8px">${code}</p><p>This code expires in 15 minutes. If you did not request this, ignore this email.</p>`,'Use the one-time code below to reset your account password.');
+    } catch (error) {
+      await db.query('DELETE FROM axi_password_reset_tokens WHERE user_id=$1 AND code_hash=$2',[user.id,codeHash]);
+      console.error('[Axi auth] password reset email send failed:',error);
+    }
+    return res.json(generic);
+  });
+
+  app.post('/api/auth/password-reset/complete', async (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const code = typeof req.body?.code === 'string' ? req.body.code.replace(/\\D/g,'').slice(0,6) : '';
+    const password = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    if (!email || code.length !== 6 || password.length < 8 || password.length > 128) return res.status(400).json({error:'Enter your email, six-digit code and a password of at least eight characters.'});
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({error:'Password recovery is temporarily unavailable.'});
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query('SELECT t.*,u.id AS account_id FROM axi_password_reset_tokens t JOIN axi_users u ON u.id=t.user_id WHERE lower(u.email)=lower($1) AND t.used_at IS NULL ORDER BY t.created_at DESC LIMIT 1 FOR UPDATE',[email]);
+      const record = found.rows[0];
+      const candidate = crypto.createHash('sha256').update(code).digest();
+      const expected = record ? Buffer.from(record.code_hash,'hex') : Buffer.alloc(0);
+      const valid = Boolean(record && record.attempts < 5 && new Date(record.expires_at).getTime()>Date.now() && safeEqual(candidate,expected));
+      if (!valid) {
+        if (record && record.attempts < 5) await client.query('UPDATE axi_password_reset_tokens SET attempts=attempts+1 WHERE id=$1',[record.id]);
+        await client.query('COMMIT');
+        return res.status(400).json({error:'Invalid or expired reset code.'});
+      }
+      const passwordHash = await hashCustomerPassword(password);
+      await client.query('UPDATE axi_users SET password_hash=$1,email_verified=TRUE,provider=CASE WHEN provider LIKE \'%Google%\' THEN provider ELSE \'Email / Password\' END,updated_at=NOW() WHERE id=$2',[passwordHash,record.user_id]);
+      await client.query('UPDATE axi_password_reset_tokens SET used_at=NOW() WHERE id=$1',[record.id]);
+      await client.query('UPDATE axi_auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',[record.user_id]);
+      await client.query('COMMIT');
+      return res.json({ok:true,message:'Password updated. Sign in with your new password.'});
+    } catch(error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      console.error('[Axi auth] password reset failed:',error);
+      return res.status(500).json({error:'Unable to reset the password.'});
+    } finally { client.release(); }
+  });
+}

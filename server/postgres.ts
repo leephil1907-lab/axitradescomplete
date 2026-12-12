@@ -3,7 +3,8 @@ const { Pool } = pg;
 let pool: pg.Pool | null = null;
 let initialized = false;
 export function hasPostgres(){return Boolean(process.env.DATABASE_URL);}
-function getPool(){if(!process.env.DATABASE_URL)return null;if(!pool)pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==='production'?{rejectUnauthorized:false}:undefined,max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:5000});return pool;}
+export async function checkPostgres(): Promise<boolean> { const db=getPool(); if(!db || !initialized) return false; try { const result=await db.query("SELECT to_regclass('public.axi_users') AS users_table, to_regclass('public.axi_balance_ledger') AS ledger_table"); return Boolean(result.rows[0]?.users_table && result.rows[0]?.ledger_table); } catch { return false; } }
+export function getPool(){if(!process.env.DATABASE_URL)return null;if(!pool)pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==='production'?{rejectUnauthorized:false}:undefined,max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:5000});return pool;}
 
 const AXI_DEFAULT_PAYMENT_WALLETS = [
   { id: 'crypto-usdc-erc20', asset: 'USDC', network: 'Ethereum ERC20', address: '0x12107F3eB874442301756daFBd3360418ae3C366', memo: '', label: 'USDC (ERC20)', instructions: '' },
@@ -61,6 +62,14 @@ export async function dbSavePaymentMethods(methods:any,actor='admin'){
       // shape, including instantTransfer: { enabled, methods: [...] }).
       await client.query(`INSERT INTO axi_payment_methods(id,method_type,enabled,details,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,NOW()) ON CONFLICT(id) DO UPDATE SET enabled=EXCLUDED.enabled,details=EXCLUDED.details,updated_by=EXCLUDED.updated_by,updated_at=NOW()`,[type,type,Boolean(d.enabled),JSON.stringify(d),actor]);
     }
+    const platformExisting = await client.query("SELECT details FROM axi_payment_methods WHERE id='platformConfig' FOR UPDATE");
+    const previousPlatform = platformExisting.rows[0]?.details && typeof platformExisting.rows[0].details === 'object' ? platformExisting.rows[0].details : {};
+    const platformDetails = {
+      enabled:true,
+      maintenanceMode:Object.prototype.hasOwnProperty.call(methods || {},'maintenanceMode') ? methods.maintenanceMode : (previousPlatform.maintenanceMode ?? null),
+      requireKycForDeposit:Object.prototype.hasOwnProperty.call(methods || {},'requireKycForDeposit') ? Boolean(methods.requireKycForDeposit) : (previousPlatform.requireKycForDeposit ?? true)
+    };
+    await client.query(`INSERT INTO axi_payment_methods(id,method_type,enabled,details,updated_by,updated_at) VALUES('platformConfig','platformConfig',TRUE,$1,$2,NOW()) ON CONFLICT(id) DO UPDATE SET enabled=TRUE,details=EXCLUDED.details,updated_by=EXCLUDED.updated_by,updated_at=NOW()`,[JSON.stringify(platformDetails),actor]);
     // Idempotent crypto upsert: match existing wallets by (asset|network|address)
     // so saved ids are stable across saves (no delete + re-insert with new ids).
     const existing=await client.query("SELECT id,details FROM axi_payment_methods WHERE method_type='crypto'");

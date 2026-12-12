@@ -30,8 +30,14 @@ jobs:
       - name: TypeScript check
         run: npm run lint
 
+      - name: Test suite
+        run: npm test
+
       - name: Production build
         run: npm run build
+
+      - name: Separate admin console build
+        run: npm run build:admin
 
       - name: Startup smoke test
         env:

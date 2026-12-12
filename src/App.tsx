@@ -33,6 +33,7 @@ import ProductLanding from './components/axi/ProductLanding';
 import OpenAccountDialog from './components/axi/OpenAccountDialog';
 import ForgotPasswordModal from './components/ForgotPasswordModal';
 import WhatsAppChatButton from './components/WhatsAppChatButton';
+import FloatingLiveSupportWidget from './components/FloatingLiveSupportWidget';
 import CommandMenu from './components/CommandMenu';
 import EmailActionPage from './components/EmailActionPage';
 import CopyTradingView from './components/CopyTradingView';
@@ -167,7 +168,7 @@ function App() {
       case 'accounts':
         return <AccountsView showToast={showToast} openSignUp={openSignUp} signUpStep={signUpStep} setSignUpStep={setSignUpStep} signupCountry={signupCountry} setView={setView} user={user} balance={balance} liveBalance={liveBalance} />;
       case 'funds':
-        return <FundsView balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} transactions={transactions} setTransactions={setTransactions} addTransaction={addTransaction} updateTransactionStatus={updateTransactionStatus} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
+        return <FundsView user={user} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} transactions={transactions} setTransactions={setTransactions} addTransaction={addTransaction} updateTransactionStatus={updateTransactionStatus} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
       case 'tools':
         return <ToolsView quotes={quotes} showToast={showToast} setView={setView} />;
       case 'academy':
@@ -245,6 +246,7 @@ function App() {
 
       <Footer setView={setView} openSignUp={openSignUp} showCallout={true} />
       <WhatsAppChatButton />
+      <FloatingLiveSupportWidget setView={setView} showToast={showToast} />
 
       {signupOpen && (
         <OpenAccountDialog

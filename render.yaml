@@ -1,8 +1,8 @@
 services:
   - type: web
-    name: axitrades
+    name: axitradescomplete
     runtime: docker
-    plan: starter
+    plan: pro
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     autoDeploy: true
@@ -12,16 +12,44 @@ services:
       - key: PORT
         value: 8080
       - key: APP_URL
+        value: https://axitrades.com
+      - key: JWT_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        value: 176432069025-j172302njtbtl67q1p6btrea8di5q374.apps.googleusercontent.com
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        value: https://axitrades.com/api/auth/google/callback
+      - key: ADMIN_SESSION_SECRET
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: ADMIN_PASSWORD_SALT
+        sync: false
+      - key: ADMIN_CONSOLE_ORIGINS
         sync: false
       - key: DATABASE_URL
-        fromDatabase:
-          name: axitrades-db
-          property: connectionString
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: RESEND_FROM_EMAIL
         sync: false
       - key: ADMIN_NOTIFICATION_EMAIL
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM
         sync: false
       - key: GOOGLE_TRANSLATE_API_KEY
         sync: false
@@ -35,10 +63,3 @@ services:
         sync: false
       - key: TELEGRAM_CHAT_ID
         sync: false
-
-databases:
-  - name: axitrades-db
-    databaseName: axitrades
-    user: axitrades_user
-    plan: starter
-    postgresMajorVersion: 16

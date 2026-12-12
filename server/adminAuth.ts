@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
-import { cert, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import type { NextFunction, Request, Response } from 'express';
+import { resolveCustomerSession } from './customerAuth';
 
 const ADMIN_EMAILS = String(process.env.ADMIN_EMAILS || '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean);
 const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || ADMIN_EMAILS[0] || '').trim().toLowerCase();
@@ -45,45 +44,23 @@ export function verifyAdminSession(token: string) {
 export function adminLoginConfigured() {
   return Boolean(allowedAdminEmails().length && ADMIN_PASSWORD_HASH && ADMIN_PASSWORD_SALT && ADMIN_SESSION_SECRET);
 }
-function getFirebaseAuth() {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (!raw) return null;
-  try {
-    const serviceAccount = JSON.parse(raw);
-    if (serviceAccount.private_key) serviceAccount.private_key = String(serviceAccount.private_key).replace(/\\n/g, '\n');
-    const app = getApps().length ? getApps()[0] : initializeApp({ credential: cert(serviceAccount) });
-    return getAuth(app);
-  } catch (error) { console.error('Firebase Admin initialization failed:', error); return null; }
-}
-export async function verifyBearer(req: Request) {
-  const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
-  if (!match) return null;
-  const auth = getFirebaseAuth();
-  if (!auth) throw new Error('Server authentication is not configured');
-  return auth.verifyIdToken(match[1], true);
-}
 export async function requireAdmin(req: Request, res: Response, next: NextFunction) {
   const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
   const session = verifyAdminSession(match?.[1] || '');
-  if (session) { (req as any).adminEmail = session.email; (req as any).admin = { email: session.email }; return next(); }
-  try {
-    const decoded = await verifyBearer(req);
-    if (!decoded) return res.status(401).json({ error: 'Administrator authentication required' });
-    const email = String(decoded.email || '').toLowerCase();
-    const admins = new Set((process.env.ADMIN_EMAILS || '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean));
-    const uids = new Set((process.env.ADMIN_UIDS || '').split(',').map(v => v.trim()).filter(Boolean));
-    if (!admins.has(email) && !uids.has(decoded.uid)) return res.status(403).json({ error: 'Administrator access required' });
-    (req as any).authUser = decoded; (req as any).adminEmail = email || decoded.uid; return next();
-  } catch { return res.status(401).json({ error: 'Invalid administrator authentication' }); }
+  if (!session) return res.status(401).json({ error: 'Administrator authentication required' });
+  (req as any).adminEmail = session.email;
+  (req as any).admin = { email: session.email };
+  return next();
 }
 export async function requireAdminForOperational(req: Request, res: Response, next: NextFunction) { return requireAdmin(req, res, next); }
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
-  const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
-  if (!match) return res.status(401).json({ error: 'Authentication required' });
-  const firebaseAuth = getFirebaseAuth();
-  if (!firebaseAuth) return res.status(503).json({ error: 'Server authentication is not configured' });
   try {
-    const decoded = await firebaseAuth.verifyIdToken(match[1]);
-    (req as any).user = { uid: decoded.uid, email: decoded.email || '' }; return next();
-  } catch (error: any) { console.error('Customer token verification failed:', error?.message || error); return res.status(401).json({ error: 'Invalid authentication token' }); }
+    const session = await resolveCustomerSession(req);
+    if (!session) return res.status(401).json({ error: 'Authentication required' });
+    (req as any).user = { uid: session.uid, email: session.email, role: session.role, sessionId: session.sessionId, allow_login: session.allow_login, allow_trading: session.allow_trading, allow_deposits: session.allow_deposits, allow_withdrawals: session.allow_withdrawals, risk_status: session.risk_status, session_status: session.session_status, kyc_status: session.kyc_status };
+    return next();
+  } catch (error) {
+    console.error('[Axi auth] session validation unavailable:', error instanceof Error ? error.message : error);
+    return res.status(503).json({ error: 'Account authentication is temporarily unavailable.' });
+  }
 }

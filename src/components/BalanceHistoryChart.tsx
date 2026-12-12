@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ResponsiveContainer,
@@ -15,8 +15,6 @@ import {
 } from 'recharts';
 import { TrendingUp, TrendingDown, DollarSign, Activity, Calendar, ShieldCheck, Filter, Wifi, RefreshCw } from 'lucide-react';
 import { ClosedPosition } from '../types';
-import { auth, db } from '../firebase';
-import { collection, onSnapshot } from 'firebase/firestore';
 
 interface BalanceHistoryChartProps {
   activeBalance: number;
@@ -36,72 +34,16 @@ export default function BalanceHistoryChart({
   const [timeframe, setTimeframe] = useState<'1D' | '1W' | '1M' | '3M' | 'ALL'>('1M');
   const [viewMode, setViewMode] = useState<'equity' | 'pnl'>('equity');
 
-  // Real-time Firebase subcollection states
-  const [firebaseTransactions, setFirebaseTransactions] = useState<any[]>([]);
-  const [firebaseClosedPositions, setFirebaseClosedPositions] = useState<ClosedPosition[]>([]);
-  const [isFirebaseConnected, setIsFirebaseConnected] = useState<boolean>(false);
+  // Account history is supplied by the authenticated PostgreSQL session API.
+  const isServerSynced = true;
+  const effectiveTransactions = useMemo(() => transactions || [], [transactions]);
+  const effectiveClosedPositions = useMemo(() => closedPositions || [], [closedPositions]);
 
-  // Subscribe directly to user's Firebase transaction history in real-time
-  useEffect(() => {
-    const currentUser = user || auth.currentUser;
-    if (!currentUser) {
-      setIsFirebaseConnected(false);
-      return;
-    }
-
-    try {
-      const transRef = collection(db, `users/${currentUser.uid}/transactions`);
-      const unsubTrans = onSnapshot(
-        transRef,
-        (snapshot) => {
-          const trans: any[] = [];
-          snapshot.forEach((doc) => trans.push({ id: doc.id, ...doc.data() }));
-          setFirebaseTransactions(trans);
-          setIsFirebaseConnected(true);
-        },
-        (err) => {
-          console.warn('Firebase transactions real-time stream listener error:', err);
-          setIsFirebaseConnected(false);
-        }
-      );
-
-      const closedPosRef = collection(db, `users/${currentUser.uid}/closedPositions`);
-      const unsubClosed = onSnapshot(
-        closedPosRef,
-        (snapshot) => {
-          const positions: ClosedPosition[] = [];
-          snapshot.forEach((doc) => positions.push(doc.data() as ClosedPosition));
-          setFirebaseClosedPositions(positions);
-        },
-        (err) => {
-          console.warn('Firebase closed positions real-time stream listener error:', err);
-        }
-      );
-
-      return () => {
-        unsubTrans();
-        unsubClosed();
-      };
-    } catch (err) {
-      console.warn('Failed to subscribe to Firebase user subcollections:', err);
-      setIsFirebaseConnected(false);
-    }
-  }, [user]);
-
-  // Merge real-time Firebase data with props as fallback
-  const effectiveTransactions = useMemo(() => {
-    return firebaseTransactions.length > 0 ? firebaseTransactions : (transactions || []);
-  }, [firebaseTransactions, transactions]);
-
-  const effectiveClosedPositions = useMemo(() => {
-    return firebaseClosedPositions.length > 0 ? firebaseClosedPositions : (closedPositions || []);
-  }, [firebaseClosedPositions, closedPositions]);
-
-  // Reconstruct unified timeline of historical balance fluctuations & P&L from Firebase
+  // Reconstruct unified timeline of historical balance fluctuations & P&L from the server account ledger
   const { historyData, totalTradePnL, totalDeposits, totalWithdrawals } = useMemo(() => {
     const events: any[] = [];
 
-    // Parse Firebase transactions
+    // Parse account transactions
     effectiveTransactions.forEach((tx) => {
       const isApproved = !tx.status || tx.status === 'Approved' || tx.status === 'Completed' || tx.status === 'Success';
       if (!isApproved) return;
@@ -347,7 +289,7 @@ export default function BalanceHistoryChart({
   return (
     <div className={`rounded-xl border shadow-sm p-6 flex flex-col gap-5 ${isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
       
-      {/* Header with Title, Real-Time Firebase Badge, and Controls */}
+      {/* Header with Title, Server Ledger Status, and Controls */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-200/40 pb-4">
         <div>
           <div className="flex items-center gap-2">
@@ -356,16 +298,16 @@ export default function BalanceHistoryChart({
             </span>
             <h3 className="text-base font-black uppercase tracking-tight flex items-center gap-2">
               <span>Portfolio Performance Graph</span>
-              {isFirebaseConnected && (
+              {isServerSynced && (
                 <span className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  Firebase Sync
+                  Server Sync
                 </span>
               )}
             </h3>
           </div>
           <p className={`text-xs font-semibold mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-            Real-time balance fluctuations & historical trade P&L synced directly from Firebase transaction history.
+            Balance changes and trade P&L are calculated from account history returned by the Axi server.
           </p>
         </div>
 
@@ -437,7 +379,7 @@ export default function BalanceHistoryChart({
         </div>
 
         <div className={`p-3.5 rounded-xl border ${isDark ? 'bg-slate-900/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-          <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider block">Firebase Log Records</span>
+          <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider block">Account Ledger Records</span>
           <div className="text-base font-black mt-0.5 font-mono text-cyan-400">
             {effectiveTransactions.length + effectiveClosedPositions.length} Events
           </div>

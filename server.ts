@@ -1,4 +1,4 @@
-import { initOperationalPostgres, postgresOperationalRoutes } from './server/postgresOperational';
+import { initOperationalPostgres, isOperationalPostgresReady, postgresOperationalRoutes } from './server/postgresOperational';
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
@@ -8,12 +8,13 @@ import { GoogleGenAI } from '@google/genai';
 import Stripe from 'stripe';
 import nodemailer from 'nodemailer';
 import { sendAxiEmail } from './emailService';
-import { sendRegistrationEmails, sendPasswordResetEmail, accountEmailConfigured, resendVerificationEmail } from './server/emailService';
-import { hasPostgres, initPostgres, dbUsers, dbFindUser, dbUpsertUser, dbUpdateUser, dbAdjustBalance, dbBalanceLedger, audit, dbAuditLogs, dbPaymentMethods, dbSavePaymentMethods, dbCreateFunding } from './server/postgres';
+import { hasPostgres, checkPostgres, initPostgres, dbUsers, dbFindUser, dbUpsertUser, dbUpdateUser, dbAdjustBalance, dbBalanceLedger, audit, dbAuditLogs, dbPaymentMethods, dbSavePaymentMethods, dbCreateFunding } from './server/postgres';
 import YahooFinanceRaw from 'yahoo-finance2';
-import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured, verifyBearer, verifyAdminSession } from './server/adminAuth';
+import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured, verifyAdminSession } from './server/adminAuth';
+import { registerCustomerAuthRoutes, initCustomerAuth, isCustomerAuthReady, resolveCustomerSession } from './server/customerAuth';
 import { initControlPlane, registerControlPlane } from './server/controlPlane';
 import { initFundingControlPlane, registerFundingControlPlane } from './server/fundingControlPlane';
+import { registerSupportControlPlane } from './server/supportControlPlane';
 
 function createYahooFinanceClient() {
   try {
@@ -53,8 +54,26 @@ try {
 
 const app = express();
 
+async function requireDepositAccess(req: any, res: any, next: any) {
+  const user = req.user || {};
+  if (user.allow_deposits === false) return res.status(403).json({ success: false, code: 'DEPOSITS_DISABLED', error: 'Deposits are disabled for this account. Contact Axi support.' });
+  if (String(user.risk_status || 'NORMAL').toUpperCase() === 'RESTRICTED') return res.status(403).json({ success: false, code: 'RISK_RESTRICTED', error: 'Deposits are restricted pending account review.' });
+  try {
+    const rows = await dbPaymentMethods();
+    const platform = rows?.find((row: any) => row.method_type === 'platformConfig')?.details || {};
+    if (platform.maintenanceMode === true) return res.status(503).json({ success: false, code: 'PAYMENT_MAINTENANCE', error: 'Deposits are temporarily paused for maintenance.' });
+    if (platform.requireKycForDeposit !== false && String(user.kyc_status || 'NOT_STARTED').toUpperCase() !== 'VERIFIED') {
+      return res.status(403).json({ success: false, code: 'KYC_REQUIRED', error: 'Complete identity verification before making a deposit.' });
+    }
+    return next();
+  } catch (error) {
+    console.error('[AXI deposits] account policy check failed:', error);
+    return res.status(503).json({ success: false, error: 'Deposit policy could not be verified. No payment was started.' });
+  }
+}
+
 // Restricted CORS for the separately deployed administrator console.
-const adminConsoleOrigins = new Set(String(process.env.ADMIN_CONSOLE_ORIGINS || '').split(',').map(v => v.trim().replace(/\/$/, '')).filter(Boolean));
+const adminConsoleOrigins = new Set(['https://axi-admin-console.onrender.com', ...String(process.env.ADMIN_CONSOLE_ORIGINS || '').split(',').map(v => v.trim().replace(/\/$/, '')).filter(Boolean)]);
 app.use((req, res, next) => {
   const origin = String(req.headers.origin || '').replace(/\/$/, '');
   if (origin && adminConsoleOrigins.has(origin)) {
@@ -75,6 +94,10 @@ app.use((req, res, next) => {
 initPostgres()
   .then(async () => {
     if (hasPostgres()) console.log('PostgreSQL persistence initialized');
+    await initCustomerAuth();
+    console.log('Axi-Trader customer authentication schema initialized');
+    await initOperationalPostgres();
+    console.log('Axi operational PostgreSQL schema initialized');
     // Eagerly run the control-plane schema migrations and hydrate the legacy in-memory
     // user store only after the base tables exist (avoids first-boot race failures).
     await Promise.all([
@@ -87,7 +110,20 @@ initPostgres()
     console.error('PostgreSQL initialization failed; application will retain its existing fallback stores:', error);
   });
 
-app.get('/api/health', (_req, res) => { res.status(200).json({ ok: true, service: 'axi-trades', environment: process.env.NODE_ENV || 'development', timestamp: new Date().toISOString() }); });
+app.get('/api/health', async (_req, res) => {
+  const databaseReady = await checkPostgres();
+  const authReady = isCustomerAuthReady();
+  const operationalReady = isOperationalPostgresReady();
+  const ready = process.env.NODE_ENV !== 'production' || (hasPostgres() && databaseReady && authReady && operationalReady);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(ready ? 200 : 503).json({
+    ok: ready,
+    service: 'axi-trades',
+    environment: process.env.NODE_ENV || 'development',
+    dependencies: { postgres: databaseReady ? 'ready' : (hasPostgres() ? 'unavailable' : 'not_configured'), customer_auth: authReady ? 'ready' : 'unavailable', operational_postgres: operationalReady ? 'ready' : 'unavailable' },
+    timestamp: new Date().toISOString()
+  });
+});
 
 // Force HTTPS and set security headers in production
 app.use((req, res, next) => {
@@ -328,9 +364,13 @@ app.use((req, res, next) => {
 // General Express JSON middleware for all other API routes
 app.use(express.json());
 
+// Axi-Trader customer identity, Google OAuth and revocable PostgreSQL sessions.
+registerCustomerAuthRoutes(app, requireAuth);
+
 // AUTHORITATIVE_CONTROL_PLANE_WIRED
 registerControlPlane(app);
 registerFundingControlPlane(app);
+registerSupportControlPlane(app);
 // The control-plane schema helpers run lazily inside every route, so registering
 // routes above is safe immediately. Deferring the eager init until after the base
 // tables exist avoids noisy startup failures on the first boot with a fresh DB.
@@ -357,28 +397,27 @@ function paymentMethodsFallbackRows() {
 // Administrative writes stay behind requireAdmin below.
 app.get('/api/payment-methods', async (_req, res) => {
   try {
-    const rows = (await dbPaymentMethods().catch(() => null)) || paymentMethodsFallbackRows();
-    if (!rows) return res.json({ success: true, source: 'unconfigured', methods: [] });
-    const names: Record<string, string> = { bankTransfer: 'Bank Transfer', instantTransfer: 'Instant Transfer', crypto: 'Crypto', paypal: 'PayPal', skrill: 'Skrill', neteller: 'Neteller' };
-    const types: Record<string, string> = { bankTransfer: 'bank', instantTransfer: 'bank', crypto: 'crypto', paypal: 'wallet', skrill: 'wallet', neteller: 'wallet' };
-    const icons: Record<string, string> = { bankTransfer: 'bank', instantTransfer: 'bank', crypto: 'crypto', paypal: 'paypal', skrill: 'skrill', neteller: 'neteller' };
-    const defaultCryptoCustomerWallets = [{"id":"crypto-usdc-erc20","enabled":true,"asset":"USDC","network":"Ethereum ERC20","address":"0x12107F3eB874442301756daFBd3360418ae3C366","memo":"","label":"USDC (ERC20)","instructions":""},{"id":"crypto-btc","enabled":true,"asset":"BTC","network":"Bitcoin","address":"bc1qndch4p2dm8hdv4e4t0zm7jaf7ajasnjum25dhu","memo":"","label":"Bitcoin","instructions":""},{"id":"crypto-usdt-trc20","enabled":true,"asset":"USDT","network":"TRON TRC20","address":"TBcivkHbpBh3fa14pPwYemqtNzg7bDQJZ4","memo":"","label":"USDT (TRC20)","instructions":""},{"id":"crypto-sol","enabled":true,"asset":"SOL","network":"Solana","address":"7ds3cKbJNVXTLcsUea6qj1WsisdqRuqBTYENYi9vsd7F","memo":"","label":"Solana","instructions":""},{"id":"crypto-bnb","enabled":true,"asset":"BNB","network":"BNB Smart Chain","address":"0x12107F3eB874442301756daFBd3360418ae3C366","memo":"","label":"BNB (BSC)","instructions":""},{"id":"crypto-eth","enabled":true,"asset":"ETH","network":"Ethereum","address":"0x12107F3eB874442301756daFBd3360418ae3C366","memo":"","label":"Ethereum","instructions":""},{"id":"crypto-xrp","enabled":true,"asset":"XRP","network":"XRP Ledger","address":"rwyQp3eC5j6AumcptZhfmiXAykpeswZKeJ","memo":"1476340","label":"XRP","instructions":""}];
-    const hasCryptoRows = rows.some((row: any) => row.method_type === 'crypto');
-    const sourceRows = hasCryptoRows ? rows : [...rows, ...defaultCryptoCustomerWallets.map((wallet: any) => ({ id: wallet.id, method_type: 'crypto', enabled: true, details: wallet }))];
-    const methods = sourceRows.map((row: any) => ({
-      id: row.method_type === 'crypto' ? (row.id || 'crypto') : row.method_type,
-      name: names[row.method_type] || row.method_type,
-      type: types[row.method_type] || 'other', active: Boolean(row.enabled),
-      details: row.details || {}, iconName: icons[row.method_type] || row.method_type,
-      ...((row.details && typeof row.details === 'object') ? row.details : {})
+    const rows = await dbPaymentMethods();
+    if (!rows) return res.status(503).json({ success:false, source:'unavailable', error:'Payment configuration is not connected to PostgreSQL.' });
+    const names: Record<string,string> = { bankTransfer:'Bank Transfer',instantTransfer:'Instant Transfer',paypal:'PayPal',skrill:'Skrill',neteller:'Neteller',crypto:'Crypto' };
+    const types: Record<string,string> = { bankTransfer:'bank',instantTransfer:'bank',paypal:'wallet',skrill:'wallet',neteller:'wallet',crypto:'crypto' };
+    const icons: Record<string,string> = { bankTransfer:'bank',instantTransfer:'bank',paypal:'paypal',skrill:'skrill',neteller:'neteller',crypto:'crypto' };
+    const methods = rows.filter((row:any)=>row.method_type !== 'platformConfig').map((row:any)=>({
+      id:row.method_type === 'crypto' ? row.id : row.method_type,
+      name:names[row.method_type] || row.method_type,
+      type:types[row.method_type] || 'other',
+      active:Boolean(row.enabled),
+      details:row.details || {},
+      iconName:icons[row.method_type] || row.method_type,
+      ...(row.details && typeof row.details === 'object' ? row.details : {})
     }));
     if (process.env.STRIPE_SECRET_KEY && process.env.VITE_STRIPE_PUBLISHABLE_KEY) {
-      methods.unshift({ id: 'card', name: 'Card', type: 'card', active: true, details: {}, iconName: 'card' });
+      methods.unshift({id:'card',name:'Card',type:'card',active:true,details:{},iconName:'card'});
     }
-    return res.json({ success: true, source: 'postgres', methods });
-  } catch (error: any) {
-    console.error('Customer payment-method read failed:', error?.message || error);
-    return res.status(500).json({ error: 'Payment configuration unavailable' });
+    return res.set('Cache-Control','no-store').json({success:true,source:'postgres',methods});
+  } catch (error:any) {
+    console.error('Customer payment-method read failed:',error?.message || error);
+    return res.status(503).json({success:false,source:'unavailable',error:'Payment configuration unavailable.'});
   }
 });
 
@@ -403,10 +442,8 @@ app.get('/api/admin/session', requireAdmin, (req, res) => {
 });
 
 // POSTGRES_OPERATIONAL_ROUTES_MARKER
-// Production operational records are persisted in PostgreSQL. These routes are
-// registered before the legacy file-backed handlers so production never silently
-// falls back to ephemeral/local JSON for KYC and transaction records.
-initOperationalPostgres().catch((error) => console.error('Operational PostgreSQL initialization failed:', error));
+// Production operational records are persisted in PostgreSQL. Initialization is awaited
+// after the base user schema is ready; routes fail closed until that migration completes.
 postgresOperationalRoutes(app);
 
 // Generic TradingView / MT4/MT5 / Signal Webhook endpoint
@@ -442,88 +479,55 @@ app.post('/api/webhook/trading-signals', (req, res) => {
 // increases the user balance in PostgreSQL, and rejection. There is deliberately NO
 // second registration here — a duplicate could shadow the atomic implementation.
 
-const PAYMENT_METHODS_FILE = 'paymentMethods.json';
-
 app.get('/api/admin/payment-methods', requireAdmin, async (_req, res) => {
-  const persistedMethods = await dbPaymentMethods().catch(() => null);
-  const defaultCryptoWalletsForPaymentMethods = [{"id":"crypto-usdc-erc20","enabled":true,"asset":"USDC","network":"Ethereum ERC20","address":"0x12107F3eB874442301756daFBd3360418ae3C366","memo":"","label":"USDC (ERC20)","instructions":""},{"id":"crypto-btc","enabled":true,"asset":"BTC","network":"Bitcoin","address":"bc1qndch4p2dm8hdv4e4t0zm7jaf7ajasnjum25dhu","memo":"","label":"Bitcoin","instructions":""},{"id":"crypto-usdt-trc20","enabled":true,"asset":"USDT","network":"TRON TRC20","address":"TBcivkHbpBh3fa14pPwYemqtNzg7bDQJZ4","memo":"","label":"USDT (TRC20)","instructions":""},{"id":"crypto-sol","enabled":true,"asset":"SOL","network":"Solana","address":"7ds3cKbJNVXTLcsUea6qj1WsisdqRuqBTYENYi9vsd7F","memo":"","label":"Solana","instructions":""},{"id":"crypto-bnb","enabled":true,"asset":"BNB","network":"BNB Smart Chain","address":"0x12107F3eB874442301756daFBd3360418ae3C366","memo":"","label":"BNB (BSC)","instructions":""},{"id":"crypto-eth","enabled":true,"asset":"ETH","network":"Ethereum","address":"0x12107F3eB874442301756daFBd3360418ae3C366","memo":"","label":"Ethereum","instructions":""},{"id":"crypto-xrp","enabled":true,"asset":"XRP","network":"XRP Ledger","address":"rwyQp3eC5j6AumcptZhfmiXAykpeswZKeJ","memo":"1476340","label":"XRP","instructions":""}];
-  if (!persistedMethods) {
-    const saved = readDataFile<any>(PAYMENT_METHODS_FILE, null);
-    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-      return res.json({ success: true, source: 'file', methods: saved });
-    }
-    return res.json({ success: true, source: 'file', methods: {
-      bankTransfer: { enabled: false, iconName: 'bank' },
-      instantTransfer: { enabled: false, iconName: 'bank' },
-      paypal: { enabled: false, iconName: 'paypal' },
-      skrill: { enabled: false, iconName: 'skrill' },
-      neteller: { enabled: false, iconName: 'neteller' },
-      crypto: defaultCryptoWalletsForPaymentMethods
-    } });
-  }
-  const bankRow = persistedMethods.find((row) => row.method_type === 'bankTransfer');
-  const instantRow = persistedMethods.find((row) => row.method_type === 'instantTransfer');
-  const persistedCrypto = persistedMethods.filter((row) => row.method_type === 'crypto').map((row) => ({ id: row.id, ...(row.details || {}), enabled: Boolean(row.enabled), iconName: 'crypto' }));
-  const crypto = persistedCrypto.length ? persistedCrypto : defaultCryptoWalletsForPaymentMethods;
-  const wallet = (type: string, iconName: string) => {
-    const row = persistedMethods.find((item) => item.method_type === type);
-    return row ? { ...(row.details || {}), enabled: Boolean(row.enabled), iconName } : { enabled: false, account: '', accountName: '', instructions: '', iconName };
-  };
-  return res.json({ success: true, source: 'postgres', methods: {
-    bankTransfer: bankRow ? { ...(bankRow.details || {}), enabled: Boolean(bankRow.enabled), iconName: 'bank' } : { enabled: false, iconName: 'bank' },
-    instantTransfer: instantRow ? { ...(instantRow.details || {}), enabled: Boolean(instantRow.enabled), iconName: 'bank' } : { enabled: false, iconName: 'bank' },
-    paypal: wallet('paypal', 'paypal'),
-    skrill: wallet('skrill', 'skrill'),
-    neteller: wallet('neteller', 'neteller'),
-    crypto
-  }});
-});
-
-app.post('/api/admin/payment-methods', requireAdmin, async (req, res) => {
   try {
-    const incoming = req.body?.methods || req.body;
-    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
-      return res.status(400).json({ success: false, error: 'Invalid payment methods payload' });
-    }
-    const actor = String((req as any).adminEmail || 'admin');
-    let persisted: any = null; let persistError: any = null;
-    try { persisted = await dbSavePaymentMethods(incoming, actor); } catch (e) { persistError = e; }
-    if (!persisted) {
-      console.warn('Payment methods PostgreSQL save unavailable; persisting to file fallback:', persistError?.message || 'no database configured');
-      writeDataFile(PAYMENT_METHODS_FILE, JSON.parse(JSON.stringify(incoming)));
-      await audit('ADMIN_PAYMENT_METHODS_UPDATED', { actor, metadata: { methodTypes: Object.keys(incoming), source: 'file-fallback' } }).catch(() => {});
-      return res.json({ success: true, source: 'file' });
-    }
-    await audit('ADMIN_PAYMENT_METHODS_UPDATED', { actor, metadata: { methodTypes: Object.keys(incoming) } }).catch(() => {});
-    return res.json({ success: true, source: 'postgres' });
-  } catch (error: any) {
-    console.error('Save payment methods failed:', error);
-    return res.status(500).json({ success: false, error: error?.message || 'Failed to save payment methods' });
+    const persisted = await dbPaymentMethods();
+    if (!persisted) return res.status(503).json({success:false,source:'unavailable',error:'PostgreSQL payment configuration is unavailable.'});
+    const row = (type:string) => persisted.find((item:any)=>item.method_type===type);
+    const details = (type:string) => row(type)?.details || {};
+    const enabled = (type:string) => Boolean(row(type)?.enabled);
+    const crypto = persisted.filter((item:any)=>item.method_type==='crypto').map((item:any)=>({
+      id:item.id,...(item.details || {}),enabled:Boolean(item.enabled),iconName:'crypto'
+    }));
+    const platform = details('platformConfig');
+    return res.set('Cache-Control','no-store').json({
+      success:true,source:'postgres',
+      methods:{
+        bankTransfer:{...details('bankTransfer'),enabled:enabled('bankTransfer'),iconName:'bank'},
+        instantTransfer:{...details('instantTransfer'),enabled:enabled('instantTransfer'),iconName:'bank'},
+        paypal:{...details('paypal'),enabled:enabled('paypal'),iconName:'paypal'},
+        skrill:{...details('skrill'),enabled:enabled('skrill'),iconName:'skrill'},
+        neteller:{...details('neteller'),enabled:enabled('neteller'),iconName:'neteller'},
+        crypto,
+        cardEnabled:Boolean(process.env.STRIPE_SECRET_KEY && process.env.VITE_STRIPE_PUBLISHABLE_KEY),
+        maintenanceMode:platform.maintenanceMode || null,
+        requireKycForDeposit:platform.requireKycForDeposit ?? true
+      }
+    });
+  } catch (error:any) {
+    console.error('Admin payment-method read failed:',error?.message || error);
+    return res.status(503).json({success:false,source:'unavailable',error:'PostgreSQL payment configuration is unavailable.'});
   }
 });
 
-app.post('/api/admin/payment-method', requireAdmin, async (req, res) => {
-  try {
-    const incoming = req.body?.methods || req.body;
-    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
-      return res.status(400).json({ success: false, error: 'Invalid payment methods payload' });
-    }
-    const actor = String((req as any).adminEmail || 'admin');
-    let persisted: any = null; let persistError: any = null;
-    try { persisted = await dbSavePaymentMethods(incoming, actor); } catch (e) { persistError = e; }
-    if (!persisted) {
-      console.warn('Payment methods PostgreSQL save unavailable (compat route); persisting to file fallback:', persistError?.message || 'no database configured');
-      writeDataFile(PAYMENT_METHODS_FILE, JSON.parse(JSON.stringify(incoming)));
-      await audit('ADMIN_PAYMENT_METHODS_UPDATED', { actor, metadata: { methodTypes: Object.keys(incoming), compatibilityRoute: true, source: 'file-fallback' } }).catch(() => {});
-      return res.json({ success: true, source: 'file' });
-    }
-    await audit('ADMIN_PAYMENT_METHODS_UPDATED', { actor, metadata: { methodTypes: Object.keys(incoming), compatibilityRoute: true } }).catch(() => {});
-    return res.json({ success: true, source: 'postgres' });
-  } catch (error: any) {
-    console.error('Save payment methods compatibility route failed:', error);
-    return res.status(500).json({ success: false, error: error?.message || 'Failed to save payment methods' });
+async function persistAdminPaymentMethods(req:any,res:any) {
+  const incoming = req.body?.methods || req.body;
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+    return res.status(400).json({success:false,error:'Invalid payment methods payload'});
   }
-});
+  const actor = String(req.adminEmail || 'admin');
+  try {
+    const persisted = await dbSavePaymentMethods(incoming,actor);
+    if (!persisted) return res.status(503).json({success:false,source:'unavailable',error:'Payment settings were not saved. PostgreSQL is required.'});
+    await audit('ADMIN_PAYMENT_METHODS_UPDATED',{actor,metadata:{methodTypes:Object.keys(incoming),source:'postgres'}}).catch(()=>{});
+    return res.json({success:true,source:'postgres'});
+  } catch (error:any) {
+    console.error('Save payment methods failed:',error);
+    return res.status(503).json({success:false,error:'Payment settings could not be committed to PostgreSQL.'});
+  }
+}
+app.post('/api/admin/payment-methods',requireAdmin,persistAdminPaymentMethods);
+app.post('/api/admin/payment-method',requireAdmin,persistAdminPaymentMethods);
 
 app.get('/api/admin/activity', requireAdmin,  async (req, res) => {
   const logs = await dbAuditLogs(Number(req.query.limit || 200)).catch(() => null);
@@ -668,9 +672,9 @@ const FINNHUB_MAPPING: Record<string, string> = {
 };
 
 let lastFinnhubFetchTime = 0;
-let lastForexFetchTime = 0;
+let lastFinnhubFetchIndex = 0;
 let lastYahooFetchIndex = 0;
-let activeMarketProviders: string[] = ['Binance Spot API', 'Interbank FX Exchange', 'Global Commodities & Equities'];
+let activeMarketProviders: string[] = [];
 
 async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
   try {
@@ -684,7 +688,8 @@ async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
     if (res.ok) {
       const data: any = await res.json();
       const meta = data?.chart?.result?.[0]?.meta;
-      if (meta && typeof meta.regularMarketPrice === 'number' && meta.regularMarketPrice > 0) {
+      const providerTimestamp = Number(meta?.regularMarketTime || 0) * 1000;
+      if (meta && typeof meta.regularMarketPrice === 'number' && meta.regularMarketPrice > 0 && providerTimestamp > 0 && Date.now() - providerTimestamp <= 30000) {
         const price = meta.regularMarketPrice;
         const prevClose = meta.chartPreviousClose || meta.previousClose || price;
         const change = prevClose > 0 ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : 0;
@@ -692,10 +697,10 @@ async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
         if (LIVE_MARKETS[internalSymbol]) {
           LIVE_MARKETS[internalSymbol].price = price;
           LIVE_MARKETS[internalSymbol].change = change;
-          LIVE_MARKETS[internalSymbol].lastUpdated = Date.now();
+          LIVE_MARKETS[internalSymbol].lastUpdated = providerTimestamp;
           LIVE_MARKETS[internalSymbol].stale = false;
           LIVE_MARKETS[internalSymbol].status = 'live';
-          LIVE_MARKETS[internalSymbol].source = 'Global Market Exchanges';
+          LIVE_MARKETS[internalSymbol].source = 'Yahoo Finance market quote';
         }
       }
     }
@@ -743,9 +748,11 @@ async function updateLiveMarkets() {
             const change = open24 > 0 ? Number((((price - open24) / open24) * 100).toFixed(2)) : 0;
             LIVE_MARKETS[sym].price = price;
             LIVE_MARKETS[sym].change = change;
-            LIVE_MARKETS[sym].bidDiff = - (price * 0.0001);
-            LIVE_MARKETS[sym].askDiff = (price * 0.0001);
-            LIVE_MARKETS[sym].spread = Number((price * 0.0002).toFixed(4));
+            const bid = Number(t.b?.[0] || 0);
+            const ask = Number(t.a?.[0] || 0);
+            LIVE_MARKETS[sym].bidDiff = bid > 0 ? bid - price : 0;
+            LIVE_MARKETS[sym].askDiff = ask > 0 ? ask - price : 0;
+            LIVE_MARKETS[sym].spread = bid > 0 && ask > bid ? ask - bid : 0;
             LIVE_MARKETS[sym].lastUpdated = now;
             LIVE_MARKETS[sym].stale = false;
             LIVE_MARKETS[sym].status = 'live';
@@ -778,9 +785,9 @@ async function updateLiveMarkets() {
           const price = parseFloat(cbData?.data?.amount || '0');
           if (!isNaN(price) && price > 0) {
             LIVE_MARKETS[internalSym].price = price;
-            LIVE_MARKETS[internalSym].bidDiff = - (price * 0.0001);
-            LIVE_MARKETS[internalSym].askDiff = (price * 0.0001);
-            LIVE_MARKETS[internalSym].spread = Number((price * 0.0002).toFixed(4));
+            LIVE_MARKETS[internalSym].bidDiff = 0;
+            LIVE_MARKETS[internalSym].askDiff = 0;
+            LIVE_MARKETS[internalSym].spread = 0;
             LIVE_MARKETS[internalSym].lastUpdated = now;
             LIVE_MARKETS[internalSym].stale = false;
             LIVE_MARKETS[internalSym].status = 'live';
@@ -795,93 +802,9 @@ async function updateLiveMarkets() {
     activeMarketProviders.push('Kraken Live Spot');
   }
 
-  // 2. Fetch Live Interbank Forex Rates from open.er-api.com (zero auth required, 100% real live global exchange rates)
-  if (now - lastForexFetchTime > 4000) {
-    lastForexFetchTime = now;
-    try {
-      const fxRes = await fetch('https://open.er-api.com/v6/latest/USD', {
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-        signal: AbortSignal.timeout(3500)
-      });
-      if (fxRes.ok) {
-        const fxData: any = await fxRes.json();
-        const rates = fxData?.rates;
-        if (rates) {
-          const eurusd = rates.EUR ? 1 / rates.EUR : null;
-          const gbpusd = rates.GBP ? 1 / rates.GBP : null;
-          const usdjpy = rates.JPY ? rates.JPY : null;
-          const audusd = rates.AUD ? 1 / rates.AUD : null;
-          const usdcad = rates.CAD ? rates.CAD : null;
-          const usdchf = rates.CHF ? rates.CHF : null;
-          const nzdusd = rates.NZD ? 1 / rates.NZD : null;
+  // FX instruments remain unavailable until a timestamped quote provider is configured.
 
-          if (eurusd && LIVE_MARKETS['EURUSD']) {
-            LIVE_MARKETS['EURUSD'].price = Number(eurusd.toFixed(5));
-            LIVE_MARKETS['EURUSD'].lastUpdated = now;
-            LIVE_MARKETS['EURUSD'].status = 'live';
-            LIVE_MARKETS['EURUSD'].source = 'Interbank FX Exchange';
-          }
-          if (gbpusd && LIVE_MARKETS['GBPUSD']) {
-            LIVE_MARKETS['GBPUSD'].price = Number(gbpusd.toFixed(5));
-            LIVE_MARKETS['GBPUSD'].lastUpdated = now;
-            LIVE_MARKETS['GBPUSD'].status = 'live';
-            LIVE_MARKETS['GBPUSD'].source = 'Interbank FX Exchange';
-          }
-          if (usdjpy && LIVE_MARKETS['USDJPY']) {
-            LIVE_MARKETS['USDJPY'].price = Number(usdjpy.toFixed(3));
-            LIVE_MARKETS['USDJPY'].lastUpdated = now;
-            LIVE_MARKETS['USDJPY'].status = 'live';
-            LIVE_MARKETS['USDJPY'].source = 'Interbank FX Exchange';
-          }
-          if (audusd && LIVE_MARKETS['AUDUSD']) {
-            LIVE_MARKETS['AUDUSD'].price = Number(audusd.toFixed(5));
-            LIVE_MARKETS['AUDUSD'].lastUpdated = now;
-            LIVE_MARKETS['AUDUSD'].status = 'live';
-            LIVE_MARKETS['AUDUSD'].source = 'Interbank FX Exchange';
-          }
-          if (usdcad && LIVE_MARKETS['USDCAD']) {
-            LIVE_MARKETS['USDCAD'].price = Number(usdcad.toFixed(5));
-            LIVE_MARKETS['USDCAD'].lastUpdated = now;
-            LIVE_MARKETS['USDCAD'].status = 'live';
-            LIVE_MARKETS['USDCAD'].source = 'Interbank FX Exchange';
-          }
-          if (usdchf && LIVE_MARKETS['USDCHF']) {
-            LIVE_MARKETS['USDCHF'].price = Number(usdchf.toFixed(5));
-            LIVE_MARKETS['USDCHF'].lastUpdated = now;
-            LIVE_MARKETS['USDCHF'].status = 'live';
-            LIVE_MARKETS['USDCHF'].source = 'Interbank FX Exchange';
-          }
-          if (nzdusd && LIVE_MARKETS['NZDUSD']) {
-            LIVE_MARKETS['NZDUSD'].price = Number(nzdusd.toFixed(5));
-            LIVE_MARKETS['NZDUSD'].lastUpdated = now;
-            LIVE_MARKETS['NZDUSD'].status = 'live';
-            LIVE_MARKETS['NZDUSD'].source = 'Interbank FX Exchange';
-          }
-          if (rates.EUR && rates.GBP && LIVE_MARKETS['EURGBP']) {
-            LIVE_MARKETS['EURGBP'].price = Number((rates.GBP / rates.EUR).toFixed(5));
-            LIVE_MARKETS['EURGBP'].lastUpdated = now;
-            LIVE_MARKETS['EURGBP'].status = 'live';
-          }
-          if (rates.EUR && rates.JPY && LIVE_MARKETS['EURJPY']) {
-            LIVE_MARKETS['EURJPY'].price = Number((rates.JPY / rates.EUR).toFixed(3));
-            LIVE_MARKETS['EURJPY'].lastUpdated = now;
-            LIVE_MARKETS['EURJPY'].status = 'live';
-          }
-          if (rates.GBP && rates.JPY && LIVE_MARKETS['GBPJPY']) {
-            LIVE_MARKETS['GBPJPY'].price = Number((rates.JPY / rates.GBP).toFixed(3));
-            LIVE_MARKETS['GBPJPY'].lastUpdated = now;
-            LIVE_MARKETS['GBPJPY'].status = 'live';
-          }
-
-          if (!activeMarketProviders.includes('Interbank FX Exchange')) {
-            activeMarketProviders.push('Interbank FX Exchange');
-          }
-        }
-      }
-    } catch (err) {}
-  }
-
-  // 3. Cycle and fetch Commodities (Gold, Silver, Oil), Indices, and Equities in concurrent batches
+  // 2. Cycle and fetch Commodities (Gold, Silver, Oil), Indices, and Equities in concurrent batches
   try {
     const yfEntries = Object.entries(YAHOO_CHART_SYMBOLS);
     const batchSize = 6;
@@ -897,7 +820,9 @@ async function updateLiveMarkets() {
   if (finnhubKey && now - lastFinnhubFetchTime > 5000) {
     lastFinnhubFetchTime = now;
     try {
-      const symbolsToFetch = Object.keys(FINNHUB_MAPPING).slice(0, 5);
+      const mappedSymbols = Object.keys(FINNHUB_MAPPING);
+      const symbolsToFetch = mappedSymbols.slice(lastFinnhubFetchIndex, lastFinnhubFetchIndex + 5);
+      lastFinnhubFetchIndex = (lastFinnhubFetchIndex + 5) % mappedSymbols.length;
       for (const sym of symbolsToFetch) {
         const targetQuery = FINNHUB_MAPPING[sym];
         try {
@@ -906,10 +831,11 @@ async function updateLiveMarkets() {
           });
           if (res.ok) {
             const data: any = await res.json();
-            if (data && typeof data.c === 'number' && data.c > 0 && LIVE_MARKETS[sym]) {
-              LIVE_MARKETS[sym].price = Number(data.c.toFixed(2));
+            const providerTimestamp = Number(data?.t || 0) * 1000;
+            if (data && typeof data.c === 'number' && data.c > 0 && LIVE_MARKETS[sym] && providerTimestamp > 0 && now - providerTimestamp <= 30000) {
+              LIVE_MARKETS[sym].price = Number(data.c.toFixed(5));
               LIVE_MARKETS[sym].change = Number((data.dp || 0).toFixed(2));
-              LIVE_MARKETS[sym].lastUpdated = now;
+              LIVE_MARKETS[sym].lastUpdated = providerTimestamp;
               LIVE_MARKETS[sym].stale = false;
               LIVE_MARKETS[sym].status = 'live';
               LIVE_MARKETS[sym].source = 'Finnhub API';
@@ -917,7 +843,7 @@ async function updateLiveMarkets() {
           }
         } catch (e) {}
       }
-      if (!activeMarketProviders.includes('Finnhub API')) {
+      if (symbolsToFetch.some(sym => LIVE_MARKETS[sym]?.status === 'live' && LIVE_MARKETS[sym]?.source === 'Finnhub API') && !activeMarketProviders.includes('Finnhub API')) {
         activeMarketProviders.push('Finnhub API');
       }
     } catch (e) {}
@@ -955,13 +881,14 @@ app.get('/api/markets/quotes', async (req, res) => {
       console.warn('Serverless market fetch warning:', e);
     }
   }
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.json(LIVE_MARKETS);
 });
 
 // Endpoint for market data provider status
 app.get('/api/markets/status', (req, res) => {
   res.json({
-    status: 'online',
+    status: SUPPORTED_SYMBOLS.some(symbol => LIVE_MARKETS[symbol]?.status === 'live' && !LIVE_MARKETS[symbol]?.stale) ? 'online' : 'unavailable',
     activeProviders: Array.from(new Set(activeMarketProviders)),
     finnhubConfigured: Boolean(process.env.FINNHUB_API_KEY),
     alphaVantageConfigured: Boolean(process.env.ALPHA_VANTAGE_API_KEY),
@@ -1304,7 +1231,7 @@ Use markdown for elegant styling. Keep responses under 220 words. If the user as
 
 
 // Create Stripe PaymentIntent
-app.post('/api/stripe/create-payment-intent', requireAuth,  async (req, res) => {
+app.post('/api/stripe/create-payment-intent', requireAuth, requireDepositAccess, async (req, res) => {
   const { amount, currency = 'usd', depositId } = req.body;
   const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
   const numAmount = parseFloat(amount);
@@ -1336,7 +1263,7 @@ app.post('/api/stripe/create-payment-intent', requireAuth,  async (req, res) => 
   }
 });
 
-app.post('/api/stripe/create-checkout-session', requireAuth,  async (req, res) => {
+app.post('/api/stripe/create-checkout-session', requireAuth, requireDepositAccess, async (req, res) => {
   const stripe = getStripe();
   if (!stripe) {
     return res.status(500).json({ error: 'Stripe is not configured. Please add STRIPE_SECRET_KEY to secrets.' });
@@ -1402,7 +1329,7 @@ app.post('/api/stripe/create-checkout-session', requireAuth,  async (req, res) =
 });
 
 // Verify completed Stripe deposit endpoint
-app.post('/api/stripe/verify-deposit', requireAuth,  async (req, res) => {
+app.post('/api/stripe/verify-deposit', requireAuth, requireDepositAccess, async (req, res) => {
   const { paymentIntentId, sessionId, amount } = req.body || {};
   const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
   const userEmail = String(((req as any).user?.email) || '').toLowerCase();
@@ -1972,68 +1899,12 @@ app.post('/api/translate', async (req, res) => {
 app.get('/api/users', requireAdmin,  async (req, res) => {
   try {
     const persisted = await dbUsers();
-    if (persisted) return res.json({ success: true, users: persisted.map((u) => ({ ...u, verificationStatus: u.verification_status, kycStatus: u.kyc_status, demoBalance: Number(u.demo_balance), balance: Number(u.balance) })), total: persisted.length, source: 'postgres' });
+    if (persisted) return res.json({ success: true, users: persisted.map((u) => { const { password_hash, google_subject, ...safe } = u; return { ...safe, verificationStatus: u.verification_status, kycStatus: u.kyc_status, demoBalance: Number(u.demo_balance), balance: Number(u.balance) }; }), total: persisted.length, source: 'postgres' });
   } catch (error) { console.error('Postgres users read failed:', error); }
   res.json({ success: true, users: appUsersStore, total: appUsersStore.length, source: 'fallback' });
 });
 
-app.post('/api/auth/password-reset/request', async (req, res) => {
-  const email = String(req.body?.email || '').trim().toLowerCase();
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, error: 'Enter a valid email address.' });
-  if (hitRateLimit(`reset-ip:${clientIp(req)}`, 10, 900000) || hitRateLimit(`reset-address:${email}`, 3, 900000)) {
-    return res.status(429).json({ success: false, error: 'Too many reset requests. Please try again later.' });
-  }
-  if (!accountEmailConfigured()) return res.status(503).json({ success: false, error: 'Password recovery is temporarily unavailable.' });
-  // Keep the public response identical for known and unknown accounts.
-  void sendPasswordResetEmail(email).catch(error => {
-    if (error?.code !== 'auth/user-not-found') console.warn('[Axi password reset] delivery unavailable');
-  });
-  return res.status(202).json({ success: true });
-});
-
-// Session endpoints for the Firebase-token auth model: the client signs in
-// with the Firebase client SDK (same project as registration), then uses the
-// ID token as the Bearer token for every authenticated API call.
-app.get('/api/auth/me', requireAuth, async (req, res) => {
-  try {
-    const identity = (req as any).user as { uid: string; email: string };
-    let profile: any = appUsersStore.find(u => u.id === identity.uid || String(u.email || '').toLowerCase() === identity.email) || null;
-    if (!profile) {
-      const row = (await dbFindUser(identity.uid).catch(() => null)) || (await dbFindUser(identity.email).catch(() => null));
-      if (row) {
-        profile = {
-          id: row.id, name: row.name, email: row.email, phone: row.phone, country: row.country,
-          status: row.status, verificationStatus: row.verification_status, kycStatus: row.kyc_status,
-          balance: Number(row.balance || 0), demoBalance: Number(row.demo_balance || 0),
-          provider: row.provider, registeredAt: row.registered_at
-        };
-      }
-    }
-    const balance = Number(profile?.balance || 0);
-    const user = profile || { id: identity.uid, email: identity.email, name: String(identity.email || '').split('@')[0], status: 'Active', kycStatus: 'NOT_STARTED', balance: 0 };
-    return res.json({ user, balance, liveBalance: balance, kycStatus: String(user.kycStatus || 'NOT_STARTED') });
-  } catch (error: any) {
-    console.error('Session lookup failed:', error?.message || error);
-    return res.status(500).json({ error: 'Session lookup failed' });
-  }
-});
-
-// Tokens are verified statelessly; the client clears its own storage on sign-out.
-app.post('/api/auth/logout', (_req, res) => res.json({ success: true }));
-
-app.post('/api/auth/verification/resend', requireAuth, async (req, res) => {
-  const identity = (req as any).user as { uid: string; email: string };
-  if (!identity.email) return res.status(400).json({ error: 'Your account has no email address.' });
-  if (hitRateLimit(`verification-resend:${identity.uid}`, 2, 900000)) return res.status(429).json({ error: 'Please wait before requesting another verification email.' });
-  if (!accountEmailConfigured()) return res.status(503).json({ error: 'Verification emails are temporarily unavailable.' });
-  try {
-    return res.json({ status: await resendVerificationEmail(identity.email) });
-  } catch {
-    return res.status(503).json({ error: 'Verification emails are temporarily unavailable.' });
-  }
-});
-
-// The registration identity comes from the verified Firebase token, not the form.
+// The registration identity comes from the authenticated AXI session, not the form.
 app.post('/api/users/register', requireAuth, async (req, res) => {
   const body = req.body || {};
   const identity = (req as any).user as { uid: string; email: string };
@@ -2120,10 +1991,7 @@ app.post('/api/users/register', requireAuth, async (req, res) => {
   writeDataFile('users.json', appUsersStore);
   await dbUpsertUser(userData).catch((error) => console.error('Postgres new user sync failed:', error));
   await audit('USER_REGISTERED', { userId: userData.id, email: userData.email, metadata: { provider: userData.provider } }).catch(() => {});
-  // Emails must NEVER take down registration: always guard the async call. When
-  // Firebase Admin / Resend are not configured (or fail), the account is still
-  // registered and the client receives a success response.
-  sendRegistrationEmails(userData).catch((error) => console.warn('[Axi registration email] non-fatal:', error?.message || error));
+  // Registration email delivery is handled by the PostgreSQL-backed customer auth service.
   res.json({ success: true, user: userData, totalUsers: appUsersStore.length });
 });
 
@@ -2508,58 +2376,14 @@ app.get('/api/orders', requireAdmin, (req, res) => {
   res.json({ success: true, orders: appOrdersStore });
 });
 
-app.post('/api/orders', async (req, res) => {
-  const order = req.body || {};
-  // ---- anti-abuse guard ----
-  if (hitRateLimit(`orders-ip:${clientIp(req)}`, 30, 60000)) {
-    return res.status(429).json({ success: false, error: 'Too many order requests. Please slow down.' });
-  }
-  const symbol = String(order.symbol || '').slice(0, 20);
-  const side = String(order.type || order.side || '').slice(0, 10);
-  if (!symbol || !side) {
-    return res.status(400).json({ success: false, error: 'Order symbol and side are required' });
-  }
-  // Bind the order to the authenticated caller when a valid token is supplied so the
-  // journal/Telegram attribution can never be spoofed. Anonymous demo sync is still
-  // accepted (rate-limited) but is not announced as a LIVE order.
-  let authenticatedEmail = '';
-  try {
-    const decoded = await verifyBearer(req);
-    if (decoded) {
-      authenticatedEmail = String(decoded.email || '').toLowerCase();
-      order.userEmail = authenticatedEmail;
-      order.userId = String(decoded.uid || order.userId || '');
-      order.authenticated = true;
-    }
-  } catch { /* anonymous demo order: allowed, rate-limited below */ }
-
-  const orderRecord = {
-    ...order,
-    id: order.id || `ORD-${Math.floor(100000 + Math.random() * 900000)}`,
-    status: order.status || 'OPEN',
-    executedAt: new Date().toISOString(),
-    executionVenue: order.executionVenue || 'AxiCorp-Live Interbank ECN'
-  };
-
-  appOrdersStore.unshift(orderRecord);
-  if (appOrdersStore.length > 5000) appOrdersStore.length = 5000;
-  writeDataFile('orders.json', appOrdersStore);
-
-  if (authenticatedEmail) {
-    notifyTelegram('LIVE_ORDER_EXECUTED', {
-    'Symbol': orderRecord.symbol || 'N/A',
-    'Side': orderRecord.type || 'BUY',
-    'Volume': orderRecord.volume || orderRecord.lotSize || '1.00',
-    'Price': orderRecord.entryPrice || orderRecord.currentPrice || 'Market',
-    'Trader': orderRecord.userEmail || orderRecord.accountNo || 'Client'
+app.post('/api/orders', requireAuth, async (req, res) => {
+  if ((req as any).user?.allow_trading === false) return res.status(403).json({ success: false, code: 'TRADING_DISABLED', error: 'Trading is disabled for this account. Contact Axi support.' });
+  return res.status(503).json({
+    success: false, accepted: false, executionEnabled: false,
+    code: 'BROKER_ADAPTER_UNAVAILABLE',
+    error: 'Order execution is unavailable because no broker execution adapter is connected. No order was created and no balance was changed.'
   });
-  }
-
-  res.json({ success: true, order: orderRecord });
 });
-
-
-
 
 // In-memory SMTP Configuration (Initialized with Google SMTP defaults and env vars)
 let smtpRuntimeConfig = {
@@ -3071,13 +2895,12 @@ app.post('/api/email/send', async (req, res) => {
     return res.status(429).json({ success: false, message: 'Too many emails to this address. Please try again later.' });
   }
   // Non-Custom transactional templates may only go to the authenticated user's own address
-  // (or be sent by an admin). Custom self-service confirmations (partner/VPS/promo apps)
-  // stay available to anonymous visitors but remain rate-limited above.
+  // (or be sent by an admin). Custom self-service confirmations stay rate-limited above.
   if (typeStr !== 'custom' && !adminSession) {
     let authedEmail = '';
     try {
-      const decoded = await verifyBearer(req);
-      authedEmail = String(decoded?.email || '').toLowerCase();
+      const session = await resolveCustomerSession(req);
+      authedEmail = String(session?.email || '').toLowerCase();
     } catch { authedEmail = ''; }
     if (!authedEmail || authedEmail !== recipientStr) {
       return res.status(403).json({ success: false, message: 'Not authorized to email this recipient. Sign in to the matching account or contact support.' });
