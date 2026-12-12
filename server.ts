@@ -1994,7 +1994,7 @@ app.get('/api/users', requireAdmin,  async (req, res) => {
   res.json({ success: true, users: appUsersStore, total: appUsersStore.length, source: 'fallback' });
 });
 
-// The registration identity comes from the verified Firebase token, not the form.
+// The registration identity comes from the authenticated AXI session, not the form.
 app.post('/api/users/register', requireAuth, async (req, res) => {
   const body = req.body || {};
   const identity = (req as any).user as { uid: string; email: string };
@@ -2081,9 +2081,7 @@ app.post('/api/users/register', requireAuth, async (req, res) => {
   writeDataFile('users.json', appUsersStore);
   await dbUpsertUser(userData).catch((error) => console.error('Postgres new user sync failed:', error));
   await audit('USER_REGISTERED', { userId: userData.id, email: userData.email, metadata: { provider: userData.provider } }).catch(() => {});
-  // Emails must NEVER take down registration: always guard the async call. When
-  // Firebase Admin / Resend are not configured (or fail), the account is still
-  // registered and the client receives a success response.
+  // Registration email delivery is handled by the PostgreSQL-backed customer auth service.
   res.json({ success: true, user: userData, totalUsers: appUsersStore.length });
 });
 
