@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import type { NextFunction, Request, Response } from 'express';
+import { resolveCustomerSession } from './customerAuth';
 
 const ADMIN_EMAILS = String(process.env.ADMIN_EMAILS || '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean);
 const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || ADMIN_EMAILS[0] || '').trim().toLowerCase();
@@ -78,12 +79,26 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
 }
 export async function requireAdminForOperational(req: Request, res: Response, next: NextFunction) { return requireAdmin(req, res, next); }
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  try {
+    const session = await resolveCustomerSession(req);
+    if (session) {
+      (req as any).user = { uid: session.uid, email: session.email, role: session.role, sessionId: session.sessionId };
+      return next();
+    }
+  } catch (error) {
+    console.error('[Axi auth] session validation unavailable:', error instanceof Error ? error.message : error);
+    return res.status(503).json({ error: 'Account authentication is temporarily unavailable.' });
+  }
   const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
   if (!match) return res.status(401).json({ error: 'Authentication required' });
   const firebaseAuth = getFirebaseAuth();
-  if (!firebaseAuth) return res.status(503).json({ error: 'Server authentication is not configured' });
+  if (!firebaseAuth) return res.status(503).json({ error: 'Legacy account migration is not configured' });
   try {
-    const decoded = await firebaseAuth.verifyIdToken(match[1]);
-    (req as any).user = { uid: decoded.uid, email: decoded.email || '' }; return next();
-  } catch (error: any) { console.error('Customer token verification failed:', error?.message || error); return res.status(401).json({ error: 'Invalid authentication token' }); }
+    const decoded = await firebaseAuth.verifyIdToken(match[1], true);
+    (req as any).user = { uid: decoded.uid, email: decoded.email || '', name: decoded.name || '' };
+    return next();
+  } catch (error: any) {
+    console.error('Customer token verification failed:', error?.message || error);
+    return res.status(401).json({ error: 'Invalid authentication token' });
+  }
 }
