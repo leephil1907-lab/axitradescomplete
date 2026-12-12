@@ -9,15 +9,15 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X, Upload, ShieldCheck, AlertCircle, FileText, CheckCircle2, User, MapPin, Calendar, CreditCard, Lock, ChevronDown, Check } from 'lucide-react';
 import CountrySelect from './CountrySelect';
 import FirebaseKYCUpload from './FirebaseKYCUpload';
-import { auth } from '../firebase';
 
 interface IdentityVerificationModalProps {
   isOpen: boolean;
   onClose: () => void;
   showToast?: (msg: string, type: 'success' | 'error' | 'info') => void;
+  user?: any;
 }
 
-export default function IdentityVerificationModal({ isOpen, onClose, showToast }: IdentityVerificationModalProps) {
+export default function IdentityVerificationModal({ isOpen, onClose, showToast, user }: IdentityVerificationModalProps) {
   const [step, setStep] = useState<1 | 2>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -64,14 +64,13 @@ export default function IdentityVerificationModal({ isOpen, onClose, showToast }
       showToast?.('Please complete all personal details and upload all 3 required verification documents.', 'error');
       return;
     }
-    const currentUser = auth.currentUser;
-    if (!currentUser) {
+    const currentUser = user;
+    if (!currentUser?.id && !currentUser?.uid) {
       showToast?.('Please sign in before submitting KYC.', 'error');
       return;
     }
     setIsSubmitting(true);
     try {
-      const token = await currentUser.getIdToken();
       const submittedAt = new Date().toISOString();
       const kycData = {
         fullName: fullName.trim(), dob, streetAddress: streetAddress.trim(), city: city.trim(),
@@ -80,12 +79,12 @@ export default function IdentityVerificationModal({ isOpen, onClose, showToast }
         proofResName: proofResFile?.name || 'Proof_Of_Residence.pdf', submittedAt, level: 1, status: 'Pending'
       };
       const newDoc = {
-        id: `KYC-${Date.now()}-${currentUser.uid.slice(0,8)}`, user: fullName.trim(), userEmail: currentUser.email || '',
+        id: `KYC-${Date.now()}-${String(currentUser.id || currentUser.uid).slice(0,8)}`, user: fullName.trim(), userEmail: currentUser.email || '',
         type: `${docType} & Proof of Address`,
         fileName: `${idFrontFile?.name || 'Front_ID'}, ${idBackFile?.name || 'Back_ID'}, ${proofResFile?.name || 'Proof_Res'}`,
         submittedAt, status: 'Pending', refCode: `DOC-${Math.floor(100000 + Math.random() * 900000)}`, details: kycData
       };
-      const response = await fetch('/api/kyc/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(newDoc) });
+      const response = await fetch('/api/kyc/submit', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newDoc) });
       const raw = await response.text();
       let data: any = {};
       try { data = raw ? JSON.parse(raw) : {}; } catch { throw new Error(`KYC service returned an invalid response (HTTP ${response.status}).`); }
@@ -402,7 +401,7 @@ export default function IdentityVerificationModal({ isOpen, onClose, showToast }
                       status: 'Under Review'
                     };
 
-                    const activeUserEmail = auth.currentUser?.email || localStorage.getItem('axi_remembered_email') || 'trader@axi.com';
+                    const activeUserEmail = user?.email || localStorage.getItem('axi_remembered_email') || 'trader@axi.com';
 
                     localStorage.setItem('axi_kyc_level', '1');
                     localStorage.setItem('axi_kyc_status', 'pending');
@@ -410,7 +409,7 @@ export default function IdentityVerificationModal({ isOpen, onClose, showToast }
 
                     const newDoc = {
                       id: `KYC-${Date.now().toString().slice(-6)}`,
-                      user: fullName || auth.currentUser?.displayName || 'Active Trader',
+                      user: fullName || user?.displayName || user?.name || 'Active Trader',
                       userEmail: activeUserEmail,
                       type: `${docType} & Proof of Address`,
                       fileName: `${results[0]?.fileName || 'Front_ID'}, ${results[2]?.fileName || 'Proof_Res'}`,
