@@ -44,7 +44,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
     requireKycForDeposit: true
   });
 
-  const [isPostgresLive, setIsPostgreSQLLive] = useState<boolean>(false);
+  const [isPostgresLive, setIsPostgresLive] = useState<boolean>(false);
   const [activeSubTab, setActiveSubTab] = useState<'methods' | 'crypto' | 'bank' | 'controls'>(initialSubTab);
   const [view, setView] = useState<'list' | 'create_crypto' | 'create_bank' | 'create_wallet' | 'edit'>('list');
   const [search, setSearch] = useState('');
@@ -82,7 +82,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
     checkStripeStatus();
     const unsubscribe = subscribePaymentConfig((data, isLive) => {
       setConfig(data);
-      setIsFirestoreLive(isLive);
+      setIsPostgresLive(isLive);
     });
     return () => unsubscribe();
   }, []);
@@ -112,7 +112,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
   };
 
   const handleResetDefaults = () => {
-    if (window.confirm("Reset all payment methods, crypto wallets, and bank details to official Axi defaults in Firestore?")) {
+    if (window.confirm("Clear all unverified payment methods and return to a disabled, review-required configuration?")) {
       const defaultConfig: CentralPaymentConfig = {
         updatedAt: Date.now(),
         cryptoWallets: defaultCryptoWallets,
@@ -178,9 +178,9 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700 text-xs">
-            <span className={`w-2.5 h-2.5 rounded-full ${isFirestoreLive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
+            <span className={`w-2.5 h-2.5 rounded-full ${isPostgresLive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
             <span className="font-semibold text-slate-200">
-              {isFirestoreLive ? 'Firestore Live Connected' : 'Local Storage Fallback'}
+              {isFirestoreLive ? 'Firestore Live Connected' : 'PostgreSQL Not Connected'}
             </span>
           </div>
 
@@ -752,7 +752,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
             </p>
             <input
               type="number"
-              value={config.autoApproveLimit ?? 5000}
+              value={config.autoApproveLimit ?? 0}
               onChange={(e) => setConfig({ ...config, autoApproveLimit: parseFloat(e.target.value) || 0 })}
               className="w-full border border-slate-300 rounded-lg p-2.5 text-sm font-bold bg-white outline-none focus:border-[#E3000F]"
             />
@@ -768,7 +768,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
             <label className="flex items-center gap-3 cursor-pointer pt-2">
               <input
                 type="checkbox"
-                checked={config.requireKycForDeposit ?? false}
+                checked={config.requireKycForDeposit ?? true}
                 onChange={(e) => setConfig({ ...config, requireKycForDeposit: e.target.checked })}
                 className="w-5 h-5 text-[#E3000F] rounded border-slate-300 focus:ring-[#E3000F]"
               />
