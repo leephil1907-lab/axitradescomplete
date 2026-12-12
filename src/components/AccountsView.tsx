@@ -786,7 +786,6 @@ export default function AccountsView({
         password: formData.password,
         firstName: formData.firstName,
         lastName: formData.lastName,
-        phone: formData.phone || '',
         country: formData.country,
         accountType: formData.accountType,
         tradingPlatform: formData.tradingPlatform,
@@ -809,7 +808,7 @@ export default function AccountsView({
         if (!response.ok) throw new Error(result.error || 'The account service could not complete registration.');
         window.dispatchEvent(new Event('axi_session_changed'));
         setGeneratedAccount(null);
-        showToast('Account registration completed. Your application is pending review; broker credentials will only be issued after real provisioning.', 'success');
+        showToast(result.verificationEmailSent ? 'Account created. Check your email to verify your address; your application is pending review.' : 'Account created. Email verification could not be sent yet; use Resend Verification from your account. Your application is pending review.', result.verificationEmailSent ? 'success' : 'info');
         setWizardStep(15);
       } catch (err: any) {
         showToast(err?.message || 'Unable to complete registration. Please try again.', 'error');
