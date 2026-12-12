@@ -237,51 +237,6 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     return res.json({ success:true, user:publicUser(user) });
   });
 
-  app.post('/api/auth/migrate-firebase', requireAuth as any, async (req: any, res) => {
-    if (!schemaReady) return res.status(503).json({ error: 'Account service is starting.' });
-    const identity = req.user || {};
-    const uid = String(identity.uid || '');
-    const email = String(identity.email || '').trim().toLowerCase();
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const legacyProvider = String(req.body?.provider || 'Firebase legacy migration');
-    const passwordRequired = !/facebook/i.test(legacyProvider);
-    if (!uid || !email || email !== String(req.body?.email || '').trim().toLowerCase() || (passwordRequired && (password.length < 6 || password.length > 128))) {
-      return res.status(400).json({ error: 'Legacy account verification failed.' });
-    }
-    const db = getPool()!;
-    const passwordHash = password ? await hashCustomerPassword(password) : null;
-    const client = await db.connect();
-    try {
-      await client.query('BEGIN');
-      let found = await client.query('SELECT * FROM axi_users WHERE id=$1 OR email=$2 ORDER BY CASE WHEN id=$1 THEN 0 ELSE 1 END LIMIT 1 FOR UPDATE',[uid,email]);
-      let user = found.rows[0];
-      if (!user) {
-        const inserted = await client.query(
-          `INSERT INTO axi_users(id,email,name,phone,country,status,verification_status,kyc_status,balance,demo_balance,provider,registered_at,last_active,updated_at,password_hash,email_verified,role)
-           VALUES($1,$2,$3,'','','Pending','Pending','NOT_STARTED',0,0,'Firebase migration',NOW(),NOW(),NOW(),$4,FALSE,'user') RETURNING *`,
-          [uid,email,String(identity.name || email.split('@')[0]),passwordHash]
-        );
-        user = inserted.rows[0];
-      } else {
-        if (user.password_hash && !String(user.provider || '').toLowerCase().includes('firebase')) {
-          await client.query('ROLLBACK');
-          return res.status(409).json({error:'This account already uses the new secure sign-in. Use its password or password recovery.'});
-        }
-        await client.query('UPDATE axi_users SET password_hash=COALESCE(password_hash,$1),provider=CASE WHEN $1::text IS NOT NULL THEN \'Firebase migrated\' ELSE \'Facebook legacy\' END,last_active=NOW(),updated_at=NOW() WHERE id=$2',[passwordHash,user.id]);
-        const refreshed = await client.query('SELECT * FROM axi_users WHERE id=$1',[user.id]); user=refreshed.rows[0];
-      }
-      await createSession(client,user.id,user.role || 'user',req,res);
-      await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)', [email,'USER_AUTH_MIGRATED',user.id,email,JSON.stringify({provider:'Firebase legacy bridge'})]);
-      await client.query('COMMIT');
-      return res.json({success:true,user:publicUser(user)});
-    } catch(error) {
-      await client.query('ROLLBACK').catch(()=>{});
-      clearCookie(res,COOKIE);
-      console.error('[Axi auth] legacy migration failed:',error);
-      return res.status(500).json({error:'Legacy account migration failed. Existing account data was not changed.'});
-    } finally { client.release(); }
-  });
-
   app.get('/api/auth/me', requireAuth as any, async (req: any, res) => {
     const identity = req.user || {};
     const db = getPool();
@@ -360,7 +315,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
           );
           user = inserted.rows[0];
         } else {
-          const linked = await client.query('UPDATE axi_users SET google_subject=$1,email_verified=TRUE,provider=CASE WHEN provider LIKE \'%Firebase%\' THEN \'Google OAuth (migrated)\' ELSE provider END,last_active=NOW(),updated_at=NOW() WHERE id=$2 RETURNING *',[profile.sub,user.id]);
+          const linked = await client.query('UPDATE axi_users SET google_subject=$1,email_verified=TRUE,provider='Google OAuth',last_active=NOW(),updated_at=NOW() WHERE id=$2 RETURNING *',[profile.sub,user.id]);
           user = linked.rows[0];
         }
         await createSession(client,user.id,user.role || 'user',req,res);
