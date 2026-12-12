@@ -8,7 +8,6 @@ import RechartsCandlestickChart from './RechartsCandlestickChart';
 import TradingViewWidget from './TradingViewWidget';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Bell, AlertTriangle, X, Plus, ShieldAlert, ShieldCheck, CheckCircle2, RefreshCw, Zap, ArrowRight, CreditCard, Lock, Info, AlertOctagon, Send, ArrowLeftRight, Repeat, TrendingUp, TrendingDown, DollarSign, Wallet, PlayCircle, Sparkles, Gem, Building2, Cpu, Activity } from 'lucide-react';
-import { LineChart, Line, ResponsiveContainer, YAxis } from 'recharts';
 
 /** Real history sparkline for the marketing overview (uses q.history, not synthetic points). */
 const HistorySpark = ({ history, positive }: { history: number[]; positive: boolean }) => {
@@ -38,39 +37,6 @@ const OVERVIEW_CATEGORIES = [
 ] as const;
 
 const OVERVIEW_SYMBOLS = ['EURUSD', 'GBPUSD', 'USDJPY', 'US500', 'XAUUSD', 'BTCUSD'];
-
-const MiniQuoteChart = ({ price, change }: { price: number; change: number; symbol: string }) => {
-  const isPositive = change >= 0;
-  const factor = isPositive ? 0.0015 : -0.0015;
-
-  const data = [
-    { tick: 1, val: price * (1 - factor * 2) },
-    { tick: 2, val: price * (1 - factor * 1.3 + (isPositive ? -0.0003 : 0.0003)) },
-    { tick: 3, val: price * (1 - factor * 0.8) },
-    { tick: 4, val: price * (1 - factor * 0.3 + (isPositive ? 0.0002 : -0.0002)) },
-    { tick: 5, val: price }
-  ];
-
-  const strokeColor = isPositive ? '#10b981' : '#E3000F';
-
-  return (
-    <div className="w-16 h-7 shrink-0">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 2, right: 2, left: 2, bottom: 2 }}>
-          <YAxis domain={['dataMin', 'dataMax']} hide />
-          <Line
-            type="monotone"
-            dataKey="val"
-            stroke={strokeColor}
-            strokeWidth={1.8}
-            dot={false}
-            isAnimationActive={false}
-          />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
-  );
-};
 
 const SentimentGauge = ({ symbol, longPercent }: { symbol: string, longPercent: number }) => {
   const shortPercent = 100 - longPercent;
@@ -1503,7 +1469,7 @@ export default function MarketsView({
                     </div>
 
                     <div className="mx-2 shrink-0 flex items-center justify-center">
-                      <MiniQuoteChart price={q.price} change={q.change} symbol={q.symbol} />
+                      <HistorySpark history={q.history || []} positive={isPositive} />
                     </div>
 
                     <div className="text-right shrink-0">
