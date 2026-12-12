@@ -211,9 +211,7 @@ export function postgresOperationalRoutes(app: Express) {
       const inserted = await client.query(
         `INSERT INTO axi_operational_records(id,record_type,user_id,user_email,status,payload)
          VALUES($1,'kyc',$2,$3,'Pending',$4)
-         ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()
-         WHERE axi_operational_records.record_type='kyc' AND axi_operational_records.user_id=EXCLUDED.user_id
-         RETURNING *`,
+         ON CONFLICT(id) DO NOTHING RETURNING *`,
         [id,identity.userId,identity.userEmail,JSON.stringify(payload)]
       );
       if (!inserted.rows[0]) throw new Error('KYC reference is already in use by another record.');
