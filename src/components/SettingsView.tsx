@@ -8,13 +8,12 @@ import React, { useState, useEffect } from 'react';
 import { Settings, Moon, Sun, Monitor, Bell, Shield, Key, CheckCircle2, Lock, Smartphone, Copy, Check, QrCode, X, FileText, UploadCloud, Clock, AlertTriangle, ShieldCheck, BadgeCheck, FileCheck, ArrowRight, Upload, Info, RefreshCw, ChevronRight, User as UserIcon, Mail, CreditCard, Plus, Trash2, Landmark, Building2, Fingerprint, ScanFace, Laptop, Globe, Hash, ShieldAlert, Send } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ViewType, KYCDocument } from '../types';
-import { User, updateProfile, updateEmail, updatePassword, sendPasswordResetEmail } from 'firebase/auth';
-import { auth, db } from '../firebase';
+import { db } from '../firebase';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 
 interface SettingsViewProps {
-  /** Firebase user (legacy) or the Postgres session user from usePostgresData. */
-  user?: User | any | null;
+  /** Authenticated Axi customer returned by the PostgreSQL session API. */
+  user?: any | null;
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
   setView: (view: ViewType) => void;
   isDarkMode?: boolean;
@@ -209,8 +208,8 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
         rp: { name: 'Axitrade' },
         user: {
           id: userId,
-          name: user?.email || auth.currentUser?.email || 'trader@axi.com',
-          displayName: user?.displayName || auth.currentUser?.displayName || 'Active Trader'
+          name: user?.email || 'trader@axi.com',
+          displayName: user?.displayName || user?.name || 'Active Trader'
         },
         pubKeyCredParams: [
           { type: 'public-key', alg: -7 },   // ES256
@@ -417,7 +416,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
 
   // Sync KYC status from server — fetches real admin approval/rejection decisions
   useEffect(() => {
-    const activeUserEmail = (user?.email || auth.currentUser?.email || localStorage.getItem('axi_remembered_email') || '').toLowerCase();
+    const activeUserEmail = (user?.email || localStorage.getItem('axi_remembered_email') || '').toLowerCase();
     if (!activeUserEmail) return;
 
     let cancelled = false;
@@ -706,33 +705,39 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
 
   const handleSaveProfile = async () => {
     if (!user) return;
+    if (profileEmail.trim().toLowerCase() !== String(user.email || '').toLowerCase()) {
+      showToast('Email changes require a separate verified email-change process.', 'error');
+      return;
+    }
     setIsSavingProfile(true);
     try {
-      if (profileName !== user.displayName) {
-        await updateProfile(user, { displayName: profileName });
-      }
-      if (profileEmail !== user.email) {
-        await updateEmail(user, profileEmail);
-      }
+      const parts = profileName.trim().split(/\\s+/);
+      const response = await authenticatedFetch('/api/user/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ firstName: parts.shift() || '', lastName: parts.join(' '), phone: user.phone || '', country: user.country || '' }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Profile could not be saved.');
+      window.dispatchEvent(new Event('axi_session_changed'));
       showToast('Profile updated successfully.', 'success');
       setIsEditingProfile(false);
     } catch (error: any) {
-      showToast(`Error updating profile: ${error.message}`, 'error');
-    } finally {
-      setIsSavingProfile(false);
-    }
+      showToast(`Error updating profile: ${error?.message || 'please try again.'}`, 'error');
+    } finally { setIsSavingProfile(false); }
   };
 
   const handleSendPasswordReset = async () => {
-    if (!user?.email) {
-      showToast('No email associated with this account.', 'error');
-      return;
-    }
+    if (!user?.email) { showToast('No email associated with this account.', 'error'); return; }
     try {
-      await sendPasswordResetEmail(auth, user.email);
-      showToast('Password reset email sent! Check your inbox.', 'success');
+      const response = await authenticatedFetch('/api/auth/password-reset/request', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: user.email }),
+      });
+      if (!response.ok) throw new Error('Password recovery is temporarily unavailable.');
+      showToast('If the account exists, a password reset code has been sent.', 'success');
     } catch (error: any) {
-      showToast(`Error: ${error.message}`, 'error');
+      showToast(`Error: ${error?.message || 'password recovery is unavailable.'}`, 'error');
     }
   };
 
