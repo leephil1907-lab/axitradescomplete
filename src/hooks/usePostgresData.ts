@@ -80,7 +80,7 @@ export function usePostgresData() {
   }, [refreshAccount]);
 
   const loginWithSocial = useCallback(async (provider: 'google') => {
-    window.location.assign('/api/auth/google/start');
+    window.open('/api/auth/google/start', '_self');
   }, []);
 
   const loginWithGoogle = useCallback(() => loginWithSocial('google'), [loginWithSocial]);
