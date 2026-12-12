@@ -9,7 +9,7 @@ import Stripe from 'stripe';
 import nodemailer from 'nodemailer';
 import { sendAxiEmail } from './emailService';
 import { sendRegistrationEmails, sendPasswordResetEmail, accountEmailConfigured, resendVerificationEmail } from './server/emailService';
-import { hasPostgres, initPostgres, dbUsers, dbFindUser, dbUpsertUser, dbUpdateUser, dbAdjustBalance, dbBalanceLedger, audit, dbAuditLogs, dbPaymentMethods, dbSavePaymentMethods, dbCreateFunding } from './server/postgres';
+import { hasPostgres, checkPostgres, initPostgres, dbUsers, dbFindUser, dbUpsertUser, dbUpdateUser, dbAdjustBalance, dbBalanceLedger, audit, dbAuditLogs, dbPaymentMethods, dbSavePaymentMethods, dbCreateFunding } from './server/postgres';
 import YahooFinanceRaw from 'yahoo-finance2';
 import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured, verifyBearer, verifyAdminSession } from './server/adminAuth';
 import { initControlPlane, registerControlPlane } from './server/controlPlane';
@@ -87,7 +87,18 @@ initPostgres()
     console.error('PostgreSQL initialization failed; application will retain its existing fallback stores:', error);
   });
 
-app.get('/api/health', (_req, res) => { res.status(200).json({ ok: true, service: 'axi-trades', environment: process.env.NODE_ENV || 'development', timestamp: new Date().toISOString() }); });
+app.get('/api/health', async (_req, res) => {
+  const databaseReady = await checkPostgres();
+  const ready = process.env.NODE_ENV !== 'production' || (hasPostgres() && databaseReady);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(ready ? 200 : 503).json({
+    ok: ready,
+    service: 'axi-trades',
+    environment: process.env.NODE_ENV || 'development',
+    dependencies: { postgres: databaseReady ? 'ready' : (hasPostgres() ? 'unavailable' : 'not_configured') },
+    timestamp: new Date().toISOString()
+  });
+});
 
 // Force HTTPS and set security headers in production
 app.use((req, res, next) => {
@@ -2509,56 +2520,24 @@ app.get('/api/orders', requireAdmin, (req, res) => {
 });
 
 app.post('/api/orders', async (req, res) => {
-  const order = req.body || {};
-  // ---- anti-abuse guard ----
-  if (hitRateLimit(`orders-ip:${clientIp(req)}`, 30, 60000)) {
-    return res.status(429).json({ success: false, error: 'Too many order requests. Please slow down.' });
-  }
-  const symbol = String(order.symbol || '').slice(0, 20);
-  const side = String(order.type || order.side || '').slice(0, 10);
-  if (!symbol || !side) {
-    return res.status(400).json({ success: false, error: 'Order symbol and side are required' });
-  }
-  // Bind the order to the authenticated caller when a valid token is supplied so the
-  // journal/Telegram attribution can never be spoofed. Anonymous demo sync is still
-  // accepted (rate-limited) but is not announced as a LIVE order.
-  let authenticatedEmail = '';
+  // The AXI-Trader reference backend also has no broker execution adapter.
+  // Until a real broker adapter, account mapping, risk checks and signed
+  // execution acknowledgements are deployed, this endpoint must never create
+  // a local fill or label a request as an executed live order.
   try {
     const decoded = await verifyBearer(req);
-    if (decoded) {
-      authenticatedEmail = String(decoded.email || '').toLowerCase();
-      order.userEmail = authenticatedEmail;
-      order.userId = String(decoded.uid || order.userId || '');
-      order.authenticated = true;
-    }
-  } catch { /* anonymous demo order: allowed, rate-limited below */ }
-
-  const orderRecord = {
-    ...order,
-    id: order.id || `ORD-${Math.floor(100000 + Math.random() * 900000)}`,
-    status: order.status || 'OPEN',
-    executedAt: new Date().toISOString(),
-    executionVenue: order.executionVenue || 'AxiCorp-Live Interbank ECN'
-  };
-
-  appOrdersStore.unshift(orderRecord);
-  if (appOrdersStore.length > 5000) appOrdersStore.length = 5000;
-  writeDataFile('orders.json', appOrdersStore);
-
-  if (authenticatedEmail) {
-    notifyTelegram('LIVE_ORDER_EXECUTED', {
-    'Symbol': orderRecord.symbol || 'N/A',
-    'Side': orderRecord.type || 'BUY',
-    'Volume': orderRecord.volume || orderRecord.lotSize || '1.00',
-    'Price': orderRecord.entryPrice || orderRecord.currentPrice || 'Market',
-    'Trader': orderRecord.userEmail || orderRecord.accountNo || 'Client'
-  });
+    if (!decoded) return res.status(401).json({ success: false, code: 'AUTHENTICATION_REQUIRED', error: 'Authentication is required to submit an order.' });
+  } catch {
+    return res.status(503).json({ success: false, code: 'AUTHENTICATION_UNAVAILABLE', error: 'Server authentication is unavailable.' });
   }
-
-  res.json({ success: true, order: orderRecord });
+  return res.status(503).json({
+    success: false,
+    accepted: false,
+    executionEnabled: false,
+    code: 'BROKER_ADAPTER_UNAVAILABLE',
+    error: 'Order execution is unavailable because no broker execution adapter is connected. No order was created and no balance was changed.'
+  });
 });
-
-
 
 
 // In-memory SMTP Configuration (Initialized with Google SMTP defaults and env vars)
