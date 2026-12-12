@@ -9,6 +9,7 @@ on:
     paths:
       - 'admin-console/**'
       - 'server.ts'
+      - 'src/App.tsx'
       - 'package.json'
       - 'vite.admin.config.ts'
       - '.github/workflows/axi-admin-check.yml'
