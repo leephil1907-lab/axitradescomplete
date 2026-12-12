@@ -479,6 +479,7 @@ app.get('/api/admin/payment-methods', requireAdmin, async (_req, res) => {
         skrill:{...details('skrill'),enabled:enabled('skrill'),iconName:'skrill'},
         neteller:{...details('neteller'),enabled:enabled('neteller'),iconName:'neteller'},
         crypto,
+        cardEnabled:Boolean(process.env.STRIPE_SECRET_KEY && process.env.VITE_STRIPE_PUBLISHABLE_KEY),
         maintenanceMode:platform.maintenanceMode || null,
         requireKycForDeposit:platform.requireKycForDeposit ?? true
       }
