@@ -79,13 +79,11 @@ export function usePostgresData() {
     throw new Error(result.error || 'Unable to sign in. Please try again.');
   }, [refreshAccount]);
 
-  const loginWithSocial = useCallback(async (provider: 'google' | 'facebook') => {
-    if (provider !== 'google') throw new Error('Only Google sign-in is currently configured for this Axi account service.');
+  const loginWithSocial = useCallback(async (provider: 'google') => {
     window.location.assign('/api/auth/google/start');
   }, []);
 
   const loginWithGoogle = useCallback(() => loginWithSocial('google'), [loginWithSocial]);
-  const loginWithFacebook = useCallback(() => loginWithSocial('facebook'), [loginWithSocial]);
 
   const logout = useCallback(async () => {
     try {
@@ -129,6 +127,6 @@ export function usePostgresData() {
     paymentMethods, setPaymentMethods, addPaymentMethod, removePaymentMethod,
     referralInvites, setReferralInvites, addReferralInvite, updateReferralInviteStatus, claimReferralBonus,
     savedVoiceNotes, setSavedVoiceNotes, handleSaveVoiceNote, handleDeleteVoiceNote,
-    loginWithEmail, loginWithSocial, loginWithGoogle, loginWithFacebook, logout,
+    loginWithEmail, loginWithSocial, loginWithGoogle, logout,
   };
 }
