@@ -76,14 +76,14 @@ export async function resolveCustomerSession(req: Request) {
   const db = getPool();
   if (!db || !schemaReady) return null;
   const result = await db.query(
-    'SELECT s.id, s.user_id, s.expires_at, s.revoked_at, u.email, u.role, u.status FROM axi_auth_sessions s JOIN axi_users u ON u.id=s.user_id WHERE s.token_hash=$1 LIMIT 1',
+    'SELECT s.id, s.user_id, s.expires_at, s.revoked_at, u.email, u.role, u.status, u.allow_login, u.allow_trading, u.allow_deposits, u.allow_withdrawals, u.risk_status, u.session_status FROM axi_auth_sessions s JOIN axi_users u ON u.id=s.user_id WHERE s.token_hash=$1 LIMIT 1',
     [tokenHash(token)]
   );
   const row = result.rows[0];
   if (!row || row.revoked_at || new Date(row.expires_at).getTime() <= Date.now()) return null;
   if (String(row.user_id) !== decoded.userId || String(row.id) !== decoded.sessionId) return null;
-  if (['disabled', 'suspended', 'closed', 'blocked'].includes(String(row.status || '').toLowerCase())) return null;
-  return { uid: String(row.user_id), email: String(row.email), role: String(row.role || decoded.role), sessionId: String(row.id), token };
+  if (accountDisabled(row.status) || row.allow_login === false || String(row.session_status || 'ACTIVE').toUpperCase() !== 'ACTIVE') return null;
+  return { uid: String(row.user_id), email: String(row.email), role: String(row.role || decoded.role), sessionId: String(row.id), token, allow_login: row.allow_login !== false, allow_trading: row.allow_trading !== false, allow_deposits: row.allow_deposits !== false, allow_withdrawals: row.allow_withdrawals !== false, risk_status: String(row.risk_status || 'NORMAL'), session_status: String(row.session_status || 'ACTIVE') };
 }
 export async function hashCustomerPassword(password: string) {
   const salt = crypto.randomBytes(16);
@@ -124,7 +124,7 @@ function publicUser(row: any) {
   };
 }
 function accountDisabled(status: unknown) {
-  return ['disabled', 'suspended', 'closed', 'blocked'].includes(String(status || '').toLowerCase());
+  return ['disabled', 'suspended', 'closed', 'blocked', 'frozen'].includes(String(status || '').toLowerCase());
 }
 
 export function isCustomerAuthReady() { try { secret(); return schemaReady; } catch { return false; } }
@@ -257,7 +257,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     const db = getPool()!;
     const result = await db.query('SELECT * FROM axi_users WHERE email=$1 LIMIT 1', [email]);
     const user = result.rows[0];
-    if (!user || accountDisabled(user.status)) return res.status(401).json({ error: 'Invalid email or password.' });
+    if (!user || accountDisabled(user.status) || user.allow_login === false || String(user.session_status || 'ACTIVE').toUpperCase() !== 'ACTIVE') return res.status(401).json({ error: 'Invalid email or password.' });
     if (!user.password_hash) return res.status(401).json({ code: 'legacy_auth_required', error: 'This account needs a password reset before email/password sign-in. Use Forgot Password to set a new password.' });
     if (!(await verifyCustomerPassword(password,user.password_hash))) return res.status(401).json({ error: 'Invalid email or password.' });
     const client = await db.connect();
@@ -355,7 +355,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
         let result = await client.query('SELECT * FROM axi_users WHERE google_subject=$1 OR lower(email)=lower($2) ORDER BY CASE WHEN google_subject=$1 THEN 0 ELSE 1 END LIMIT 1 FOR UPDATE',[profile.sub,email]);
         let user = result.rows[0];
         if (user && user.google_subject && user.google_subject !== profile.sub) { await client.query('ROLLBACK'); return fail('google_link_required'); }
-        if (user && accountDisabled(user.status)) { await client.query('ROLLBACK'); return fail('account_inactive'); }
+        if (user && (accountDisabled(user.status) || user.allow_login === false || String(user.session_status || 'ACTIVE').toUpperCase() !== 'ACTIVE')) { await client.query('ROLLBACK'); return fail('account_inactive'); }
         if (!user) {
           const id = crypto.randomUUID();
           const inserted = await client.query(
