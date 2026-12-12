@@ -754,9 +754,6 @@ async function updateLiveMarkets() {
             const change = open24 > 0 ? Number((((price - open24) / open24) * 100).toFixed(2)) : 0;
             LIVE_MARKETS[sym].price = price;
             LIVE_MARKETS[sym].change = change;
-            LIVE_MARKETS[sym].bidDiff = - (price * 0.0001);
-            LIVE_MARKETS[sym].askDiff = (price * 0.0001);
-            LIVE_MARKETS[sym].spread = Number((price * 0.0002).toFixed(4));
             LIVE_MARKETS[sym].lastUpdated = now;
             LIVE_MARKETS[sym].stale = false;
             LIVE_MARKETS[sym].status = 'live';
@@ -789,9 +786,6 @@ async function updateLiveMarkets() {
           const price = parseFloat(cbData?.data?.amount || '0');
           if (!isNaN(price) && price > 0) {
             LIVE_MARKETS[internalSym].price = price;
-            LIVE_MARKETS[internalSym].bidDiff = - (price * 0.0001);
-            LIVE_MARKETS[internalSym].askDiff = (price * 0.0001);
-            LIVE_MARKETS[internalSym].spread = Number((price * 0.0002).toFixed(4));
             LIVE_MARKETS[internalSym].lastUpdated = now;
             LIVE_MARKETS[internalSym].stale = false;
             LIVE_MARKETS[internalSym].status = 'live';
@@ -830,7 +824,7 @@ async function updateLiveMarkets() {
             LIVE_MARKETS['EURUSD'].price = Number(eurusd.toFixed(5));
             LIVE_MARKETS['EURUSD'].lastUpdated = now;
             LIVE_MARKETS['EURUSD'].status = 'live';
-            LIVE_MARKETS['EURUSD'].source = 'Interbank FX Exchange';
+            LIVE_MARKETS['EURUSD'].source = 'ExchangeRate API reference feed';
           }
           if (gbpusd && LIVE_MARKETS['GBPUSD']) {
             LIVE_MARKETS['GBPUSD'].price = Number(gbpusd.toFixed(5));
@@ -884,8 +878,8 @@ async function updateLiveMarkets() {
             LIVE_MARKETS['GBPJPY'].status = 'live';
           }
 
-          if (!activeMarketProviders.includes('Interbank FX Exchange')) {
-            activeMarketProviders.push('Interbank FX Exchange');
+          if (!activeMarketProviders.includes('ExchangeRate API reference feed')) {
+            activeMarketProviders.push('ExchangeRate API reference feed');
           }
         }
       }
@@ -970,13 +964,19 @@ app.get('/api/markets/quotes', async (req, res) => {
 });
 
 // Endpoint for market data provider status
-app.get('/api/markets/status', (req, res) => {
+app.get('/api/markets/status', (_req, res) => {
+  const quotes = Object.values(LIVE_MARKETS);
+  const freshQuotes = quotes.filter((quote) => quote.price > 0 && !quote.stale && quote.status === 'live');
+  const staleQuotes = quotes.filter((quote) => quote.price > 0 && quote.stale);
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
-    status: 'online',
+    status: freshQuotes.length > 0 ? 'online' : 'unavailable',
     activeProviders: Array.from(new Set(activeMarketProviders)),
     finnhubConfigured: Boolean(process.env.FINNHUB_API_KEY),
     alphaVantageConfigured: Boolean(process.env.ALPHA_VANTAGE_API_KEY),
-    totalLiveInstruments: Object.keys(LIVE_MARKETS).length,
+    totalLiveInstruments: freshQuotes.length,
+    staleInstruments: staleQuotes.length,
+    unavailableInstruments: quotes.length - freshQuotes.length - staleQuotes.length,
     timestamp: new Date().toISOString()
   });
 });
