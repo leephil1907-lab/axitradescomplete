@@ -55,7 +55,7 @@ try {
 const app = express();
 
 // Restricted CORS for the separately deployed administrator console.
-const adminConsoleOrigins = new Set(String(process.env.ADMIN_CONSOLE_ORIGINS || '').split(',').map(v => v.trim().replace(/\/$/, '')).filter(Boolean));
+const adminConsoleOrigins = new Set(['https://axi-admin-console.onrender.com', ...String(process.env.ADMIN_CONSOLE_ORIGINS || '').split(',').map(v => v.trim().replace(/\/$/, '')).filter(Boolean)]);
 app.use((req, res, next) => {
   const origin = String(req.headers.origin || '').replace(/\/$/, '');
   if (origin && adminConsoleOrigins.has(origin)) {
