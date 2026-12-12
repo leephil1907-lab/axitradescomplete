@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronRight,
   CircleAlert, ClipboardList, CreditCard, LayoutDashboard, LockKeyhole,
-  LogOut, RefreshCw, Search, ShieldCheck, Users, Wallet, XCircle
+  LogOut, RefreshCw, Search, ShieldCheck, Users, Wallet, XCircle, FileCheck, MessageCircle, Mail, Send
 } from 'lucide-react';
 
 const API = String(import.meta.env.VITE_ADMIN_API_BASE_URL || '').replace(/\/$/, '');
@@ -60,6 +60,16 @@ export default function App() {
   const [funding, setFunding] = useState<LoadState>(emptyState());
   const [withdrawals, setWithdrawals] = useState<LoadState>(emptyState());
   const [activity, setActivity] = useState<LoadState>(emptyState());
+  const [kyc, setKyc] = useState<LoadState>(emptyState());
+  const [conversations, setConversations] = useState<LoadState>(emptyState());
+  const [emailHistory, setEmailHistory] = useState<LoadState>(emptyState());
+  const [selectedConversation, setSelectedConversation] = useState<Row | null>(null);
+  const [chatMessages, setChatMessages] = useState<Row[]>([]);
+  const [chatReply, setChatReply] = useState('');
+  const [emailDraft, setEmailDraft] = useState({ userId: '', email: '', subject: '', title: '', message: '' });
+  const [riskDraft, setRiskDraft] = useState('NORMAL');
+  const [statusDraft, setStatusDraft] = useState('Pending');
+  const [notesDraft, setNotesDraft] = useState('');
   const [methods, setMethods] = useState<Row | null>(null);
   const [methodSource, setMethodSource] = useState('unavailable');
   const [selectedUser, setSelectedUser] = useState<Row | null>(null);
@@ -90,9 +100,13 @@ export default function App() {
       read('/api/admin/funding/pending', 'deposits'),
       read('/api/admin/withdrawals/pending', 'withdrawals'),
       read('/api/admin/activity?limit=200', 'logs'),
+      read('/api/kyc/list', 'submissions'),
+      read('/api/admin/support/conversations', 'conversations'),
+      read('/api/admin/email-history', 'emails'),
       api('/api/admin/payment-methods', authToken).catch((error: any) => ({ success: false, error: error.message }))
     ]);
-    setUsers(u); setFunding(f); setWithdrawals(w); setActivity(a);
+    const [k, chats, emails, p] = [arguments[0], arguments[1], arguments[2], arguments[3]] as any;
+    setUsers(u); setFunding(f); setWithdrawals(w); setActivity(a); setKyc(k); setConversations(chats); setEmailHistory(emails);
     if (p.success) { setMethods(p.methods || {}); setMethodSource(p.source || 'api'); }
     else { setMethods(null); setMethodSource('unavailable'); }
     setLoading(false);
