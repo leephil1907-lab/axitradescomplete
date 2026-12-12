@@ -302,23 +302,11 @@ export default function DashboardView({
     if (showToast) showToast(`Pending order #${id} cancelled.`, 'info');
   };
 
-  // Save Position SL/TP Modification
+  // Position changes must be acknowledged by the broker, never edited locally.
   const handleSavePositionEdit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingPosition || !setOpenPositions) return;
-
-    const newSl = editSl ? parseFloat(editSl) : undefined;
-    const newTp = editTp ? parseFloat(editTp) : undefined;
-
-    setOpenPositions(prev => prev.map(p => {
-      if (p.id === editingPosition.id) {
-        return { ...p, sl: newSl, tp: newTp };
-      }
-      return p;
-    }));
-
     setEditingPosition(null);
-    showToast(`Updated Stop Loss & Take Profit limits for position #${editingPosition.id}`, 'success');
+    if (showToast) showToast('Stop Loss / Take Profit changes are unavailable until a broker position service is connected.', 'error');
   };
 
   // Create Price Alert
