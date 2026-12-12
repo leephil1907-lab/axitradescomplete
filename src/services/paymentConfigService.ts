@@ -43,7 +43,7 @@ export const defaultBankSettings: BankSettingsConfig = {
 };
 export const defaultPaymentMethods: PaymentMethodItem[] = [
   {id:'card',name:'Card Payment',type:'card',currency:'USD',active:true,minDeposit:10,maxDeposit:100000,feePercent:0,processingTime:'Stripe confirmation',instructions:'Secure card payment processed by Stripe. Payment confirmation is required before the deposit can be reviewed by the platform.',iconName:'card'},
-  {id:'crypto',name:'Crypto Wallet',type:'crypto',currency:'USDC / BTC / USDT / ETH / BNB / SOL / XRP',active:true,minDeposit:10,maxDeposit:1000000,feePercent:0,processingTime:'Blockchain confirmation',instructions:'Select a supported cryptocurrency, copy the displayed receiving wallet address, and send the payment from your external wallet or exchange.',iconName:'crypto'},
+  {id:'crypto',name:'Crypto Wallet',type:'crypto',currency:'USDC / BTC / USDT / ETH / BNB / SOL / XRP',active:false,minDeposit:10,maxDeposit:1000000,feePercent:0,processingTime:'Blockchain confirmation',instructions:'Select a supported cryptocurrency, copy the displayed receiving wallet address, and send the payment from your external wallet or exchange.',iconName:'crypto'},
   {id:'skrill',name:'Skrill',type:'wallet',currency:'USD',active:false,minDeposit:10,maxDeposit:100000,feePercent:0,processingTime:'Provider confirmation',instructions:'Enable only after the live Skrill merchant account is configured.',iconName:'skrill'},
   {id:'neteller',name:'Neteller',type:'wallet',currency:'USD',active:false,minDeposit:10,maxDeposit:100000,feePercent:0,processingTime:'Provider confirmation',instructions:'Enable only after the live Neteller merchant account is configured.',iconName:'neteller'},
   {id:'paypal',name:'PayPal',type:'wallet',currency:'USD',active:false,minDeposit:10,maxDeposit:100000,feePercent:0,processingTime:'Provider confirmation',instructions:'Enable only after a live PayPal merchant integration is configured.',iconName:'paypal'}
@@ -114,7 +114,9 @@ function toServerMethods(config: CentralPaymentConfig) {
     paypal:{...(pick('paypal') || {}),enabled:Boolean(pick('paypal')?.active)},
     skrill:{...(pick('skrill') || {}),enabled:Boolean(pick('skrill')?.active)},
     neteller:{...(pick('neteller') || {}),enabled:Boolean(pick('neteller')?.active)},
-    crypto:walletRows
+    crypto:walletRows,
+    maintenanceMode:config.maintenanceMode || defaultMaintenanceMode,
+    requireKycForDeposit:config.requireKycForDeposit ?? true
   };
 }
 function fromServerMethods(raw: any): CentralPaymentConfig {
@@ -131,14 +133,15 @@ function fromServerMethods(raw: any): CentralPaymentConfig {
   const bankSettings = sanitizeBank({...bank,active:Boolean(bank.enabled)});
   const paymentMethods = defaultPaymentMethods.map(method => {
     const saved = methods[method.id] || {};
-    return {...method,active:method.type === 'card' ? method.active : Boolean(saved.enabled),...(saved.details || saved)};
+    const active = method.id === 'card' ? Boolean(methods.cardEnabled) : method.id === 'crypto' ? walletRows.some((wallet:any)=>wallet?.address && wallet?.network && wallet.enabled !== false) : Boolean(saved.enabled);
+    return {...method,active,...(saved.details || saved)};
   });
   const cryptoWallets = Object.keys(wallets).length ? wallets : {};
   return {
     updatedAt:Number(raw.updatedAt || Date.now()),cryptoWallets,bankSettings,
     paymentMethods:syncCryptoWalletPaymentMethods(cryptoWallets,paymentMethods),
-    autoApproveLimit:0,requireKycForDeposit:raw.requireKycForDeposit ?? true,
-    maintenanceMode:{...defaultMaintenanceMode,...(raw.maintenanceMode || {})}
+    autoApproveLimit:0,requireKycForDeposit:methods.requireKycForDeposit ?? true,
+    maintenanceMode:{...defaultMaintenanceMode,...(methods.maintenanceMode || {})}
   };
 }
 async function adminRequest(path:string,init:RequestInit = {}) {
