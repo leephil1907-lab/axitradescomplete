@@ -8,7 +8,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Upload, ShieldCheck, AlertCircle, FileText, CheckCircle2, User, MapPin, Calendar, CreditCard, Lock, ChevronDown, Check } from 'lucide-react';
 import CountrySelect from './CountrySelect';
-import FirebaseKYCUpload from './FirebaseKYCUpload';
+import FirebaseKYCUpload from './CustomerKYCUpload';
 
 interface IdentityVerificationModalProps {
   isOpen: boolean;
