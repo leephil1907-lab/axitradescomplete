@@ -261,7 +261,7 @@ describe('login + password recovery', () => {
     fireEvent.change(screen.getByPlaceholderText('Email address *'), { target: { value: 'a@b.com' } });
     fireEvent.change(screen.getByPlaceholderText('Password *'), { target: { value: '123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Login' }));
-    expect(screen.getByText('Password must be at least 6 characters.')).toBeTruthy();
+    expect(screen.getByText('Password must be at least 8 characters.')).toBeTruthy();
   });
 
   it('forgot-password modal validates and completes the request', async () => {
