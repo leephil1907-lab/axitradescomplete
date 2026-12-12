@@ -173,6 +173,19 @@ export function postgresOperationalRoutes(app: Express) {
     }
   });
 
+  app.delete('/api/kyc/files/:id', requireUser, async (req: any, res) => {
+    const db = getPool();
+    if (!db) return res.status(503).json({success:false,error:'Document storage is unavailable.'});
+    try {
+      const result = await db.query('DELETE FROM axi_kyc_files WHERE id=$1 AND user_id=$2 RETURNING id',[String(req.params.id),String(req.user?.uid || '')]);
+      if (!result.rowCount) return res.status(404).json({success:false,error:'Document not found for this account.'});
+      return res.json({success:true,deleted:true});
+    } catch (error) {
+      console.error('[Axi KYC] customer document cleanup failed:',error);
+      return res.status(503).json({success:false,error:'Document cleanup is unavailable.'});
+    }
+  });
+
   app.get('/api/kyc/files/:id', requireAdminForOperational, async (req, res) => {
     const db = getPool();
     if (!db) return res.status(503).json({ error:'Document storage is unavailable.' });
