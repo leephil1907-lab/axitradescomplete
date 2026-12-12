@@ -1,6 +1,4 @@
 import { useState, useCallback, useEffect } from 'react';
-import { auth } from '../firebase';
-import { signInWithEmailAndPassword, signInWithPopup, FacebookAuthProvider, signOut } from 'firebase/auth';
 
 export interface PostgresUser { id: string; email: string; displayName: string; kycStatus: string; createdAt: string; }
 
@@ -78,52 +76,13 @@ export function usePostgresData() {
     const result = await response.json().catch(() => ({}));
     if (response.ok) return refreshAccount();
 
-    // One-time compatibility bridge: authenticate an older Firebase account,
-    // exchange its verified identity for a revocable AXI session, and migrate
-    // the supplied password into the new server-side password hash.
-    if (response.status === 401) {
-      try {
-        const credential = await signInWithEmailAndPassword(auth, normalizedEmail, password);
-        const firebaseToken = await credential.user.getIdToken(true);
-        const migrated = await apiFetch(`${API_BASE}/auth/migrate-firebase`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${firebaseToken}` },
-          body: JSON.stringify({ email: normalizedEmail, password, provider: 'Firebase legacy migration' }),
-        });
-        const migratedResult = await migrated.json().catch(() => ({}));
-        if (!migrated.ok) throw new Error(migratedResult.error || 'Existing account migration failed.');
-        return await refreshAccount();
-      } catch (error: any) {
-        const code = String(error?.code || '');
-        if (/invalid-credential|wrong-password|user-not-found|invalid-email|missing-password/i.test(code)) {
-          throw new Error('Invalid email or password.');
-        }
-        if (error?.message && !/^Firebase:/.test(error.message)) throw error;
-        throw new Error('Invalid email or password.');
-      } finally {
-        try { await signOut(auth); } catch { /* legacy SDK session is not the AXI session */ }
-      }
-    }
     throw new Error(result.error || 'Unable to sign in. Please try again.');
   }, [refreshAccount]);
 
   const loginWithSocial = useCallback(async (provider: 'google' | 'facebook') => {
-    if (provider === 'google') {
-      window.location.assign('/api/auth/google/start');
-      return;
-    }
-    // Facebook remains available only as a verified legacy-provider bridge.
-    const credential = await signInWithPopup(auth, new FacebookAuthProvider());
-    const token = await credential.user.getIdToken(true);
-    const response = await apiFetch(`${API_BASE}/auth/migrate-firebase`, {
-      method: 'POST', headers: { Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ email: credential.user.email, provider: 'Facebook legacy migration' }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Facebook sign-in could not be completed.');
-    try { await signOut(auth); } catch { /* session is now server-managed */ }
-    return refreshAccount();
-  }, [refreshAccount]);
+    if (provider !== 'google') throw new Error('Only Google sign-in is currently configured for this Axi account service.');
+    window.location.assign('/api/auth/google/start');
+  }, []);
 
   const loginWithGoogle = useCallback(() => loginWithSocial('google'), [loginWithSocial]);
   const loginWithFacebook = useCallback(() => loginWithSocial('facebook'), [loginWithSocial]);
@@ -133,7 +92,6 @@ export function usePostgresData() {
       const response = await apiFetch(`${API_BASE}/auth/logout`, { method: 'POST' });
       if (!response.ok) throw new Error('The server did not confirm session revocation.');
     } catch (error) { console.error('Server logout failed:', error); throw error; }
-    try { await signOut(auth); } catch { /* ignore legacy Firebase client state */ }
     setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED');
     setOpenPositions([]); setClosedPositions([]); setTransactions([]); setPriceAlerts([]);
   }, []);
