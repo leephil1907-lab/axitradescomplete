@@ -114,7 +114,7 @@ export function postgresOperationalRoutes(app: Express) {
     const db = getPool();
     if (!db) return res.status(503).json({success:false,error:'Document storage is unavailable.'});
     try {
-      const result = await db.query('DELETE FROM axi_kyc_files f WHERE f.id=$1 AND f.user_id=$2 AND NOT EXISTS (SELECT 1 FROM axi_operational_records r WHERE r.record_type='kyc' AND r.user_id=$2 AND r.payload->'documents' @> jsonb_build_array(jsonb_build_object('fileId',$1::text))) RETURNING f.id',[String(req.params.id),String(req.user?.uid || '')]);
+      const result = await db.query(`DELETE FROM axi_kyc_files f WHERE f.id=$1 AND f.user_id=$2 AND NOT EXISTS (SELECT 1 FROM axi_operational_records r WHERE r.record_type='kyc' AND r.user_id=$2 AND r.payload->'documents' @> jsonb_build_array(jsonb_build_object('fileId',$1::text))) RETURNING f.id`,[String(req.params.id),String(req.user?.uid || '')]);
       if (!result.rowCount) return res.status(404).json({success:false,error:'Document not found for this account.'});
       return res.json({success:true,deleted:true});
     } catch (error) {
