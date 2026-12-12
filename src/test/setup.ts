@@ -21,6 +21,25 @@ class IntersectionObserverStub {
 
 window.scrollTo = (() => {}) as any;
 
+class WebSocketStub {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
+  readyState = WebSocketStub.OPEN;
+  onopen: ((event: any) => void) | null = null;
+  onmessage: ((event: any) => void) | null = null;
+  onerror: ((event: any) => void) | null = null;
+  onclose: ((event: any) => void) | null = null;
+  constructor(public url: string) {}
+  addEventListener() {}
+  removeEventListener() {}
+  send() {}
+  close() { this.readyState = WebSocketStub.CLOSED; }
+}
+vi.stubGlobal('WebSocket', WebSocketStub);
+
+
 if (!window.matchMedia) {
   window.matchMedia = ((query: string) => ({
     matches: false,
