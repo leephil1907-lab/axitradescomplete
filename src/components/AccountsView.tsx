@@ -558,8 +558,7 @@ export default function AccountsView({
     password: '',
     consentPrivacy: false,
     consentPromo: false,
-    authMethod: 'Pending server-side 2FA setup',
-    authCode: '',
+    authMethod: 'Not enabled during registration',
     title: '',
     firstName: '',
     middleName: '',
@@ -595,7 +594,6 @@ export default function AccountsView({
 
   const [showPassword, setShowPassword] = useState(false);
   const [showTradingPassword, setShowTradingPassword] = useState(false);
-  const authSetupCode = formData.authCode || '';
 
 
   // State to generate secure live credentials
@@ -699,15 +697,7 @@ export default function AccountsView({
 
       setWizardStep(4);
     } 
-    else if (wizardStep === 5) {
-      // Authenticator code setup verification
-      if (!formData.authCode || formData.authCode.length < 4) {
-        showToast('Please enter the 6-digit validation code from your authenticator application.', 'error');
-        return;
-      }
-      showToast('Authenticator code format accepted — two-factor activation completes after your account is verified.', 'success');
-      setWizardStep(6);
-    } 
+    else if (wizardStep === 5) { setWizardStep(6); } 
     else if (wizardStep === 6) {
       // Legal name
       if (!formData.title || !formData.firstName || !formData.lastName) {
@@ -1152,151 +1142,22 @@ export default function AccountsView({
               </motion.div>
             )}
 
-            {/* STEP 4: KEEP YOUR ACCOUNT SAFE (2FA ENTRY) */}
+            {/* STEP 4: ACCOUNT SECURITY INFORMATION */}
             {wizardStep === 4 && (
-              <motion.div
-                key="step-4"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="flex flex-col gap-6 text-left"
-              >
+              <motion.div key="step-4" initial={{opacity:0,x:20}} animate={{opacity:1,x:0}} exit={{opacity:0,x:-20}} className="flex flex-col gap-6 text-left">
                 <div className="text-center py-2 flex flex-col items-center">
                   <Lock className="w-12 h-12 text-[#E3000F] mb-2" />
-                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
-                    Keep Your Account Safe
-                  </h2>
-                  <p className="text-slate-400 text-xs font-semibold">Add another authentication method for securing raw capital funds.</p>
-                </div>
-
-                <div className="flex flex-col gap-3">
-                  <div
-                    onClick={() => {
-                      setFormData(prev => ({ ...prev, authMethod: 'Authenticator' }));
-                      setWizardStep(6);
-                    }}
-                    className="border border-slate-200 hover:border-[#E3000F] bg-white rounded-xl p-5 flex items-center justify-between cursor-pointer transition shadow-xs group"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="p-3 bg-red-50 text-[#E3000F] rounded-lg">
-                        <ShieldCheck className="w-6 h-6 stroke-[2]" />
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-xs font-black text-slate-800 uppercase tracking-wide group-hover:text-[#E3000F]">Google Authenticator or similar</span>
-                        <span className="text-[10px] text-slate-400 font-semibold mt-0.5">Highly secure software token synchronizer</span>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 stroke-[3]" />
-                  </div>
-
-                  <div
-                    onClick={() => {
-                      setFormData(prev => ({ ...prev, authMethod: 'SMS' }));
-                      setWizardStep(6);
-                    }}
-                    className="border border-slate-200 hover:border-slate-350 bg-white/65 rounded-xl p-5 flex items-center justify-between cursor-pointer transition shadow-xs group"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="p-3 bg-slate-100 text-slate-450 rounded-lg">
-                        <Mail className="w-6 h-6 stroke-[2]" />
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-xs font-black text-slate-500 uppercase tracking-wide">SMS Text Handshake</span>
-                        <span className="text-[10px] text-slate-400 font-semibold mt-0.5">Validate with custom carrier SMS code</span>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 stroke-[3]" />
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-slate-100 flex justify-between">
-                  <button
-                    onClick={() => setWizardStep(3)}
-                    className="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs px-5 py-3 rounded-xl uppercase transition cursor-pointer"
-                  >
-                    Back
-                  </button>
-                </div>
-              </motion.div>
-            )}
-
-            {/* STEP 5: SECURE YOUR ACCOUNT (2FA SETUP) */}
-            {wizardStep === 5 && (
-              <motion.div
-                key="step-5"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="flex flex-col gap-5 text-left"
-              >
-                <div>
-                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
-                    Secure Your Account
-                  </h2>
-                  <p className="text-slate-450 text-[11px] font-semibold mt-1 leading-relaxed">
-                    Manually enter the following code into your preferred authenticator app and then enter the provided one-time code below.
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">Account security</h2>
+                  <p className="text-slate-500 text-xs font-semibold mt-2 leading-relaxed">
+                    Your account will use server-managed sign-in sessions and email verification. Authenticator-based two-factor enrollment is not activated during this registration.
                   </p>
                 </div>
-
-                <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 flex flex-col gap-3">
-                  <div className="text-center font-mono font-bold text-xs tracking-wider text-slate-800 break-all select-all select-none">
-                    {authSetupCode}
-                  </div>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(authSetupCode);
-                      showToast('Security verification code copied to clipboard!', 'success');
-                    }}
-                    className="w-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-extrabold text-[10px] py-2.5 rounded-lg uppercase transition cursor-pointer shadow-xs"
-                  >
-                    Copy code
-                  </button>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+                  No authenticator code or SMS verification is being registered at this stage. Do not treat two-factor authentication as enabled.
                 </div>
-
-                <div className="text-center my-1">
-                  <span 
-                    onClick={() => showToast('Initializing secure QR scanner connection...', 'info')}
-                    className="text-xs font-black text-[#E3000F] underline cursor-pointer uppercase tracking-wide hover:text-red-700"
-                  >
-                    Scan QR code instead
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-1.5 font-bold text-xs border-t border-slate-100 pt-3">
-                  <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Enter your one-time code *</label>
-                  <input
-                    type="text"
-                    name="authCode"
-                    value={formData.authCode}
-                    onChange={handleInput}
-                    placeholder="e.g. 123456"
-                    maxLength={6}
-                    className="bg-slate-50 border-2 border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-sm text-center tracking-widest font-mono text-slate-800 focus:outline-none transition font-black shadow-inner"
-                  />
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-slate-100">
-                  <button
-                    onClick={() => setWizardStep(4)}
-                    className="flex-1 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-500 font-extrabold text-xs py-3.5 rounded-xl uppercase tracking-wider cursor-pointer"
-                  >
-                    Back
-                  </button>
-                  <button
-                    onClick={validateAndNext}
-                    className="flex-1 auth-primary font-black text-xs py-3.5 rounded-xl uppercase tracking-wider cursor-pointer shadow-sm flex items-center justify-center gap-1"
-                  >
-                    Continue <ArrowRight className="w-4 h-4 stroke-[3]" />
-                  </button>
-                </div>
-
-                <div className="text-center">
-                  <span 
-                    onClick={() => setWizardStep(4)}
-                    className="text-[11px] font-black text-slate-400 underline cursor-pointer uppercase tracking-wider hover:text-slate-600"
-                  >
-                    Try another method
-                  </span>
+                <div className="pt-2 border-t border-slate-100 flex justify-between">
+                  <button type="button" onClick={() => setWizardStep(3)} className="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs px-5 py-3 rounded-xl uppercase transition">Back</button>
+                  <button type="button" onClick={() => { setFormData(prev => ({...prev,authMethod:'Not enabled during registration'})); setWizardStep(6); }} className="auth-primary font-black text-xs px-6 py-3 rounded-xl uppercase">Continue <ArrowRight className="inline w-4 h-4 ml-1"/></button>
                 </div>
               </motion.div>
             )}
@@ -1375,7 +1236,7 @@ export default function AccountsView({
 
                 <div className="flex gap-3 pt-4 border-t border-slate-100">
                   <button
-                    onClick={() => setWizardStep(5)}
+                    onClick={() => setWizardStep(4)}
                     className="flex-1 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-500 font-extrabold text-xs py-3.5 rounded-xl uppercase tracking-wider cursor-pointer"
                   >
                     Back
