@@ -4,6 +4,7 @@ import path from 'node:path';
 import { getApps, initializeApp, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { verifyAdminSession } from './adminAuth';
+import { resolveCustomerSession } from './customerAuth';
 import type { Express, NextFunction, Request, Response } from 'express';
 
 const { Pool } = pg;
@@ -165,19 +166,28 @@ function firebaseAuth() {
 }
 
 async function requireUser(req: Request, res: Response, next: NextFunction) {
-  const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
+  try {
+    const session = await resolveCustomerSession(req);
+    if (session) {
+      (req as any).user = { uid: session.uid, email: session.email };
+      return next();
+    }
+  } catch (error) {
+    console.error('[Axi operational auth] session check failed:', error);
+    return res.status(503).json({ success: false, error: 'Account authentication is temporarily unavailable' });
+  }
+  const match = String(req.headers.authorization || '').match(/^Bearer\\s+(.+)$/i);
   if (!match) return res.status(401).json({ success: false, error: 'Authentication required' });
   const auth = firebaseAuth();
-  if (!auth) return res.status(503).json({ success: false, error: 'Server authentication is not configured' });
+  if (!auth) return res.status(503).json({ success: false, error: 'Legacy account migration is not configured' });
   try {
-    const decoded = await auth.verifyIdToken(match[1]);
+    const decoded = await auth.verifyIdToken(match[1], true);
     (req as any).user = { uid: decoded.uid, email: decoded.email || '' };
     return next();
   } catch {
     return res.status(401).json({ success: false, error: 'Invalid authentication token' });
   }
 }
-
 function asRecord(value: any) { return value && typeof value === 'object' ? value : {}; }
 function recordUser(req: Request, body: any) {
   const user = (req as any).user || {};
