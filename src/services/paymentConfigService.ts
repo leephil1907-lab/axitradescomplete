@@ -148,7 +148,7 @@ async function adminRequest(path:string,init:RequestInit = {}) {
   const headers = await authHeaders(init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : {});
   return fetch(path,{...init,credentials:'include',cache:'no-store',headers});
 }
-export function subscribePaymentConfig(onData:(config:CentralPaymentConfig,isLiveFirestore:boolean)=>void):()=>void {
+export function subscribePaymentConfig(onData:(config:CentralPaymentConfig,isLivePostgres:boolean)=>void):()=>void {
   let active = true;
   const refresh = async () => {
     try {
