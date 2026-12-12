@@ -95,7 +95,7 @@ export default function App() {
         return { data: [], source: 'unavailable', error: error.message || 'Unable to load records' };
       }
     };
-    const [u, f, w, a, p] = await Promise.all([
+    const [u, f, w, a, k, chats, emails, p] = await Promise.all([
       read('/api/users', 'users'),
       read('/api/admin/funding/pending', 'deposits'),
       read('/api/admin/withdrawals/pending', 'withdrawals'),
@@ -105,7 +105,6 @@ export default function App() {
       read('/api/admin/email-history', 'emails'),
       api('/api/admin/payment-methods', authToken).catch((error: any) => ({ success: false, error: error.message }))
     ]);
-    const [k, chats, emails, p] = [arguments[0], arguments[1], arguments[2], arguments[3]] as any;
     setUsers(u); setFunding(f); setWithdrawals(w); setActivity(a); setKyc(k); setConversations(chats); setEmailHistory(emails);
     if (p.success) { setMethods(p.methods || {}); setMethodSource(p.source || 'api'); }
     else { setMethods(null); setMethodSource('unavailable'); }
