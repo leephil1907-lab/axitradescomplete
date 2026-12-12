@@ -146,17 +146,11 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
 
 
   // 2FA Security State
-  const [is2FAEnabled, setIs2FAEnabled] = useState(() => localStorage.getItem('axi_2fa_enabled') === 'true');
+  const [is2FAEnabled, setIs2FAEnabled] = useState(false);
   const [is2FAWizardOpen, setIs2FAWizardOpen] = useState(false);
   const [totpCode, setTotpCode] = useState('');
   const [copiedSecret, setCopiedSecret] = useState(false);
-  const [recoveryCodes, setRecoveryCodes] = useState<string[]>(() => {
-    const saved = localStorage.getItem('axi_2fa_recovery_codes');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
-    }
-    return [];
-  });
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
 
   // Per-user random TOTP secret (RFC 6238). Each account gets its own key,
   // persisted under an email-scoped storage key so re-enabling always works.
@@ -580,59 +574,21 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
 
   const handleVerify2FA = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (totpCode.length < 6) {
-      showToast('Please enter a valid 6-digit authenticator code.', 'error');
-      return;
-    }
-    // Validate against the actual TOTP secret (Google Authenticator / Authy / 1Password).
-    const codeMatches = await verifyTotpCode(totpSecret, totpCode);
-    if (!codeMatches) {
-      showToast('That code does not match your secret key. Check your authenticator time sync and try again.', 'error');
-      return;
-    }
-
-    // Generate 8 single-use recovery codes
-    const generatedCodes = Array.from({ length: 8 }, () => 
-      Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase()
-    );
-
-    setRecoveryCodes(generatedCodes);
-    setIs2FAEnabled(true);
-    localStorage.setItem('axi_2fa_enabled', 'true');
-    localStorage.setItem('axi_2fa_recovery_codes', JSON.stringify(generatedCodes));
     setIs2FAWizardOpen(false);
     setTotpCode('');
-    showToast('Two-Factor Authentication (2FA) is now active on your Axi account!', 'success');
-
-    // Dispatch Telegram alert if enabled or trigger backend endpoint
-    fetch('/api/telegram/notify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'SECURITY_ALERT',
-        message: '🔒 Two-Factor Authentication (2FA) Google Authenticator TOTP was ENABLED on your Axi account.'
-      })
-    }).catch(() => {});
+    showToast('Server-side two-factor verification is not configured. Local-only authenticator codes cannot enable account protection.', 'error');
   };
 
   const handleDisable2FA = () => {
     setIs2FAEnabled(false);
     setRecoveryCodes([]);
-    localStorage.setItem('axi_2fa_enabled', 'false');
-    localStorage.setItem('axi_2fa_recovery_codes', JSON.stringify([]));
-    // Rotate the secret on disable so re-enabling uses a brand-new key.
-    try { localStorage.removeItem(totpStorageKey()); } catch (e) {}
-    setTotpSecret(randomBase32Secret(16));
-    showToast('Two-Factor Authentication disabled.', 'info');
-
-    fetch('/api/telegram/notify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'SECURITY_ALERT',
-        message: '⚠️ Two-Factor Authentication (2FA) was DISABLED on your Axi account.'
-      })
-    }).catch(() => {});
+    setIs2FAWizardOpen(false);
+    try {
+      localStorage.removeItem('axi_2fa_enabled');
+      localStorage.removeItem('axi_2fa_recovery_codes');
+      localStorage.removeItem(totpStorageKey());
+    } catch {}
+    showToast('Local-only two-factor settings cleared. Server-side 2FA is not active.', 'info');
   };
 
   const [profileName, setProfileName] = useState(user?.displayName || '');
@@ -1510,7 +1466,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                     </div>
                     <div>
                       <h3 className="text-base font-black text-slate-900 uppercase">Two-Factor Authentication (2FA)</h3>
-                      <p className="text-xs text-slate-500 font-semibold mt-0.5">Protect live trades and withdrawal authorizations using Google Authenticator or TOTP apps.</p>
+                      <p className="text-xs text-slate-500 font-semibold mt-0.5">Server-side authenticator enrollment is not yet configured. Local-only codes are not treated as account protection.</p>
                     </div>
                   </div>
 
@@ -1523,13 +1479,13 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div className="flex flex-col gap-1">
                       <span className="font-bold text-slate-800 text-sm">Enhance Account Security</span>
-                      <p className="text-xs text-slate-500 font-medium">Require a 6-digit TOTP token whenever you sign in or execute cashier requests.</p>
+                      <p className="text-xs text-slate-500 font-medium">Two-factor authentication remains disabled until server-side TOTP enrollment and login challenges are deployed.</p>
                     </div>
                     <button 
-                      onClick={() => setIs2FAWizardOpen(true)}
-                      className="bg-brand-red hover:bg-brand-red-hover text-white text-xs font-black px-5 py-2.5 rounded-lg uppercase tracking-wider transition shadow-sm cursor-pointer whitespace-nowrap"
+                      disabled
+                      className="bg-slate-300 text-slate-600 text-xs font-black px-5 py-2.5 rounded-lg uppercase tracking-wider cursor-not-allowed whitespace-nowrap"
                     >
-                      Setup 2FA Protection
+                      Not Available Yet
                     </button>
                   </div>
                 ) : (
