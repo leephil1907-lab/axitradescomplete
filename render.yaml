@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: axitrades
+    name: axitradescomplete
     runtime: docker
     plan: pro
     dockerfilePath: ./Dockerfile
@@ -32,9 +32,7 @@ services:
       - key: ADMIN_CONSOLE_ORIGINS
         sync: false
       - key: DATABASE_URL
-        fromDatabase:
-          name: axitrades-db
-          property: connectionString
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: RESEND_FROM_EMAIL
@@ -53,10 +51,3 @@ services:
         sync: false
       - key: TELEGRAM_CHAT_ID
         sync: false
-
-databases:
-  - name: axitrades-db
-    databaseName: axitrades
-    user: axitrades_user
-    plan: starter
-    postgresMajorVersion: 16
