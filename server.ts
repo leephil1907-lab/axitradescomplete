@@ -8,10 +8,9 @@ import { GoogleGenAI } from '@google/genai';
 import Stripe from 'stripe';
 import nodemailer from 'nodemailer';
 import { sendAxiEmail } from './emailService';
-import { sendRegistrationEmails, sendPasswordResetEmail, accountEmailConfigured, resendVerificationEmail } from './server/emailService';
 import { hasPostgres, checkPostgres, initPostgres, dbUsers, dbFindUser, dbUpsertUser, dbUpdateUser, dbAdjustBalance, dbBalanceLedger, audit, dbAuditLogs, dbPaymentMethods, dbSavePaymentMethods, dbCreateFunding } from './server/postgres';
 import YahooFinanceRaw from 'yahoo-finance2';
-import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured, verifyBearer, verifyAdminSession } from './server/adminAuth';
+import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured, verifyAdminSession } from './server/adminAuth';
 import { registerCustomerAuthRoutes, initCustomerAuth, isCustomerAuthReady } from './server/customerAuth';
 import { initControlPlane, registerControlPlane } from './server/controlPlane';
 import { initFundingControlPlane, registerFundingControlPlane } from './server/fundingControlPlane';
@@ -2141,7 +2140,6 @@ app.post('/api/users/register', requireAuth, async (req, res) => {
   // Emails must NEVER take down registration: always guard the async call. When
   // Firebase Admin / Resend are not configured (or fail), the account is still
   // registered and the client receives a success response.
-  sendRegistrationEmails(userData).catch((error) => console.warn('[Axi registration email] non-fatal:', error?.message || error));
   res.json({ success: true, user: userData, totalUsers: appUsersStore.length });
 });
 
@@ -2526,25 +2524,13 @@ app.get('/api/orders', requireAdmin, (req, res) => {
   res.json({ success: true, orders: appOrdersStore });
 });
 
-app.post('/api/orders', async (req, res) => {
-  // The AXI-Trader reference backend also has no broker execution adapter.
-  // Until a real broker adapter, account mapping, risk checks and signed
-  // execution acknowledgements are deployed, this endpoint must never create
-  // a local fill or label a request as an executed live order.
-  try {
-    const decoded = await verifyBearer(req);
-    if (!decoded) return res.status(401).json({ success: false, code: 'AUTHENTICATION_REQUIRED', error: 'Authentication is required to submit an order.' });
-  } catch {
-    return res.status(503).json({ success: false, code: 'AUTHENTICATION_UNAVAILABLE', error: 'Server authentication is unavailable.' });
-  }
+app.post('/api/orders', requireAuth, async (_req, res) => {
   return res.status(503).json({
-    success: false,
-    accepted: false,
-    executionEnabled: false,
+    success: false, accepted: false, executionEnabled: false,
     code: 'BROKER_ADAPTER_UNAVAILABLE',
     error: 'Order execution is unavailable because no broker execution adapter is connected. No order was created and no balance was changed.'
   });
-});
+}
 
 
 // In-memory SMTP Configuration (Initialized with Google SMTP defaults and env vars)
