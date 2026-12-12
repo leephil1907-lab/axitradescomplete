@@ -163,19 +163,19 @@ export function subscribePaymentConfig(onData:(config:CentralPaymentConfig,isLiv
 export function subscribeSystemConfigWallets(onData:(wallets:Record<string,CryptoWalletConfig>,isLive:boolean)=>void):()=>void {
   return subscribePaymentConfig((config,isLive) => onData(config.cryptoWallets,isLive));
 }
-export async function updateSystemConfigWallets(wallets:Record<string,CryptoWalletConfig>):Promise<{success:boolean;firestoreSynced:boolean;message:string}> {
+export async function updateSystemConfigWallets(wallets:Record<string,CryptoWalletConfig>):Promise<{success:boolean;postgresSynced:boolean;message:string}> {
   const current = getLocalPaymentConfig();
   return updateCentralPaymentConfig({...current,cryptoWallets:wallets,paymentMethods:syncCryptoWalletPaymentMethods(wallets,current.paymentMethods)});
 }
-export async function updateCentralPaymentConfig(config:CentralPaymentConfig):Promise<{success:boolean;firestoreSynced:boolean;message:string}> {
+export async function updateCentralPaymentConfig(config:CentralPaymentConfig):Promise<{success:boolean;postgresSynced:boolean;message:string}> {
   const normalized = {...config,paymentMethods:syncCryptoWalletPaymentMethods(config.cryptoWallets || {},config.paymentMethods || []),updatedAt:Date.now(),autoApproveLimit:0};
   try {
     const response = await adminRequest('/api/admin/payment-methods',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({methods:toServerMethods(normalized)})});
     const result = await response.json().catch(()=>({}));
     if (!response.ok || result.source !== 'postgres') throw new Error(result.error || 'Payment settings were not committed to PostgreSQL.');
     saveLocalPaymentConfig(normalized);
-    return {success:true,firestoreSynced:true,message:'Payment configuration saved to PostgreSQL.'};
+    return {success:true,postgresSynced:true,message:'Payment configuration saved to PostgreSQL.'};
   } catch (error:any) {
-    return {success:false,firestoreSynced:false,message:error?.message || 'Payment configuration could not be saved.'};
+    return {success:false,postgresSynced:false,message:error?.message || 'Payment configuration could not be saved.'};
   }
 }
