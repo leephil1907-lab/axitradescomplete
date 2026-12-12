@@ -321,6 +321,7 @@ async function updateKycStatus(req: Request, res: Response, status: string) {
   const db = getPool();
   const verdict: 'approved' | 'rejected' = status === 'Approved' ? 'approved' : 'rejected';
   if (!db) {
+    if (process.env.NODE_ENV === 'production') return res.status(503).json({success:false,error:'KYC database is unavailable. No review status was changed.'});
     const existing = kycFileRows().find((k) => String(k.id) === String(id));
     if (!existing) return res.status(404).json({ success: false, error: 'KYC submission not found' });
     const updated = kycFileWriteOne(id, { status, ...(status === 'Rejected' ? { rejectedReason: String(req.body?.reason || '') } : {}) });
@@ -343,7 +344,8 @@ async function updateKycStatus(req: Request, res: Response, status: string) {
     });
     return res.json({ success: true, submission: rows[0], status, source: 'postgres' });
   } catch (error) {
-    console.error('Postgres KYC status update failed; using file fallback:', error);
+    console.error('Postgres KYC status update failed:', error);
+    if (process.env.NODE_ENV === 'production') return res.status(503).json({success:false,error:'KYC review status could not be committed to PostgreSQL. No status was changed.'});
     const existing = kycFileRows().find((k) => String(k.id) === String(id));
     if (!existing) return res.status(404).json({ success: false, error: 'KYC submission not found' });
     const updated = kycFileWriteOne(id, { status, ...(status === 'Rejected' ? { rejectedReason: String(req.body?.reason || '') } : {}) });
