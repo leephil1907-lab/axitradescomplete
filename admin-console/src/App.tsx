@@ -93,8 +93,8 @@ export default function App() {
       api('/api/admin/payment-methods', authToken).catch((error: any) => ({ success: false, error: error.message }))
     ]);
     setUsers(u); setFunding(f); setWithdrawals(w); setActivity(a);
-    if (p.success) { setMethods(p.methods || {}); setMethodSource(p.source || 'api'); }
-    else { setMethods(null); setMethodSource('unavailable'); }
+    if (p.success && p.source === 'postgres') { setMethods(p.methods || {}); setMethodSource('postgres'); }
+    else { setMethods(null); setMethodSource(p.source || 'unavailable'); }
     setLoading(false);
   }, [token]);
 
@@ -244,7 +244,7 @@ export default function App() {
 
         {active === 'payments' && <section className="content">
           <div className="page-intro"><div><h2>Payment configuration</h2><p>Read-only view of configured destinations. Editing is withheld until persistent storage is confirmed.</p></div><span className={methodSource==='postgres'?'source-good':'source-warn'}>{methodSource}</span></div>
-          {methods ? <pre className="json-panel">{JSON.stringify(methods,null,2)}</pre> : <div className="empty-panel">Payment configuration is unavailable from the backend.</div>}
+          {methods ? <pre className="json-panel">{JSON.stringify(methods,null,2)}</pre> : <div className="empty-panel">{methodSource === 'file' ? 'Payment configuration is stored in fallback file storage, not PostgreSQL. It is hidden here and cannot be treated as authoritative.' : 'Payment configuration is unavailable from persistent storage.'}</div>}
         </section>}
 
         <footer className="footer-note"><LockKeyhole size={14}/> Privileged operations are validated by the AXI backend. Every balance or account-control change requires a separate administrator action.</footer>
