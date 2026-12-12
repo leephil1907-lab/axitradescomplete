@@ -39,9 +39,22 @@ const DOCUMENTS: Record<DocumentKey, {
         'Depending on the applicable privacy law, we may process information because it is necessary to perform a contract or take steps requested before entering a contract; to comply with a legal obligation; for legitimate interests such as service security, fraud prevention and administration where those interests are not overridden by your rights; or because you have given consent.',
         'Where we rely on consent, you may withdraw it at any time. Withdrawal does not affect processing that took place before withdrawal or processing supported by another lawful basis.'
       ]},
-      { heading: '5. Google and other sign-in providers', paragraphs: [
-        'If you choose a third-party sign-in option, the provider may share information needed to authenticate you and connect the sign-in to your AXI Trades account. For Google Sign-In, this may include basic profile information and email address according to the consent screen and permissions presented.',
-        'We do not receive your Google password through Google Sign-In. Your use of the third-party provider is also governed by that provider’s privacy terms.'
+      { heading: '5. Google Sign-In: data accessed and collected', paragraphs: [
+        'When you select “Log In with Google”, AXI Trades uses Google Sign-In through Firebase Authentication to verify your identity and let you access or create an AXI Trades account. The Google sign-in flow requests only the basic identity information needed for authentication (the OpenID Connect identity, email and basic profile scopes). We do not request access to your Gmail messages, Google Drive files, Google Calendar, contacts, or other Google services as part of this sign-in feature.',
+        'Depending on the Google account and the information Google makes available through the sign-in response, AXI Trades receives your Google account email address, name or display name, and a unique account identifier. Firebase Authentication also provides an authentication credential and a signed Firebase ID token that represents the authenticated session. We do not receive or store your Google account password.',
+        'We use this information only to verify that you control the Google account, create or locate the corresponding AXI Trades user account, associate the Google identity with that account, populate basic account identity fields, maintain your signed-in session, and protect the account against unauthorized access. We do not use Google user data to build advertising profiles, sell it, or use it for unrelated advertising.'
+      ], bullets: [
+        'Access: information is received when you actively choose Google sign-in and approve the Google authentication flow.',
+        'Use: the email address, display name and provider identifier are used for account registration, login, account matching, customer support and security.',
+        'Session processing: the Firebase ID token is sent to the AXI Trades server when account endpoints require authentication so the server can validate the session and return the corresponding AXI Trades account information.',
+        'Storage: the AXI Trades browser application stores the session token in browser local storage to maintain the signed-in session. Firebase Authentication also manages the authentication session. AXI Trades account identity information may be stored in its account database for account administration and service delivery.',
+        'Sharing: authentication data is processed by Google and Firebase Authentication to provide the sign-in service. The resulting authenticated identity and ID token are made available to AXI Trades systems for account authentication and administration. We do not sell Google user data or disclose it to advertisers. Access by infrastructure providers is limited to providing, securing and maintaining the service.',
+        'Retention and deletion: account identity information is retained while the AXI Trades account remains active and for any additional period required for security, dispute handling, financial recordkeeping or legal obligations. You may request account closure and deletion of eligible personal information by contacting support@axitrades.com. Some records may need to be retained where law requires it. Signing out ends the active session but does not by itself delete the AXI Trades account or legally required records.'
+      ]},
+      { heading: '6. Google user data safeguards and limited use', paragraphs: [
+        'AXI Trades use and transfer of information received from Google APIs or Google Sign-In is limited to providing and improving the user-facing sign-in and account functionality described in this policy, maintaining security, and meeting applicable legal requirements. We do not transfer Google user data to third parties for their own advertising, sell Google user data, or use it to determine creditworthiness or for unrelated purposes.',
+        'Human access to Google user data is restricted to authorized personnel where access is necessary for account support, security investigations, or compliance, and is subject to confidentiality and access controls. We do not permit use of Google user data for purposes unrelated to the sign-in feature without first providing the required notice and obtaining any required consent.',
+        'If you want to review, correct or request deletion of information associated with your AXI Trades account, contact support@axitrades.com. We may need to verify your identity before acting on a request.'
       ]},
       { heading: '6. Cookies and similar technologies', paragraphs: [
         'We may use essential cookies and similar technologies to maintain sessions, remember preferences, protect accounts and support core website functions. With appropriate notice and consent where required, we may also use analytics or measurement technologies.',
@@ -173,7 +186,7 @@ interface LegalProps {
 
 export default function LegalView({ showToast }: LegalProps) {
   const [activeDoc, setActiveDoc] = useState<DocumentKey>(() =>
-    window.location.hash === '#privacy-policy' ? 'privacy' : 'terms'
+    window.location.hash.startsWith('#privacy-polic') ? 'privacy' : 'terms'
   );
 
   useEffect(() => {
