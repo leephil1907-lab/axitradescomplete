@@ -632,9 +632,9 @@ const FINNHUB_MAPPING: Record<string, string> = {
 };
 
 let lastFinnhubFetchTime = 0;
-let lastForexFetchTime = 0;
+let lastFinnhubFetchIndex = 0;
 let lastYahooFetchIndex = 0;
-let activeMarketProviders: string[] = ['Binance Spot API', 'Interbank FX Exchange', 'Global Commodities & Equities'];
+let activeMarketProviders: string[] = [];
 
 async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
   try {
@@ -648,7 +648,8 @@ async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
     if (res.ok) {
       const data: any = await res.json();
       const meta = data?.chart?.result?.[0]?.meta;
-      if (meta && typeof meta.regularMarketPrice === 'number' && meta.regularMarketPrice > 0) {
+      const providerTimestamp = Number(meta?.regularMarketTime || 0) * 1000;
+      if (meta && typeof meta.regularMarketPrice === 'number' && meta.regularMarketPrice > 0 && providerTimestamp > 0 && Date.now() - providerTimestamp <= 30000) {
         const price = meta.regularMarketPrice;
         const prevClose = meta.chartPreviousClose || meta.previousClose || price;
         const change = prevClose > 0 ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : 0;
@@ -656,10 +657,10 @@ async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
         if (LIVE_MARKETS[internalSymbol]) {
           LIVE_MARKETS[internalSymbol].price = price;
           LIVE_MARKETS[internalSymbol].change = change;
-          LIVE_MARKETS[internalSymbol].lastUpdated = Date.now();
+          LIVE_MARKETS[internalSymbol].lastUpdated = providerTimestamp;
           LIVE_MARKETS[internalSymbol].stale = false;
           LIVE_MARKETS[internalSymbol].status = 'live';
-          LIVE_MARKETS[internalSymbol].source = 'Global Market Exchanges';
+          LIVE_MARKETS[internalSymbol].source = 'Yahoo Finance market quote';
         }
       }
     }
@@ -707,9 +708,11 @@ async function updateLiveMarkets() {
             const change = open24 > 0 ? Number((((price - open24) / open24) * 100).toFixed(2)) : 0;
             LIVE_MARKETS[sym].price = price;
             LIVE_MARKETS[sym].change = change;
-            LIVE_MARKETS[sym].bidDiff = - (price * 0.0001);
-            LIVE_MARKETS[sym].askDiff = (price * 0.0001);
-            LIVE_MARKETS[sym].spread = Number((price * 0.0002).toFixed(4));
+            const bid = Number(t.b?.[0] || 0);
+            const ask = Number(t.a?.[0] || 0);
+            LIVE_MARKETS[sym].bidDiff = bid > 0 ? bid - price : 0;
+            LIVE_MARKETS[sym].askDiff = ask > 0 ? ask - price : 0;
+            LIVE_MARKETS[sym].spread = bid > 0 && ask > bid ? ask - bid : 0;
             LIVE_MARKETS[sym].lastUpdated = now;
             LIVE_MARKETS[sym].stale = false;
             LIVE_MARKETS[sym].status = 'live';
@@ -742,9 +745,9 @@ async function updateLiveMarkets() {
           const price = parseFloat(cbData?.data?.amount || '0');
           if (!isNaN(price) && price > 0) {
             LIVE_MARKETS[internalSym].price = price;
-            LIVE_MARKETS[internalSym].bidDiff = - (price * 0.0001);
-            LIVE_MARKETS[internalSym].askDiff = (price * 0.0001);
-            LIVE_MARKETS[internalSym].spread = Number((price * 0.0002).toFixed(4));
+            LIVE_MARKETS[internalSym].bidDiff = 0;
+            LIVE_MARKETS[internalSym].askDiff = 0;
+            LIVE_MARKETS[internalSym].spread = 0;
             LIVE_MARKETS[internalSym].lastUpdated = now;
             LIVE_MARKETS[internalSym].stale = false;
             LIVE_MARKETS[internalSym].status = 'live';
@@ -759,93 +762,9 @@ async function updateLiveMarkets() {
     activeMarketProviders.push('Kraken Live Spot');
   }
 
-  // 2. Fetch Live Interbank Forex Rates from open.er-api.com (zero auth required, 100% real live global exchange rates)
-  if (now - lastForexFetchTime > 4000) {
-    lastForexFetchTime = now;
-    try {
-      const fxRes = await fetch('https://open.er-api.com/v6/latest/USD', {
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-        signal: AbortSignal.timeout(3500)
-      });
-      if (fxRes.ok) {
-        const fxData: any = await fxRes.json();
-        const rates = fxData?.rates;
-        if (rates) {
-          const eurusd = rates.EUR ? 1 / rates.EUR : null;
-          const gbpusd = rates.GBP ? 1 / rates.GBP : null;
-          const usdjpy = rates.JPY ? rates.JPY : null;
-          const audusd = rates.AUD ? 1 / rates.AUD : null;
-          const usdcad = rates.CAD ? rates.CAD : null;
-          const usdchf = rates.CHF ? rates.CHF : null;
-          const nzdusd = rates.NZD ? 1 / rates.NZD : null;
+  // FX instruments remain unavailable until a timestamped quote provider is configured.
 
-          if (eurusd && LIVE_MARKETS['EURUSD']) {
-            LIVE_MARKETS['EURUSD'].price = Number(eurusd.toFixed(5));
-            LIVE_MARKETS['EURUSD'].lastUpdated = now;
-            LIVE_MARKETS['EURUSD'].status = 'live';
-            LIVE_MARKETS['EURUSD'].source = 'Interbank FX Exchange';
-          }
-          if (gbpusd && LIVE_MARKETS['GBPUSD']) {
-            LIVE_MARKETS['GBPUSD'].price = Number(gbpusd.toFixed(5));
-            LIVE_MARKETS['GBPUSD'].lastUpdated = now;
-            LIVE_MARKETS['GBPUSD'].status = 'live';
-            LIVE_MARKETS['GBPUSD'].source = 'Interbank FX Exchange';
-          }
-          if (usdjpy && LIVE_MARKETS['USDJPY']) {
-            LIVE_MARKETS['USDJPY'].price = Number(usdjpy.toFixed(3));
-            LIVE_MARKETS['USDJPY'].lastUpdated = now;
-            LIVE_MARKETS['USDJPY'].status = 'live';
-            LIVE_MARKETS['USDJPY'].source = 'Interbank FX Exchange';
-          }
-          if (audusd && LIVE_MARKETS['AUDUSD']) {
-            LIVE_MARKETS['AUDUSD'].price = Number(audusd.toFixed(5));
-            LIVE_MARKETS['AUDUSD'].lastUpdated = now;
-            LIVE_MARKETS['AUDUSD'].status = 'live';
-            LIVE_MARKETS['AUDUSD'].source = 'Interbank FX Exchange';
-          }
-          if (usdcad && LIVE_MARKETS['USDCAD']) {
-            LIVE_MARKETS['USDCAD'].price = Number(usdcad.toFixed(5));
-            LIVE_MARKETS['USDCAD'].lastUpdated = now;
-            LIVE_MARKETS['USDCAD'].status = 'live';
-            LIVE_MARKETS['USDCAD'].source = 'Interbank FX Exchange';
-          }
-          if (usdchf && LIVE_MARKETS['USDCHF']) {
-            LIVE_MARKETS['USDCHF'].price = Number(usdchf.toFixed(5));
-            LIVE_MARKETS['USDCHF'].lastUpdated = now;
-            LIVE_MARKETS['USDCHF'].status = 'live';
-            LIVE_MARKETS['USDCHF'].source = 'Interbank FX Exchange';
-          }
-          if (nzdusd && LIVE_MARKETS['NZDUSD']) {
-            LIVE_MARKETS['NZDUSD'].price = Number(nzdusd.toFixed(5));
-            LIVE_MARKETS['NZDUSD'].lastUpdated = now;
-            LIVE_MARKETS['NZDUSD'].status = 'live';
-            LIVE_MARKETS['NZDUSD'].source = 'Interbank FX Exchange';
-          }
-          if (rates.EUR && rates.GBP && LIVE_MARKETS['EURGBP']) {
-            LIVE_MARKETS['EURGBP'].price = Number((rates.GBP / rates.EUR).toFixed(5));
-            LIVE_MARKETS['EURGBP'].lastUpdated = now;
-            LIVE_MARKETS['EURGBP'].status = 'live';
-          }
-          if (rates.EUR && rates.JPY && LIVE_MARKETS['EURJPY']) {
-            LIVE_MARKETS['EURJPY'].price = Number((rates.JPY / rates.EUR).toFixed(3));
-            LIVE_MARKETS['EURJPY'].lastUpdated = now;
-            LIVE_MARKETS['EURJPY'].status = 'live';
-          }
-          if (rates.GBP && rates.JPY && LIVE_MARKETS['GBPJPY']) {
-            LIVE_MARKETS['GBPJPY'].price = Number((rates.JPY / rates.GBP).toFixed(3));
-            LIVE_MARKETS['GBPJPY'].lastUpdated = now;
-            LIVE_MARKETS['GBPJPY'].status = 'live';
-          }
-
-          if (!activeMarketProviders.includes('Interbank FX Exchange')) {
-            activeMarketProviders.push('Interbank FX Exchange');
-          }
-        }
-      }
-    } catch (err) {}
-  }
-
-  // 3. Cycle and fetch Commodities (Gold, Silver, Oil), Indices, and Equities in concurrent batches
+  // 2. Cycle and fetch Commodities (Gold, Silver, Oil), Indices, and Equities in concurrent batches
   try {
     const yfEntries = Object.entries(YAHOO_CHART_SYMBOLS);
     const batchSize = 6;
@@ -861,7 +780,9 @@ async function updateLiveMarkets() {
   if (finnhubKey && now - lastFinnhubFetchTime > 5000) {
     lastFinnhubFetchTime = now;
     try {
-      const symbolsToFetch = Object.keys(FINNHUB_MAPPING).slice(0, 5);
+      const mappedSymbols = Object.keys(FINNHUB_MAPPING);
+      const symbolsToFetch = mappedSymbols.slice(lastFinnhubFetchIndex, lastFinnhubFetchIndex + 5);
+      lastFinnhubFetchIndex = (lastFinnhubFetchIndex + 5) % mappedSymbols.length;
       for (const sym of symbolsToFetch) {
         const targetQuery = FINNHUB_MAPPING[sym];
         try {
@@ -870,10 +791,11 @@ async function updateLiveMarkets() {
           });
           if (res.ok) {
             const data: any = await res.json();
-            if (data && typeof data.c === 'number' && data.c > 0 && LIVE_MARKETS[sym]) {
-              LIVE_MARKETS[sym].price = Number(data.c.toFixed(2));
+            const providerTimestamp = Number(data?.t || 0) * 1000;
+            if (data && typeof data.c === 'number' && data.c > 0 && LIVE_MARKETS[sym] && providerTimestamp > 0 && now - providerTimestamp <= 30000) {
+              LIVE_MARKETS[sym].price = Number(data.c.toFixed(5));
               LIVE_MARKETS[sym].change = Number((data.dp || 0).toFixed(2));
-              LIVE_MARKETS[sym].lastUpdated = now;
+              LIVE_MARKETS[sym].lastUpdated = providerTimestamp;
               LIVE_MARKETS[sym].stale = false;
               LIVE_MARKETS[sym].status = 'live';
               LIVE_MARKETS[sym].source = 'Finnhub API';
@@ -881,7 +803,7 @@ async function updateLiveMarkets() {
           }
         } catch (e) {}
       }
-      if (!activeMarketProviders.includes('Finnhub API')) {
+      if (symbolsToFetch.some(sym => LIVE_MARKETS[sym]?.status === 'live' && LIVE_MARKETS[sym]?.source === 'Finnhub API') && !activeMarketProviders.includes('Finnhub API')) {
         activeMarketProviders.push('Finnhub API');
       }
     } catch (e) {}
@@ -919,13 +841,14 @@ app.get('/api/markets/quotes', async (req, res) => {
       console.warn('Serverless market fetch warning:', e);
     }
   }
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.json(LIVE_MARKETS);
 });
 
 // Endpoint for market data provider status
 app.get('/api/markets/status', (req, res) => {
   res.json({
-    status: 'online',
+    status: SUPPORTED_SYMBOLS.some(symbol => LIVE_MARKETS[symbol]?.status === 'live' && !LIVE_MARKETS[symbol]?.stale) ? 'online' : 'unavailable',
     activeProviders: Array.from(new Set(activeMarketProviders)),
     finnhubConfigured: Boolean(process.env.FINNHUB_API_KEY),
     alphaVantageConfigured: Boolean(process.env.ALPHA_VANTAGE_API_KEY),
