@@ -45,7 +45,7 @@ export function adminLoginConfigured() {
   return Boolean(allowedAdminEmails().length && ADMIN_PASSWORD_HASH && ADMIN_PASSWORD_SALT && ADMIN_SESSION_SECRET);
 }
 export async function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  const match = String(req.headers.authorization || '').match(/^Bearer\\s+(.+)$/i);
+  const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
   const session = verifyAdminSession(match?.[1] || '');
   if (!session) return res.status(401).json({ error: 'Administrator authentication required' });
   (req as any).adminEmail = session.email;
