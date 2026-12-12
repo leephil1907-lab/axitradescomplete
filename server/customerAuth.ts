@@ -68,7 +68,7 @@ function decodeToken(token: string) {
   } catch { return null; }
 }
 export async function resolveCustomerSession(req: Request) {
-  const bearer = String(req.headers.authorization || '').match(/^Bearer\\s+(.+)$/i)?.[1] || '';
+  const bearer = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1] || '';
   const token = cookieValue(req, COOKIE) || bearer;
   if (!token) return null;
   const decoded = decodeToken(token);
@@ -210,7 +210,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     const firstName = typeof body.firstName === 'string' ? body.firstName.trim().slice(0, 100) : '';
     const lastName = typeof body.lastName === 'string' ? body.lastName.trim().slice(0, 100) : '';
     const country = typeof body.country === 'string' ? body.country.trim().slice(0, 100) : '';
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email) || !password || password.length < 8 || password.length > 128 || !firstName || !lastName || !country) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || !password || password.length < 8 || password.length > 128 || !firstName || !lastName || !country) {
       return res.status(400).json({ error: 'Enter a valid email, password, first name, last name and country.' });
     }
     const db = getPool()!;
@@ -513,7 +513,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
   app.post('/api/auth/password-reset/request', async (req, res) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const generic = {ok:true,message:'If an account exists for this email, a reset code has been sent.'};
-    if (!rateLimit('password-reset:' + clientIp(req),5,60*60_000) || !schemaReady || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) return res.json(generic);
+    if (!rateLimit('password-reset:' + clientIp(req),5,60*60_000) || !schemaReady || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return res.json(generic);
     const db = getPool()!;
     const found = await db.query('SELECT id,email,name FROM axi_users WHERE email=$1 LIMIT 1',[email]);
     const user = found.rows[0];
