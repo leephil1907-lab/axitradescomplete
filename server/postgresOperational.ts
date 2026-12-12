@@ -90,31 +90,6 @@ async function telegramNotifyOperational(kind: string, fields: Record<string, st
   } catch (error: any) { console.warn('Telegram KYC alert error:', error?.message); }
 }
 
-async function applyUserVerification(userId: string, userEmail: string, verdict: 'pending' | 'approved' | 'rejected') {
-  const db = getPool();
-  const state = verdict === 'approved' ? { verificationStatus: 'Approved', kycStatus: 'VERIFIED', status: 'Approved' }
-    : verdict === 'rejected' ? { verificationStatus: 'Flagged', kycStatus: 'REJECTED', status: 'Pending' }
-    : { verificationStatus: 'Pending', kycStatus: 'PENDING', status: 'Pending' };
-  const id = String(userId || '').trim();
-  const email = String(userEmail || '').trim().toLowerCase();
-  if (db && (id || email)) {
-    try {
-      const where = id && email ? '(id=$1 OR LOWER(email)=LOWER($2))' : id ? 'id=$1' : 'LOWER(email)=LOWER($1)';
-      const params = id && email ? [id, email] : [id || email];
-      await db.query('UPDATE axi_users SET verification_status=$' + (params.length + 1) + ', kyc_status=$' + (params.length + 2) + ', status=$' + (params.length + 3) + ', updated_at=NOW() WHERE ' + where, [...params, state.verificationStatus, state.kycStatus, state.status]);
-      return;
-    } catch (error: any) { console.warn('Postgres user verification sync failed; using file fallback:', error?.message); }
-  }
-  try {
-    const users = readDataFile<any[]>('users.json', []);
-    let changed = false;
-    for (const u of users) {
-      const matches = (id && String(u.id || '') === id) || (email && String(u.email || '').toLowerCase() === email);
-      if (matches) { u.verificationStatus = state.verificationStatus; u.kycStatus = state.kycStatus; u.status = state.status; changed = true; }
-    }
-    if (changed) writeDataFile('users.json', users);
-  } catch (error: any) { console.warn('File user verification sync failed:', error?.message); }
-}
 
 function kycFileRows() {
   const records = readDataFile<any[]>('kyc.json', []);
@@ -262,31 +237,28 @@ export function postgresOperationalRoutes(app: Express) {
 
   app.get('/api/kyc/list', requireAdminForOperational, async (_req, res) => {
     const db = getPool();
-    if (!db) return res.json({ success: true, submissions: kycFileRows(), source: 'file' });
+    if (!db) return res.status(503).json({success:false,error:'KYC database is unavailable.'});
     try {
-      const { rows } = await db.query("SELECT id,user_id,user_email,status,payload,created_at,updated_at FROM axi_operational_records WHERE record_type='kyc' ORDER BY created_at DESC");
-      return res.json({ success: true, submissions: rows.map((r) => ({ ...r.payload, id: r.id, userId: r.user_id, userEmail: r.user_email, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at })), source: 'postgres' });
+      const {rows} = await db.query("SELECT id,user_id,user_email,status,payload,created_at,updated_at FROM axi_operational_records WHERE record_type='kyc' ORDER BY created_at DESC");
+      return res.set('Cache-Control','no-store').json({success:true,submissions:rows.map(r=>({...r.payload,id:r.id,userId:r.user_id,userEmail:r.user_email,status:r.status,createdAt:r.created_at,updatedAt:r.updated_at})),source:'postgres'});
     } catch (error) {
-      console.error('Postgres KYC read failed; using file fallback:', error);
-      return res.json({ success: true, submissions: kycFileRows(), source: 'file' });
+      console.error('Postgres KYC read failed:',error);
+      return res.status(503).json({success:false,error:'KYC records could not be loaded from PostgreSQL.'});
     }
   });
 
   app.post('/api/kyc/submit', requireUser, async (req, res) => {
     const body = asRecord(req.body);
-    const identity = recordUser(req, body);
-    if (!identity.userId || !identity.userEmail) return res.status(400).json({ success:false,error:'Authenticated user identity is required' });
-    const id = String(body.id || `KYC-${identity.userId}-${Date.now()}`).slice(0,160);
-    const payload = { ...body,id,userId:identity.userId,userEmail:identity.userEmail,status:'Pending' };
+    const identity = recordUser(req,body);
+    if (!identity.userId || !identity.userEmail) return res.status(400).json({success:false,error:'Authenticated user identity is required'});
     const db = getPool();
-    if (!db) {
-      if (process.env.NODE_ENV === 'production') return res.status(503).json({success:false,error:'KYC database is unavailable. No submission was recorded.'});
-      const written = kycFileWriteOne(id,{},payload);
-      await applyUserVerification(identity.userId,identity.userEmail,'pending');
-      return res.status(201).json({success:true,submission:written,status:'Pending',source:'file'});
-    }
+    if (!db) return res.status(503).json({success:false,error:'KYC database is unavailable. No submission was recorded.'});
+    const id = String(body.id || `KYC-${identity.userId}-${Date.now()}`).slice(0,160);
+    const payload = {...body,id,userId:identity.userId,userEmail:identity.userEmail,status:'Pending'};
+    const client = await db.connect();
     try {
-      const result = await db.query(
+      await client.query('BEGIN');
+      const inserted = await client.query(
         `INSERT INTO axi_operational_records(id,record_type,user_id,user_email,status,payload)
          VALUES($1,'kyc',$2,$3,'Pending',$4)
          ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()
@@ -294,69 +266,63 @@ export function postgresOperationalRoutes(app: Express) {
          RETURNING *`,
         [id,identity.userId,identity.userEmail,JSON.stringify(payload)]
       );
-      if (!result.rows[0]) return res.status(409).json({success:false,error:'That KYC reference is already in use.'});
-      await applyUserVerification(identity.userId,identity.userEmail,'pending');
+      if (!inserted.rows[0]) throw new Error('KYC reference is already in use by another record.');
+      const userUpdate = await client.query("UPDATE axi_users SET verification_status='Pending',kyc_status='PENDING',status='Pending',updated_at=NOW() WHERE id=$1",[identity.userId]);
+      if (!userUpdate.rowCount) throw new Error('Customer account record was not found.');
+      await client.query('COMMIT');
       await telegramNotifyOperational('KYC_SUBMISSION_ALERT',{
-        'Applicant':String(payload.fullName || payload.name || identity.userEmail || '—'),
+        'Applicant':String(payload.fullName || payload.name || identity.userEmail),
         'Email':identity.userEmail,
         'Document Type':String(payload.type || payload.docType || 'Identity verification'),
-        'Reference':String(payload.refCode || payload.id || id),
+        'Reference':String(payload.refCode || id),
         'Files':String(payload.fileName || (Array.isArray(payload.documents) ? `${payload.documents.length} document(s)` : 'Attached'))
       });
-      return res.status(201).json({success:true,submission:result.rows[0],status:'Pending',source:'postgres'});
+      return res.status(201).json({success:true,submission:inserted.rows[0],status:'Pending',source:'postgres'});
     } catch (error) {
-      console.error('Postgres KYC submit failed:',error);
-      if (process.env.NODE_ENV === 'production') return res.status(503).json({success:false,error:'KYC submission could not be committed to PostgreSQL. No submission was recorded.'});
-      return res.status(503).json({success:false,error:'KYC submission could not be saved.'});
-    }
+      await client.query('ROLLBACK').catch(()=>{});
+      console.error('Postgres KYC submit transaction failed:',error);
+      return res.status(503).json({success:false,error:'KYC submission could not be committed. No verification status was changed.'});
+    } finally { client.release(); }
   });
 
   app.post('/api/kyc/approve', requireAdminForOperational, async (req, res) => updateKycStatus(req, res, 'Approved'));
   app.post('/api/kyc/reject', requireAdminForOperational, async (req, res) => updateKycStatus(req, res, 'Rejected'));
 }
 
-async function updateKycStatus(req: Request, res: Response, status: string) {
+async function updateKycStatus(req: Request,res: Response,status: string) {
   const id = String(req.body?.id || req.body?.submissionId || '');
-  if (!id) return res.status(400).json({ success: false, error: 'KYC submission id is required' });
+  if (!id) return res.status(400).json({success:false,error:'KYC submission id is required'});
   const db = getPool();
-  const verdict: 'approved' | 'rejected' = status === 'Approved' ? 'approved' : 'rejected';
-  if (!db) {
-    if (process.env.NODE_ENV === 'production') return res.status(503).json({success:false,error:'KYC database is unavailable. No review status was changed.'});
-    const existing = kycFileRows().find((k) => String(k.id) === String(id));
-    if (!existing) return res.status(404).json({ success: false, error: 'KYC submission not found' });
-    const updated = kycFileWriteOne(id, { status, ...(status === 'Rejected' ? { rejectedReason: String(req.body?.reason || '') } : {}) });
-    await applyUserVerification(String(existing.userId || ''), String(existing.userEmail || ''), verdict);
-    await telegramNotifyOperational(status === 'Approved' ? 'KYC_APPROVED' : 'KYC_REJECTED', {
-      'Trader': `${String(existing.userId || existing.userEmail || '—')}${existing.userEmail ? ` (${existing.userEmail})` : ''}`,
-      'Reference': id,
-      ...(status === 'Rejected' ? { 'Reason': String(req.body?.reason || 'Document illegible or expired') } : {})
-    });
-    return res.json({ success: true, submission: updated, status, source: 'file' });
-  }
+  if (!db) return res.status(503).json({success:false,error:'KYC database is unavailable. No review status was changed.'});
+  const verdict = status === 'Approved'
+    ? {verificationStatus:'Approved',kycStatus:'VERIFIED',status:'Approved'}
+    : {verificationStatus:'Flagged',kycStatus:'REJECTED',status:'Pending'};
+  const client = await db.connect();
   try {
-    const { rows } = await db.query(`UPDATE axi_operational_records SET status=$2,payload=jsonb_set(payload,'{status}',to_jsonb($2::text),true),updated_at=NOW() WHERE id=$1 AND record_type='kyc' RETURNING *`, [id, status]);
-    if (!rows[0]) return res.status(404).json({ success: false, error: 'KYC submission not found' });
-    await applyUserVerification(String(rows[0].user_id || ''), String(rows[0].user_email || ''), verdict);
-    await telegramNotifyOperational(status === 'Approved' ? 'KYC_APPROVED' : 'KYC_REJECTED', {
-      'Trader': String(rows[0].user_email || rows[0].user_id || '—'),
-      'Reference': id,
-      ...(status === 'Rejected' ? { 'Reason': String(req.body?.reason || 'Document illegible or expired') } : {})
+    await client.query('BEGIN');
+    const updated = await client.query(
+      `UPDATE axi_operational_records SET status=$2,payload=jsonb_set(payload,'{status}',to_jsonb($2::text),true),updated_at=NOW()
+       WHERE id=$1 AND record_type='kyc' RETURNING *`,
+      [id,status]
+    );
+    if (!updated.rows[0]) { await client.query('ROLLBACK'); return res.status(404).json({success:false,error:'KYC submission not found'}); }
+    const userUpdate = await client.query(
+      'UPDATE axi_users SET verification_status=$1,kyc_status=$2,status=$3,updated_at=NOW() WHERE id=$4',
+      [verdict.verificationStatus,verdict.kycStatus,verdict.status,String(updated.rows[0].user_id || '')]
+    );
+    if (!userUpdate.rowCount) throw new Error('Customer account record was not found.');
+    await client.query('COMMIT');
+    await telegramNotifyOperational(status === 'Approved' ? 'KYC_APPROVED' : 'KYC_REJECTED',{
+      'Trader':String(updated.rows[0].user_email || updated.rows[0].user_id || '—'),
+      'Reference':id,
+      ...(status === 'Rejected' ? {'Reason':String(req.body?.reason || 'Document illegible or expired')} : {})
     });
-    return res.json({ success: true, submission: rows[0], status, source: 'postgres' });
+    return res.json({success:true,submission:updated.rows[0],status,source:'postgres'});
   } catch (error) {
-    console.error('Postgres KYC status update failed:', error);
-    if (process.env.NODE_ENV === 'production') return res.status(503).json({success:false,error:'KYC review status could not be committed to PostgreSQL. No status was changed.'});
-    const existing = kycFileRows().find((k) => String(k.id) === String(id));
-    if (!existing) return res.status(404).json({ success: false, error: 'KYC submission not found' });
-    const updated = kycFileWriteOne(id, { status, ...(status === 'Rejected' ? { rejectedReason: String(req.body?.reason || '') } : {}) });
-    await applyUserVerification(String(existing.userId || ''), String(existing.userEmail || ''), verdict);
-    await telegramNotifyOperational(status === 'Approved' ? 'KYC_APPROVED' : 'KYC_REJECTED', {
-      'Trader': String(existing.userEmail || existing.userId || '—'),
-      'Reference': id,
-      ...(status === 'Rejected' ? { 'Reason': String(req.body?.reason || 'Document illegible or expired') } : {})
-    });
-    return res.json({ success: true, submission: updated, status, source: 'file' });
-  }
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Postgres KYC status transaction failed:',error);
+    return res.status(503).json({success:false,error:'KYC review could not be committed. No account verification status was changed.'});
+  } finally { client.release(); }
 }
 
 async function requireAdminForOperational(req: Request, res: Response, next: NextFunction) {
