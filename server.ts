@@ -14,6 +14,7 @@ import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConf
 import { registerCustomerAuthRoutes, initCustomerAuth, isCustomerAuthReady, resolveCustomerSession } from './server/customerAuth';
 import { initControlPlane, registerControlPlane } from './server/controlPlane';
 import { initFundingControlPlane, registerFundingControlPlane } from './server/fundingControlPlane';
+import { registerSupportControlPlane } from './server/supportControlPlane';
 
 function createYahooFinanceClient() {
   try {
@@ -351,6 +352,7 @@ registerCustomerAuthRoutes(app, requireAuth);
 // AUTHORITATIVE_CONTROL_PLANE_WIRED
 registerControlPlane(app);
 registerFundingControlPlane(app);
+registerSupportControlPlane(app);
 // The control-plane schema helpers run lazily inside every route, so registering
 // routes above is safe immediately. Deferring the eager init until after the base
 // tables exist avoids noisy startup failures on the first boot with a fresh DB.
