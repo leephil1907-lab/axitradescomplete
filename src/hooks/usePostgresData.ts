@@ -36,7 +36,7 @@ export function usePostgresData() {
         return;
       }
       const data = await res.json();
-      if (!data.user) throw new Error('The account service returned no user profile.');
+      if (!data.user) { setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED'); return; }
       setUser(data.user);
       setBalance(Number(data.balance || 0));
       setLiveBalance(Number(data.liveBalance || 0));
@@ -60,7 +60,7 @@ export function usePostgresData() {
     const res = await apiFetch(`${API_BASE}/auth/me`);
     if (!res.ok) throw new Error('The account session could not be restored from the server.');
     const data = await res.json();
-    if (!data.user) throw new Error('The account service returned no user profile.');
+    if (!data.user) throw new Error('No authenticated customer session was returned by the server.');
     setUser(data.user); setBalance(Number(data.balance || 0));
     setLiveBalance(Number(data.liveBalance || 0)); setKycStatus(String(data.kycStatus || 'NOT_STARTED'));
     const history = await apiFetch(`${API_BASE}/transactions`);
