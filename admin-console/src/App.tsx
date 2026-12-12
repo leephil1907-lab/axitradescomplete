@@ -326,6 +326,56 @@ export default function App() {
           </tbody></table></div>
         </section>}
 
+        {active === 'kyc' && <section className="content">
+          <div className="page-intro"><div><h2>Identity verification review</h2><p>Review customer submissions and documents stored in private PostgreSQL storage.</p></div><span className={kyc.source==='postgres'?'source-good':'source-warn'}>{kyc.source}</span></div>
+          {sourceNotice(kyc)}
+          <div className="table-wrap"><table><thead><tr><th>Applicant</th><th>Customer</th><th>Document details</th><th>Submitted</th><th>Status</th><th>Documents</th><th>Decision</th></tr></thead><tbody>
+            {kyc.data.map(r => <tr key={r.id}><td><b>{r.fullName || r.name || '—'}</b><small>{r.country || r.userEmail}</small></td><td>{r.userEmail || '—'}<small className="mono">{r.userId}</small></td><td>{r.type || r.docType || r.idType || 'Identity verification'}<small>{r.idNumber || r.documentNumber || ''}</small></td><td>{date(r.createdAt || r.created_at)}</td><td><span className={`status ${stateClass(r.status)}`}>{r.status || 'Pending'}</span></td><td>{(Array.isArray(r.documents)?r.documents:[]).map((d:Row,i:number)=><button key={d.fileId||d.id||i} className="text-button" onClick={()=>void openKycDocument(String(d.fileId||d.id||''))} disabled={!d.fileId&&!d.id}>Open {d.fileName||d.name||d.kind||`file ${i+1}`}</button>)}</td><td className="actions">{String(r.status).toLowerCase()==='pending'?<><button className="approve" disabled={kyc.source!=='postgres'||busyAction===String(r.id)} onClick={()=>void action(String(r.id),'/api/kyc/approve',{id:r.id},`Approve KYC for ${r.userEmail || r.fullName || 'this customer'}?`)}>Approve</button><button className="reject" disabled={kyc.source!=='postgres'||busyAction===String(r.id)} onClick={()=>{const reason=window.prompt('Reason for rejecting this KYC submission:');if(reason?.trim())void action(String(r.id),'/api/kyc/reject',{id:r.id,reason},`Reject KYC for ${r.userEmail || 'this customer'}?`)}}>Reject</button></>:<span className="muted">Reviewed</span>}</td></tr>)}
+            {kyc.data.length===0 && <tr><td colSpan={7} className="empty-cell">{kyc.error || 'No KYC submissions are recorded.'}</td></tr>}
+          </tbody></table></div>
+        </section>}
+
+        {active === 'chat' && <section className="content">
+          <div className="page-intro"><div><h2>Customer live chat</h2><p>Authenticated conversations saved in PostgreSQL. Replies are delivered to the customer's signed-in support widget.</p></div><span className={conversations.source==='postgres'?'source-good':'source-warn'}>{conversations.source}</span></div>
+          {sourceNotice(conversations)}
+          <div className="two-col">
+            <article className="panel"><div className="panel-head"><div><h3>Inbox</h3><p>{conversations.data.filter(r=>Number(r.unread_admin)>0).length} conversations with unread customer messages</p></div></div>
+              <div className="record-list">{conversations.data.map(r=><button type="button" key={r.id} className="record-row w-full text-left" onClick={()=>void openConversation(r)}><div><b>{r.user_name || r.user_email}</b><small>{r.user_email} · {date(r.last_message_at)}</small><small>{String(r.last_message||'No message').slice(0,100)}</small></div><strong>{Number(r.unread_admin)>0?<span className="status warning">{r.unread_admin} new</span>:<span className={`status ${stateClass(r.status)}`}>{r.status}</span>}</strong></button>)}
+              {conversations.data.length===0 && <p className="empty-inline">{conversations.error || 'No customer conversations yet.'}</p>}</div>
+            </article>
+            <article className="panel"><div className="panel-head"><div><h3>{selectedConversation ? (selectedConversation.user_name || selectedConversation.user_email) : 'Conversation'}</h3><p>{selectedConversation ? selectedConversation.user_email : 'Select a conversation from the inbox.'}</p></div>
+              {selectedConversation && <button className="text-button" onClick={()=>void action('chat-status',`/api/admin/support/conversations/${encodeURIComponent(selectedConversation.id)}/status`,{status:selectedConversation.status==='OPEN'?'CLOSED':'OPEN'},`${selectedConversation.status==='OPEN'?'Close':'Reopen'} this support conversation?`)}>{selectedConversation.status==='OPEN'?'Close chat':'Reopen chat'}</button>}
+            </div>
+            {selectedConversation ? <>
+              <div className="max-h-[380px] overflow-y-auto space-y-3 py-2">{chatMessages.map(m=><div key={m.id} className={m.sender_role==='ADMIN'?'text-right':''}><div className={m.sender_role==='ADMIN'?'inline-block max-w-[90%] rounded-xl bg-slate-100 px-3 py-2 text-left':'inline-block max-w-[90%] rounded-xl border px-3 py-2 text-left'}><b className="text-xs">{m.sender_role==='ADMIN'?'AXI Support':m.sender_email || 'Customer'}</b><p className="whitespace-pre-wrap text-sm">{m.body}</p><small>{date(m.created_at)}</small></div></div>)}
+                {chatMessages.length===0 && <p className="empty-inline">No messages in this conversation.</p>}</div>
+              <div className="border-t pt-3"><textarea rows={3} value={chatReply} onChange={e=>setChatReply(e.target.value)} placeholder="Write a reply to this customer…" className="w-full rounded-lg border p-3 text-sm"/><button className="primary mt-2" disabled={!chatReply.trim()||busyAction==='chat-reply'||selectedConversation.status!=='OPEN'} onClick={()=>void sendChatReply()}><Send size={14}/> Send reply</button></div>
+            </>:<div className="empty-panel">Select a customer conversation to read and reply.</div>}
+            </article>
+          </div>
+        </section>}
+
+        {active === 'email' && <section className="content">
+          <div className="page-intro"><div><h2>Branded email centre</h2><p>Send one-to-one Axi Trades messages using the configured SMTP service and branded email template.</p></div><span className="data-source">Server delivery</span></div>
+          <article className="panel">
+            <div className="panel-head"><div><h3>Compose email</h3><p>Delivery is recorded in the administrator email history.</p></div></div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label>Registered customer<select value={emailDraft.userId} onChange={e=>{const u=users.data.find(x=>String(x.id)===e.target.value);setEmailDraft(v=>({...v,userId:e.target.value,email:u?.email||''}));}}><option value="">Enter an email address instead</option>{users.data.map(u=><option key={u.id} value={u.id}>{u.name||u.email} · {u.email}</option>)}</select></label>
+              <label>Recipient email<input type="email" value={emailDraft.email} disabled={!!emailDraft.userId} onChange={e=>setEmailDraft(v=>({...v,email:e.target.value}))} placeholder="client@example.com"/></label>
+              <label>Subject<input value={emailDraft.subject} onChange={e=>setEmailDraft(v=>({...v,subject:e.target.value}))} maxLength={180} placeholder="Account update"/></label>
+              <label>Email heading<input value={emailDraft.title} onChange={e=>setEmailDraft(v=>({...v,title:e.target.value}))} maxLength={140} placeholder="A message from Axi Trades"/></label>
+            </div>
+            <label className="mt-3 block">Message<textarea rows={7} value={emailDraft.message} onChange={e=>setEmailDraft(v=>({...v,message:e.target.value}))} maxLength={8000} placeholder="Write the message to the customer…"/></label>
+            <button className="primary mt-3" disabled={busyAction==='email-send'||!emailDraft.subject.trim()||!emailDraft.message.trim()||(!emailDraft.userId&&!emailDraft.email.trim())} onClick={()=>void sendBrandedEmail()}><Send size={14}/>{busyAction==='email-send'?'Sending…':'Send branded email'}</button>
+          </article>
+          <article className="panel"><div className="panel-head"><div><h3>Recent email activity</h3><p>Delivery attempts recorded by the server</p></div></div>
+            <div className="table-wrap"><table><thead><tr><th>Recipient</th><th>Subject</th><th>Status</th><th>Sent by</th><th>Date</th></tr></thead><tbody>
+              {emailHistory.data.map(r=><tr key={r.id}><td>{r.recipient_email}</td><td>{r.subject}</td><td><span className={`status ${stateClass(r.status)}`}>{r.status}</span>{r.error_message&&<small>{r.error_message}</small>}</td><td>{r.sent_by}</td><td>{date(r.created_at)}</td></tr>)}
+              {emailHistory.data.length===0&&<tr><td colSpan={5} className="empty-cell">{emailHistory.error||'No email activity recorded.'}</td></tr>}
+            </tbody></table></div>
+          </article>
+        </section>}
+
         {active === 'activity' && <section className="content">
           <div className="page-intro"><div><h2>Audit activity</h2><p>Chronological server-side audit records. Missing persistence is shown as unavailable.</p></div><span className={activity.source==='postgres'?'source-good':'source-warn'}>{activity.source}</span></div>
           {sourceNotice(activity)}
