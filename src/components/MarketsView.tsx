@@ -973,141 +973,16 @@ export default function MarketsView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingOrders, currentQuote]);
 
-  // Pre-Trade Check & Trade Execution Handler
-  const handleTrade = (type: 'BUY' | 'SELL', forceBypassWarning: boolean = false) => {
-    // AUTH: trading requires an authenticated session. Guests are sent to login —
-    // no orders, no fake fills, no balance movement for logged-out visitors.
+  // No demo fills or locally-created positions are permitted. Until an authenticated
+  // broker execution adapter is configured and verified, every order is declined.
+  const handleTrade = (type: 'BUY' | 'SELL', _forceBypassWarning: boolean = false) => {
     if (!user) {
-      if (showToast) showToast('Log in to place orders — trading requires an account.', 'error');
+      if (showToast) showToast('Log in to access your trading account.', 'error');
       setView('login');
       return;
     }
-    if (!currentQuote) return;
-    // Live trading is never simulated: no broker execution gateway is connected,
-    // so live orders are declined honestly instead of being fake-filled locally.
-    if (accountType === 'live') {
-      if (showToast) showToast('Live execution is not connected yet. Switch to Demo to place practice orders.', 'error');
-      return;
-    }
-    // Limit / Stop entries are parked as working orders instead of filling at market.
-    if (entryType !== 'Market') {
-      const px = parseFloat(entryPrice) || currentQuote.price;
-      if (!(px > 0)) {
-        if (showToast) showToast('Enter a valid entry price for this order type.', 'error');
-        return;
-      }
-      setPendingOrders(prev => [{
-        id: `PND-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
-        symbol: currentQuote.symbol, side: type, type: entryType,
-        price: px, lotSize, leverage,
-      }, ...prev]);
-      if (showToast) showToast(`${entryType} ${type === 'BUY' ? 'buy' : 'sell'} order placed at ${px} — working until price touches it.`, 'success');
-      return;
-    }
-
-    // Check Maintenance Mode
-    if (maintenanceMode?.active && maintenanceMode?.disableTrading !== false) {
-      if (showToast) {
-        showToast(`⚠️ ${maintenanceMode.message || 'Market order execution is temporarily paused for scheduled maintenance.'}`, 'error');
-      }
-      return;
-    }
-
-    const isBuy = type === 'BUY';
-    const executionPrice = isBuy ? currentQuote.price + currentQuote.askDiff : currentQuote.price + currentQuote.bidDiff;
-    
-    const mult = currentQuote.symbol === 'BTCUSD' ? 1 : (currentQuote.symbol === 'XAUUSD' ? 100 : 100000);
-    const notional = executionPrice * lotSize * mult;
-    const requiredMargin = notional / leverage;
-    const availableMargin = Math.max(0, activeBalance - marginUsed);
-
-    // Calculate maximum safe lot size based on available free margin
-    const rawMaxSafeLot = (availableMargin * leverage) / (executionPrice * mult);
-    const maxSafeLot = Math.max(0.01, Math.floor(rawMaxSafeLot * 100) / 100);
-
-    // PRE-TRADE RISK CHECK 1: Exceeds available free margin
-    if (requiredMargin > availableMargin) {
-      setRiskAlertData({
-        isOpen: true,
-        type: 'EXCEEDS_LIMITS',
-        accountType,
-        activeBalance,
-        availableMargin,
-        requiredMargin,
-        shortfall: Math.max(0, requiredMargin - availableMargin),
-        maxSafeLot,
-        symbol: selectedSymbol,
-        tradeType: type,
-        lotSize,
-        leverage,
-        notional,
-        executionPrice
-      });
-      if (showToast) showToast(`🛑 Pre-Trade Risk Check Blocked: Insufficient Margin on ${accountType.toUpperCase()} account`, 'error');
-      return;
-    }
-
-    // PRE-TRADE RISK CHECK 2: High Margin Utilization (> 75% free margin used)
-    if (!forceBypassWarning && requiredMargin > availableMargin * 0.75) {
-      setRiskAlertData({
-        isOpen: true,
-        type: 'HIGH_UTILIZATION_WARNING',
-        accountType,
-        activeBalance,
-        availableMargin,
-        requiredMargin,
-        shortfall: 0,
-        maxSafeLot,
-        symbol: selectedSymbol,
-        tradeType: type,
-        lotSize,
-        leverage,
-        notional,
-        executionPrice
-      });
-      return;
-    }
-
-    // Initial profit based on spread
-    const initialProfit = 0 - (currentQuote.spread * lotSize * (currentQuote.symbol.includes('JPY') ? 100 : 10000));
-
-    // Submit order
-    const orderId = `ORD-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newOrder: TradeOrder = {
-      id: orderId,
-      symbol: selectedSymbol,
-      type,
-      entryPrice: executionPrice,
-      currentPrice: executionPrice,
-      volume: lotSize,
-      profit: initialProfit,
-      timestamp: new Date().toISOString(),
-    };
-
-    if (addOpenPosition) addOpenPosition(newOrder);
-    else setOpenPositions(prev => [...prev, newOrder]);
-    setRiskAlertData(null);
-
-    // Sync order to backend trading engine (authenticated so the server attributes the
-    // order to this trader and may announce it; anonymous demo sync is still accepted)
-    authHeaders({ 'Content-Type': 'application/json' })
-      .then((headers) => fetch('/api/orders', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          ...newOrder,
-          accountType: accountType,
-          executionVenue: accountType === 'demo' ? 'AxiCorp-Demo Server' : 'Not connected'
-        })
-      }).catch(() => undefined))
-      .catch(() => console.info('Order backend sync skipped (not signed in):', accountType));
-
     if (showToast) {
-      if (accountType === 'demo') {
-        showToast(`🟢 Practice Order Executed: ${type} ${lotSize} ${selectedSymbol}`, 'success');
-      } else {
-        showToast(`✓ Live Order Executed: ${type} ${lotSize} ${selectedSymbol} [AxiCorp-Live ECN]`, 'success');
-      }
+      showToast('Order submission is currently unavailable. No order was placed and no account balance was changed.', 'error');
     }
   };
 
@@ -1538,8 +1413,8 @@ export default function MarketsView({
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
                 Trading Terminal Order Ticket
               </span>
-              <span className="text-[10px] font-mono font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
-                Risk Engine Active
+              <span className="text-[10px] font-semibold bg-amber-50 text-amber-800 px-2 py-1 rounded border border-amber-200">
+                Order submission unavailable
               </span>
             </div>
 
@@ -1559,12 +1434,8 @@ export default function MarketsView({
             </div>
 
             <div className="p-4 space-y-4">
-              <p className="text-xs text-slate-600">
-                {entryType === 'Market'
-                  ? 'Market orders only. Instant execution at the best available price.'
-                  : entryType === 'Limit'
-                  ? 'Limit order — fills when the market reaches your price or better.'
-                  : 'Stop order — fills when price breaks through your level.'}
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3" role="status">
+                Trading is temporarily unavailable. This account is not connected to a verified broker execution service. Submitting an order is disabled; no order or position will be created.
               </p>
 
               {entryType !== 'Market' && (
