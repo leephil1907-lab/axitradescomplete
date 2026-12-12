@@ -377,11 +377,13 @@ export default function IdentityVerificationModal({ isOpen, onClose, showToast, 
                   </p>
                 </div>
 
-                {/* Firebase Storage Uploader Component */}
+                {/* Customer-session document uploader */}
                 <FirebaseKYCUpload
                   docType={docType}
                   fullName={fullName}
                   docNumber={docNumber}
+                  userId={String(user?.id || user?.uid || '')}
+                  userEmail={String(user?.email || '')}
                   showToast={showToast}
                   onUploadComplete={(results) => {
                     const kycData = {
