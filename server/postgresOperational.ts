@@ -1,4 +1,6 @@
 import pg from 'pg';
+import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { verifyAdminSession } from './adminAuth';
@@ -33,6 +35,7 @@ export async function initOperationalPostgres() {
     );
     CREATE INDEX IF NOT EXISTS axi_operational_type_idx ON axi_operational_records(record_type, created_at DESC);
     CREATE INDEX IF NOT EXISTS axi_operational_user_idx ON axi_operational_records(user_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS axi_kyc_files (id UUID PRIMARY KEY, user_id TEXT NOT NULL REFERENCES axi_users(id) ON DELETE CASCADE, user_email TEXT NOT NULL, file_name TEXT NOT NULL, content_type TEXT NOT NULL, file_size INTEGER NOT NULL, file_data BYTEA NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); CREATE INDEX IF NOT EXISTS axi_kyc_files_user_idx ON axi_kyc_files(user_id, created_at DESC);
   `);
   // Schema-drift hardening: upgrade tables created by older app versions so
   // column references in the handlers below can never fail at runtime.
@@ -167,6 +170,65 @@ function recordUser(req: Request, body: any) {
 }
 
 export function postgresOperationalRoutes(app: Express) {
+  app.post('/api/kyc/files', requireUser, express.raw({ type: ['image/jpeg','image/png','image/webp','application/pdf'], limit: '10mb' }), async (req: any, res) => {
+    const db = getPool();
+    if (!db) return res.status(503).json({ success:false, error:'Secure document storage is unavailable.' });
+    const user = req.user || {};
+    const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const contentType = String(req.headers['content-type'] || '').toLowerCase();
+    if (!data.length || data.length > 10 * 1024 * 1024) return res.status(400).json({ success:false, error:'Select a document no larger than 10MB.' });
+    const validSignature = contentType === 'application/pdf' ? data.subarray(0,5).toString('ascii') === '%PDF-'
+      : contentType === 'image/jpeg' ? data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff
+      : contentType === 'image/png' ? data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))
+      : contentType === 'image/webp' ? data.subarray(0,4).toString('ascii') === 'RIFF' && data.subarray(8,12).toString('ascii') === 'WEBP'
+      : false;
+    if (!validSignature) return res.status(415).json({ success:false, error:'Unsupported or invalid document format. Upload a genuine PDF, JPG, PNG or WebP file.' });
+    let suppliedName = String(req.headers['x-file-name'] || 'identity-document').slice(0,500);
+    try { suppliedName = decodeURIComponent(suppliedName); } catch { return res.status(400).json({ success:false, error:'Invalid file name.' }); }
+    const fileName = suppliedName.replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,180) || 'identity-document';
+    const id = crypto.randomUUID();
+    try {
+      await db.query('INSERT INTO axi_kyc_files(id,user_id,user_email,file_name,content_type,file_size,file_data) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [id,String(user.uid),String(user.email || '').toLowerCase(),fileName,contentType,data.length,data]);
+      return res.status(201).json({ success:true, file:{ id, fileName, contentType, size:data.length } });
+    } catch (error) {
+      console.error('[Axi KYC] document persistence failed:',error);
+      return res.status(503).json({ success:false, error:'The document could not be securely stored. No KYC submission was recorded.' });
+    }
+  });
+
+  app.get('/api/kyc/files/:id', requireAdminForOperational, async (req, res) => {
+    const db = getPool();
+    if (!db) return res.status(503).json({ error:'Document storage is unavailable.' });
+    try {
+      const result = await db.query('SELECT file_name,content_type,file_size,file_data FROM axi_kyc_files WHERE id=$1 LIMIT 1',[String(req.params.id)]);
+      const file = result.rows[0];
+      if (!file) return res.status(404).json({ error:'Document not found.' });
+      res.setHeader('Content-Type',file.content_type);
+      res.setHeader('Content-Length',String(file.file_size));
+      res.setHeader('Content-Disposition',`attachment; filename="${String(file.file_name).replace(/["\\\\\r\n]/g,'_')}"`);
+      res.setHeader('Cache-Control','private, no-store');
+      res.setHeader('X-Content-Type-Options','nosniff');
+      return res.status(200).send(file.file_data);
+    } catch (error) {
+      console.error('[Axi KYC] admin document read failed:',error);
+      return res.status(503).json({ error:'Document retrieval is unavailable.' });
+    }
+  });
+
+  app.get('/api/kyc/mine', requireUser, async (req: any, res) => {
+    const db = getPool();
+    if (!db) return res.status(503).json({ success:false, error:'KYC storage is unavailable.' });
+    try {
+      const userId = String(req.user?.uid || '');
+      const { rows } = await db.query("SELECT id,user_id,user_email,status,payload,created_at,updated_at FROM axi_operational_records WHERE record_type='kyc' AND user_id=$1 ORDER BY created_at DESC",[userId]);
+      return res.json({ success:true, submissions:rows.map(r=>({...r.payload,id:r.id,userId:r.user_id,userEmail:r.user_email,status:r.status,createdAt:r.created_at,updatedAt:r.updated_at})) });
+    } catch (error) {
+      console.error('[Axi KYC] customer submission read failed:',error);
+      return res.status(503).json({ success:false, error:'KYC records could not be loaded.' });
+    }
+  });
+
   app.get('/api/transactions', requireUser, async (req, res) => {
     const db = getPool();
     if (!db) return res.status(503).json({ success: false, error: 'PostgreSQL is not configured' });
