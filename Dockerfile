@@ -21,5 +21,9 @@ ENV PORT=8080
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --from=builder /app/dist ./dist
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod 0555 /usr/local/bin/docker-entrypoint.sh && mkdir -p /app/data && chown -R node:node /app
+USER node
 EXPOSE 8080
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node", "dist/server.cjs"]
