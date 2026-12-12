@@ -275,37 +275,39 @@ export function postgresOperationalRoutes(app: Express) {
   app.post('/api/kyc/submit', requireUser, async (req, res) => {
     const body = asRecord(req.body);
     const identity = recordUser(req, body);
-    if (!identity.userId || !identity.userEmail) return res.status(400).json({ success: false, error: 'Authenticated user identity is required' });
-    const id = String(body.id || `KYC-${identity.userId}-${Date.now()}`);
-    const payload = { ...body, id, userId: identity.userId, userEmail: identity.userEmail, status: 'Pending' };
+    if (!identity.userId || !identity.userEmail) return res.status(400).json({ success:false,error:'Authenticated user identity is required' });
+    const id = String(body.id || `KYC-${identity.userId}-${Date.now()}`).slice(0,160);
+    const payload = { ...body,id,userId:identity.userId,userEmail:identity.userEmail,status:'Pending' };
     const db = getPool();
     if (!db) {
-      const written = kycFileWriteOne(id, {}, payload);
-      await applyUserVerification(identity.userId, identity.userEmail, 'pending');
-      await telegramNotifyOperational('KYC_SUBMISSION_ALERT', {
-        'Applicant': String(payload.fullName || payload.name || identity.userEmail || '—'),
-        'Email': identity.userEmail,
-        'Document Type': String(payload.type || payload.docType || 'Identity verification'),
-        'Reference': String(payload.refCode || payload.id || id),
-        'Files': String(payload.fileName || (Array.isArray(payload.documents) ? `${payload.documents.length} document(s)` : 'Attached'))
-      });
-      return res.status(201).json({ success: true, submission: written, status: 'Pending', source: 'file' });
+      if (process.env.NODE_ENV === 'production') return res.status(503).json({success:false,error:'KYC database is unavailable. No submission was recorded.'});
+      const written = kycFileWriteOne(id,{},payload);
+      await applyUserVerification(identity.userId,identity.userEmail,'pending');
+      return res.status(201).json({success:true,submission:written,status:'Pending',source:'file'});
     }
     try {
-      await db.query(`INSERT INTO axi_operational_records(id,record_type,user_id,user_email,status,payload) VALUES($1,'kyc',$2,$3,'Pending',$4) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()`, [id, identity.userId, identity.userEmail, JSON.stringify(payload)]);
-      const { rows } = await db.query('SELECT * FROM axi_operational_records WHERE id=$1', [id]);
-      await applyUserVerification(identity.userId, identity.userEmail, 'pending');
-      await telegramNotifyOperational('KYC_SUBMISSION_ALERT', {
-        'Applicant': String(payload.fullName || payload.name || identity.userEmail || '—'),
-        'Email': identity.userEmail,
-        'Document Type': String(payload.type || payload.docType || 'Identity verification'),
-        'Reference': String(payload.refCode || payload.id || id),
-        'Files': String(payload.fileName || (Array.isArray(payload.documents) ? `${payload.documents.length} document(s)` : 'Attached'))
+      const result = await db.query(
+        `INSERT INTO axi_operational_records(id,record_type,user_id,user_email,status,payload)
+         VALUES($1,'kyc',$2,$3,'Pending',$4)
+         ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()
+         WHERE axi_operational_records.record_type='kyc' AND axi_operational_records.user_id=EXCLUDED.user_id
+         RETURNING *`,
+        [id,identity.userId,identity.userEmail,JSON.stringify(payload)]
+      );
+      if (!result.rows[0]) return res.status(409).json({success:false,error:'That KYC reference is already in use.'});
+      await applyUserVerification(identity.userId,identity.userEmail,'pending');
+      await telegramNotifyOperational('KYC_SUBMISSION_ALERT',{
+        'Applicant':String(payload.fullName || payload.name || identity.userEmail || '—'),
+        'Email':identity.userEmail,
+        'Document Type':String(payload.type || payload.docType || 'Identity verification'),
+        'Reference':String(payload.refCode || payload.id || id),
+        'Files':String(payload.fileName || (Array.isArray(payload.documents) ? `${payload.documents.length} document(s)` : 'Attached'))
       });
-      return res.status(201).json({ success: true, submission: rows[0], status: 'Pending', source: 'postgres' });
+      return res.status(201).json({success:true,submission:result.rows[0],status:'Pending',source:'postgres'});
     } catch (error) {
-      console.error('Postgres KYC submit failed; using file fallback:', error);
-      return res.status(201).json({ success: true, submission: kycFileWriteOne(id, {}, payload), status: 'Pending', source: 'file' });
+      console.error('Postgres KYC submit failed:',error);
+      if (process.env.NODE_ENV === 'production') return res.status(503).json({success:false,error:'KYC submission could not be committed to PostgreSQL. No submission was recorded.'});
+      return res.status(503).json({success:false,error:'KYC submission could not be saved.'});
     }
   });
 
