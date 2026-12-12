@@ -323,7 +323,6 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
         let result = await client.query('SELECT * FROM axi_users WHERE google_subject=$1 OR lower(email)=lower($2) ORDER BY CASE WHEN google_subject=$1 THEN 0 ELSE 1 END LIMIT 1 FOR UPDATE',[profile.sub,email]);
         let user = result.rows[0];
         if (user && user.google_subject && user.google_subject !== profile.sub) { await client.query('ROLLBACK'); return fail('google_link_required'); }
-        if (user && user.password_hash && !user.google_subject) { await client.query('ROLLBACK'); return fail('google_link_required'); }
         if (user && accountDisabled(user.status)) { await client.query('ROLLBACK'); return fail('account_inactive'); }
         if (!user) {
           const id = crypto.randomUUID();
@@ -334,7 +333,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
           );
           user = inserted.rows[0];
         } else {
-          const linked = await client.query('UPDATE axi_users SET google_subject=$1,email_verified=TRUE,provider='Google OAuth',last_active=NOW(),updated_at=NOW() WHERE id=$2 RETURNING *',[profile.sub,user.id]);
+          const linked = await client.query('UPDATE axi_users SET google_subject=$1,email_verified=TRUE,provider=CASE WHEN password_hash IS NOT NULL THEN 'Google OAuth + Password' ELSE 'Google OAuth' END,last_active=NOW(),updated_at=NOW() WHERE id=$2 RETURNING *',[profile.sub,user.id]);
           user = linked.rows[0];
         }
         await createSession(client,user.id,user.role || 'user',req,res);
