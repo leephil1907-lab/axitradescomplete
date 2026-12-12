@@ -95,12 +95,12 @@ describe('Email action links', () => {
     render(<App />);
 
     // Heading renders while the (stubbed) code verification runs.
-    await screen.findByText('Reset your password');
+    await screen.findByText('Password recovery');
 
     setPath('/signup');
     // Back in the app chrome: the account application page for /signup.
     await screen.findByText('ACCOUNT APPLICATION');
-    expect(screen.queryByText('Reset your password')).toBeNull();
+    expect(screen.queryByText('Password recovery')).toBeNull();
   });
 
   it('routes /verify-email to the standalone verification screen', async () => {
@@ -119,15 +119,12 @@ describe('Social sign-in', () => {
     window.history.replaceState({}, '', originalPath);
   });
 
-  it('dismissing the Google popup returns quietly without an error banner', async () => {
+  it('starts the server-side Google OAuth redirect without Firebase popups', async () => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Log In with Google' }));
-    // popup-closed errors are swallowed — no error banner, no crash, still on login.
-    await waitFor(() => {
-      expect(screen.queryByText(/Social sign-in could not be completed/)).toBeNull();
-      expect(screen.queryByText(/temporarily unavailable/)).toBeNull();
-    });
-    expect(screen.getByPlaceholderText('Email address *')).toBeTruthy();
-    expect(window.location.pathname).toBe('/login');
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
+    expect(assign).toHaveBeenCalledWith('/api/auth/google/start');
+    expect(screen.queryByText(/temporarily unavailable/)).toBeNull();
+    assign.mockRestore();
   });
 });
