@@ -14,7 +14,7 @@
 - `POST /api/orders` requires customer authentication and returns an explicit unavailable response until a real broker execution adapter is implemented. It never creates a fake order or claims a fill.
 - Market quote presentation no longer synthesizes bid/ask spreads or high/low values when the provider has not supplied them.
 - Market provider status reports the count of genuinely fresh quotes instead of unconditionally reporting the provider as online.
-- Render blueprint points the web service at the Pro plan and the canonical `https://axitrades.com` application URL. Admin session and Firebase server credentials are declared as secret environment variables.
+- Render blueprint points the web service at the Pro plan and the canonical `https://axitrades.com` application URL. Admin session and Google OAuth credentials are declared as protected environment variables.
 
 ## Intentionally not copied
 
@@ -25,7 +25,7 @@ No Prisma migration is run against the existing database. The Express applicatio
 ## Production blockers that remain
 
 - A real broker execution adapter, broker-side account mapping, order acknowledgement, reconciliation, margin/risk validation and position lifecycle are not present in either repository. Live order submission remains disabled.
-- Configure Render secrets for `DATABASE_URL` (provided by the Render database), `ADMIN_SESSION_SECRET` (32+ random characters), Firebase Admin service account JSON, and the existing admin credential variables.
+- Configure Render secrets for `DATABASE_URL` (provided by the Render database), `ADMIN_SESSION_SECRET` (32+ random characters), Google OAuth client secret, and the existing admin credential variables.
 - The separate `admin-console` must be built and deployed as its own service or static site. It is not served from the public website bundle.
 - Run `npm run verify` and staging end-to-end checks against a provisioned PostgreSQL database before merging to `main` or promoting the Render deployment.
 
