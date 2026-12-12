@@ -3,6 +3,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import { verifyAdminSession } from './adminAuth';
 import { resolveCustomerSession } from './customerAuth';
+import { sendAxiEmail } from '../emailService';
 import type { Express, NextFunction, Request, Response } from 'express';
 
 const { Pool } = pg;
@@ -269,6 +270,16 @@ async function updateKycStatus(req: Request,res: Response,status: string) {
     );
     if (!userUpdate.rowCount) throw new Error('Customer account record was not found.');
     await client.query('COMMIT');
+    const recipient = String(updated.rows[0].user_email || '');
+    const applicant = String(updated.rows[0].payload?.fullName || updated.rows[0].payload?.name || 'Client');
+    const reason = String(req.body?.reason || 'Please review your identity documents and submit updated information.');
+    const htmlEscape = (value: string) => value.replace(/[&<>'"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[c] as string));
+    if (recipient) {
+      const emailBody = status === 'Approved'
+        ? `<p>Hello ${htmlEscape(applicant)},</p><p>Your identity verification has been approved. Your AXI account verification status has been updated.</p><p>Regards,<br>Axi Trades Compliance</p>`
+        : `<p>Hello ${htmlEscape(applicant)},</p><p>Your identity verification requires further information.</p><p><strong>Review note:</strong> ${htmlEscape(reason)}</p><p>Please sign in to your AXI account and submit the requested documents again.</p><p>Regards,<br>Axi Trades Compliance</p>`;
+      void sendAxiEmail(recipient, status === 'Approved' ? 'Axi Trades identity verification approved' : 'Axi Trades identity verification update', status === 'Approved' ? 'Identity verification approved' : 'Identity verification update', emailBody).catch((error: any) => console.warn('[Axi KYC] decision email not sent:', error?.message || error));
+    }
     await telegramNotifyOperational(status === 'Approved' ? 'KYC_APPROVED' : 'KYC_REJECTED',{
       'Trader':String(updated.rows[0].user_email || updated.rows[0].user_id || '—'),
       'Reference':id,
