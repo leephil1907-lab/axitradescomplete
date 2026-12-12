@@ -527,7 +527,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
         fileName:file.name, fileSize:actualFileSize, submittedAt,
         status:'Under Review', reviewStep:2,
         adminNote:uploadNote ? `User Note: "${uploadNote}". Submitted for manual admin review.` : 'Submitted and queued for manual compliance admin review.',
-        refCode:newRef, fileId:stored.file.id, fileType:file.type, level:1
+        refCode:newRef, fileId:storedFileId, fileType:file.type, level:1
       };
       const response = await fetch('/api/kyc/submit', {
         method:'POST', credentials:'include',
