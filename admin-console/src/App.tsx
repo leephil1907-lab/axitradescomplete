@@ -160,6 +160,14 @@ export default function App() {
     setNotesDraft(String(user.admin_notes || ''));
   };
 
+  const openUser = async (userId: string) => {
+    try {
+      const result = await api(`/api/admin/users/${encodeURIComponent(userId)}`, token);
+      if (result.user) selectUser(result.user);
+      else setNotice('Customer account details are unavailable.');
+    } catch (error: any) { setNotice(error.message || 'Customer account details are unavailable.'); }
+  };
+
   const openConversation = async (row: Row) => {
     setSelectedConversation(row);
     setChatMessages([]);
@@ -297,6 +305,8 @@ export default function App() {
             <article className="panel"><div className="panel-head"><div><h3>Funding awaiting review</h3><p>Server-side payment records only</p></div><button className="text-button" onClick={() => setActive('funding')}>Open queue <ChevronRight size={15}/></button></div>{sourceNotice(funding)}<RecordList rows={funding.data.slice(0,5)} primary={r => r.userEmail} secondary={r => `${r.method || 'Funding'} · ${date(r.receivedAt || r.created_at)}`} trailing={r => money(r.amount,r.currency)} empty="No pending funding records." /></article>
             <article className="panel"><div className="panel-head"><div><h3>Withdrawal reviews</h3><p>Requests awaiting administrator review</p></div><button className="text-button" onClick={() => setActive('withdrawals')}>Open queue <ChevronRight size={15}/></button></div>{sourceNotice(withdrawals)}<RecordList rows={withdrawals.data.slice(0,5)} primary={r => r.user_email} secondary={r => `${r.method || 'Withdrawal'} · ${date(r.created_at)}`} trailing={r => money(r.amount,r.currency)} empty="No withdrawal reviews." /></article>
           </div>
+          <article className="panel"><div className="panel-head"><div><h3>Recent registrations</h3><p>New customer accounts from the PostgreSQL register</p></div><button className="text-button" onClick={() => setActive('accounts')}>All accounts <ChevronRight size={15}/></button></div>
+            <div className="record-list">{users.data.slice(0,8).map(u=><div className="record-row" key={u.id}><div><b>{u.name || 'New customer'}</b><small>{u.email} · {date(u.registered_at)}</small></div><button className="row-button" onClick={()=>void openUser(String(u.id))}>Manage</button></div>)}{users.data.length===0&&<p className="empty-inline">{users.error || 'No registered accounts returned.'}</p>}</div></article>
           <article className="panel"><div className="panel-head"><div><h3>Recent audit activity</h3><p>Administrative and account events</p></div><button className="text-button" onClick={() => setActive('activity')}>View audit log <ChevronRight size={15}/></button></div>{sourceNotice(activity)}<RecordList rows={activity.data.slice(0,7)} primary={r => r.action} secondary={r => `${r.actor} · ${date(r.created_at)}`} trailing={r => r.target_email || r.target_user_id || 'System'} empty="No audit records returned." /></article>
         </section>}
 
