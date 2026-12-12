@@ -373,6 +373,59 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     }
   });
 
+  app.get('/api/user/payment-methods', requireAuth as any, async (req: any, res) => {
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({ error:'Payment account storage is unavailable.' });
+    try {
+      const result = await db.query("SELECT COALESCE(profile_data->'paymentMethods','[]'::jsonb) AS methods FROM axi_users WHERE id=$1",[String(req.user?.uid || '')]);
+      if (!result.rows[0]) return res.status(404).json({ error:'Account not found.' });
+      return res.set('Cache-Control','no-store').json({ success:true, paymentMethods:Array.isArray(result.rows[0].methods) ? result.rows[0].methods : [] });
+    } catch (error) {
+      console.error('[Axi auth] payment account read failed:',error);
+      return res.status(503).json({ error:'Payment accounts could not be loaded.' });
+    }
+  });
+
+  app.post('/api/user/payment-methods', requireAuth as any, async (req: any, res) => {
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({ error:'Payment account storage is unavailable.' });
+    const body = req.body || {};
+    const type = ['bank','card','wallet','crypto'].includes(String(body.type)) ? String(body.type) : '';
+    const bankName = typeof body.bankName === 'string' ? body.bankName.trim().slice(0,100) : '';
+    const holderName = typeof body.holderName === 'string' ? body.holderName.trim().slice(0,120) : '';
+    const masked = typeof body.accountNumberMasked === 'string' ? body.accountNumberMasked.trim().slice(0,40) : '';
+    const currency = ['USD','EUR','GBP','NGN'].includes(String(body.currency)) ? String(body.currency) : 'USD';
+    if (!type || !bankName || !masked || /\d{5,}/.test(masked.replace(/[•*\s-]/g,''))) return res.status(400).json({ error:'Enter a valid payment account and only a masked account identifier.' });
+    const method = { id:crypto.randomUUID(), type, bankName, holderName, accountNumberMasked:masked, currency, isPrimary:Boolean(body.isPrimary), createdAt:new Date().toISOString() };
+    try {
+      const result = await db.query(
+        "UPDATE axi_users SET profile_data=jsonb_set(COALESCE(profile_data,'{}'::jsonb),'{paymentMethods}',COALESCE(profile_data->'paymentMethods','[]'::jsonb) || $1::jsonb,TRUE),updated_at=NOW() WHERE id=$2 RETURNING profile_data->'paymentMethods' AS methods",
+        [JSON.stringify([method]),String(req.user?.uid || '')]
+      );
+      if (!result.rows[0]) return res.status(404).json({ error:'Account not found.' });
+      return res.status(201).json({ success:true, paymentMethod:method, paymentMethods:result.rows[0].methods });
+    } catch (error) {
+      console.error('[Axi auth] payment account save failed:',error);
+      return res.status(503).json({ error:'Payment account could not be saved.' });
+    }
+  });
+
+  app.delete('/api/user/payment-methods/:id', requireAuth as any, async (req: any, res) => {
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({ error:'Payment account storage is unavailable.' });
+    try {
+      const result = await db.query(
+        "UPDATE axi_users SET profile_data=jsonb_set(COALESCE(profile_data,'{}'::jsonb),'{paymentMethods}',COALESCE((SELECT jsonb_agg(item) FROM jsonb_array_elements(COALESCE(profile_data->'paymentMethods','[]'::jsonb)) item WHERE item->>'id'<>$1),'[]'::jsonb),TRUE),updated_at=NOW() WHERE id=$2 RETURNING profile_data->'paymentMethods' AS methods",
+        [String(req.params.id),String(req.user?.uid || '')]
+      );
+      if (!result.rows[0]) return res.status(404).json({ error:'Account not found.' });
+      return res.json({ success:true, paymentMethods:result.rows[0].methods });
+    } catch (error) {
+      console.error('[Axi auth] payment account removal failed:',error);
+      return res.status(503).json({ error:'Payment account could not be removed.' });
+    }
+  });
+
   app.patch('/api/user/profile', requireAuth as any, async (req: any, res) => {
     const identity = req.user || {};
     const db = getPool();
