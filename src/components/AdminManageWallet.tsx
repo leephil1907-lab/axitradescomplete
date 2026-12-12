@@ -156,7 +156,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
   };
 
   const handleSaveBankDetails = () => {
-    handleSaveCentralConfig(config, "Updated bank wire routing instructions in Firestore!");
+    handleSaveCentralConfig(config, "Updated bank wire routing instructions in PostgreSQL!");
   };
 
   const renderHeader = () => (
@@ -171,7 +171,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
               Payment Control Panel <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#E3000F]/20 text-red-400 font-bold border border-[#E3000F]/40">PostgreSQL Sync</span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Manage live deposit methods, receiving crypto wallet addresses, and bank wire details stored in Firestore central configuration.
+              Manage live deposit methods, receiving crypto wallet addresses, and bank wire details stored in PostgreSQL central configuration.
             </p>
           </div>
         </div>
@@ -180,7 +180,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
           <div className="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700 text-xs">
             <span className={`w-2.5 h-2.5 rounded-full ${isPostgresLive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
             <span className="font-semibold text-slate-200">
-              {isFirestoreLive ? 'Firestore Live Connected' : 'PostgreSQL Not Connected'}
+              {isPostgreSQLLive ? 'PostgreSQL Live Connected' : 'PostgreSQL Not Connected'}
             </span>
           </div>
 
@@ -400,7 +400,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
               <Globe className="w-5 h-5 text-amber-500" /> Central Receiving Crypto Wallet Addresses
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Updates saved here synchronize directly to Firestore document `/config/paymentConfig` and reflect on `FundsView` and `QuickDepositModal` immediately.
+              Updates saved here synchronize directly to PostgreSQL document `/config/paymentConfig` and reflect on `FundsView` and `QuickDepositModal` immediately.
             </p>
           </div>
 
@@ -409,7 +409,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
             disabled={isSaving}
             className="px-5 py-2 bg-[#E3000F] hover:bg-[#c4000d] text-white font-bold rounded-lg text-sm shadow transition flex items-center gap-2"
           >
-            <Save className="w-4 h-4" /> Save & Push to Firestore
+            <Save className="w-4 h-4" /> Save & Push to PostgreSQL
           </button>
         </div>
 
@@ -502,7 +502,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
             disabled={isSaving}
             className="px-5 py-2 bg-[#E3000F] hover:bg-[#c4000d] text-white font-bold rounded-lg text-sm shadow transition flex items-center gap-2"
           >
-            <Save className="w-4 h-4" /> Save Bank Details to Firestore
+            <Save className="w-4 h-4" /> Save Bank Details to PostgreSQL
           </button>
         </div>
 
@@ -603,12 +603,12 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
               <Sliders className="w-5 h-5 text-purple-600" /> Platform Deposit Limits & Policy Controls
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Set auto-approval thresholds and deposit compliance requirements stored centrally in Firestore.
+              Set auto-approval thresholds and deposit compliance requirements stored centrally in PostgreSQL.
             </p>
           </div>
 
           <button
-            onClick={() => handleSaveCentralConfig(config, "Saved platform deposit controls to Firestore!")}
+            onClick={() => handleSaveCentralConfig(config, "Saved platform deposit controls to PostgreSQL!")}
             disabled={isSaving}
             className="px-5 py-2 bg-[#E3000F] hover:bg-[#c4000d] text-white font-bold rounded-lg text-sm shadow transition flex items-center gap-2"
           >
@@ -1053,7 +1053,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
               Cancel
             </button>
             <button onClick={handleSave} className="bg-[#E3000F] text-white px-6 py-2.5 rounded-lg font-bold shadow hover:bg-[#c4000d] transition">
-              Add Method to Firestore
+              Add Method to PostgreSQL
             </button>
           </div>
         </div>
@@ -1297,7 +1297,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
               Cancel
             </button>
             <button onClick={handleUpdate} className="bg-[#E3000F] text-white px-6 py-2.5 rounded-lg font-bold shadow hover:bg-[#c4000d] transition">
-              Save Changes to Firestore
+              Save Changes to PostgreSQL
             </button>
           </div>
         </div>
