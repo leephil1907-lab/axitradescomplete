@@ -34,8 +34,6 @@ import {
   Gift
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { auth } from '../firebase';
-import { createUserWithEmailAndPassword, updateProfile, signInWithEmailAndPassword } from 'firebase/auth';
 import { ACCOUNT_TYPES } from '../data';
 import CountrySelect from './CountrySelect';
 
@@ -785,33 +783,15 @@ export default function AccountsView({
       if (submissionLock.current) return;
       submissionLock.current = true;
       setSubmitting(true);
-      // Final application step: create the real Firebase identity first.
-      // Broker credentials are never fabricated in the browser; they must come from the broker/execution backend.
-      const postRegisterSync = async (token: string) => {
-        const response = await fetch('/api/users/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify(newUserPayload)
-        });
-        if (!response.ok) throw new Error('The registration service did not accept the new account record.');
-      };
-
       const emailValue = formData.email.trim().toLowerCase();
-      const displayName = formData.firstName ? `${formData.firstName} ${formData.lastName}`.trim() : emailValue.split('@')[0];
-
-      const newUserPayload = {
-        id: '',
-        uid: '',
-        name: displayName,
+      const payload = {
         email: emailValue,
+        password: formData.password,
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        phone: formData.phone || '',
         country: formData.country,
-        status: 'Pending',
-        verificationStatus: 'Pending',
-        kycStatus: 'NOT_STARTED',
-        balance: 0,
-        liveBalance: 0,
-        accountNo: '',
-        accountType: `${formData.accountType} — awaiting broker provisioning`,
+        accountType: formData.accountType,
         tradingPlatform: formData.tradingPlatform,
         leverage: formData.leverage,
         currency: formData.currency,
@@ -820,59 +800,22 @@ export default function AccountsView({
         savingsValue: formData.savingsValue,
         sourceFunds: formData.sourceFunds,
         authMethod: formData.authMethod,
-        registeredAt: new Date().toISOString()
       };
-
       try {
-        // 1) Obtain a Firebase identity. If the email is already registered we
-        //    re-sign-in with the supplied password (covers retries after a
-        //    transient /api/users/register failure) instead of dead-ending the
-        //    wizard with auth/email-already-in-use.
-        let uid = auth.currentUser?.uid || '';
-        const signedInAsEmail = (auth.currentUser?.email || '').toLowerCase();
-        if (uid && signedInAsEmail === emailValue) {
-          // Already authenticated as this exact email (earlier attempt partially succeeded).
-          uid = auth.currentUser?.uid || uid;
-        } else {
-          try {
-            const userCred = await createUserWithEmailAndPassword(auth, emailValue, formData.password);
-            await updateProfile(userCred.user, { displayName });
-            uid = userCred.user.uid;
-          } catch (createErr: any) {
-            if (String(createErr?.code || '') === 'auth/email-already-in-use') {
-              // Pre-existing account — sign in with the supplied password to resume.
-              const cred = await signInWithEmailAndPassword(auth, emailValue, formData.password);
-              uid = cred.user.uid;
-            } else {
-              throw createErr;
-            }
-          }
-        }
-
-        newUserPayload.id = uid;
-        newUserPayload.uid = uid;
-        const token = await auth.currentUser?.getIdToken();
-        if (!token) throw new Error('Sign-in could not be verified. Please retry.');
-        await postRegisterSync(token);
-        // Registration leaves the user signed in with Firebase — persist the
-        // token and tell the session hook so the app logs them in immediately.
-        try { localStorage.setItem('axi_auth_token', token); } catch { /* storage unavailable */ }
+        const response = await fetch('/api/auth/register', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'The account service could not complete registration.');
         window.dispatchEvent(new Event('axi_session_changed'));
-
         setGeneratedAccount(null);
-        showToast('Account registration completed. Your application is pending KYC/admin review; broker credentials will only appear after real provisioning.', 'success');
+        showToast('Account registration completed. Your application is pending review; broker credentials will only be issued after real provisioning.', 'success');
         setWizardStep(15);
       } catch (err: any) {
-        const raw = String(err?.code || err?.message || err || '');
-        const friendly = raw.replace('Firebase: ', '');
-        if (/email-already-in-use|already exists/i.test(raw)) {
-          showToast('An account already exists for this email. If it is yours, sign in with its password — otherwise use a different email address.', 'error');
-        } else if (/invalid-credential|wrong-password|invalid-login-credentials/i.test(raw)) {
-          showToast('This email is already registered but the password is incorrect. Please sign in with the correct password.', 'error');
-        } else {
-          showToast((err?.message || 'Unable to complete registration. Please try again.').replace('Firebase: ', ''), 'error');
-        }
-        void friendly;
+        showToast(err?.message || 'Unable to complete registration. Please try again.', 'error');
       } finally {
         submissionLock.current = false;
         setSubmitting(false);
