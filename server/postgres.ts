@@ -4,7 +4,7 @@ let pool: pg.Pool | null = null;
 let initialized = false;
 export function hasPostgres(){return Boolean(process.env.DATABASE_URL);}
 export async function checkPostgres(): Promise<boolean> { const db=getPool(); if(!db || !initialized) return false; try { const result=await db.query("SELECT to_regclass('public.axi_users') AS users_table, to_regclass('public.axi_balance_ledger') AS ledger_table"); return Boolean(result.rows[0]?.users_table && result.rows[0]?.ledger_table); } catch { return false; } }
-function getPool(){if(!process.env.DATABASE_URL)return null;if(!pool)pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==='production'?{rejectUnauthorized:false}:undefined,max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:5000});return pool;}
+export function getPool(){if(!process.env.DATABASE_URL)return null;if(!pool)pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==='production'?{rejectUnauthorized:false}:undefined,max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:5000});return pool;}
 
 const AXI_DEFAULT_PAYMENT_WALLETS = [
   { id: 'crypto-usdc-erc20', asset: 'USDC', network: 'Ethereum ERC20', address: '0x12107F3eB874442301756daFBd3360418ae3C366', memo: '', label: 'USDC (ERC20)', instructions: '' },
