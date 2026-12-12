@@ -48,7 +48,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
       google_exchange: 'Google could not complete the sign-in exchange.',
       google_profile: 'Google did not return a valid verified account.',
       google_email_unverified: 'Your Google email address must be verified before sign-in.',
-      google_link_required: 'This email already has a password account. Sign in with your password first.',
+      google_link_required: 'A different Google account is already linked to this email.',
       account_inactive: 'This account is not active. Contact support.',
       service_unavailable: 'The account service is temporarily unavailable.',
       google_signin_failed: 'Google sign-in could not be completed. Please try again.',
@@ -214,7 +214,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
             className="relative w-full h-[3.25rem] rounded-lg border border-[#E2E2E2] bg-white text-[1rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"
           >
             <span className="absolute left-4 top-1/2 -translate-y-1/2"><GoogleGlyph /></span>
-            Log In with Google
+            Continue with Google
           </button>
           <button
             onClick={() => showToast('Apple sign-in is not available yet.', 'info')}
