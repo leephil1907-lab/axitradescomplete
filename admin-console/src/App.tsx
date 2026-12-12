@@ -151,6 +151,83 @@ export default function App() {
     finally { setBusyAction(''); }
   };
 
+  const selectUser = (user: Row) => {
+    setSelectedUser(user);
+    setRiskDraft(String(user.risk_status || 'NORMAL'));
+    setStatusDraft(String(user.status || 'Pending'));
+    setNotesDraft(String(user.admin_notes || ''));
+  };
+
+  const openConversation = async (row: Row) => {
+    setSelectedConversation(row);
+    setChatMessages([]);
+    try {
+      const result = await api(`/api/admin/support/conversations/${encodeURIComponent(row.id)}/messages`, token);
+      setChatMessages(Array.isArray(result.messages) ? result.messages : []);
+      await load();
+    } catch (error: any) {
+      setNotice(error.message || 'Conversation could not be opened.');
+    }
+  };
+
+  const sendChatReply = async () => {
+    if (!selectedConversation || !chatReply.trim()) return;
+    setBusyAction('chat-reply');
+    try {
+      await api(`/api/admin/support/conversations/${encodeURIComponent(selectedConversation.id)}/reply`, token, {
+        method: 'POST', body: JSON.stringify({ message: chatReply.trim() })
+      });
+      setChatReply('');
+      await openConversation(selectedConversation);
+      setNotice('Reply saved to the customer conversation.');
+    } catch (error: any) {
+      setNotice(error.message || 'Reply could not be sent.');
+    } finally { setBusyAction(''); }
+  };
+
+  const sendBrandedEmail = async () => {
+    if (!emailDraft.subject.trim() || !emailDraft.message.trim() || (!emailDraft.userId && !emailDraft.email.trim())) return;
+    setBusyAction('email-send');
+    try {
+      await api('/api/admin/send-email', token, {
+        method: 'POST', body: JSON.stringify(emailDraft)
+      });
+      setNotice('Branded email was accepted by the configured SMTP service.');
+      setEmailDraft({ userId: '', email: '', subject: '', title: '', message: '' });
+      await load();
+    } catch (error: any) {
+      setNotice(error.message || 'Email delivery failed.');
+      await load();
+    } finally { setBusyAction(''); }
+  };
+
+  const openKycDocument = async (fileId: string) => {
+    const popup = window.open('about:blank', '_blank');
+    try {
+      const response = await fetch(API + `/api/kyc/files/${encodeURIComponent(fileId)}`, {
+        headers: { Authorization: `Bearer ${token}` }, cache: 'no-store'
+      });
+      if (!response.ok) throw new Error('KYC document could not be retrieved.');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      if (popup) popup.location.href = url;
+      else {
+        const link = document.createElement('a');
+        link.href = url; link.download = 'axi-kyc-document'; link.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error: any) {
+      popup?.close();
+      setNotice(error.message || 'KYC document could not be opened.');
+    }
+  };
+
+  const prepareUserEmail = (user: Row) => {
+    setEmailDraft({ userId: String(user.id), email: String(user.email || ''), subject: '', title: '', message: '' });
+    setSelectedUser(null);
+    setActive('email');
+  };
+
   const filteredUsers = useMemo(() => users.data.filter(u =>
     [u.name, u.email, u.id, u.phone].some(v => String(v || '').toLowerCase().includes(query.toLowerCase()))
   ), [users.data, query]);
