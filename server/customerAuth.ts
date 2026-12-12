@@ -154,11 +154,29 @@ export async function initCustomerAuth() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS axi_password_reset_user_idx ON axi_password_reset_tokens(user_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS axi_email_verification_tokens (
+      id UUID PRIMARY KEY, user_id TEXT NOT NULL REFERENCES axi_users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE, expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS axi_email_verification_user_idx ON axi_email_verification_tokens(user_id, created_at DESC);
   `);
   // Backfill legacy account roles without changing existing status, balances, KYC or history.
   await db.query("UPDATE axi_users SET role='user' WHERE role IS NULL OR role=''");
   schemaReady = true;
   return true;
+}
+
+async function issueEmailVerification(db: any, user: { id: string; email: string; name?: string }) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const hash = tokenHash(token);
+  await db.query('DELETE FROM axi_email_verification_tokens WHERE user_id=$1 AND used_at IS NULL',[user.id]);
+  await db.query('INSERT INTO axi_email_verification_tokens(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL \'24 hours\')',[crypto.randomUUID(),user.id,hash]);
+  const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\\/+$/,'');
+  const url = `${base}/verify-email?token=${encodeURIComponent(token)}`;
+  const sent = await sendAxiEmail(user.email,'Verify your Axi Trades email','Confirm your Axi Trades email address','Use the secure link below to verify your email address.',`<p>Hello ${String(user.name || user.email).replace(/[&<>"]/g, '')},</p><p>Confirm that this email address belongs to you. The link expires in 24 hours.</p><p><a href="${url}">Verify email address</a></p>`);
+  if (!sent) await db.query('DELETE FROM axi_email_verification_tokens WHERE user_id=$1 AND token_hash=$2',[user.id,hash]);
+  return sent;
 }
 
 export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Request, res: Response, next: NextFunction) => unknown) {
@@ -199,7 +217,8 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       await createSession(client,id,'user',req,res);
       await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)', [email,'USER_REGISTERED',id,email,JSON.stringify({provider:'Email / Password'})]);
       await client.query('COMMIT');
-      return res.status(201).json({ success: true, user: { id, email, name, status: 'Pending', kycStatus: 'NOT_STARTED', balance: 0, country } });
+      const verificationEmailSent = await issueEmailVerification(db, { id, email, name }).catch(error => { console.error('[Axi auth] verification email delivery failed:', error); return false; });
+      return res.status(201).json({ success: true, verificationEmailSent, user: { id, email, name, status: 'Pending', kycStatus: 'NOT_STARTED', balance: 0, country } });
     } catch (error: any) {
       await client.query('ROLLBACK').catch(() => {});
       if (error?.code === '23505') return res.status(409).json({ error: 'An account already exists for this email.' });
@@ -365,6 +384,46 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       console.error('[Axi auth] profile update failed:',error);
       return res.status(503).json({ error:'Profile could not be saved. Please retry.' });
     }
+  });
+
+  app.post('/api/auth/verification/resend', requireAuth as any, async (req: any, res) => {
+    const identity = req.user || {};
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({ error: 'Email verification is temporarily unavailable.' });
+    if (!rateLimit('verification-resend:' + String(identity.uid || ''), 3, 60 * 60_000)) return res.status(429).json({ error: 'Please wait before requesting another verification email.' });
+    const found = await db.query('SELECT id,email,name,email_verified FROM axi_users WHERE id=$1 LIMIT 1',[String(identity.uid || '')]);
+    const user = found.rows[0];
+    if (!user) return res.status(404).json({ error: 'Account not found.' });
+    if (user.email_verified) return res.json({ verified: true, message: 'Your email address is already verified.' });
+    const sent = await issueEmailVerification(db,user);
+    if (!sent) return res.status(503).json({ error: 'Verification email could not be delivered. Please try again later.' });
+    return res.json({ verified: false, message: 'A verification link has been sent to your registered email address.' });
+  });
+
+  app.post('/api/auth/verification/confirm', async (req, res) => {
+    const token = typeof req.body?.token === 'string' ? req.body.token : '';
+    if (token.length < 32 || token.length > 128) return res.status(400).json({ error: 'The verification link is invalid or expired.' });
+    const db = getPool();
+    if (!db || !schemaReady) return res.status(503).json({ error: 'Email verification is temporarily unavailable.' });
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query('SELECT t.id,t.user_id,t.expires_at,t.used_at FROM axi_email_verification_tokens t WHERE t.token_hash=$1 LIMIT 1 FOR UPDATE',[tokenHash(token)]);
+      const record = found.rows[0];
+      if (!record || record.used_at || new Date(record.expires_at).getTime() <= Date.now()) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'The verification link is invalid or expired.' });
+      }
+      await client.query('UPDATE axi_users SET email_verified=TRUE,updated_at=NOW() WHERE id=$1',[record.user_id]);
+      await client.query('UPDATE axi_email_verification_tokens SET used_at=NOW() WHERE id=$1',[record.id]);
+      await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,metadata) VALUES($1,$2,$3,$4::jsonb)',[String(record.user_id),'USER_EMAIL_VERIFIED',String(record.user_id),JSON.stringify({method:'email_link'})]);
+      await client.query('COMMIT');
+      return res.json({ success: true, message: 'Your email address has been verified.' });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      console.error('[Axi auth] email verification failed:',error);
+      return res.status(503).json({ error: 'Email verification could not be completed. Please try again.' });
+    } finally { client.release(); }
   });
 
   app.post('/api/auth/password-reset/request', async (req, res) => {
