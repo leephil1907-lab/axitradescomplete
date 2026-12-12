@@ -321,7 +321,7 @@ export default function DashboardView({
             </div>
 
             <div className="hidden sm:flex items-center text-[11px] text-slate-500 gap-2 pl-2">
-              <span>Leverage: <strong className="text-slate-700 font-mono">Provider controlled</strong></span>
+              <span>Leverage: <strong className="text-slate-700 font-mono">Unavailable</strong></span>
               <span>•</span>
               <span>Currency: <strong className="text-slate-700 font-mono">{displayCurrency}</strong></span>
             </div>
@@ -1264,7 +1264,7 @@ export default function DashboardView({
           {/* Terminal Bottom Status Bar */}
           <div className="bg-slate-50 border-t border-slate-200 px-3 py-1.5 flex items-center justify-between text-[10px] text-slate-500 font-mono shrink-0">
             <div className="flex items-center gap-3">
-              <span>Status: <strong className="text-emerald-400">Connected</strong></span>
+              <span>Order execution: <strong className="text-amber-700">Unavailable</strong></span>
               <span>•</span>
               <span>Open Lots: <strong className="text-slate-700">{openPositions.reduce((acc, p) => acc + p.volume, 0).toFixed(2)}</strong></span>
             </div>
