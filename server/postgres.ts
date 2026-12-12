@@ -3,6 +3,7 @@ const { Pool } = pg;
 let pool: pg.Pool | null = null;
 let initialized = false;
 export function hasPostgres(){return Boolean(process.env.DATABASE_URL);}
+export async function checkPostgres(): Promise<boolean> { const db=getPool(); if(!db) return false; try { await db.query('SELECT 1'); return true; } catch { return false; } }
 function getPool(){if(!process.env.DATABASE_URL)return null;if(!pool)pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==='production'?{rejectUnauthorized:false}:undefined,max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:5000});return pool;}
 
 const AXI_DEFAULT_PAYMENT_WALLETS = [
