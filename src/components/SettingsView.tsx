@@ -3,6 +3,8 @@ import { Settings, Moon, Sun, Monitor, Bell, Shield, Key, CheckCircle2, Lock, Sm
 import { motion, AnimatePresence } from 'motion/react';
 import { ViewType, KYCDocument } from '../types';
 
+const authenticatedFetch = (input: RequestInfo | URL, init: RequestInit = {}) => fetch(input, { ...init, credentials: 'include' });
+
 interface SettingsViewProps {
   /** Authenticated Axi customer returned by the PostgreSQL session API. */
   user?: any | null;
