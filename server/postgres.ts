@@ -67,7 +67,7 @@ export async function dbSavePaymentMethods(methods:any,actor='admin'){
     const platformDetails = {
       enabled:true,
       maintenanceMode:Object.prototype.hasOwnProperty.call(methods || {},'maintenanceMode') ? methods.maintenanceMode : (previousPlatform.maintenanceMode ?? null),
-      requireKycForDeposit:true
+      requireKycForDeposit:Object.prototype.hasOwnProperty.call(methods || {},'requireKycForDeposit') ? Boolean(methods.requireKycForDeposit) : (previousPlatform.requireKycForDeposit ?? true)
     };
     await client.query(`INSERT INTO axi_payment_methods(id,method_type,enabled,details,updated_by,updated_at) VALUES('platformConfig','platformConfig',TRUE,$1,$2,NOW()) ON CONFLICT(id) DO UPDATE SET enabled=TRUE,details=EXCLUDED.details,updated_by=EXCLUDED.updated_by,updated_at=NOW()`,[JSON.stringify(platformDetails),actor]);
     // Idempotent crypto upsert: match existing wallets by (asset|network|address)
