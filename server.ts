@@ -1,4 +1,4 @@
-import { initOperationalPostgres, postgresOperationalRoutes } from './server/postgresOperational';
+import { initOperationalPostgres, isOperationalPostgresReady, postgresOperationalRoutes } from './server/postgresOperational';
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
@@ -77,6 +77,8 @@ initPostgres()
     if (hasPostgres()) console.log('PostgreSQL persistence initialized');
     await initCustomerAuth();
     console.log('Axi-Trader customer authentication schema initialized');
+    await initOperationalPostgres();
+    console.log('Axi operational PostgreSQL schema initialized');
     // Eagerly run the control-plane schema migrations and hydrate the legacy in-memory
     // user store only after the base tables exist (avoids first-boot race failures).
     await Promise.all([
@@ -92,13 +94,14 @@ initPostgres()
 app.get('/api/health', async (_req, res) => {
   const databaseReady = await checkPostgres();
   const authReady = isCustomerAuthReady();
-  const ready = process.env.NODE_ENV !== 'production' || (hasPostgres() && databaseReady && authReady);
+  const operationalReady = isOperationalPostgresReady();
+  const ready = process.env.NODE_ENV !== 'production' || (hasPostgres() && databaseReady && authReady && operationalReady);
   res.setHeader('Cache-Control', 'no-store');
   return res.status(ready ? 200 : 503).json({
     ok: ready,
     service: 'axi-trades',
     environment: process.env.NODE_ENV || 'development',
-    dependencies: { postgres: databaseReady ? 'ready' : (hasPostgres() ? 'unavailable' : 'not_configured'), customer_auth: authReady ? 'ready' : 'unavailable' },
+    dependencies: { postgres: databaseReady ? 'ready' : (hasPostgres() ? 'unavailable' : 'not_configured'), customer_auth: authReady ? 'ready' : 'unavailable', operational_postgres: operationalReady ? 'ready' : 'unavailable' },
     timestamp: new Date().toISOString()
   });
 });
@@ -420,10 +423,8 @@ app.get('/api/admin/session', requireAdmin, (req, res) => {
 });
 
 // POSTGRES_OPERATIONAL_ROUTES_MARKER
-// Production operational records are persisted in PostgreSQL. These routes are
-// registered before the legacy file-backed handlers so production never silently
-// falls back to ephemeral/local JSON for KYC and transaction records.
-initOperationalPostgres().catch((error) => console.error('Operational PostgreSQL initialization failed:', error));
+// Production operational records are persisted in PostgreSQL. Initialization is awaited
+// after the base user schema is ready; routes fail closed until that migration completes.
 postgresOperationalRoutes(app);
 
 // Generic TradingView / MT4/MT5 / Signal Webhook endpoint
