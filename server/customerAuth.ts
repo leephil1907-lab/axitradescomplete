@@ -333,7 +333,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
           );
           user = inserted.rows[0];
         } else {
-          const linked = await client.query('UPDATE axi_users SET google_subject=$1,email_verified=TRUE,provider=CASE WHEN password_hash IS NOT NULL THEN 'Google OAuth + Password' ELSE 'Google OAuth' END,last_active=NOW(),updated_at=NOW() WHERE id=$2 RETURNING *',[profile.sub,user.id]);
+          const linked = await client.query(`UPDATE axi_users SET google_subject=$1,email_verified=TRUE,provider=CASE WHEN password_hash IS NOT NULL THEN 'Google OAuth + Password' ELSE 'Google OAuth' END,last_active=NOW(),updated_at=NOW() WHERE id=$2 RETURNING *`,[profile.sub,user.id]);
           user = linked.rows[0];
         }
         await createSession(client,user.id,user.role || 'user',req,res);
