@@ -510,6 +510,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
     const newRef = `DOC-${Date.now().toString(36).toUpperCase()}`;
     const newId = `KYC-${crypto.randomUUID()}`;
     const submittedAt = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC';
+    let storedFileId = '';
     setIsSubmittingDoc(true);
     try {
       const upload = await fetch('/api/kyc/files', {
@@ -519,6 +520,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
       });
       const stored = await upload.json().catch(() => ({}));
       if (!upload.ok || !stored.success || !stored.file?.id) throw new Error(stored.error || 'The document could not be stored securely.');
+      storedFileId = String(stored.file.id);
       const newDoc = {
         id:newId, user:user?.displayName || user?.name || 'Account holder',
         userEmail:String(user?.email || '').toLowerCase(), type:selectedDocType,
@@ -533,7 +535,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
         body:JSON.stringify({
           id:newId,user:newDoc.user,userEmail:newDoc.userEmail,type:selectedDocType,fileName:file.name,
           submittedAt,refCode:newRef,level:1,docType:selectedDocType,
-          documents:[{label:selectedDocType,fileId:stored.file.id,fileName:file.name}],
+          documents:[{label:selectedDocType,fileId:storedFileId,fileName:file.name}],
           userNote:uploadNote
         })
       });
@@ -554,6 +556,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
       setUploadNote('');
       if (fileInput) fileInput.value = '';
     } catch (error: any) {
+      if (storedFileId) await fetch(`/api/kyc/files/${encodeURIComponent(storedFileId)}`, { method:'DELETE', credentials:'include' }).catch(()=>{});
       showToast(error?.message || 'KYC upload failed. No verification status was changed.', 'error');
     } finally { setIsSubmittingDoc(false); }
   };
