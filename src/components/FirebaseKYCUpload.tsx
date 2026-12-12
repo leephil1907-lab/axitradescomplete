@@ -78,8 +78,8 @@ export default function FirebaseKYCUpload({ docType, fullName, docNumber, dob=''
         { label: slots.idBack.label, url: idBackUrl, fileName: slots.idBack.file!.name },
         { label: slots.proofRes.label, url: proofResUrl, fileName: slots.proofRes.file!.name }
       ];
-      const response = await fetch('/api/kyc/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', credentials: 'include' }, body: JSON.stringify({
-        id: `KYC-${currentUser.uid}-${Date.now()}`, fullName: fullName.trim(), dob, streetAddress, city, postalCode, country, docType, docNumber: docNumber.trim(), user: fullName.trim(), userEmail: userEmail, type: `${docType} & Proof of Address`, documents,
+      const response = await fetch('/api/kyc/submit', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        id: `KYC-${userId}-${Date.now()}`, fullName: fullName.trim(), dob, streetAddress, city, postalCode, country, docType, docNumber: docNumber.trim(), user: fullName.trim(), userEmail: userEmail, type: `${docType} & Proof of Address`, documents,
         fileName: documents.map(document => document.fileName).join(', '), submittedAt: new Date().toISOString(), status: 'Pending', level: 1,
         refCode: `DOC-${Math.floor(100000 + Math.random() * 900000)}`, details: { fullName: fullName.trim(), dob, streetAddress, city, postalCode, country, docType, docNumber: docNumber.trim() }
       }) });
