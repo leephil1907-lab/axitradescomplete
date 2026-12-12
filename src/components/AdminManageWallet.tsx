@@ -89,10 +89,10 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
 
   const handleSaveCentralConfig = async (newConfig: CentralPaymentConfig, notificationMsg?: string) => {
     setIsSaving(true);
-    setConfig(newConfig);
     const result = await updateCentralPaymentConfig(newConfig);
     setIsSaving(false);
-    showNotification(notificationMsg || result.message);
+    if (result.success) setConfig(newConfig);
+    showNotification(result.success ? (notificationMsg || result.message) : result.message);
   };
 
   const deleteMethod = (id: string) => {
