@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { storage, auth } from '../firebase';
+import { storage } from '../firebase';
 import { Upload, FileText, CheckCircle2, AlertCircle, Image as ImageIcon, Loader2, X, ShieldCheck } from 'lucide-react';
 
 interface FirebaseKYCUploadProps {
   docType: string;
   fullName: string;
   docNumber: string;
+  userId: string;
+  userEmail: string;
   dob?: string;
   streetAddress?: string;
   city?: string;
@@ -18,7 +20,7 @@ interface FirebaseKYCUploadProps {
 type SlotKey = 'idFront' | 'idBack' | 'proofRes';
 interface Slot { key: SlotKey; label: string; file: File | null; previewUrl: string | null; progress: number; uploading: boolean; downloadUrl: string | null; error: string | null; }
 
-export default function FirebaseKYCUpload({ docType, fullName, docNumber, dob='', streetAddress='', city='', postalCode='', country='', onUploadComplete, showToast }: FirebaseKYCUploadProps) {
+export default function FirebaseKYCUpload({ docType, fullName, docNumber, dob='', streetAddress='', city='', postalCode='', country='', userId, userEmail, onUploadComplete, showToast }: FirebaseKYCUploadProps) {
   const makeSlot = (key: SlotKey, label: string): Slot => ({ key, label, file: null, previewUrl: null, progress: 0, uploading: false, downloadUrl: null, error: null });
   const [slots, setSlots] = useState<Record<SlotKey, Slot>>({ idFront: makeSlot('idFront', `${docType} Front Page`), idBack: makeSlot('idBack', `${docType} Back Page`), proofRes: makeSlot('proofRes', 'Proof of Address') });
   const [isSubmittingAll, setIsSubmittingAll] = useState(false);
@@ -33,13 +35,12 @@ export default function FirebaseKYCUpload({ docType, fullName, docNumber, dob=''
 
   const uploadSingle = (key: SlotKey): Promise<string> => {
     const slot = slots[key];
-    const currentUser = auth.currentUser;
-    if (!currentUser) return Promise.reject(new Error('You must be signed in to submit identity verification.'));
+    if (!userId) return Promise.reject(new Error('A valid AXI customer session is required for document upload.'));
     if (!slot.file) return Promise.reject(new Error(`Select ${slot.label} before submitting.`));
     return new Promise((resolve, reject) => {
       setSlots(prev => ({ ...prev, [key]: { ...prev[key], uploading: true, progress: 0, error: null } }));
       const safeName = slot.file!.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const storagePath = `kyc_documents/${currentUser.uid}/${Date.now()}_${key}_${safeName}`;
+      const storagePath = `kyc_documents/${userId}/${Date.now()}_${key}_${safeName}`;
       try {
         const task = uploadBytesResumable(ref(storage, storagePath), slot.file!);
         task.on('state_changed', snapshot => {
@@ -66,8 +67,7 @@ export default function FirebaseKYCUpload({ docType, fullName, docNumber, dob=''
   };
 
   const handleSubmit = async () => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) { showToast?.('Please sign in before submitting KYC.', 'error'); return; }
+    if (!userId || !userEmail) { showToast?.('A valid AXI customer session is required before submitting KYC.', 'error'); return; }
     if (!fullName.trim() || !docNumber.trim()) { showToast?.('Complete your legal name and document number first.', 'error'); return; }
     if (!slots.idFront.file || !slots.idBack.file || !slots.proofRes.file) { showToast?.('Please select all 3 required verification documents.', 'error'); return; }
     setIsSubmittingAll(true);
@@ -78,9 +78,8 @@ export default function FirebaseKYCUpload({ docType, fullName, docNumber, dob=''
         { label: slots.idBack.label, url: idBackUrl, fileName: slots.idBack.file!.name },
         { label: slots.proofRes.label, url: proofResUrl, fileName: slots.proofRes.file!.name }
       ];
-      const token = await currentUser.getIdToken();
-      const response = await fetch('/api/kyc/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({
-        id: `KYC-${currentUser.uid}-${Date.now()}`, fullName: fullName.trim(), dob, streetAddress, city, postalCode, country, docType, docNumber: docNumber.trim(), user: fullName.trim(), userEmail: currentUser.email || '', type: `${docType} & Proof of Address`, documents,
+      const response = await fetch('/api/kyc/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', credentials: 'include' }, body: JSON.stringify({
+        id: `KYC-${currentUser.uid}-${Date.now()}`, fullName: fullName.trim(), dob, streetAddress, city, postalCode, country, docType, docNumber: docNumber.trim(), user: fullName.trim(), userEmail: userEmail, type: `${docType} & Proof of Address`, documents,
         fileName: documents.map(document => document.fileName).join(', '), submittedAt: new Date().toISOString(), status: 'Pending', level: 1,
         refCode: `DOC-${Math.floor(100000 + Math.random() * 900000)}`, details: { fullName: fullName.trim(), dob, streetAddress, city, postalCode, country, docType, docNumber: docNumber.trim() }
       }) });
@@ -94,7 +93,7 @@ export default function FirebaseKYCUpload({ docType, fullName, docNumber, dob=''
   };
 
   return <div className="space-y-5">
-    <div className="bg-slate-900/90 text-white p-4 rounded-2xl border border-slate-800 flex items-center gap-3 text-xs font-semibold"><ShieldCheck className="w-5 h-5 text-emerald-400" /><div><div className="font-extrabold">Secure identity document upload</div><div className="text-slate-400 mt-0.5">Documents are uploaded to your authenticated Firebase Storage path. Failed uploads are never marked as successful.</div></div></div>
+    <div className="bg-slate-900/90 text-white p-4 rounded-2xl border border-slate-800 flex items-center gap-3 text-xs font-semibold"><ShieldCheck className="w-5 h-5 text-emerald-400" /><div><div className="font-extrabold">Secure identity document upload</div><div className="text-slate-400 mt-0.5">Documents are uploaded to your configured document storage path. Failed uploads are never marked as successful.</div></div></div>
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
       {(['idFront','idBack','proofRes'] as SlotKey[]).map(key => { const slot = slots[key]; return <div key={key} className="rounded-2xl p-4 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
         <div className="flex items-center justify-between mb-3"><div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5"><FileText className="w-4 h-4 text-[#E3000F]" />{slot.label}</div>{slot.downloadUrl ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <span className="text-[10px] font-bold text-slate-400 uppercase">Required</span>}</div>
