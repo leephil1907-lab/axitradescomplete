@@ -54,6 +54,13 @@ try {
 
 const app = express();
 
+function requireDepositAccess(req: any, res: any, next: any) {
+  const user = req.user || {};
+  if (user.allow_deposits === false) return res.status(403).json({ success: false, code: 'DEPOSITS_DISABLED', error: 'Deposits are disabled for this account. Contact Axi support.' });
+  if (String(user.risk_status || 'NORMAL').toUpperCase() === 'RESTRICTED') return res.status(403).json({ success: false, code: 'RISK_RESTRICTED', error: 'Deposits are restricted pending account review.' });
+  return next();
+}
+
 // Restricted CORS for the separately deployed administrator console.
 const adminConsoleOrigins = new Set(['https://axi-admin-console.onrender.com', ...String(process.env.ADMIN_CONSOLE_ORIGINS || '').split(',').map(v => v.trim().replace(/\/$/, '')).filter(Boolean)]);
 app.use((req, res, next) => {
@@ -1213,7 +1220,7 @@ Use markdown for elegant styling. Keep responses under 220 words. If the user as
 
 
 // Create Stripe PaymentIntent
-app.post('/api/stripe/create-payment-intent', requireAuth,  async (req, res) => {
+app.post('/api/stripe/create-payment-intent', requireAuth, requireDepositAccess, async (req, res) => {
   const { amount, currency = 'usd', depositId } = req.body;
   const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
   const numAmount = parseFloat(amount);
@@ -1245,7 +1252,7 @@ app.post('/api/stripe/create-payment-intent', requireAuth,  async (req, res) => 
   }
 });
 
-app.post('/api/stripe/create-checkout-session', requireAuth,  async (req, res) => {
+app.post('/api/stripe/create-checkout-session', requireAuth, requireDepositAccess, async (req, res) => {
   const stripe = getStripe();
   if (!stripe) {
     return res.status(500).json({ error: 'Stripe is not configured. Please add STRIPE_SECRET_KEY to secrets.' });
@@ -1311,7 +1318,7 @@ app.post('/api/stripe/create-checkout-session', requireAuth,  async (req, res) =
 });
 
 // Verify completed Stripe deposit endpoint
-app.post('/api/stripe/verify-deposit', requireAuth,  async (req, res) => {
+app.post('/api/stripe/verify-deposit', requireAuth, requireDepositAccess, async (req, res) => {
   const { paymentIntentId, sessionId, amount } = req.body || {};
   const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
   const userEmail = String(((req as any).user?.email) || '').toLowerCase();
@@ -2358,7 +2365,8 @@ app.get('/api/orders', requireAdmin, (req, res) => {
   res.json({ success: true, orders: appOrdersStore });
 });
 
-app.post('/api/orders', requireAuth, async (_req, res) => {
+app.post('/api/orders', requireAuth, async (req, res) => {
+  if ((req as any).user?.allow_trading === false) return res.status(403).json({ success: false, code: 'TRADING_DISABLED', error: 'Trading is disabled for this account. Contact Axi support.' });
   return res.status(503).json({
     success: false, accepted: false, executionEnabled: false,
     code: 'BROKER_ADAPTER_UNAVAILABLE',
