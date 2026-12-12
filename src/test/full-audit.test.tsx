@@ -11,12 +11,7 @@ const go = (path: string) => window.history.pushState({}, '', path);
 // Every console.error during the suite is a defect (React warnings, crashed
 // render paths, missing keys, ...). Fail the suite if any fire.
 // ---------------------------------------------------------------------------
-const ALLOWED_CONSOLE_ERRORS: string[] = [
-  // jsdom has no route to Firebase's backends; Firestore falls back to its
-  // documented offline mode. Environmental, not an application defect.
-  '@firebase/firestore',
-  'Could not reach Cloud Firestore backend',
-];
+const ALLOWED_CONSOLE_ERRORS: string[] = [];
 let caughtErrors: string[] = [];
 
 beforeEach(() => {
