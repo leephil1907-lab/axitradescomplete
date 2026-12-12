@@ -68,7 +68,14 @@ export function getLocalPaymentConfig(): CentralPaymentConfig {
   try {
     const raw = safeStorage.getItem('axi_payment_config');
     const parsed = raw ? JSON.parse(raw) : {};
-    const cryptoWallets = { ...(parsed.cryptoWallets || {}) };
+    const unverifiedReceivingAddresses = new Set([
+      '0x12107F3eB874442301756daFBd3360418ae3C366',
+      'bc1qndch4p2dm8hdv4e4t0zm7jaf7ajasnjum25dhu',
+      'TBcivkHbpBh3fa14pPwYemqtNzg7bDQJZ4',
+      '7ds3cKbJNVXTLcsUea6qj1WsisdqRuqBTYENYi9vsd7F',
+      'rwyQp3eC5j6AumcptZhfmiXAykpeswZKeJ'
+    ]);
+    const cryptoWallets = Object.fromEntries(Object.entries(parsed.cryptoWallets || {}).filter(([,wallet]:any)=>!unverifiedReceivingAddresses.has(String(wallet?.address || '')))) as Record<string,CryptoWalletConfig>;
     return {
       updatedAt:Number(parsed.updatedAt || Date.now()),cryptoWallets,
       bankSettings:sanitizeBank(parsed.bankSettings),
