@@ -252,6 +252,8 @@ export default function App() {
     { label: 'Registered accounts', value: users.data.length, icon: Users },
     { label: 'Pending funding', value: funding.data.length, icon: Wallet },
     { label: 'Withdrawal reviews', value: withdrawals.data.length, icon: ArrowUpFromLine },
+    { label: 'Pending KYC', value: kyc.data.filter(r => String(r.status || '').toLowerCase() === 'pending').length, icon: FileCheck },
+    { label: 'Unread support chats', value: conversations.data.reduce((sum, r) => sum + Number(r.unread_admin || 0), 0), icon: MessageCircle },
     { label: 'Audit events', value: activity.data.length, icon: Activity }
   ];
 
@@ -292,7 +294,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="side-brand"><span className="brand-mark small"><ShieldCheck size={18} /></span><div><b>AXI CONTROL</b><small>Independent admin console</small></div></div>
         <div className="side-label">WORKSPACE</div>
-        <nav>{nav.map(([key, label, Icon]) => <button key={key} className={active === key ? 'nav-item active' : 'nav-item'} onClick={() => setActive(key)}><Icon size={17}/><span>{label}</span>{key === 'funding' && funding.data.length > 0 && <i>{funding.data.length}</i>}</button>)}</nav>
+        <nav>{nav.map(([key, label, Icon]) => <button key={key} className={active === key ? 'nav-item active' : 'nav-item'} onClick={() => setActive(key)}><Icon size={17}/><span>{label}</span>{key === 'funding' && funding.data.length > 0 && <i>{funding.data.length}</i>}{key === 'kyc' && kyc.data.filter(r => String(r.status || '').toLowerCase() === 'pending').length > 0 && <i>{kyc.data.filter(r => String(r.status || '').toLowerCase() === 'pending').length}</i>}{key === 'chat' && conversations.data.reduce((sum, r) => sum + Number(r.unread_admin || 0), 0) > 0 && <i>{conversations.data.reduce((sum, r) => sum + Number(r.unread_admin || 0), 0)}</i>}</button>)}</nav>
         <div className="sidebar-bottom"><div className="secure-line"><span className="pulse-dot"/><span>Authenticated session</span></div><small>{adminEmail}</small><button className="logout" onClick={logout}><LogOut size={16}/> Sign out</button></div>
       </aside>
 
