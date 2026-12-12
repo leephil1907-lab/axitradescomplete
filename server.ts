@@ -54,11 +54,22 @@ try {
 
 const app = express();
 
-function requireDepositAccess(req: any, res: any, next: any) {
+async function requireDepositAccess(req: any, res: any, next: any) {
   const user = req.user || {};
   if (user.allow_deposits === false) return res.status(403).json({ success: false, code: 'DEPOSITS_DISABLED', error: 'Deposits are disabled for this account. Contact Axi support.' });
   if (String(user.risk_status || 'NORMAL').toUpperCase() === 'RESTRICTED') return res.status(403).json({ success: false, code: 'RISK_RESTRICTED', error: 'Deposits are restricted pending account review.' });
-  return next();
+  try {
+    const rows = await dbPaymentMethods();
+    const platform = rows?.find((row: any) => row.method_type === 'platformConfig')?.details || {};
+    if (platform.maintenanceMode === true) return res.status(503).json({ success: false, code: 'PAYMENT_MAINTENANCE', error: 'Deposits are temporarily paused for maintenance.' });
+    if (platform.requireKycForDeposit !== false && String(user.kyc_status || 'NOT_STARTED').toUpperCase() !== 'VERIFIED') {
+      return res.status(403).json({ success: false, code: 'KYC_REQUIRED', error: 'Complete identity verification before making a deposit.' });
+    }
+    return next();
+  } catch (error) {
+    console.error('[AXI deposits] account policy check failed:', error);
+    return res.status(503).json({ success: false, error: 'Deposit policy could not be verified. No payment was started.' });
+  }
 }
 
 // Restricted CORS for the separately deployed administrator console.
