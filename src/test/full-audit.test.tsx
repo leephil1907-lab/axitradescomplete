@@ -281,8 +281,8 @@ describe('login + password recovery', () => {
     expect(screen.getByText('Please enter a valid email address.')).toBeTruthy();
 
     fireEvent.change(input, { target: { value: 'trader@example.com' } });
-    fireEvent.click(screen.getByRole('button', { name: /Send secure reset link/ }));
-    await screen.findByText('Check your email');
+    fireEvent.click(screen.getByRole('button', { name: /Send reset code/ }));
+    await screen.findByText('Set a new password');
   });
 });
 
