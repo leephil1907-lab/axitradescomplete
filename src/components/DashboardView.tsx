@@ -254,47 +254,8 @@ export default function DashboardView({
     if (showToast) showToast('Pending order execution is unavailable until a broker execution adapter is connected.', 'error');
   };
 
-  // Automatic engine: pending order triggers
-  useEffect(() => {
-    const triggered = pendingOrders.filter((p) => {
-      const q = quotes[p.symbol];
-      if (!q || !q.price) return false;
-      if (p.type === 'BUY_LIMIT' && q.price <= p.targetPrice) return true;
-      if (p.type === 'SELL_LIMIT' && q.price >= p.targetPrice) return true;
-      if (p.type === 'BUY_STOP' && q.price >= p.targetPrice) return true;
-      if (p.type === 'SELL_STOP' && q.price <= p.targetPrice) return true;
-      return false;
-    });
-    if (!triggered.length) return;
-    triggered.forEach((p) => triggerPendingFill(p));
-    setPendingOrders((prev) => prev.filter((p) => !triggered.some((t) => t.id === p.id)));
-  }, [pendingOrders, quotes]);
-
-  // Automatic engine: stop loss / take profit exits
-  useEffect(() => {
-    const exits: { pos: TradeOrder; price: number; reason: string }[] = [];
-    openPositions.forEach((pos) => {
-      const q = quotes[pos.symbol];
-      if (!q || !q.price) return;
-      const price = q.price;
-      if (typeof pos.sl === 'number' && (pos.type === 'BUY' ? price <= pos.sl : price >= pos.sl)) {
-        exits.push({ pos, price: pos.sl, reason: `Stop Loss hit on #${pos.id}` });
-      } else if (typeof pos.tp === 'number' && (pos.type === 'BUY' ? price >= pos.tp : price <= pos.tp)) {
-        exits.push({ pos, price: pos.tp, reason: `Take Profit hit on #${pos.id}` });
-      }
-    });
-    exits.forEach((e) => closePositionNow(e.pos, e.reason, e.price));
-  }, [quotes, openPositions]);
-
-  // Automatic engine: margin stop-out protecting the active ledger
-  useEffect(() => {
-    if (!openPositions.length) return;
-    if (ledger + currentFloatingProfit < usedMargin * 0.1) {
-      if (showToast) showToast('Margin call — equity fell below the stop-out level. All positions closed.', 'error');
-      const snapshot = [...openPositions];
-      snapshot.forEach((pos) => closePositionNow(pos, `Margin stop-out #${pos.id}`));
-    }
-  }, [quotes, openPositions, ledger, currentFloatingProfit, usedMargin]);
+  // Pending triggers, stop-loss exits and margin liquidation must be broker-side.
+  // No browser timer is permitted to create fills or settle positions.
 
   // Cancel Pending Order
   const handleCancelPendingOrder = (id: string) => {
