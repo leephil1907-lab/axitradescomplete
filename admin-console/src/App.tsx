@@ -358,16 +358,16 @@ export default function App() {
           {sourceNotice(conversations)}
           <div className="two-col">
             <article className="panel"><div className="panel-head"><div><h3>Inbox</h3><p>{conversations.data.filter(r=>Number(r.unread_admin)>0).length} conversations with unread customer messages</p></div></div>
-              <div className="record-list">{conversations.data.map(r=><button type="button" key={r.id} className="record-row w-full text-left" onClick={()=>void openConversation(r)}><div><b>{r.user_name || r.user_email}</b><small>{r.user_email} · {date(r.last_message_at)}</small><small>{String(r.last_message||'No message').slice(0,100)}</small></div><strong>{Number(r.unread_admin)>0?<span className="status warning">{r.unread_admin} new</span>:<span className={`status ${stateClass(r.status)}`}>{r.status}</span>}</strong></button>)}
+              <div className="record-list">{conversations.data.map(r=><button type="button" key={r.id} className="record-row inbox-row" onClick={()=>void openConversation(r)}><div><b>{r.user_name || r.user_email}</b><small>{r.user_email} · {date(r.last_message_at)}</small><small>{String(r.last_message||'No message').slice(0,100)}</small></div><strong>{Number(r.unread_admin)>0?<span className="status warning">{r.unread_admin} new</span>:<span className={`status ${stateClass(r.status)}`}>{r.status}</span>}</strong></button>)}
               {conversations.data.length===0 && <p className="empty-inline">{conversations.error || 'No customer conversations yet.'}</p>}</div>
             </article>
             <article className="panel"><div className="panel-head"><div><h3>{selectedConversation ? (selectedConversation.user_name || selectedConversation.user_email) : 'Conversation'}</h3><p>{selectedConversation ? selectedConversation.user_email : 'Select a conversation from the inbox.'}</p></div>
               {selectedConversation && <button className="text-button" onClick={()=>void action('chat-status',`/api/admin/support/conversations/${encodeURIComponent(selectedConversation.id)}/status`,{status:selectedConversation.status==='OPEN'?'CLOSED':'OPEN'},`${selectedConversation.status==='OPEN'?'Close':'Reopen'} this support conversation?`)}>{selectedConversation.status==='OPEN'?'Close chat':'Reopen chat'}</button>}
             </div>
             {selectedConversation ? <>
-              <div className="max-h-[380px] overflow-y-auto space-y-3 py-2">{chatMessages.map(m=><div key={m.id} className={m.sender_role==='ADMIN'?'text-right':''}><div className={m.sender_role==='ADMIN'?'inline-block max-w-[90%] rounded-xl bg-slate-100 px-3 py-2 text-left':'inline-block max-w-[90%] rounded-xl border px-3 py-2 text-left'}><b className="text-xs">{m.sender_role==='ADMIN'?'AXI Support':m.sender_email || 'Customer'}</b><p className="whitespace-pre-wrap text-sm">{m.body}</p><small>{date(m.created_at)}</small></div></div>)}
+              <div className="chat-message-list">{chatMessages.map(m=><div key={m.id} className={m.sender_role==='ADMIN'?'chat-message-wrap admin':'chat-message-wrap customer'}><div className={m.sender_role==='ADMIN'?'chat-bubble admin':'chat-bubble customer'}><b className="text-xs">{m.sender_role==='ADMIN'?'AXI Support':m.sender_email || 'Customer'}</b><p className="whitespace-pre-wrap text-sm">{m.body}</p><small>{date(m.created_at)}</small></div></div>)}
                 {chatMessages.length===0 && <p className="empty-inline">No messages in this conversation.</p>}</div>
-              <div className="border-t pt-3"><textarea rows={3} value={chatReply} onChange={e=>setChatReply(e.target.value)} placeholder="Write a reply to this customer…" className="w-full rounded-lg border p-3 text-sm"/><button className="primary mt-2" disabled={!chatReply.trim()||busyAction==='chat-reply'||selectedConversation.status!=='OPEN'} onClick={()=>void sendChatReply()}><Send size={14}/> Send reply</button></div>
+              <div className="border-t pt-3"><textarea rows={3} value={chatReply} onChange={e=>setChatReply(e.target.value)} placeholder="Write a reply to this customer…" className="form-textarea"/><button className="primary" disabled={!chatReply.trim()||busyAction==='chat-reply'||selectedConversation.status!=='OPEN'} onClick={()=>void sendChatReply()}><Send size={14}/> Send reply</button></div>
             </>:<div className="empty-panel">Select a customer conversation to read and reply.</div>}
             </article>
           </div>
@@ -377,14 +377,14 @@ export default function App() {
           <div className="page-intro"><div><h2>Branded email centre</h2><p>Send one-to-one Axi Trades messages using the configured SMTP service and branded email template.</p></div><span className="data-source">Server delivery</span></div>
           <article className="panel">
             <div className="panel-head"><div><h3>Compose email</h3><p>Delivery is recorded in the administrator email history.</p></div></div>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="form-grid">
               <label>Registered customer<select value={emailDraft.userId} onChange={e=>{const u=users.data.find(x=>String(x.id)===e.target.value);setEmailDraft(v=>({...v,userId:e.target.value,email:u?.email||''}));}}><option value="">Enter an email address instead</option>{users.data.map(u=><option key={u.id} value={u.id}>{u.name||u.email} · {u.email}</option>)}</select></label>
               <label>Recipient email<input type="email" value={emailDraft.email} disabled={!!emailDraft.userId} onChange={e=>setEmailDraft(v=>({...v,email:e.target.value}))} placeholder="client@example.com"/></label>
               <label>Subject<input value={emailDraft.subject} onChange={e=>setEmailDraft(v=>({...v,subject:e.target.value}))} maxLength={180} placeholder="Account update"/></label>
               <label>Email heading<input value={emailDraft.title} onChange={e=>setEmailDraft(v=>({...v,title:e.target.value}))} maxLength={140} placeholder="A message from Axi Trades"/></label>
             </div>
-            <label className="mt-3 block">Message<textarea rows={7} value={emailDraft.message} onChange={e=>setEmailDraft(v=>({...v,message:e.target.value}))} maxLength={8000} placeholder="Write the message to the customer…"/></label>
-            <button className="primary mt-3" disabled={busyAction==='email-send'||!emailDraft.subject.trim()||!emailDraft.message.trim()||(!emailDraft.userId&&!emailDraft.email.trim())} onClick={()=>void sendBrandedEmail()}><Send size={14}/>{busyAction==='email-send'?'Sending…':'Send branded email'}</button>
+            <label className="form-field full-span">Message<textarea rows={7} value={emailDraft.message} onChange={e=>setEmailDraft(v=>({...v,message:e.target.value}))} maxLength={8000} placeholder="Write the message to the customer…"/></label>
+            <button className="primary" disabled={busyAction==='email-send'||!emailDraft.subject.trim()||!emailDraft.message.trim()||(!emailDraft.userId&&!emailDraft.email.trim())} onClick={()=>void sendBrandedEmail()}><Send size={14}/>{busyAction==='email-send'?'Sending…':'Send branded email'}</button>
           </article>
           <article className="panel"><div className="panel-head"><div><h3>Recent email activity</h3><p>Delivery attempts recorded by the server</p></div></div>
             <div className="table-wrap"><table><thead><tr><th>Recipient</th><th>Subject</th><th>Status</th><th>Sent by</th><th>Date</th></tr></thead><tbody>
@@ -414,16 +414,16 @@ export default function App() {
       {selectedUser && <div className="modal-backdrop" onClick={() => setSelectedUser(null)}><section className="user-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-head"><div><p className="eyebrow">ACCOUNT CONTROL</p><h2>{selectedUser.name || selectedUser.email}</h2><p>{selectedUser.email}</p></div><button className="icon-button" onClick={() => setSelectedUser(null)}>×</button></div>
         <div className="detail-grid"><span>Account ID</span><b>{selectedUser.id}</b><span>Balance</span><b>{money(selectedUser.balance)}</b><span>KYC</span><b>{selectedUser.kyc_status || selectedUser.kycStatus || 'Unknown'}</b><span>Account status</span><b>{selectedUser.status || 'Unknown'}</b></div>
-        <div className="flex flex-wrap gap-2"><button className="text-button" onClick={()=>prepareUserEmail(selectedUser)}><Mail size={14}/> Email customer</button><button className="text-button" onClick={()=>{setSelectedUser(null);setActive('kyc');}}><FileCheck size={14}/> Open KYC review</button></div>
+        <div className="inline-actions"><button className="text-button" onClick={()=>prepareUserEmail(selectedUser)}><Mail size={14}/> Email customer</button><button className="text-button" onClick={()=>{setSelectedUser(null);setActive('kyc');}}><FileCheck size={14}/> Open KYC review</button></div>
         <div className="adjust-box">
           <h3>Account-wide controls</h3>
           <p>Changes are enforced by the AXI backend and recorded in the audit log.</p>
-          <div className="adjust-fields">
-            <label>Account status<select value={statusDraft} onChange={e=>setStatusDraft(e.target.value)}><option>Pending</option><option>Active</option><option>Suspended</option><option>Frozen</option><option>Closed</option></select></label>
-            <label>Risk status<select value={riskDraft} onChange={e=>setRiskDraft(e.target.value)}><option value="NORMAL">Normal</option><option value="REVIEW">Under review</option><option value="RESTRICTED">Restricted</option><option value="HIGH">High risk</option></select></label>
-            <label>Session status<select value={sessionDraft} onChange={e=>setSessionDraft(e.target.value)}><option value="ACTIVE">Active sessions</option><option value="REVOKED">Revoke all sessions</option></select></label>
+          <div className="control-fields">
+            <label className="form-field">Account status<select value={statusDraft} onChange={e=>setStatusDraft(e.target.value)}><option>Pending</option><option>Active</option><option>Suspended</option><option>Frozen</option><option>Closed</option></select></label>
+            <label className="form-field">Risk status<select value={riskDraft} onChange={e=>setRiskDraft(e.target.value)}><option value="NORMAL">Normal</option><option value="REVIEW">Under review</option><option value="RESTRICTED">Restricted</option><option value="HIGH">High risk</option></select></label>
+            <label className="form-field">Session status<select value={sessionDraft} onChange={e=>setSessionDraft(e.target.value)}><option value="ACTIVE">Active sessions</option><option value="REVOKED">Revoke all sessions</option></select></label>
           </div>
-          <label className="mt-2 block">Administrator notes<textarea rows={3} value={notesDraft} onChange={e=>setNotesDraft(e.target.value)} placeholder="Internal account notes…"/></label>
+          <label className="form-field">Administrator notes<textarea rows={3} value={notesDraft} onChange={e=>setNotesDraft(e.target.value)} placeholder="Internal account notes…"/></label>
           <button className="primary mt-2" onClick={()=>void action('account-controls',`/api/admin/users/${encodeURIComponent(selectedUser.id)}/controls`,{status:statusDraft,risk_status:riskDraft,session_status:sessionDraft,admin_notes:notesDraft},`Save account status, risk and administrator notes for ${selectedUser.email}?`)}>Save account controls</button>
         </div>
         <div className="control-list">{[['allow_login','Login access'],['allow_trading','Trading access'],['allow_deposits','Deposits'],['allow_withdrawals','Withdrawals']].map(([key,label])=><button key={key} className="control-row" onClick={() => void action(key,`/api/admin/users/${encodeURIComponent(selectedUser.id)}/controls`,{[key]:!Boolean(selectedUser[key])},`${Boolean(selectedUser[key])?'Disable':'Enable'} ${label.toLowerCase()} for ${selectedUser.email}?`)}><span>{label}</span><span className={selectedUser[key]?'toggle on':'toggle'}>{selectedUser[key]?'Enabled':'Disabled'}</span></button>)}</div>
