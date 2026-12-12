@@ -62,7 +62,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    if (password.length < 6) { setError('Password must be at least 6 characters.'); return; }
+    if (password.length < 8) { setError('Password must be at least 8 characters.'); return; }
     setBusy(true);
     try {
       await loginWithEmail(email, password);
