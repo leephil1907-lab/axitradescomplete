@@ -269,7 +269,7 @@ export function registerSupportControlPlane(app: Express) {
     const subject = safeText(req.body?.subject, 180);
     const title = safeText(req.body?.title || req.body?.subject, 140);
     const message = safeText(req.body?.message, 8000);
-    if (!subject || !message || (!userId && !/^[^\s@]+@[^\s@]+\\.[^\s@]{2,}$/.test(email))) {
+    if (!subject || !message || (!userId && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))) {
       return res.status(400).json({ success: false, error: 'Choose a customer or enter a valid email, then provide a subject and message.' });
     }
     try {
