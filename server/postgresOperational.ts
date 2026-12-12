@@ -1,8 +1,6 @@
 import pg from 'pg';
 import express from 'express';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import { verifyAdminSession } from './adminAuth';
 import { resolveCustomerSession } from './customerAuth';
 import type { Express, NextFunction, Request, Response } from 'express';
@@ -46,31 +44,7 @@ export async function initOperationalPostgres() {
 }
 
 // ---------------------------------------------------------------------------
-// File-backed fallback stores for operational KYC/transaction records.
-// When PostgreSQL is not configured (or temporarily unreachable / schema-drifted)
-// these keep the admin + customer flows working instead of returning 503s.
-// ---------------------------------------------------------------------------
-const DATA_DIR = path.join(process.cwd(), 'data');
-function readDataFile<T = any>(filename: string, defaultVal: T): T {
-  const filePath = path.join(DATA_DIR, filename);
-  try {
-    if (fs.existsSync(filePath)) {
-      return JSON.parse(fs.readFileSync(filePath, 'utf-8')) as T;
-    }
-  } catch (err) { console.warn(`Notice reading ${filename}:`, err); }
-  return defaultVal;
-}
-function writeDataFile(filename: string, data: any) {
-  const filePath = path.join(DATA_DIR, filename);
-  try { fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8'); }
-  catch (err) { console.warn(`Notice writing ${filename}:`, err); }
-}
-
-// ---------------------------------------------------------------------------
-// KYC <-> user verification bridge + admin Telegram alerts.
-// The legacy /api/kyc/* handlers in server.ts are shadowed by these operational
-// routes (registered first), so user-state sync and alerts MUST happen here —
-// both on the PostgreSQL path and on the file fallback path.
+// KYC persistence and compliance notifications are PostgreSQL-authoritative.
 // ---------------------------------------------------------------------------
 async function telegramNotifyOperational(kind: string, fields: Record<string, string>) {
   const token = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
@@ -88,43 +62,6 @@ async function telegramNotifyOperational(kind: string, fields: Record<string, st
     });
     if (!res.ok) console.warn('Telegram KYC alert failed:', String(await res.text()).slice(0, 200));
   } catch (error: any) { console.warn('Telegram KYC alert error:', error?.message); }
-}
-
-
-function kycFileRows() {
-  const records = readDataFile<any[]>('kyc.json', []);
-  return records.map((r) => ({
-    ...(r.payload && typeof r.payload === 'object' ? r.payload : {}),
-    id: String(r.id || r.payload?.id || ''),
-    userId: String(r.userId || r.user_id || ''),
-    userEmail: String(r.userEmail || r.user_email || r.payload?.userEmail || ''),
-    status: String(r.status || r.payload?.status || 'Pending'),
-    createdAt: r.createdAt || r.created_at || new Date().toISOString(),
-    updatedAt: r.updatedAt || r.updated_at || r.createdAt || new Date().toISOString()
-  }));
-}
-function kycFileWriteOne(id: string, patch: Partial<any> = {}, body: any = null) {
-  const records = readDataFile<any[]>('kyc.json', []);
-  const index = records.findIndex((r) => String(r.id) === String(id));
-  let record: any;
-  if (index >= 0) {
-    record = { ...records[index], ...patch, id, updatedAt: new Date().toISOString() };
-    if (body && record.payload && typeof record.payload === 'object') record.payload = { ...record.payload, ...body };
-    records[index] = record;
-  } else {
-    record = {
-      id, userId: String(body?.userId || ''), userEmail: String(body?.userEmail || '').toLowerCase(),
-      status: String(patch.status || body?.status || 'Pending'), payload: { ...(body || {}) },
-      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
-    };
-    records.unshift(record);
-  }
-  writeDataFile('kyc.json', records);
-  return {
-    ...(record.payload && typeof record.payload === 'object' ? record.payload : {}),
-    id: record.id, userId: record.userId, userEmail: record.userEmail,
-    status: record.status, createdAt: record.createdAt, updatedAt: record.updatedAt
-  };
 }
 
 
