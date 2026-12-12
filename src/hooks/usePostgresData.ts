@@ -43,6 +43,8 @@ export function usePostgresData() {
       setBalance(Number(data.balance || 0));
       setLiveBalance(Number(data.liveBalance || 0));
       setKycStatus(String(data.kycStatus || data.user.kycStatus || 'NOT_STARTED'));
+      const history = await apiFetch(`${API_BASE}/transactions`);
+      if (history.ok) { const historyData = await history.json(); setTransactions(Array.isArray(historyData.transactions) ? historyData.transactions : []); }
     } catch (error) {
       console.error('Persistent account session could not be restored:', error);
       setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED');
@@ -63,6 +65,8 @@ export function usePostgresData() {
     if (!data.user) throw new Error('The account service returned no user profile.');
     setUser(data.user); setBalance(Number(data.balance || 0));
     setLiveBalance(Number(data.liveBalance || 0)); setKycStatus(String(data.kycStatus || 'NOT_STARTED'));
+    const history = await apiFetch(`${API_BASE}/transactions`);
+    if (history.ok) { const historyData = await history.json(); setTransactions(Array.isArray(historyData.transactions) ? historyData.transactions : []); }
     return { user: data.user, balance: Number(data.balance || 0), liveBalance: Number(data.liveBalance || 0) };
   }, []);
 
