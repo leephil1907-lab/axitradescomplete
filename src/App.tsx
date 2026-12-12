@@ -33,6 +33,7 @@ import ProductLanding from './components/axi/ProductLanding';
 import OpenAccountDialog from './components/axi/OpenAccountDialog';
 import ForgotPasswordModal from './components/ForgotPasswordModal';
 import WhatsAppChatButton from './components/WhatsAppChatButton';
+import FloatingLiveSupportWidget from './components/FloatingLiveSupportWidget';
 import CommandMenu from './components/CommandMenu';
 import EmailActionPage from './components/EmailActionPage';
 import CopyTradingView from './components/CopyTradingView';
@@ -245,6 +246,7 @@ function App() {
 
       <Footer setView={setView} openSignUp={openSignUp} showCallout={true} />
       <WhatsAppChatButton />
+      <FloatingLiveSupportWidget setView={setView} showToast={showToast} />
 
       {signupOpen && (
         <OpenAccountDialog
