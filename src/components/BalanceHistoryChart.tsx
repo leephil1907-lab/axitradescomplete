@@ -39,7 +39,7 @@ export default function BalanceHistoryChart({
   const effectiveTransactions = useMemo(() => transactions || [], [transactions]);
   const effectiveClosedPositions = useMemo(() => closedPositions || [], [closedPositions]);
 
-  // Reconstruct unified timeline of historical balance fluctuations & P&L from Firebase
+  // Reconstruct unified timeline of historical balance fluctuations & P&L from the server account ledger
   const { historyData, totalTradePnL, totalDeposits, totalWithdrawals } = useMemo(() => {
     const events: any[] = [];
 
@@ -301,7 +301,7 @@ export default function BalanceHistoryChart({
               {isServerSynced && (
                 <span className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  Firebase Sync
+                  Server Sync
                 </span>
               )}
             </h3>
