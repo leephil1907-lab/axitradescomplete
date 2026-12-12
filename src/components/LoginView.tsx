@@ -8,7 +8,7 @@ interface LoginViewProps {
   openSignUp: () => void;
   openForgotPassword: () => void;
   loginWithEmail: (email: string, password: string) => Promise<any>;
-  loginWithSocial?: (provider: 'google' | 'facebook') => Promise<any>;
+  loginWithSocial?: (provider: 'google') => Promise<any>;
 }
 
 // Brand glyphs (lucide has no brand icons) — matches the reference login exactly.
@@ -74,7 +74,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
     } finally { setBusy(false); }
   };
 
-  const handleSocialLogin = async (provider: 'google' | 'facebook') => {
+  const handleSocialLogin = async (provider: 'google') => {
     setError('');
     if (provider === 'google') {
       try { await loginWithSocial?.('google'); } catch (err: any) {
