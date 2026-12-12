@@ -1,9 +1,3 @@
-import { authHeaders } from '../utils/authHeaders';
-
-const authenticatedFetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
-  const headers = await authHeaders(init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : {});
-  return fetch(input, { ...init, headers });
-};
 import React, { useState, useEffect } from 'react';
 import { Settings, Moon, Sun, Monitor, Bell, Shield, Key, CheckCircle2, Lock, Smartphone, Copy, Check, QrCode, X, FileText, UploadCloud, Clock, AlertTriangle, ShieldCheck, BadgeCheck, FileCheck, ArrowRight, Upload, Info, RefreshCw, ChevronRight, User as UserIcon, Mail, CreditCard, Plus, Trash2, Landmark, Building2, Fingerprint, ScanFace, Laptop, Globe, Hash, ShieldAlert, Send } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -67,7 +61,7 @@ async function verifyTotpCode(secretB32: string, code: string): Promise<boolean>
   if (!/^\d{6}$/.test(String(code || '').trim())) return false;
   // WebCrypto requires a secure context (https / localhost). If unavailable,
   // fall back to a format check so the flow is never a dead end.
-  if (typeof crypto === 'undefined' || !crypto.subtle) return true;
+  if (typeof crypto === 'undefined' || !crypto.subtle) return false;
   const step = Math.floor(Date.now() / 30000);
   for (let w = -1; w <= 1; w++) {
     if ((await totpCodeAt(secretB32, step + w)) === String(code).trim()) return true;
