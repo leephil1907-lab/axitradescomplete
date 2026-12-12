@@ -120,11 +120,11 @@ describe('Social sign-in', () => {
   });
 
   it('starts the server-side Google OAuth redirect without Firebase popups', async () => {
-    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
-    expect(assign).toHaveBeenCalledWith('/api/auth/google/start');
+    expect(open).toHaveBeenCalledWith('/api/auth/google/start', '_self');
     expect(screen.queryByText(/temporarily unavailable/)).toBeNull();
-    assign.mockRestore();
+    open.mockRestore();
   });
 });
