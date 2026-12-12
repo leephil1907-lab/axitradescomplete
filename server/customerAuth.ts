@@ -127,6 +127,8 @@ function accountDisabled(status: unknown) {
   return ['disabled', 'suspended', 'closed', 'blocked'].includes(String(status || '').toLowerCase());
 }
 
+export function isCustomerAuthReady() { try { secret(); return schemaReady; } catch { return false; } }
+
 export async function initCustomerAuth() {
   const db = getPool();
   if (!db) throw new Error('DATABASE_URL is required for customer authentication');
@@ -241,11 +243,13 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     const uid = String(identity.uid || '');
     const email = String(identity.email || '').trim().toLowerCase();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    if (!uid || !email || email !== String(req.body?.email || '').trim().toLowerCase() || password.length < 8 || password.length > 128) {
+    const legacyProvider = String(req.body?.provider || 'Firebase legacy migration');
+    const passwordRequired = !/facebook/i.test(legacyProvider);
+    if (!uid || !email || email !== String(req.body?.email || '').trim().toLowerCase() || (passwordRequired && (password.length < 6 || password.length > 128))) {
       return res.status(400).json({ error: 'Legacy account verification failed.' });
     }
     const db = getPool()!;
-    const passwordHash = await hashCustomerPassword(password);
+    const passwordHash = password ? await hashCustomerPassword(password) : null;
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -263,7 +267,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
           await client.query('ROLLBACK');
           return res.status(409).json({error:'This account already uses the new secure sign-in. Use its password or password recovery.'});
         }
-        await client.query('UPDATE axi_users SET password_hash=COALESCE(password_hash,$1),last_active=NOW(),updated_at=NOW() WHERE id=$2',[passwordHash,user.id]);
+        await client.query('UPDATE axi_users SET password_hash=COALESCE(password_hash,$1),provider=CASE WHEN $1::text IS NOT NULL THEN \'Firebase migrated\' ELSE \'Facebook legacy\' END,last_active=NOW(),updated_at=NOW() WHERE id=$2',[passwordHash,user.id]);
         const refreshed = await client.query('SELECT * FROM axi_users WHERE id=$1',[user.id]); user=refreshed.rows[0];
       }
       await createSession(client,user.id,user.role || 'user',req,res);
@@ -302,11 +306,12 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\\/+$/,'');
+    const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${base}/api/auth/google/callback`;
     if (!clientId || !clientSecret) return res.redirect(302,'/login?error=google_unavailable');
     const state = crypto.randomBytes(24).toString('hex');
     const verifier = crypto.randomBytes(48).toString('base64url').slice(0,64);
     const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-    const callback = `${base}/api/auth/google/callback`;
+    const callback = redirectUri;
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
     url.searchParams.set('client_id',clientId); url.searchParams.set('redirect_uri',callback);
     url.searchParams.set('response_type','code'); url.searchParams.set('scope','openid email profile');
@@ -318,6 +323,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
 
   app.get('/api/auth/google/callback', async (req, res) => {
     const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\\/+$/,'');
+    const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${base}/api/auth/google/callback`;
     const fail = (code: string) => { clearCookie(res,STATE_COOKIE); clearCookie(res,STATE_COOKIE+'_verifier'); return res.redirect(302,`${base}/login?error=${encodeURIComponent(code)}`); };
     const clientId = process.env.GOOGLE_CLIENT_ID, clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     const state = String(req.query.state || '');
@@ -326,7 +332,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     const code = String(req.query.code || '');
     if (req.query.error || !clientId || !clientSecret || !code || !state || !expected || !verifier || !safeEqual(Buffer.from(state),Buffer.from(expected))) return fail(req.query.error ? 'google_cancelled' : 'google_state');
     try {
-      const tokenResponse = await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,code,grant_type:'authorization_code',redirect_uri:`${base}/api/auth/google/callback`,code_verifier:verifier})});
+      const tokenResponse = await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,code,grant_type:'authorization_code',redirect_uri:redirectUri,code_verifier:verifier})});
       if (!tokenResponse.ok) return fail('google_exchange');
       const tokenData = await tokenResponse.json() as {access_token?:string};
       if (!tokenData.access_token) return fail('google_exchange');
