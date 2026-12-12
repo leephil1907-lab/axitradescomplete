@@ -108,7 +108,7 @@ function toServerMethods(config: CentralPaymentConfig) {
     neteller:{...(pick('neteller') || {}),enabled:Boolean(pick('neteller')?.active)},
     crypto:walletRows,
     maintenanceMode:config.maintenanceMode || defaultMaintenanceMode,
-    requireKycForDeposit:config.requireKycForDeposit ?? true
+    requireKycForDeposit:true
   };
 }
 function fromServerMethods(raw: any): CentralPaymentConfig {
@@ -132,7 +132,7 @@ function fromServerMethods(raw: any): CentralPaymentConfig {
   return {
     updatedAt:Number(raw.updatedAt || Date.now()),cryptoWallets,bankSettings,
     paymentMethods:syncCryptoWalletPaymentMethods(cryptoWallets,paymentMethods),
-    autoApproveLimit:0,requireKycForDeposit:methods.requireKycForDeposit ?? true,
+    autoApproveLimit:0,requireKycForDeposit:true,
     maintenanceMode:{...defaultMaintenanceMode,...(methods.maintenanceMode || {})}
   };
 }
