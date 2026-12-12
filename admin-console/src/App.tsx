@@ -69,6 +69,7 @@ export default function App() {
   const [emailDraft, setEmailDraft] = useState({ userId: '', email: '', subject: '', title: '', message: '' });
   const [riskDraft, setRiskDraft] = useState('NORMAL');
   const [statusDraft, setStatusDraft] = useState('Pending');
+  const [sessionDraft, setSessionDraft] = useState('ACTIVE');
   const [notesDraft, setNotesDraft] = useState('');
   const [methods, setMethods] = useState<Row | null>(null);
   const [methodSource, setMethodSource] = useState('unavailable');
@@ -145,7 +146,7 @@ export default function App() {
       await load();
       if (selectedUser) {
         const refreshed = await api(`/api/admin/users/${encodeURIComponent(selectedUser.id)}`, token).catch(() => null);
-        if (refreshed?.user) setSelectedUser(refreshed.user);
+        if (refreshed?.user) selectUser(refreshed.user);
       }
     } catch (error: any) { setNotice(error.message || 'Action failed'); }
     finally { setBusyAction(''); }
@@ -155,6 +156,7 @@ export default function App() {
     setSelectedUser(user);
     setRiskDraft(String(user.risk_status || 'NORMAL'));
     setStatusDraft(String(user.status || 'Pending'));
+    setSessionDraft(String(user.session_status || 'ACTIVE').toUpperCase());
     setNotesDraft(String(user.admin_notes || ''));
   };
 
@@ -403,9 +405,10 @@ export default function App() {
           <div className="adjust-fields">
             <label>Account status<select value={statusDraft} onChange={e=>setStatusDraft(e.target.value)}><option>Pending</option><option>Active</option><option>Suspended</option><option>Frozen</option><option>Closed</option></select></label>
             <label>Risk status<select value={riskDraft} onChange={e=>setRiskDraft(e.target.value)}><option value="NORMAL">Normal</option><option value="REVIEW">Under review</option><option value="RESTRICTED">Restricted</option><option value="HIGH">High risk</option></select></label>
+            <label>Session status<select value={sessionDraft} onChange={e=>setSessionDraft(e.target.value)}><option value="ACTIVE">Active sessions</option><option value="REVOKED">Revoke all sessions</option></select></label>
           </div>
           <label className="mt-2 block">Administrator notes<textarea rows={3} value={notesDraft} onChange={e=>setNotesDraft(e.target.value)} placeholder="Internal account notes…"/></label>
-          <button className="primary mt-2" onClick={()=>void action('account-controls',`/api/admin/users/${encodeURIComponent(selectedUser.id)}/controls`,{status:statusDraft,risk_status:riskDraft,admin_notes:notesDraft},`Save account status, risk and administrator notes for ${selectedUser.email}?`)}>Save account controls</button>
+          <button className="primary mt-2" onClick={()=>void action('account-controls',`/api/admin/users/${encodeURIComponent(selectedUser.id)}/controls`,{status:statusDraft,risk_status:riskDraft,session_status:sessionDraft,admin_notes:notesDraft},`Save account status, risk and administrator notes for ${selectedUser.email}?`)}>Save account controls</button>
         </div>
         <div className="control-list">{[['allow_login','Login access'],['allow_trading','Trading access'],['allow_deposits','Deposits'],['allow_withdrawals','Withdrawals']].map(([key,label])=><button key={key} className="control-row" onClick={() => void action(key,`/api/admin/users/${encodeURIComponent(selectedUser.id)}/controls`,{[key]:!Boolean(selectedUser[key])},`${Boolean(selectedUser[key])?'Disable':'Enable'} ${label.toLowerCase()} for ${selectedUser.email}?`)}><span>{label}</span><span className={selectedUser[key]?'toggle on':'toggle'}>{selectedUser[key]?'Enabled':'Disabled'}</span></button>)}</div>
         <div className="adjust-box"><h3>Balance adjustment</h3><p>Only use for a verified accounting correction. This writes to the balance ledger.</p><div className="adjust-fields"><input type="number" step="0.01" placeholder="Amount (+ or −)" value={adjustment.amount} onChange={e=>setAdjustment(v=>({...v,amount:e.target.value}))}/><input placeholder="Reason / reference" value={adjustment.reason} onChange={e=>setAdjustment(v=>({...v,reason:e.target.value}))}/></div><button className="primary" disabled={!adjustment.amount||!adjustment.reason.trim()||users.source!=='postgres'} onClick={() => {const amount=Number(adjustment.amount);if(!Number.isFinite(amount)||amount===0)return;void action('balance',`/api/admin/users/${encodeURIComponent(selectedUser.id)}/balance-adjustment`,{amount,reason:adjustment.reason},`Apply ${money(amount)} balance adjustment to ${selectedUser.email}? This will be permanently recorded in the ledger.`).then(()=>setAdjustment({amount:'',reason:''}));}}>Submit adjustment</button></div>
