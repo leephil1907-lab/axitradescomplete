@@ -1,5 +1,4 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import defaultConfig from '../firebase-applet-config.json';
@@ -25,5 +24,4 @@ const app = initializeApp(config);
 
 // A missing/empty Firestore database id must not be passed to getFirestore().
 export const db = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
-export const auth = getAuth(app);
 export const storage = getStorage(app);
