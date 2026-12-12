@@ -2472,8 +2472,7 @@ app.post('/api/orders', requireAuth, async (_req, res) => {
     code: 'BROKER_ADAPTER_UNAVAILABLE',
     error: 'Order execution is unavailable because no broker execution adapter is connected. No order was created and no balance was changed.'
   });
-}
-
+});
 
 // In-memory SMTP Configuration (Initialized with Google SMTP defaults and env vars)
 let smtpRuntimeConfig = {
