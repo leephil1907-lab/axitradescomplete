@@ -76,14 +76,14 @@ export async function resolveCustomerSession(req: Request) {
   const db = getPool();
   if (!db || !schemaReady) return null;
   const result = await db.query(
-    'SELECT s.id, s.user_id, s.expires_at, s.revoked_at, u.email, u.role, u.status, u.allow_login, u.allow_trading, u.allow_deposits, u.allow_withdrawals, u.risk_status, u.session_status FROM axi_auth_sessions s JOIN axi_users u ON u.id=s.user_id WHERE s.token_hash=$1 LIMIT 1',
+    'SELECT s.id, s.user_id, s.expires_at, s.revoked_at, u.email, u.role, u.status, u.kyc_status, u.allow_login, u.allow_trading, u.allow_deposits, u.allow_withdrawals, u.risk_status, u.session_status FROM axi_auth_sessions s JOIN axi_users u ON u.id=s.user_id WHERE s.token_hash=$1 LIMIT 1',
     [tokenHash(token)]
   );
   const row = result.rows[0];
   if (!row || row.revoked_at || new Date(row.expires_at).getTime() <= Date.now()) return null;
   if (String(row.user_id) !== decoded.userId || String(row.id) !== decoded.sessionId) return null;
   if (accountDisabled(row.status) || row.allow_login === false || String(row.session_status || 'ACTIVE').toUpperCase() !== 'ACTIVE') return null;
-  return { uid: String(row.user_id), email: String(row.email), role: String(row.role || decoded.role), sessionId: String(row.id), token, allow_login: row.allow_login !== false, allow_trading: row.allow_trading !== false, allow_deposits: row.allow_deposits !== false, allow_withdrawals: row.allow_withdrawals !== false, risk_status: String(row.risk_status || 'NORMAL'), session_status: String(row.session_status || 'ACTIVE') };
+  return { uid: String(row.user_id), email: String(row.email), role: String(row.role || decoded.role), sessionId: String(row.id), token, allow_login: row.allow_login !== false, allow_trading: row.allow_trading !== false, allow_deposits: row.allow_deposits !== false, allow_withdrawals: row.allow_withdrawals !== false, risk_status: String(row.risk_status || 'NORMAL'), session_status: String(row.session_status || 'ACTIVE'), kyc_status: String(row.kyc_status || 'NOT_STARTED') };
 }
 export async function hashCustomerPassword(password: string) {
   const salt = crypto.randomBytes(16);
