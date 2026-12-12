@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { getPool } from './postgres';
-import { sendAxiEmail } from '../emailService';
+import { sendAxiEmail, renderAxiEmail } from '../emailService';
 
 const scrypt = promisify(crypto.scrypt);
 const COOKIE = 'axi_token';
@@ -167,6 +167,21 @@ export async function initCustomerAuth() {
   return true;
 }
 
+async function sendCustomerEmail(to: string, subject: string, title: string, bodyHtml: string, preheader: string) {
+  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+  const from = String(process.env.RESEND_FROM_EMAIL || '').trim();
+  if (apiKey && from) {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: [to], subject, html: renderAxiEmail(title, bodyHtml, preheader) })
+    });
+    if (!response.ok) throw new Error(`Resend rejected the email request (HTTP ${response.status}).`);
+    return;
+  }
+  await sendAxiEmail(to, subject, title, bodyHtml, preheader);
+}
+
 async function issueEmailVerification(db: any, user: { id: string; email: string; name?: string }) {
   const token = crypto.randomBytes(32).toString('base64url');
   const hash = tokenHash(token);
@@ -175,7 +190,7 @@ async function issueEmailVerification(db: any, user: { id: string; email: string
   const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
   const url = `${base}/verify-email?token=${encodeURIComponent(token)}`;
   try {
-    await sendAxiEmail(user.email,'Verify your Axi Trades email','Confirm your Axi Trades email address',`<p>Hello ${String(user.name || user.email).replace(/[&<>"]/g, '')},</p><p>Confirm that this email address belongs to you. The link expires in 24 hours.</p><p><a href="${url}">Verify email address</a></p>`,'Use the secure link below to verify your email address.');
+    await sendCustomerEmail(user.email,'Verify your Axi Trades email','Confirm your Axi Trades email address',`<p>Hello ${String(user.name || user.email).replace(/[&<>"]/g, '')},</p><p>Confirm that this email address belongs to you. The link expires in 24 hours.</p><p><a href="${url}">Verify email address</a></p>`,'Use the secure link below to verify your email address.');
     return true;
   } catch (error) {
     await db.query('DELETE FROM axi_email_verification_tokens WHERE user_id=$1 AND token_hash=$2',[user.id,hash]);
@@ -443,7 +458,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     await db.query('DELETE FROM axi_password_reset_tokens WHERE user_id=$1 AND used_at IS NULL',[user.id]);
     await db.query('INSERT INTO axi_password_reset_tokens(id,user_id,code_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL \'15 minutes\')',[crypto.randomUUID(),user.id,codeHash]);
     try {
-      await sendAxiEmail(user.email,'Axi Trades password reset code','Reset your Axi Trades password',`<p>Your password reset code is:</p><p style="font-size:30px;font-weight:800;letter-spacing:8px">${code}</p><p>This code expires in 15 minutes. If you did not request this, ignore this email.</p>`,'Use the one-time code below to reset your account password.');
+      await sendCustomerEmail(user.email,'Axi Trades password reset code','Reset your Axi Trades password',`<p>Your password reset code is:</p><p style="font-size:30px;font-weight:800;letter-spacing:8px">${code}</p><p>This code expires in 15 minutes. If you did not request this, ignore this email.</p>`,'Use the one-time code below to reset your account password.');
     } catch (error) {
       await db.query('DELETE FROM axi_password_reset_tokens WHERE user_id=$1 AND code_hash=$2',[user.id,codeHash]);
       console.error('[Axi auth] password reset email send failed:',error);
