@@ -16,7 +16,6 @@ import {
   MicOff,
   Sparkles
 } from 'lucide-react';
-import { openTawkToChat } from '../utils/tawkto';
 
 interface FAQItem {
   id: string;
@@ -249,7 +248,7 @@ export default function SupportView({ showToast, openVoiceModal }: SupportProps)
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
         <button
           type="button"
-          onClick={() => openTawkToChat()}
+          onClick={() => window.dispatchEvent(new Event('axi-open-live-support'))}
           className="text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex items-start gap-4 hover:border-brand-red/50 hover:shadow-md transition cursor-pointer"
         >
           <div className="w-12 h-12 rounded-xl bg-brand-red/10 border border-brand-red/20 flex items-center justify-center shrink-0">
