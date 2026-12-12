@@ -31,7 +31,7 @@ interface NavItem {
 // desktop mega-panel and a featured card, plus kickers in the axi /// style.
 const NAV_ITEMS: NavItem[] = [
   { label: 'Markets', view: 'markets', kicker: 'MARKETS',
-    feature: { title: 'Trade 100+ instruments', body: 'Forex, metals, indices and crypto with pricing from the live feed.', cta: 'View all markets', view: 'markets' },
+    feature: { title: 'Explore available markets', body: 'Browse supported instruments and current market quotes.', cta: 'View all markets', view: 'markets' },
     children: [
       { label: 'All markets', view: 'markets', desc: 'Every instrument in one board' },
       { label: 'CFDs', view: 'cfds', desc: 'Forex, indices, commodities' },
@@ -40,7 +40,7 @@ const NAV_ITEMS: NavItem[] = [
       { label: 'Economic calendar', view: 'economic_calendar', desc: 'Every high-impact release' },
     ]},
   { label: 'Platforms', view: 'platforms', kicker: 'PLATFORMS',
-    feature: { title: 'MT5, MT4 or WebTrader', body: 'One account, every terminal — desktop, web and mobile.', cta: 'Compare platforms', view: 'platforms' },
+    feature: { title: 'Choose your platform', body: 'Explore available trading platforms and account access.', cta: 'Compare platforms', view: 'platforms' },
     children: [
       { label: 'Platform overview', view: 'platforms', desc: 'Find your terminal' },
       { label: 'MetaTrader 4', view: 'mt4', desc: 'The industry classic' },
@@ -48,7 +48,7 @@ const NAV_ITEMS: NavItem[] = [
       { label: 'WebTrader', view: 'webtrade', desc: 'Trade in your browser' },
     ]},
   { label: 'Accounts', view: 'accounts', kicker: 'ACCOUNTS',
-    feature: { title: 'Open an account in minutes', body: 'STP and ECN raw spreads, leverage up to 1:500.', cta: 'Get started', view: 'accounts' },
+    feature: { title: 'Explore trading accounts', body: 'Review account options and their published terms.', cta: 'Get started', view: 'accounts' },
     children: [
       { label: 'Account types', view: 'accounts', desc: 'Standard, Pro and Elite' },
       { label: 'Axi Select', view: 'select', desc: 'Up to $1M funded capital' },
@@ -57,7 +57,7 @@ const NAV_ITEMS: NavItem[] = [
       { label: 'Log in', view: 'login', desc: 'Access your trading account' },
     ]},
   { label: 'Funds', view: 'funds', kicker: 'FUNDS',
-    feature: { title: 'Fast, flexible funding', body: 'Cards, bank wire and crypto — deposits credited in minutes.', cta: 'Deposit funds', view: 'deposit' },
+    feature: { title: 'Manage your funds', body: 'Review available deposit and withdrawal methods.', cta: 'Deposit funds', view: 'deposit' },
     children: [
       { label: 'Funding overview', view: 'funds', desc: 'Deposits, withdrawals, history' },
       { label: 'Deposit', view: 'deposit', desc: 'Add funds to your account' },
@@ -70,20 +70,20 @@ const NAV_ITEMS: NavItem[] = [
       { label: 'Forex VPS', view: 'forex_vps', desc: 'Ultra-low latency hosting' },
     ]},
   { label: 'Academy', view: 'academy', kicker: 'ACADEMY',
-    feature: { title: 'Learn. Practice. Grow.', body: 'Courses, insights and market education from the Axi desk.', cta: 'Start learning', view: 'academy' },
+    feature: { title: 'Learn about the markets', body: 'Explore educational resources and market insights.', cta: 'Start learning', view: 'academy' },
     children: [
       { label: 'Courses', view: 'academy', desc: 'Structured trading courses' },
       { label: 'Insights', view: 'blog', desc: 'Daily market read' },
       { label: 'Getting started', view: 'getting_started', desc: 'Three steps to your first trade' },
     ]},
   { label: 'Partners', view: 'partners', kicker: 'PARTNERS',
-    feature: { title: 'Earn with Axi', body: 'Introducing-broker rebates and the $100K championship.', cta: 'Partner with us', view: 'partners' },
+    feature: { title: 'Partner with us', body: 'Explore partnership information and available programmes.', cta: 'Partner with us', view: 'partners' },
     children: [
       { label: 'Partner program', view: 'partners', desc: 'IB and affiliate rebates' },
       { label: 'Promotions', view: 'promotions', desc: 'Bonuses and campaigns' },
     ]},
   { label: 'Support', view: 'support', kicker: 'SUPPORT',
-    feature: { title: 'Here around the clock', body: '24/5 multilingual support and a full help centre.', cta: 'Get help', view: 'support' },
+    feature: { title: 'Help when you need it', body: 'Find account assistance, support and important information.', cta: 'Get help', view: 'support' },
     children: [
       { label: 'Help centre', view: 'support', desc: 'Answers in seconds' },
       { label: 'About us', view: 'about', desc: 'The broker behind the edge' },
@@ -139,7 +139,7 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
                 onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpenMenu(null); }}
               >
                 <button
-                  onClick={() => setView(item.view)}
+                  onClick={() => setOpenMenu(prev => (prev === i ? null : i))}
                   aria-expanded={openMenu === i}
                   aria-haspopup="true"
                   aria-controls={openMenu === i ? `nav-panel-${i}` : undefined}
