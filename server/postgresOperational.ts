@@ -215,7 +215,7 @@ export function postgresOperationalRoutes(app: Express) {
       await client.query('BEGIN');
       if (fileIds.length) {
         const owned = await client.query('SELECT id FROM axi_kyc_files WHERE user_id=$1 AND id=ANY($2::uuid[])',[identity.userId,fileIds]);
-        if (owned.rowCount !== fileIds.length) throw new Error('One or more KYC files do not belong to this customer session.');
+        if (owned.rowCount !== fileIds.length) { await client.query('ROLLBACK'); return res.status(403).json({success:false,error:'One or more KYC files do not belong to this customer account.'}); }
       }
       const inserted = await client.query(
         `INSERT INTO axi_operational_records(id,record_type,user_id,user_email,status,payload)
