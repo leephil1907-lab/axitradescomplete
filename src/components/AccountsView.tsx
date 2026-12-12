@@ -526,23 +526,7 @@ export default function AccountsView({
   
   const submissionLock = useRef(false);
   const [submitting, setSubmitting] = useState(false);
-  const [resendingVerification, setResendingVerification] = useState(false);
-  async function requestVerification() {
-    if (resendingVerification) return;
-    setResendingVerification(true);
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      if (!token) throw new Error('Sign in again to request a verification email.');
-      const response = await fetch('/api/auth/verification/resend', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Verification emails are temporarily unavailable.');
-      showToast(result.status === 'verified' ? 'Your email is already verified.' : 'Verification email requested. Check your inbox and spam folder.', 'success');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Verification emails are temporarily unavailable.', 'error');
-    } finally {
-      setResendingVerification(false);
-    }
-  }
+
   const [wizardStep, setWizardStep] = useState<number>(0);
 
   // Synchronize master application triggers (e.g. Header Open Account click)
