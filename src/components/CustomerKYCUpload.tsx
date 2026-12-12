@@ -65,9 +65,9 @@ export default function CustomerKYCUpload({ docType, fullName, docNumber, dob=''
     if (!fullName.trim() || !docNumber.trim()) { showToast?.('Complete your legal name and document number first.', 'error'); return; }
     if (!slots.idFront.file || !slots.idBack.file || !slots.proofRes.file) { showToast?.('Select all 3 required verification documents.', 'error'); return; }
     setIsSubmittingAll(true);
+    const documents: Array<{label:string;fileId:string;fileName:string}> = [];
     try {
       const keys: SlotKey[] = ['idFront','idBack','proofRes'];
-      const documents: Array<{label:string;fileId:string;fileName:string}> = [];
       for (const key of keys) {
         const slot = slots[key];
         setSlots(prev => ({ ...prev, [key]: { ...prev[key], uploading: true, progress: 0, error: null } }));
