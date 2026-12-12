@@ -28,21 +28,13 @@ export const defaultMaintenanceMode: MaintenanceModeConfig = {
   message:'System Maintenance Active: Deposits and live trading execution are temporarily paused for scheduled platform upgrades. Please check back shortly.',
   disableDeposits:true, disableTrading:true
 };
-export const defaultCryptoWallets: Record<string,CryptoWalletConfig> = {
-  usdc:{address:'0x12107F3eB874442301756daFBd3360418ae3C366',network:'Ethereum ERC20',active:true},
-  btc:{address:'bc1qndch4p2dm8hdv4e4t0zm7jaf7ajasnjum25dhu',network:'Bitcoin',active:true},
-  usdt:{address:'TBcivkHbpBh3fa14pPwYemqtNzg7bDQJZ4',network:'TRON TRC20',active:true},
-  sol:{address:'7ds3cKbJNVXTLcsUea6qj1WsisdqRuqBTYENYi9vsd7F',network:'Solana',active:true},
-  bnb:{address:'0x12107F3eB874442301756daFBd3360418ae3C366',network:'BNB Smart Chain',active:true},
-  eth:{address:'0x12107F3eB874442301756daFBd3360418ae3C366',network:'Ethereum',active:true},
-  xrp:{address:'rwyQp3eC5j6AumcptZhfmiXAykpeswZKeJ',network:'XRP Ledger',memo:'1476340',active:true}
-};
+export const defaultCryptoWallets: Record<string,CryptoWalletConfig> = {};
 export const defaultBankSettings: BankSettingsConfig = {
   bankName:'',accountName:'',accountNumber:'',swiftBic:'',routingNumber:'',bankAddress:'',
   instructions:'',supportEmail:'support@axitrades.com',active:false
 };
 export const defaultPaymentMethods: PaymentMethodItem[] = [
-  {id:'card',name:'Card Payment',type:'card',currency:'USD',active:true,minDeposit:10,maxDeposit:100000,feePercent:0,processingTime:'Stripe confirmation',instructions:'Secure card payment processed by Stripe. Payment confirmation is required before the deposit can be reviewed by the platform.',iconName:'card'},
+  {id:'card',name:'Card Payment',type:'card',currency:'USD',active:false,minDeposit:10,maxDeposit:100000,feePercent:0,processingTime:'Stripe confirmation',instructions:'Secure card payment processed by Stripe. Payment confirmation is required before the deposit can be reviewed by the platform.',iconName:'card'},
   {id:'crypto',name:'Crypto Wallet',type:'crypto',currency:'USDC / BTC / USDT / ETH / BNB / SOL / XRP',active:false,minDeposit:10,maxDeposit:1000000,feePercent:0,processingTime:'Blockchain confirmation',instructions:'Select a supported cryptocurrency, copy the displayed receiving wallet address, and send the payment from your external wallet or exchange.',iconName:'crypto'},
   {id:'skrill',name:'Skrill',type:'wallet',currency:'USD',active:false,minDeposit:10,maxDeposit:100000,feePercent:0,processingTime:'Provider confirmation',instructions:'Enable only after the live Skrill merchant account is configured.',iconName:'skrill'},
   {id:'neteller',name:'Neteller',type:'wallet',currency:'USD',active:false,minDeposit:10,maxDeposit:100000,feePercent:0,processingTime:'Provider confirmation',instructions:'Enable only after the live Neteller merchant account is configured.',iconName:'neteller'},
@@ -76,7 +68,7 @@ export function getLocalPaymentConfig(): CentralPaymentConfig {
   try {
     const raw = safeStorage.getItem('axi_payment_config');
     const parsed = raw ? JSON.parse(raw) : {};
-    const cryptoWallets = { ...defaultCryptoWallets,...(parsed.cryptoWallets || {}) };
+    const cryptoWallets = { ...(parsed.cryptoWallets || {}) };
     return {
       updatedAt:Number(parsed.updatedAt || Date.now()),cryptoWallets,
       bankSettings:sanitizeBank(parsed.bankSettings),
@@ -85,8 +77,8 @@ export function getLocalPaymentConfig(): CentralPaymentConfig {
       maintenanceMode:{...defaultMaintenanceMode,...(parsed.maintenanceMode || {})}
     };
   } catch {
-    return {updatedAt:Date.now(),cryptoWallets:defaultCryptoWallets,bankSettings:defaultBankSettings,
-      paymentMethods:syncCryptoWalletPaymentMethods(defaultCryptoWallets,defaultPaymentMethods),
+    return {updatedAt:Date.now(),cryptoWallets:{},bankSettings:defaultBankSettings,
+      paymentMethods:syncCryptoWalletPaymentMethods({},defaultPaymentMethods),
       autoApproveLimit:0,requireKycForDeposit:true,maintenanceMode:defaultMaintenanceMode};
   }
 }
