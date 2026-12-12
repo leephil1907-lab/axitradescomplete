@@ -9,7 +9,7 @@ interface FooterProps {
 
 // Reference structure (axi.com/int): six categories, all links visible —
 // Essentials · Trading · Education · Partnerships · Legal · Client support.
-const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; action?: 'signup' }[] }[] = [
+const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; action?: 'signup'; hash?: string }[] }[] = [
   { title: 'Essentials', links: [
     { label: 'Open Account', action: 'signup' },
     { label: 'Payment Methods', view: 'deposit' },
@@ -37,8 +37,8 @@ const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; a
     { label: 'Product Schedule', view: 'legal' },
     { label: 'Client Agreement', view: 'legal' },
     { label: 'Complaints Handling', view: 'legal' },
-    { label: 'Privacy Policy', view: 'legal' },
-    { label: 'Website Terms & Conditions', view: 'legal' },
+    { label: 'Privacy Policy', view: 'legal', hash: '#privacy-policy' },
+    { label: 'Website Terms & Conditions', view: 'legal', hash: '#terms-and-conditions' },
   ]},
   { title: 'Client support', links: [
     { label: 'Request a callback', view: 'support' },
@@ -79,7 +79,7 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
                     <button
                       onClick={() => {
                         if (link.action === 'signup') openSignUp();
-                        else if (link.view) setView(link.view);
+                        else if (link.view) { setView(link.view); if (link.hash) window.location.hash = link.hash; }
                       }}
                       className="text-sm text-slate-400 hover:text-white transition-colors text-left"
                     >
@@ -111,8 +111,8 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
         <div className="mt-8 pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-4 text-xs text-slate-500">
             <span>© 2026 AxiTrades. All rights reserved.</span>
-            <button onClick={() => setView('legal')} className="hover:text-white transition-colors">Privacy Policy</button>
-            <button onClick={() => setView('legal')} className="hover:text-white transition-colors">Terms of Service</button>
+            <button onClick={() => { setView('legal'); window.location.hash = '#privacy-policy'; }} className="hover:text-white transition-colors">Privacy Policy</button>
+            <button onClick={() => { setView('legal'); window.location.hash = '#terms-and-conditions'; }} className="hover:text-white transition-colors">Terms & Conditions</button>
           </div>
         </div>
       </div>
