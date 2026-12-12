@@ -53,6 +53,24 @@ try {
 
 const app = express();
 
+// Restricted CORS for the separately deployed administrator console.
+const adminConsoleOrigins = new Set(String(process.env.ADMIN_CONSOLE_ORIGINS || '').split(',').map(v => v.trim().replace(/\/$/, '')).filter(Boolean));
+app.use((req, res, next) => {
+  const origin = String(req.headers.origin || '').replace(/\/$/, '');
+  if (origin && adminConsoleOrigins.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type');
+    res.setHeader('Access-Control-Max-Age', '600');
+  }
+  if (req.method === 'OPTIONS') {
+    if (origin && !adminConsoleOrigins.has(origin)) return res.status(403).end();
+    return res.status(204).end();
+  }
+  next();
+});
+
 // POSTGRES_PERSISTENCE_MARKER
 initPostgres()
   .then(async () => {
@@ -364,7 +382,25 @@ app.get('/api/payment-methods', async (_req, res) => {
   }
 });
 
-app.post('/api/admin/login',(req,res)=>{if(!adminLoginConfigured())return res.status(503).json({error:'Administrator authentication is not configured'});const fallbackEmail=String(process.env.ADMIN_EMAIL||String((process.env.ADMIN_EMAILS||'').split(',').map(v=>v.trim()).filter(Boolean)[0]||''));const token=authenticateAdminCredentials(String(req.body?.email||fallbackEmail),String(req.body?.password||''));if(!token)return res.status(401).json({error:'Incorrect administrator email or password.'});return res.json({token,expiresIn:43200});});
+app.post('/api/admin/login', (req, res) => {
+  const loginEmail = String(req.body?.email || '').trim().toLowerCase();
+  if (hitRateLimit(`admin-login-ip:${clientIp(req)}`, 8, 15 * 60 * 1000) || hitRateLimit(`admin-login-email:${loginEmail}`, 8, 15 * 60 * 1000)) {
+    return res.status(429).json({ error: 'Too many sign-in attempts. Try again later.' });
+  }
+  if (!adminLoginConfigured()) return res.status(503).json({ error: 'Administrator authentication is not configured on the server.' });
+  const fallbackEmail = String(process.env.ADMIN_EMAIL || String((process.env.ADMIN_EMAILS || '').split(',').map(v => v.trim()).filter(Boolean)[0] || ''));
+  const token = authenticateAdminCredentials(loginEmail || fallbackEmail, String(req.body?.password || ''));
+  if (!token) return res.status(401).json({ error: 'Incorrect administrator email or password.' });
+  return res.json({ token, expiresIn: 43200 });
+});
+
+app.get('/api/admin/session', requireAdmin, (req, res) => {
+  return res.json({
+    success: true,
+    admin: { email: String((req as any).adminEmail || '') },
+    infrastructure: { postgres: hasPostgres() ? 'configured' : 'unconfigured' }
+  });
+});
 
 // POSTGRES_OPERATIONAL_ROUTES_MARKER
 // Production operational records are persisted in PostgreSQL. These routes are
