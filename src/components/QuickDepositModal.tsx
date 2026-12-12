@@ -5,7 +5,6 @@ const authenticatedFetch = async (input: RequestInfo | URL, init: RequestInit = 
   return fetch(input, { ...init, headers });
 };
 import { safeStorage } from '../utils/storage';
-import { auth } from '../firebase';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { subscribePaymentConfig, subscribeSystemConfigWallets, defaultCryptoWallets, defaultBankSettings } from '../services/paymentConfigService';
@@ -41,6 +40,7 @@ interface QuickDepositModalProps {
   displayCurrency?: DisplayCurrency;
   setDisplayCurrency?: (curr: DisplayCurrency) => void;
   formatCurrency?: (usdAmount: number, targetCurrency?: DisplayCurrency, decimals?: number) => string;
+  user?: any;
 }
 
 const CRYPTO_ASSET_OPTIONS = [
@@ -68,7 +68,8 @@ export default function QuickDepositModal({
   addTransaction,
   displayCurrency = 'USD',
   setDisplayCurrency,
-  formatCurrency = (amt) => `$${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  formatCurrency = (amt) => `${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+  user
 }: QuickDepositModalProps) {
   const [step, setStep] = useState<'amount_method' | 'card_details' | 'crypto_gateway' | 'bank_wire' | 'authenticating' | 'receipt'>('amount_method');
   const [amount, setAmount] = useState('1000');
@@ -434,8 +435,7 @@ export default function QuickDepositModal({
     try {
       // Identify the logged-in user so the webhook / verify-deposit flow can
       // credit the correct account balance once Stripe confirms the charge.
-      const currentUser = auth.currentUser;
-      const userId = currentUser?.uid || currentUser?.email || '';
+      const userId = user?.id || user?.uid || user?.email || '';
       const depositId = `DEP-${Date.now()}`;
       // 1. Preferred path: Stripe Checkout Session (hosted, supports card + Link + ACH)
       const checkoutRes = await authenticatedFetch('/api/stripe/create-checkout-session', {
