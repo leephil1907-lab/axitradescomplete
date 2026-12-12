@@ -14,7 +14,7 @@ export default function CountrySelect({ value, onChange, className = '', placeho
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   // The popup is portaled into fixed coordinates so it can never be clipped by
   // the dialog card's overflow/clip-path (the country list must show in full).
   const [popupPos, setPopupPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
@@ -64,16 +64,21 @@ export default function CountrySelect({ value, onChange, className = '', placeho
 
   return (
     <div className={`relative ${className}`} ref={dropdownRef}>
-      <div 
+      <button
         ref={triggerRef}
-        className="bg-slate-50 border-2 border-slate-200 hover:border-slate-300 rounded-xl px-4 py-3.5 flex items-center justify-between cursor-pointer transition"
+        type="button"
+        className="w-full bg-slate-50 border-2 border-slate-200 hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E3000F] rounded-xl px-4 py-3.5 flex items-center justify-between cursor-pointer transition text-left"
+        aria-label="Country of residence"
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-controls="country-select-options"
         onClick={() => (isOpen ? setIsOpen(false) : openDropdown())}
       >
         <span className={`text-sm font-extrabold ${value ? 'text-slate-800' : 'text-slate-400'}`}>
           {value || placeholder}
         </span>
         <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-      </div>
+      </button>
 
       <AnimatePresence>
         {isOpen && (
@@ -83,6 +88,9 @@ export default function CountrySelect({ value, onChange, className = '', placeho
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.15 }}
             style={popupPos ? { position: 'fixed' as const, top: popupPos.top, left: popupPos.left, width: popupPos.width, maxHeight: popupPos.maxHeight, zIndex: 70 } : undefined}
+            id="country-select-options"
+            role="listbox"
+            aria-label="Choose your country of residence"
             className="bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden"
           >
             <div className="p-3 border-b border-slate-100 relative">
@@ -100,9 +108,12 @@ export default function CountrySelect({ value, onChange, className = '', placeho
             <div className="overflow-y-auto overscroll-contain" style={popupPos ? { maxHeight: popupPos.maxHeight - 52 } : undefined}>
               {filteredCountries.length > 0 ? (
                 filteredCountries.map(country => (
-                  <div
+                  <button
                     key={country}
-                    className={`px-4 py-2.5 text-sm font-semibold cursor-pointer hover:bg-slate-50 flex items-center justify-between ${
+                    type="button"
+                    role="option"
+                    aria-selected={value === country}
+                    className={`w-full px-4 py-2.5 text-sm font-semibold text-left cursor-pointer hover:bg-slate-50 focus-visible:outline-none focus-visible:bg-red-50 flex items-center justify-between ${
                       value === country ? 'text-brand-red bg-red-50/30' : 'text-slate-700'
                     }`}
                     onClick={() => {
@@ -113,7 +124,7 @@ export default function CountrySelect({ value, onChange, className = '', placeho
                   >
                     {country}
                     {value === country && <Check className="w-4 h-4 text-brand-red" />}
-                  </div>
+                  </button>
                 ))
               ) : (
                 <div className="px-4 py-3 text-sm text-slate-500 text-center font-medium">
