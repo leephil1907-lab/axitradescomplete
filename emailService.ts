@@ -16,7 +16,7 @@ export function renderAxiEmail(title: string, bodyHtml: string, preheader = '') 
 }
 
 export async function sendAxiEmail(to: string, subject: string, title: string, bodyHtml: string, preheader?: string) {
-  if (!to || !/^\\S+@\\S+\\.\\S+$/.test(to)) throw new Error('A valid recipient email is required');
+  if (!to || !/^\S+@\S+\.\S+$/.test(to)) throw new Error('A valid recipient email is required');
   const html = renderAxiEmail(title, bodyHtml, preheader);
   const resendKey = String(process.env.RESEND_API_KEY || '').trim();
   const resendFrom = String(process.env.RESEND_FROM_EMAIL || '').trim();
@@ -33,5 +33,5 @@ export async function sendAxiEmail(to: string, subject: string, title: string, b
   if (!transporter) throw new Error('Configure RESEND_API_KEY and RESEND_FROM_EMAIL or SMTP_HOST, SMTP_USER and SMTP_PASS.');
   const from = process.env.EMAIL_FROM || process.env.SMTP_USER;
   if (!from) throw new Error('EMAIL_FROM/SMTP_USER is not configured');
-  await transporter.sendMail({ from, to, subject, html, text: title + '\\n\\n' + bodyHtml.replace(/<[^>]+>/g, ' ') });
+  await transporter.sendMail({ from, to, subject, html, text: title + '\n\n' + bodyHtml.replace(/<[^>]+>/g, ' ') });
 }
