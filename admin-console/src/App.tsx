@@ -73,6 +73,7 @@ export default function App() {
   const [notesDraft, setNotesDraft] = useState('');
   const [methods, setMethods] = useState<Row | null>(null);
   const [methodsDraft, setMethodsDraft] = useState('');
+  const [methodsDraftDirty, setMethodsDraftDirty] = useState(false);
   const [methodSource, setMethodSource] = useState('unavailable');
   const [selectedUser, setSelectedUser] = useState<Row | null>(null);
   const [adjustment, setAdjustment] = useState({ amount: '', reason: '' });
@@ -107,10 +108,10 @@ export default function App() {
       api('/api/admin/payment-methods', authToken).catch((error: any) => ({ success: false, error: error.message }))
     ]);
     setUsers(u); setFunding(f); setWithdrawals(w); setActivity(a); setKyc(k); setConversations(chats); setEmailHistory(emails);
-    if (p.success) { setMethods(p.methods || {}); setMethodsDraft(JSON.stringify(p.methods || {}, null, 2)); setMethodSource(p.source || 'api'); }
+    if (p.success) { setMethods(p.methods || {}); if (!quiet || !methodsDraftDirty) setMethodsDraft(JSON.stringify(p.methods || {}, null, 2)); setMethodSource(p.source || 'api'); }
     else { setMethods(null); setMethodSource('unavailable'); }
     if (!quiet) setLoading(false);
-  }, [token]);
+  }, [token, methodsDraftDirty]);
 
   useEffect(() => {
     if (!token) return;
@@ -210,8 +211,9 @@ export default function App() {
     setBusyAction('payment-settings');
     try {
       await api('/api/admin/payment-methods', token, { method: 'POST', body: JSON.stringify({ methods: parsed }) });
+      setMethodsDraftDirty(false);
       setNotice('Payment and platform settings were saved to PostgreSQL.');
-      await load();
+      await load(token, false);
     } catch (error: any) { setNotice(error.message || 'Payment settings could not be saved.'); }
     finally { setBusyAction(''); }
   };
@@ -423,7 +425,7 @@ export default function App() {
         {active === 'payments' && <section className="content">
           <div className="page-intro"><div><h2>Payment and platform settings</h2><p>Manage deposit destinations, crypto networks, payment availability, KYC requirements and payment maintenance mode.</p></div><span className={methodSource==='postgres'?'source-good':'source-warn'}>{methodSource}</span></div>
           {methodSource!=='postgres' && <div className="error-box compact">PostgreSQL settings are unavailable. Editing is disabled to prevent unsaved or fallback configuration.</div>}
-          {methods ? <article className="panel"><div className="panel-head"><div><h3>Live payment configuration</h3><p>Changes are saved to PostgreSQL and audited by the server.</p></div></div><textarea className="form-textarea" rows={24} spellCheck={false} value={methodsDraft} onChange={e=>setMethodsDraft(e.target.value)}/><div className="inline-actions"><button className="primary" disabled={methodSource!=='postgres'||busyAction==='payment-settings'} onClick={()=>void savePaymentSettings()}>{busyAction==='payment-settings'?'Saving…':'Save payment settings'}</button><button className="row-button" onClick={()=>setMethodsDraft(JSON.stringify(methods,null,2))}>Discard edits</button></div></article> : <div className="empty-panel">Payment configuration is unavailable from the backend.</div>}
+          {methods ? <article className="panel"><div className="panel-head"><div><h3>Live payment configuration</h3><p>Changes are saved to PostgreSQL and audited by the server.</p></div></div><textarea className="form-textarea" rows={24} spellCheck={false} value={methodsDraft} onChange={e=>{setMethodsDraft(e.target.value);setMethodsDraftDirty(true);}}/><div className="inline-actions"><button className="primary" disabled={methodSource!=='postgres'||busyAction==='payment-settings'} onClick={()=>void savePaymentSettings()}>{busyAction==='payment-settings'?'Saving…':'Save payment settings'}</button><button className="row-button" onClick={()=>{setMethodsDraft(JSON.stringify(methods,null,2));setMethodsDraftDirty(false);}}>Discard edits</button></div></article> : <div className="empty-panel">Payment configuration is unavailable from the backend.</div>}
         </section>}
 
         <footer className="footer-note"><LockKeyhole size={14}/> Privileged operations are validated by the AXI backend. Every balance or account-control change requires a separate administrator action.</footer>
