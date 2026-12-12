@@ -394,7 +394,7 @@ const SendModal = ({
     }
 
     if (showToast) {
-      showToast('Transfers are not connected to a payment rail yet — no funds were moved.', 'error');
+      showToast('This transfer method is not currently available. No funds were moved.', 'error');
     }
     onClose();
   };
@@ -887,7 +887,7 @@ export default function MarketsView({
   // Functional Instant Swap: converts USD cash <-> BTC/ETH spot in the local wallet.
   const performSwap = (from: string, to: string, amt: number): { ok: boolean; message: string } => {
     // Live balance swaps are never simulated — no exchange rail is connected.
-    if (accountType === 'live') return { ok: false, message: 'Live balance swaps are not connected yet — switch to Demo to practice.' };
+    if (accountType === 'live') return { ok: false, message: 'Live balance conversion is currently unavailable. No funds were moved.' };
     const validFrom = ['USD', 'BTC', 'ETH'].includes(from);
     const validTo = ['USD', 'BTC', 'ETH'].includes(to);
     if (!validFrom || !validTo || from === to) return { ok: false, message: 'Invalid swap pair.' };
@@ -1048,7 +1048,7 @@ export default function MarketsView({
           <span className="inline-block text-[#E3000F] bg-[#E3000F]/15 border border-[#E3000F]/30 text-[11px] font-black tracking-[0.18em] uppercase px-3 py-1.5 rounded-full">Live markets</span>
           <h1 className="mt-4 text-3xl md:text-5xl font-medium tracking-tight">Trade Global Markets</h1>
           <p className="mt-4 max-w-2xl text-sm md:text-base text-white/70 leading-7">
-            Access forex, indices, commodities, shares and crypto with competitive spreads and fast execution — then place your trade in the same terminal below.
+            Explore available forex, indices, commodities, shares and crypto markets. Current quotes are indicative; order placement is currently unavailable.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <button
@@ -1121,8 +1121,8 @@ export default function MarketsView({
       <section className="home-shell py-10 md:py-12">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg md:text-xl font-black uppercase tracking-wide text-slate-950">Live prices</h2>
-            <p className="mt-1 text-xs text-slate-500">Indicative prices from the same feed as the trading terminal. Execution is always confirmed in the ticket.</p>
+            <h2 className="text-lg md:text-xl font-black uppercase tracking-wide text-slate-950">Market quotes</h2>
+            <p className="mt-1 text-xs text-slate-500">Indicative market quotes. Order placement is currently unavailable.</p>
           </div>
         </div>
         <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1435,7 +1435,7 @@ export default function MarketsView({
 
             <div className="p-4 space-y-4">
               <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3" role="status">
-                Trading is temporarily unavailable. This account is not connected to a verified broker execution service. Submitting an order is disabled; no order or position will be created.
+                Trading is temporarily unavailable. Order placement is not enabled for this account. No order or position will be created.
               </p>
 
               {entryType !== 'Market' && (
@@ -1577,7 +1577,7 @@ export default function MarketsView({
                     <AlertTriangle className="w-3.5 h-3.5" /> Maintenance Mode Active
                   </div>
                   <p className="text-[11px] leading-tight">
-                    {maintenanceMode.message || 'Market order execution is temporarily paused for scheduled maintenance.'}
+                    {maintenanceMode.message || 'Trading is temporarily paused for scheduled maintenance.'}
                   </p>
                 </div>
               )}
