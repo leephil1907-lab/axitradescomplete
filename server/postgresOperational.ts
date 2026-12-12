@@ -10,6 +10,7 @@ import type { Express, NextFunction, Request, Response } from 'express';
 const { Pool } = pg;
 let pool: pg.Pool | null = null;
 let initialized = false;
+export function isOperationalPostgresReady() { return initialized; }
 
 function getPool() {
   if (!process.env.DATABASE_URL) return null;
