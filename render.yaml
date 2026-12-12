@@ -2,7 +2,7 @@ services:
   - type: web
     name: axitrades
     runtime: docker
-    plan: starter
+    plan: pro
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     autoDeploy: true
@@ -12,6 +12,18 @@ services:
       - key: PORT
         value: 8080
       - key: APP_URL
+        value: https://axitrades.com
+      - key: ADMIN_SESSION_SECRET
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: ADMIN_PASSWORD_SALT
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: ADMIN_CONSOLE_ORIGINS
         sync: false
       - key: DATABASE_URL
         fromDatabase:
