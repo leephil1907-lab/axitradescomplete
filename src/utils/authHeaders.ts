@@ -1,23 +1,19 @@
-import { auth } from '../firebase';
-
 const ADMIN_KEY = 'axi_admin_token';
 
 function readAdminToken() {
   if (typeof window === 'undefined') return null;
-  return window.localStorage.getItem(ADMIN_KEY) || window.sessionStorage.getItem(ADMIN_KEY);
+  try { return window.localStorage.getItem(ADMIN_KEY) || window.sessionStorage.getItem(ADMIN_KEY); }
+  catch { return null; }
 }
 
-export async function authHeaders(extra: Record<string,string> = {}) {
+/** Customer authentication is an HttpOnly same-origin cookie. Never expose it to JavaScript. */
+export async function authHeaders(extra: Record<string, string> = {}) {
   const adminToken = readAdminToken();
-  if (adminToken) return { ...extra, Authorization: `Bearer ${adminToken}` };
-  const user = auth.currentUser;
-  if (!user) throw new Error('Authentication required');
-  const token = await user.getIdToken();
-  return { ...extra, Authorization: `Bearer ${token}` };
+  return adminToken ? { ...extra, Authorization: `Bearer ${adminToken}` } : { ...extra };
 }
 
-export function adminAuthHeaders(extra: Record<string,string> = {}) {
+/** The separate admin application continues to use its own administrator token. */
+export function adminAuthHeaders(extra: Record<string, string> = {}) {
   const token = readAdminToken();
-  if (!token) return { ...extra };
-  return { ...extra, Authorization: `Bearer ${token}` };
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : { ...extra };
 }
