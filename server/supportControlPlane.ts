@@ -269,7 +269,7 @@ export function registerSupportControlPlane(app: Express) {
     const subject = safeText(req.body?.subject, 180);
     const title = safeText(req.body?.title || req.body?.subject, 140);
     const message = safeText(req.body?.message, 8000);
-    if (!subject || !message || (!userId && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email))) {
+    if (!subject || !message || (!userId && !/^[^\s@]+@[^\s@]+\\.[^\s@]{2,}$/.test(email))) {
       return res.status(400).json({ success: false, error: 'Choose a customer or enter a valid email, then provide a subject and message.' });
     }
     try {
@@ -286,7 +286,7 @@ export function registerSupportControlPlane(app: Express) {
       const actor = admin(req);
       const id = crypto.randomUUID();
       try {
-        const html = `<p>Hello, </p><p>${escapeHtml(message).replace(/\\r?\\n/g, '<br>')}</p><p>Regards,<br>Axi Trades Client Support</p>`;
+        const html = `<p>Hello, </p><p>${escapeHtml(message).replace(/\r?\n/g, '<br>')}</p><p>Regards,<br>Axi Trades Client Support</p>`;
         await sendAxiEmail(recipient, subject, title, html, 'A message from Axi Trades Client Support');
         await d.query(
           "INSERT INTO axi_admin_email_log(id,recipient_email,recipient_user_id,subject,body_text,status,sent_by) VALUES($1,$2,$3,$4,$5,'SENT',$6)",
