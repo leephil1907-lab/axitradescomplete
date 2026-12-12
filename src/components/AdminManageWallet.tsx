@@ -180,7 +180,7 @@ export default function AdminManageWallet({ initialSubTab = 'methods' }: AdminMa
           <div className="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700 text-xs">
             <span className={`w-2.5 h-2.5 rounded-full ${isPostgresLive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
             <span className="font-semibold text-slate-200">
-              {isPostgreSQLLive ? 'PostgreSQL Live Connected' : 'PostgreSQL Not Connected'}
+              {isPostgresLive ? 'PostgreSQL Live Connected' : 'PostgreSQL Not Connected'}
             </span>
           </div>
 
