@@ -204,10 +204,19 @@ export function postgresOperationalRoutes(app: Express) {
     const db = getPool();
     if (!db) return res.status(503).json({success:false,error:'KYC database is unavailable. No submission was recorded.'});
     const id = String(body.id || `KYC-${identity.userId}-${Date.now()}`).slice(0,160);
+    const documents = Array.isArray(body.documents) ? body.documents : [];
+    const fileIds = documents.map((item:any)=>String(item?.fileId || '')).filter(Boolean);
+    if (fileIds.some((fileId:string)=>!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(fileId)) || new Set(fileIds).size !== fileIds.length) {
+      return res.status(400).json({success:false,error:'KYC documents contain an invalid or duplicate file reference.'});
+    }
     const payload = {...body,id,userId:identity.userId,userEmail:identity.userEmail,status:'Pending'};
     const client = await db.connect();
     try {
       await client.query('BEGIN');
+      if (fileIds.length) {
+        const owned = await client.query('SELECT id FROM axi_kyc_files WHERE user_id=$1 AND id=ANY($2::uuid[])',[identity.userId,fileIds]);
+        if (owned.rowCount !== fileIds.length) throw new Error('One or more KYC files do not belong to this customer session.');
+      }
       const inserted = await client.query(
         `INSERT INTO axi_operational_records(id,record_type,user_id,user_email,status,payload)
          VALUES($1,'kyc',$2,$3,'Pending',$4)
