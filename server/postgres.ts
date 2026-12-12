@@ -51,7 +51,7 @@ export async function dbPaymentMethods(){const db=getPool();if(!db)return null;c
 export async function dbSavePaymentMethods(methods:any,actor='admin'){
   const db=getPool();if(!db)return false;
   const slug=(v:string)=>String(v||'').trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'-').slice(0,32)||'CRYPTO';
-  const fixed:[string,any][]=[['bankTransfer',methods?.bankTransfer],['instantTransfer',methods?.instantTransfer],['paypal',methods?.paypal],['skrill',methods?.skrill],['neteller',methods?.neteller]];
+  const fixed:[string,any][]=[['bankTransfer',methods?.bankTransfer],['instantTransfer',methods?.instantTransfer],['paypal',methods?.paypal],['skrill',methods?.skrill],['neteller',methods?.neteller],['platformConfig',{enabled:true,maintenanceMode:methods?.maintenanceMode || null,requireKycForDeposit:methods?.requireKycForDeposit ?? true}]];
   const crypto=Array.isArray(methods?.crypto)?methods.crypto:(methods?.crypto?[methods.crypto]:[]);
   const client=await db.connect();
   try{
