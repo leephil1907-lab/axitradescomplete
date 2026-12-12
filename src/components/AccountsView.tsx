@@ -786,7 +786,7 @@ export default function AccountsView({
         password: formData.password,
         firstName: formData.firstName,
         lastName: formData.lastName,
-        phone: formData.phone || '',
+        phone: '',
         country: formData.country,
         accountType: formData.accountType,
         tradingPlatform: formData.tradingPlatform,
