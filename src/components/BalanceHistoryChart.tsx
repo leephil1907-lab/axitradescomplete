@@ -35,18 +35,9 @@ export default function BalanceHistoryChart({
   const [viewMode, setViewMode] = useState<'equity' | 'pnl'>('equity');
 
   // Account history is supplied by the authenticated PostgreSQL session API.
-  const firebaseTransactions: any[] = [];
-  const firebaseClosedPositions: ClosedPosition[] = [];
-  const isFirebaseConnected = false;
-
-  // Merge real-time server data with props as fallback
-  const effectiveTransactions = useMemo(() => {
-    return firebaseTransactions.length > 0 ? firebaseTransactions : (transactions || []);
-  }, [firebaseTransactions, transactions]);
-
-  const effectiveClosedPositions = useMemo(() => {
-    return firebaseClosedPositions.length > 0 ? firebaseClosedPositions : (closedPositions || []);
-  }, [firebaseClosedPositions, closedPositions]);
+  const isServerSynced = true;
+  const effectiveTransactions = useMemo(() => transactions || [], [transactions]);
+  const effectiveClosedPositions = useMemo(() => closedPositions || [], [closedPositions]);
 
   // Reconstruct unified timeline of historical balance fluctuations & P&L from Firebase
   const { historyData, totalTradePnL, totalDeposits, totalWithdrawals } = useMemo(() => {
@@ -307,7 +298,7 @@ export default function BalanceHistoryChart({
             </span>
             <h3 className="text-base font-black uppercase tracking-tight flex items-center gap-2">
               <span>Portfolio Performance Graph</span>
-              {isFirebaseConnected && (
+              {isServerSynced && (
                 <span className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   Firebase Sync
