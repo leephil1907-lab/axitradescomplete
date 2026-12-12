@@ -94,7 +94,7 @@ export default function DashboardView({
   formatCurrency = (amt) => `$${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
   convertFromUSD = (amt) => amt
 }: DashboardViewProps) {
-  const [accountMode] = useState<'live'>('live');
+  const [accountMode] = useState<'live' | 'demo'>('live');
 
   // Ledger used by the active account mode (demo = practice balance, live = live).
   const ledger = liveBalance;
