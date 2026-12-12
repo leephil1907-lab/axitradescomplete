@@ -131,36 +131,44 @@ export default function DepositPage({
   };
 
   const handleSubmit = async () => {
+    if (!user?.id) {
+      showToast('Sign in to your Axi account before submitting a deposit request.', 'error');
+      return;
+    }
     setIsProcessing(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      const ref = `DEP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-      setTxReference(ref);
-      setDepositStatus('success');
-      // A deposit request is recorded as PENDING. The balance is only changed by
-      // the finance side after the payment provider confirms the funds — the
-      // client never self-credits money.
-      const tx = {
-        id: ref,
+      const payload = {
         type: 'Deposit',
         amount: amountNum,
         currency: 'USD',
-        date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+        date: new Date().toISOString(),
         status: 'Pending',
-        method: selectedMethod?.name || 'Card',
+        method: selectedMethod?.name || 'Not selected',
         account: selectedAccount?.number || '',
       };
-      addTransaction?.(tx);
-      const token = localStorage.getItem('axi_auth_token');
-      fetch('/api/transactions/create', {
+      const response = await fetch('/api/transactions/create', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify(tx),
-      }).catch(() => undefined);
-      showToast('Deposit recorded — pending payment confirmation', 'success');
-    } catch {
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success || !result.transaction?.id) {
+        throw new Error(result.error || 'The deposit request could not be recorded.');
+      }
+      const tx = {
+        ...payload,
+        id: String(result.transaction.id),
+        userId: user.id,
+        userEmail: user.email,
+      };
+      setTxReference(tx.id);
+      setDepositStatus('success');
+      addTransaction?.(tx);
+      showToast('Deposit request recorded. It remains pending until payment is confirmed.', 'success');
+    } catch (error: any) {
       setDepositStatus('failed');
-      showToast('Deposit failed. Please try again.', 'error');
+      showToast(error?.message || 'Deposit request failed. No funds were credited.', 'error');
     } finally {
       setIsProcessing(false);
       setStep('status');
