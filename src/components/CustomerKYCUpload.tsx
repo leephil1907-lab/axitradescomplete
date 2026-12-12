@@ -67,7 +67,7 @@ export default function CustomerKYCUpload({ docType, fullName, docNumber, dob=''
     setIsSubmittingAll(true);
     try {
       const keys: SlotKey[] = ['idFront','idBack','proofRes'];
-      const documents = [];
+      const documents: Array<{label:string;fileId:string;fileName:string}> = [];
       for (const key of keys) {
         const slot = slots[key];
         setSlots(prev => ({ ...prev, [key]: { ...prev[key], uploading: true, progress: 0, error: null } }));
@@ -98,6 +98,7 @@ export default function CustomerKYCUpload({ docType, fullName, docNumber, dob=''
       showToast?.('Documents stored securely and submitted for manual review.', 'success');
       onUploadComplete?.(documents.map(d => ({ ...d, url: `/api/kyc/files/${d.fileId}` })));
     } catch (error: any) {
+      await Promise.all(documents.map(document => fetch(`/api/kyc/files/${encodeURIComponent(document.fileId)}`, {method:'DELETE',credentials:'include'}).catch(()=>null)));
       showToast?.(error?.message || 'KYC submission failed. The account was not marked as verified.', 'error');
     } finally { setIsSubmittingAll(false); }
   };
