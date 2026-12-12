@@ -84,10 +84,9 @@ export default function App() {
     setSelectedUser(null);
   }, []);
 
-  const load = useCallback(async (authToken = token) => {
+  const load = useCallback(async (authToken = token, quiet = false) => {
     if (!authToken) return;
-    setLoading(true);
-    setNotice('');
+    if (!quiet) { setLoading(true); setNotice(''); }
     const read = async (path: string, key: string): Promise<LoadState> => {
       try {
         const result = await api(path, authToken);
@@ -109,7 +108,7 @@ export default function App() {
     setUsers(u); setFunding(f); setWithdrawals(w); setActivity(a); setKyc(k); setConversations(chats); setEmailHistory(emails);
     if (p.success) { setMethods(p.methods || {}); setMethodSource(p.source || 'api'); }
     else { setMethods(null); setMethodSource('unavailable'); }
-    setLoading(false);
+    if (!quiet) setLoading(false);
   }, [token]);
 
   useEffect(() => {
@@ -118,6 +117,13 @@ export default function App() {
       .then(result => { setAdminEmail(result.admin?.email || 'Administrator'); void load(token); })
       .catch(() => logout());
   }, [token, load, logout]);
+
+  // Keep customer registrations, KYC, funding and support inboxes current while the admin is signed in.
+  useEffect(() => {
+    if (!token) return;
+    const timer = window.setInterval(() => void load(token, true), 12000);
+    return () => window.clearInterval(timer);
+  }, [token, load]);
 
   const login = async (event: FormEvent) => {
     event.preventDefault();
