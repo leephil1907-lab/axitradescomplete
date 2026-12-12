@@ -172,7 +172,7 @@ async function issueEmailVerification(db: any, user: { id: string; email: string
   const hash = tokenHash(token);
   await db.query('DELETE FROM axi_email_verification_tokens WHERE user_id=$1 AND used_at IS NULL',[user.id]);
   await db.query('INSERT INTO axi_email_verification_tokens(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL \'24 hours\')',[crypto.randomUUID(),user.id,hash]);
-  const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\\/+$/,'');
+  const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
   const url = `${base}/verify-email?token=${encodeURIComponent(token)}`;
   const sent = await sendAxiEmail(user.email,'Verify your Axi Trades email','Confirm your Axi Trades email address','Use the secure link below to verify your email address.',`<p>Hello ${String(user.name || user.email).replace(/[&<>"]/g, '')},</p><p>Confirm that this email address belongs to you. The link expires in 24 hours.</p><p><a href="${url}">Verify email address</a></p>`);
   if (!sent) await db.query('DELETE FROM axi_email_verification_tokens WHERE user_id=$1 AND token_hash=$2',[user.id,hash]);
@@ -279,7 +279,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
   app.get('/api/auth/google/start', (req, res) => {
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-    const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\\/+$/,'');
+    const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
     const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${base}/api/auth/google/callback`;
     if (!clientId || !clientSecret) return res.redirect(302,'/login?error=google_unavailable');
     const state = crypto.randomBytes(24).toString('hex');
@@ -296,7 +296,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
   });
 
   app.get('/api/auth/google/callback', async (req, res) => {
-    const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\\/+$/,'');
+    const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
     const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${base}/api/auth/google/callback`;
     const fail = (code: string) => { clearCookie(res,STATE_COOKIE); clearCookie(res,STATE_COOKIE+'_verifier'); return res.redirect(302,`${base}/login?error=${encodeURIComponent(code)}`); };
     const clientId = process.env.GOOGLE_CLIENT_ID, clientSecret = process.env.GOOGLE_CLIENT_SECRET;
