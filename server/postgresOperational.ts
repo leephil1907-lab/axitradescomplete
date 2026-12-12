@@ -1,8 +1,6 @@
 import pg from 'pg';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getApps, initializeApp, cert } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { verifyAdminSession } from './adminAuth';
 import { resolveCustomerSession } from './customerAuth';
 import type { Express, NextFunction, Request, Response } from 'express';
@@ -151,41 +149,15 @@ function kycFileWriteOne(id: string, patch: Partial<any> = {}, body: any = null)
 }
 
 
-function firebaseAuth() {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (!raw) return null;
-  try {
-    const serviceAccount = JSON.parse(raw);
-    if (serviceAccount.private_key) serviceAccount.private_key = String(serviceAccount.private_key).replace(/\\n/g, '\n');
-    const app = getApps().length ? getApps()[0] : initializeApp({ credential: cert(serviceAccount) });
-    return getAuth(app);
-  } catch (error) {
-    console.error('Firebase Admin initialization failed:', error);
-    return null;
-  }
-}
-
 async function requireUser(req: Request, res: Response, next: NextFunction) {
   try {
     const session = await resolveCustomerSession(req);
-    if (session) {
-      (req as any).user = { uid: session.uid, email: session.email };
-      return next();
-    }
+    if (!session) return res.status(401).json({ success: false, error: 'Authentication required' });
+    (req as any).user = { uid: session.uid, email: session.email, role: session.role, sessionId: session.sessionId };
+    return next();
   } catch (error) {
     console.error('[Axi operational auth] session check failed:', error);
     return res.status(503).json({ success: false, error: 'Account authentication is temporarily unavailable' });
-  }
-  const match = String(req.headers.authorization || '').match(/^Bearer\\s+(.+)$/i);
-  if (!match) return res.status(401).json({ success: false, error: 'Authentication required' });
-  const auth = firebaseAuth();
-  if (!auth) return res.status(503).json({ success: false, error: 'Legacy account migration is not configured' });
-  try {
-    const decoded = await auth.verifyIdToken(match[1], true);
-    (req as any).user = { uid: decoded.uid, email: decoded.email || '' };
-    return next();
-  } catch {
-    return res.status(401).json({ success: false, error: 'Invalid authentication token' });
   }
 }
 function asRecord(value: any) { return value && typeof value === 'object' ? value : {}; }
@@ -321,27 +293,10 @@ async function updateKycStatus(req: Request, res: Response, status: string) {
 }
 
 async function requireAdminForOperational(req: Request, res: Response, next: NextFunction) {
-  const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
+  const match = String(req.headers.authorization || '').match(/^Bearer\\s+(.+)$/i);
   const session = verifyAdminSession(match?.[1] || '');
-  if (session) {
-    (req as any).adminEmail = session.email;
-    (req as any).admin = { email: session.email };
-    return next();
-  }
-  // Also accept Firebase ID tokens from admin emails/uids, mirroring server.ts requireAdmin.
-  const auth = firebaseAuth();
-  if (!auth) return res.status(401).json({ success: false, error: 'Invalid administrator authentication token' });
-  try {
-    const decoded = await auth.verifyIdToken(match?.[1] || '', true);
-    const email = String(decoded.email || '').toLowerCase();
-    const admins = new Set(String(process.env.ADMIN_EMAILS || '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean));
-    const uids = new Set(String(process.env.ADMIN_UIDS || '').split(',').map((v) => v.trim()).filter(Boolean));
-    if (!admins.has(email) && !uids.has(decoded.uid)) return res.status(403).json({ success: false, error: 'Administrator access required' });
-    (req as any).authUser = decoded;
-    (req as any).adminEmail = email || decoded.uid;
-    return next();
-  } catch (error) {
-    console.error('Operational admin token verification failed:', error);
-    return res.status(401).json({ success: false, error: 'Invalid administrator authentication token' });
-  }
+  if (!session) return res.status(401).json({ success: false, error: 'Administrator authentication required' });
+  (req as any).adminEmail = session.email;
+  (req as any).admin = { email: session.email };
+  return next();
 }
