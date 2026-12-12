@@ -526,6 +526,19 @@ export default function AccountsView({
   
   const submissionLock = useRef(false);
   const [submitting, setSubmitting] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  async function requestVerification() {
+    if (resendingVerification) return;
+    setResendingVerification(true);
+    try {
+      const response = await fetch('/api/auth/verification/resend', { method: 'POST', credentials: 'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Email verification is unavailable.');
+      showToast(result.message || 'If verification is required, an email has been sent.', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Email verification is unavailable.', 'error');
+    } finally { setResendingVerification(false); }
+  }
 
   const [wizardStep, setWizardStep] = useState<number>(0);
 
