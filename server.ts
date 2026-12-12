@@ -377,28 +377,27 @@ function paymentMethodsFallbackRows() {
 // Administrative writes stay behind requireAdmin below.
 app.get('/api/payment-methods', async (_req, res) => {
   try {
-    const rows = (await dbPaymentMethods().catch(() => null)) || paymentMethodsFallbackRows();
-    if (!rows) return res.json({ success: true, source: 'unconfigured', methods: [] });
-    const names: Record<string, string> = { bankTransfer: 'Bank Transfer', instantTransfer: 'Instant Transfer', crypto: 'Crypto', paypal: 'PayPal', skrill: 'Skrill', neteller: 'Neteller' };
-    const types: Record<string, string> = { bankTransfer: 'bank', instantTransfer: 'bank', crypto: 'crypto', paypal: 'wallet', skrill: 'wallet', neteller: 'wallet' };
-    const icons: Record<string, string> = { bankTransfer: 'bank', instantTransfer: 'bank', crypto: 'crypto', paypal: 'paypal', skrill: 'skrill', neteller: 'neteller' };
-    const defaultCryptoCustomerWallets = [{"id":"crypto-usdc-erc20","enabled":true,"asset":"USDC","network":"Ethereum ERC20","address":"0x12107F3eB874442301756daFBd3360418ae3C366","memo":"","label":"USDC (ERC20)","instructions":""},{"id":"crypto-btc","enabled":true,"asset":"BTC","network":"Bitcoin","address":"bc1qndch4p2dm8hdv4e4t0zm7jaf7ajasnjum25dhu","memo":"","label":"Bitcoin","instructions":""},{"id":"crypto-usdt-trc20","enabled":true,"asset":"USDT","network":"TRON TRC20","address":"TBcivkHbpBh3fa14pPwYemqtNzg7bDQJZ4","memo":"","label":"USDT (TRC20)","instructions":""},{"id":"crypto-sol","enabled":true,"asset":"SOL","network":"Solana","address":"7ds3cKbJNVXTLcsUea6qj1WsisdqRuqBTYENYi9vsd7F","memo":"","label":"Solana","instructions":""},{"id":"crypto-bnb","enabled":true,"asset":"BNB","network":"BNB Smart Chain","address":"0x12107F3eB874442301756daFBd3360418ae3C366","memo":"","label":"BNB (BSC)","instructions":""},{"id":"crypto-eth","enabled":true,"asset":"ETH","network":"Ethereum","address":"0x12107F3eB874442301756daFBd3360418ae3C366","memo":"","label":"Ethereum","instructions":""},{"id":"crypto-xrp","enabled":true,"asset":"XRP","network":"XRP Ledger","address":"rwyQp3eC5j6AumcptZhfmiXAykpeswZKeJ","memo":"1476340","label":"XRP","instructions":""}];
-    const hasCryptoRows = rows.some((row: any) => row.method_type === 'crypto');
-    const sourceRows = hasCryptoRows ? rows : [...rows, ...defaultCryptoCustomerWallets.map((wallet: any) => ({ id: wallet.id, method_type: 'crypto', enabled: true, details: wallet }))];
-    const methods = sourceRows.map((row: any) => ({
-      id: row.method_type === 'crypto' ? (row.id || 'crypto') : row.method_type,
-      name: names[row.method_type] || row.method_type,
-      type: types[row.method_type] || 'other', active: Boolean(row.enabled),
-      details: row.details || {}, iconName: icons[row.method_type] || row.method_type,
-      ...((row.details && typeof row.details === 'object') ? row.details : {})
+    const rows = await dbPaymentMethods();
+    if (!rows) return res.status(503).json({ success:false, source:'unavailable', error:'Payment configuration is not connected to PostgreSQL.' });
+    const names: Record<string,string> = { bankTransfer:'Bank Transfer',instantTransfer:'Instant Transfer',paypal:'PayPal',skrill:'Skrill',neteller:'Neteller',crypto:'Crypto' };
+    const types: Record<string,string> = { bankTransfer:'bank',instantTransfer:'bank',paypal:'wallet',skrill:'wallet',neteller:'wallet',crypto:'crypto' };
+    const icons: Record<string,string> = { bankTransfer:'bank',instantTransfer:'bank',paypal:'paypal',skrill:'skrill',neteller:'neteller',crypto:'crypto' };
+    const methods = rows.filter((row:any)=>row.method_type !== 'platformConfig').map((row:any)=>({
+      id:row.method_type === 'crypto' ? row.id : row.method_type,
+      name:names[row.method_type] || row.method_type,
+      type:types[row.method_type] || 'other',
+      active:Boolean(row.enabled),
+      details:row.details || {},
+      iconName:icons[row.method_type] || row.method_type,
+      ...(row.details && typeof row.details === 'object' ? row.details : {})
     }));
     if (process.env.STRIPE_SECRET_KEY && process.env.VITE_STRIPE_PUBLISHABLE_KEY) {
-      methods.unshift({ id: 'card', name: 'Card', type: 'card', active: true, details: {}, iconName: 'card' });
+      methods.unshift({id:'card',name:'Card',type:'card',active:true,details:{},iconName:'card'});
     }
-    return res.json({ success: true, source: 'postgres', methods });
-  } catch (error: any) {
-    console.error('Customer payment-method read failed:', error?.message || error);
-    return res.status(500).json({ error: 'Payment configuration unavailable' });
+    return res.set('Cache-Control','no-store').json({success:true,source:'postgres',methods});
+  } catch (error:any) {
+    console.error('Customer payment-method read failed:',error?.message || error);
+    return res.status(503).json({success:false,source:'unavailable',error:'Payment configuration unavailable.'});
   }
 });
 
@@ -460,88 +459,54 @@ app.post('/api/webhook/trading-signals', (req, res) => {
 // increases the user balance in PostgreSQL, and rejection. There is deliberately NO
 // second registration here — a duplicate could shadow the atomic implementation.
 
-const PAYMENT_METHODS_FILE = 'paymentMethods.json';
-
 app.get('/api/admin/payment-methods', requireAdmin, async (_req, res) => {
-  const persistedMethods = await dbPaymentMethods().catch(() => null);
-  const defaultCryptoWalletsForPaymentMethods = [{"id":"crypto-usdc-erc20","enabled":true,"asset":"USDC","network":"Ethereum ERC20","address":"0x12107F3eB874442301756daFBd3360418ae3C366","memo":"","label":"USDC (ERC20)","instructions":""},{"id":"crypto-btc","enabled":true,"asset":"BTC","network":"Bitcoin","address":"bc1qndch4p2dm8hdv4e4t0zm7jaf7ajasnjum25dhu","memo":"","label":"Bitcoin","instructions":""},{"id":"crypto-usdt-trc20","enabled":true,"asset":"USDT","network":"TRON TRC20","address":"TBcivkHbpBh3fa14pPwYemqtNzg7bDQJZ4","memo":"","label":"USDT (TRC20)","instructions":""},{"id":"crypto-sol","enabled":true,"asset":"SOL","network":"Solana","address":"7ds3cKbJNVXTLcsUea6qj1WsisdqRuqBTYENYi9vsd7F","memo":"","label":"Solana","instructions":""},{"id":"crypto-bnb","enabled":true,"asset":"BNB","network":"BNB Smart Chain","address":"0x12107F3eB874442301756daFBd3360418ae3C366","memo":"","label":"BNB (BSC)","instructions":""},{"id":"crypto-eth","enabled":true,"asset":"ETH","network":"Ethereum","address":"0x12107F3eB874442301756daFBd3360418ae3C366","memo":"","label":"Ethereum","instructions":""},{"id":"crypto-xrp","enabled":true,"asset":"XRP","network":"XRP Ledger","address":"rwyQp3eC5j6AumcptZhfmiXAykpeswZKeJ","memo":"1476340","label":"XRP","instructions":""}];
-  if (!persistedMethods) {
-    const saved = readDataFile<any>(PAYMENT_METHODS_FILE, null);
-    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-      return res.json({ success: true, source: 'file', methods: saved });
-    }
-    return res.json({ success: true, source: 'file', methods: {
-      bankTransfer: { enabled: false, iconName: 'bank' },
-      instantTransfer: { enabled: false, iconName: 'bank' },
-      paypal: { enabled: false, iconName: 'paypal' },
-      skrill: { enabled: false, iconName: 'skrill' },
-      neteller: { enabled: false, iconName: 'neteller' },
-      crypto: defaultCryptoWalletsForPaymentMethods
-    } });
-  }
-  const bankRow = persistedMethods.find((row) => row.method_type === 'bankTransfer');
-  const instantRow = persistedMethods.find((row) => row.method_type === 'instantTransfer');
-  const persistedCrypto = persistedMethods.filter((row) => row.method_type === 'crypto').map((row) => ({ id: row.id, ...(row.details || {}), enabled: Boolean(row.enabled), iconName: 'crypto' }));
-  const crypto = persistedCrypto.length ? persistedCrypto : defaultCryptoWalletsForPaymentMethods;
-  const wallet = (type: string, iconName: string) => {
-    const row = persistedMethods.find((item) => item.method_type === type);
-    return row ? { ...(row.details || {}), enabled: Boolean(row.enabled), iconName } : { enabled: false, account: '', accountName: '', instructions: '', iconName };
-  };
-  return res.json({ success: true, source: 'postgres', methods: {
-    bankTransfer: bankRow ? { ...(bankRow.details || {}), enabled: Boolean(bankRow.enabled), iconName: 'bank' } : { enabled: false, iconName: 'bank' },
-    instantTransfer: instantRow ? { ...(instantRow.details || {}), enabled: Boolean(instantRow.enabled), iconName: 'bank' } : { enabled: false, iconName: 'bank' },
-    paypal: wallet('paypal', 'paypal'),
-    skrill: wallet('skrill', 'skrill'),
-    neteller: wallet('neteller', 'neteller'),
-    crypto
-  }});
-});
-
-app.post('/api/admin/payment-methods', requireAdmin, async (req, res) => {
   try {
-    const incoming = req.body?.methods || req.body;
-    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
-      return res.status(400).json({ success: false, error: 'Invalid payment methods payload' });
-    }
-    const actor = String((req as any).adminEmail || 'admin');
-    let persisted: any = null; let persistError: any = null;
-    try { persisted = await dbSavePaymentMethods(incoming, actor); } catch (e) { persistError = e; }
-    if (!persisted) {
-      console.warn('Payment methods PostgreSQL save unavailable; persisting to file fallback:', persistError?.message || 'no database configured');
-      writeDataFile(PAYMENT_METHODS_FILE, JSON.parse(JSON.stringify(incoming)));
-      await audit('ADMIN_PAYMENT_METHODS_UPDATED', { actor, metadata: { methodTypes: Object.keys(incoming), source: 'file-fallback' } }).catch(() => {});
-      return res.json({ success: true, source: 'file' });
-    }
-    await audit('ADMIN_PAYMENT_METHODS_UPDATED', { actor, metadata: { methodTypes: Object.keys(incoming) } }).catch(() => {});
-    return res.json({ success: true, source: 'postgres' });
-  } catch (error: any) {
-    console.error('Save payment methods failed:', error);
-    return res.status(500).json({ success: false, error: error?.message || 'Failed to save payment methods' });
+    const persisted = await dbPaymentMethods();
+    if (!persisted) return res.status(503).json({success:false,source:'unavailable',error:'PostgreSQL payment configuration is unavailable.'});
+    const row = (type:string) => persisted.find((item:any)=>item.method_type===type);
+    const details = (type:string) => row(type)?.details || {};
+    const enabled = (type:string) => Boolean(row(type)?.enabled);
+    const crypto = persisted.filter((item:any)=>item.method_type==='crypto').map((item:any)=>({
+      id:item.id,...(item.details || {}),enabled:Boolean(item.enabled),iconName:'crypto'
+    }));
+    const platform = details('platformConfig');
+    return res.set('Cache-Control','no-store').json({
+      success:true,source:'postgres',
+      methods:{
+        bankTransfer:{...details('bankTransfer'),enabled:enabled('bankTransfer'),iconName:'bank'},
+        instantTransfer:{...details('instantTransfer'),enabled:enabled('instantTransfer'),iconName:'bank'},
+        paypal:{...details('paypal'),enabled:enabled('paypal'),iconName:'paypal'},
+        skrill:{...details('skrill'),enabled:enabled('skrill'),iconName:'skrill'},
+        neteller:{...details('neteller'),enabled:enabled('neteller'),iconName:'neteller'},
+        crypto,
+        maintenanceMode:platform.maintenanceMode || null,
+        requireKycForDeposit:platform.requireKycForDeposit ?? true
+      }
+    });
+  } catch (error:any) {
+    console.error('Admin payment-method read failed:',error?.message || error);
+    return res.status(503).json({success:false,source:'unavailable',error:'PostgreSQL payment configuration is unavailable.'});
   }
 });
 
-app.post('/api/admin/payment-method', requireAdmin, async (req, res) => {
-  try {
-    const incoming = req.body?.methods || req.body;
-    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
-      return res.status(400).json({ success: false, error: 'Invalid payment methods payload' });
-    }
-    const actor = String((req as any).adminEmail || 'admin');
-    let persisted: any = null; let persistError: any = null;
-    try { persisted = await dbSavePaymentMethods(incoming, actor); } catch (e) { persistError = e; }
-    if (!persisted) {
-      console.warn('Payment methods PostgreSQL save unavailable (compat route); persisting to file fallback:', persistError?.message || 'no database configured');
-      writeDataFile(PAYMENT_METHODS_FILE, JSON.parse(JSON.stringify(incoming)));
-      await audit('ADMIN_PAYMENT_METHODS_UPDATED', { actor, metadata: { methodTypes: Object.keys(incoming), compatibilityRoute: true, source: 'file-fallback' } }).catch(() => {});
-      return res.json({ success: true, source: 'file' });
-    }
-    await audit('ADMIN_PAYMENT_METHODS_UPDATED', { actor, metadata: { methodTypes: Object.keys(incoming), compatibilityRoute: true } }).catch(() => {});
-    return res.json({ success: true, source: 'postgres' });
-  } catch (error: any) {
-    console.error('Save payment methods compatibility route failed:', error);
-    return res.status(500).json({ success: false, error: error?.message || 'Failed to save payment methods' });
+async function persistAdminPaymentMethods(req:any,res:any) {
+  const incoming = req.body?.methods || req.body;
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+    return res.status(400).json({success:false,error:'Invalid payment methods payload'});
   }
-});
+  const actor = String(req.adminEmail || 'admin');
+  try {
+    const persisted = await dbSavePaymentMethods(incoming,actor);
+    if (!persisted) return res.status(503).json({success:false,source:'unavailable',error:'Payment settings were not saved. PostgreSQL is required.'});
+    await audit('ADMIN_PAYMENT_METHODS_UPDATED',{actor,metadata:{methodTypes:Object.keys(incoming),source:'postgres'}}).catch(()=>{});
+    return res.json({success:true,source:'postgres'});
+  } catch (error:any) {
+    console.error('Save payment methods failed:',error);
+    return res.status(503).json({success:false,error:'Payment settings could not be committed to PostgreSQL.'});
+  }
+}
+app.post('/api/admin/payment-methods',requireAdmin,persistAdminPaymentMethods);
+app.post('/api/admin/payment-method',requireAdmin,persistAdminPaymentMethods);
 
 app.get('/api/admin/activity', requireAdmin,  async (req, res) => {
   const logs = await dbAuditLogs(Number(req.query.limit || 200)).catch(() => null);
