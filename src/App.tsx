@@ -11,7 +11,6 @@ import MT5Session from './components/MT5Session';
 import WebTrade from './components/WebTrade';
 import LoginView from './components/LoginView';
 import LoginGate from './components/LoginGate';
-import AdminDashboardView from './components/AdminDashboardView';
 import TradingAssets from './components/TradingAssets';
 import MarketsView from './components/MarketsView';
 import PlatformsView from './components/PlatformsView';
@@ -51,11 +50,6 @@ const FX_RATES: Record<DisplayCurrency, number> = { USD: 1, EUR: 0.92, GBP: 0.79
 
 function App() {
   const [activeTab, setActiveTab] = useState<string>(() => viewFromPath(window.location.pathname));
-  const [adminAccess, setAdminAccess] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('admin') === 'true' || viewFromPath(window.location.pathname) === 'admin';
-  });
-
   const {
     user, balance, setBalance, liveBalance, setLiveBalance,
     openPositions, setOpenPositions, addOpenPosition,
@@ -150,7 +144,6 @@ function App() {
     window.setTimeout(() => setToasts(prev => prev.filter(toast => toast.id !== id)), 4200);
   }, []);
 
-  const isAdmin = activeTab === 'admin';
   const productView = activeTab === 'cfds' || activeTab === 'perpetuals' || activeTab === 'spot'
     ? (activeTab as ProductView)
     : undefined;
@@ -225,10 +218,6 @@ function App() {
         return <WebTrade showToast={showToast} setView={setView} />;
       case 'assets':
         return <TradingAssets showToast={showToast} />;
-      case 'admin':
-        return adminAccess
-          ? <AdminDashboardView setView={setView} showToast={showToast} transactions={transactions} updateTransactionStatus={updateTransactionStatus} />
-          : <HomeView quotes={quotes} setView={setView} openSignUp={openSignUp} />;
       default:
         if (productView) {
           return <ProductLanding product={productView as ProductView} quotes={quotes} setView={setView} openSignUp={openSignUp} />;
@@ -241,14 +230,10 @@ function App() {
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
-      {!isAdmin && (
-        <div className="site-risk-strip" role="note">
-          <div className="home-shell">{RISK_NOTICE}</div>
-        </div>
-      )}
-      {!isAdmin && (
-        <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} openCommand={() => setCommandOpen(true)} />
-      )}
+      <div className="site-risk-strip" role="note">
+        <div className="home-shell">{RISK_NOTICE}</div>
+      </div>
+      <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} openCommand={() => setCommandOpen(true)} />
 
       <main className="flex-grow">
         <AnimatePresence mode="wait">
@@ -258,10 +243,8 @@ function App() {
         </AnimatePresence>
       </main>
 
-      {!isAdmin && (
-        <Footer setView={setView} openSignUp={openSignUp} showCallout={true} />
-      )}
-      {!isAdmin && <WhatsAppChatButton />}
+      <Footer setView={setView} openSignUp={openSignUp} showCallout={true} />
+      <WhatsAppChatButton />
 
       {signupOpen && (
         <OpenAccountDialog
