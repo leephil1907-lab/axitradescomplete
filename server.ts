@@ -11,7 +11,7 @@ import { sendAxiEmail } from './emailService';
 import { hasPostgres, checkPostgres, initPostgres, dbUsers, dbFindUser, dbUpsertUser, dbUpdateUser, dbAdjustBalance, dbBalanceLedger, audit, dbAuditLogs, dbPaymentMethods, dbSavePaymentMethods, dbCreateFunding } from './server/postgres';
 import YahooFinanceRaw from 'yahoo-finance2';
 import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured, verifyAdminSession } from './server/adminAuth';
-import { registerCustomerAuthRoutes, initCustomerAuth, isCustomerAuthReady } from './server/customerAuth';
+import { registerCustomerAuthRoutes, initCustomerAuth, isCustomerAuthReady, resolveCustomerSession } from './server/customerAuth';
 import { initControlPlane, registerControlPlane } from './server/controlPlane';
 import { initFundingControlPlane, registerFundingControlPlane } from './server/fundingControlPlane';
 
@@ -1994,62 +1994,6 @@ app.get('/api/users', requireAdmin,  async (req, res) => {
   res.json({ success: true, users: appUsersStore, total: appUsersStore.length, source: 'fallback' });
 });
 
-app.post('/api/auth/password-reset/request', async (req, res) => {
-  const email = String(req.body?.email || '').trim().toLowerCase();
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, error: 'Enter a valid email address.' });
-  if (hitRateLimit(`reset-ip:${clientIp(req)}`, 10, 900000) || hitRateLimit(`reset-address:${email}`, 3, 900000)) {
-    return res.status(429).json({ success: false, error: 'Too many reset requests. Please try again later.' });
-  }
-  if (!accountEmailConfigured()) return res.status(503).json({ success: false, error: 'Password recovery is temporarily unavailable.' });
-  // Keep the public response identical for known and unknown accounts.
-  void sendPasswordResetEmail(email).catch(error => {
-    if (error?.code !== 'auth/user-not-found') console.warn('[Axi password reset] delivery unavailable');
-  });
-  return res.status(202).json({ success: true });
-});
-
-// Session endpoints for the Firebase-token auth model: the client signs in
-// with the Firebase client SDK (same project as registration), then uses the
-// ID token as the Bearer token for every authenticated API call.
-app.get('/api/auth/me', requireAuth, async (req, res) => {
-  try {
-    const identity = (req as any).user as { uid: string; email: string };
-    let profile: any = appUsersStore.find(u => u.id === identity.uid || String(u.email || '').toLowerCase() === identity.email) || null;
-    if (!profile) {
-      const row = (await dbFindUser(identity.uid).catch(() => null)) || (await dbFindUser(identity.email).catch(() => null));
-      if (row) {
-        profile = {
-          id: row.id, name: row.name, email: row.email, phone: row.phone, country: row.country,
-          status: row.status, verificationStatus: row.verification_status, kycStatus: row.kyc_status,
-          balance: Number(row.balance || 0), demoBalance: Number(row.demo_balance || 0),
-          provider: row.provider, registeredAt: row.registered_at
-        };
-      }
-    }
-    const balance = Number(profile?.balance || 0);
-    const user = profile || { id: identity.uid, email: identity.email, name: String(identity.email || '').split('@')[0], status: 'Active', kycStatus: 'NOT_STARTED', balance: 0 };
-    return res.json({ user, balance, liveBalance: balance, kycStatus: String(user.kycStatus || 'NOT_STARTED') });
-  } catch (error: any) {
-    console.error('Session lookup failed:', error?.message || error);
-    return res.status(500).json({ error: 'Session lookup failed' });
-  }
-});
-
-// Tokens are verified statelessly; the client clears its own storage on sign-out.
-app.post('/api/auth/logout', (_req, res) => res.json({ success: true }));
-
-app.post('/api/auth/verification/resend', requireAuth, async (req, res) => {
-  const identity = (req as any).user as { uid: string; email: string };
-  if (!identity.email) return res.status(400).json({ error: 'Your account has no email address.' });
-  if (hitRateLimit(`verification-resend:${identity.uid}`, 2, 900000)) return res.status(429).json({ error: 'Please wait before requesting another verification email.' });
-  if (!accountEmailConfigured()) return res.status(503).json({ error: 'Verification emails are temporarily unavailable.' });
-  try {
-    return res.json({ status: await resendVerificationEmail(identity.email) });
-  } catch {
-    return res.status(503).json({ error: 'Verification emails are temporarily unavailable.' });
-  }
-});
-
 // The registration identity comes from the verified Firebase token, not the form.
 app.post('/api/users/register', requireAuth, async (req, res) => {
   const body = req.body || {};
@@ -3043,13 +2987,12 @@ app.post('/api/email/send', async (req, res) => {
     return res.status(429).json({ success: false, message: 'Too many emails to this address. Please try again later.' });
   }
   // Non-Custom transactional templates may only go to the authenticated user's own address
-  // (or be sent by an admin). Custom self-service confirmations (partner/VPS/promo apps)
-  // stay available to anonymous visitors but remain rate-limited above.
+  // (or be sent by an admin). Custom self-service confirmations stay rate-limited above.
   if (typeStr !== 'custom' && !adminSession) {
     let authedEmail = '';
     try {
-      const decoded = await verifyBearer(req);
-      authedEmail = String(decoded?.email || '').toLowerCase();
+      const session = await resolveCustomerSession(req);
+      authedEmail = String(session?.email || '').toLowerCase();
     } catch { authedEmail = ''; }
     if (!authedEmail || authedEmail !== recipientStr) {
       return res.status(403).json({ success: false, message: 'Not authorized to email this recipient. Sign in to the matching account or contact support.' });
