@@ -884,48 +884,12 @@ export default function MarketsView({
     return acc + (notional / 100);
   }, 0);
 
-  // Functional Instant Swap: converts USD cash <-> BTC/ETH spot in the local wallet.
-  const performSwap = (from: string, to: string, amt: number): { ok: boolean; message: string } => {
-    // Live balance swaps are never simulated — no exchange rail is connected.
-    if (accountType === 'live') return { ok: false, message: 'Live balance conversion is currently unavailable. No funds were moved.' };
-    const validFrom = ['USD', 'BTC', 'ETH'].includes(from);
-    const validTo = ['USD', 'BTC', 'ETH'].includes(to);
-    if (!validFrom || !validTo || from === to) return { ok: false, message: 'Invalid swap pair.' };
-    if (!amt || amt <= 0 || !isFinite(amt)) return { ok: false, message: 'Enter a valid amount to swap.' };
-
-    const btcPrice = quotes['BTCUSD']?.price || 0;
-    const ethPrice = quotes['ETHUSD']?.price || 0;
-    const priceOf = (s: string) => (s === 'USD' ? 1 : s === 'BTC' ? btcPrice : s === 'ETH' ? ethPrice : 0);
-    const rate = priceOf(to) / priceOf(from);
-    if (!isFinite(rate) || rate <= 0) return { ok: false, message: 'Live rates are unavailable right now — try again shortly.' };
-    const output = amt * rate;
-
-    // Swaps only touch the demo cash balance — live is declined above.
-    const cashNow = balance;
-    const adjustCash = (delta: number) => {
-      setBalance((prev) => Math.max(0, Number(prev || 0) + delta));
-    };
-
-    if (from === 'USD') {
-      if (amt > cashNow + 1e-9) return { ok: false, message: 'Insufficient cash balance for this swap.' };
-      adjustCash(-amt);
-    } else {
-      const have = Number(cryptoWallet[from] || 0);
-      if (amt > have + 1e-9) return { ok: false, message: `Insufficient ${from} balance for this swap.` };
-    }
-
-    if (to === 'USD') adjustCash(output);
-    setCryptoWallet((prev) => {
-      const next = { ...prev };
-      if (from !== 'USD') next[from] = Number((Number(next[from] || 0) - amt).toFixed(8));
-      if (to !== 'USD') next[to] = Number((Number(next[to] || 0) + output).toFixed(8));
-      return next;
-    });
-
-    const fromLabel = from === 'USD' ? `$${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `${amt} ${from}`;
-    const toLabel = to === 'USD' ? `$${output.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `${output.toLocaleString(undefined, { maximumFractionDigits: 8 })} ${to}`;
-    return { ok: true, message: `🔄 Swapped ${fromLabel} → ${toLabel} at 0% fee (Demo balance updated).` };
-  };
+  // No local wallet conversion or balance mutation is permitted without a connected
+  // and authenticated exchange/custody service.
+  const performSwap = (_from: string, _to: string, _amt: number): { ok: boolean; message: string } => ({
+    ok: false,
+    message: 'Conversions are currently unavailable for this account. No funds were moved.',
+  });
 
   // Order entry: Market / Limit / Stop — all selectable. Limit and Stop orders are
   // parked as working orders and fill automatically when price touches the level.
@@ -946,32 +910,7 @@ export default function MarketsView({
     showToast('Pending order cancelled', 'info');
   };
 
-  // Fill working orders when the market touches their level.
-  useEffect(() => {
-    if (!pendingOrders.length || !currentQuote) return;
-    const filled = pendingOrders.filter(o =>
-      o.symbol === currentQuote.symbol && (
-        (o.type === 'Limit' && ((o.side === 'BUY' && currentQuote.price <= o.price) || (o.side === 'SELL' && currentQuote.price >= o.price))) ||
-        (o.type === 'Stop' && ((o.side === 'BUY' && currentQuote.price >= o.price) || (o.side === 'SELL' && currentQuote.price <= o.price)))
-      )
-    );
-    if (!filled.length) return;
-    setPendingOrders(prev => prev.filter(o => !filled.includes(o)));
-    filled.forEach(o => {
-      addOpenPosition({
-        id: `ORD-FILL-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
-        symbol: o.symbol,
-        type: o.side,
-        entryPrice: o.price,
-        currentPrice: o.price,
-        volume: o.lotSize,
-        profit: 0,
-        timestamp: new Date().toISOString(),
-      });
-      showToast(`${o.type} ${o.side === 'BUY' ? 'buy' : 'sell'} order filled at ${o.price}`, 'success');
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingOrders, currentQuote]);
+  // Pending orders are not stored or filled in the browser. A broker must acknowledge and manage them.
 
   // No demo fills or locally-created positions are permitted. Until an authenticated
   // broker execution adapter is configured and verified, every order is declined.
