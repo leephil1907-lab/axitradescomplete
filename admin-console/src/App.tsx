@@ -258,8 +258,11 @@ export default function App() {
   const nav = [
     ['overview', 'Overview', LayoutDashboard],
     ['accounts', 'Accounts', Users],
+    ['kyc', 'KYC review', FileCheck],
     ['funding', 'Funding queue', ArrowDownToLine],
     ['withdrawals', 'Withdrawals', ArrowUpFromLine],
+    ['chat', 'Live chat', MessageCircle],
+    ['email', 'Email centre', Mail],
     ['activity', 'Audit activity', ClipboardList],
     ['payments', 'Payment setup', CreditCard]
   ] as const;
@@ -300,7 +303,7 @@ export default function App() {
           {sourceNotice(users)}
           <div className="toolbar"><div className="searchbox"><Search size={16}/><input placeholder="Search name, email or account ID" value={query} onChange={e => setQuery(e.target.value)}/></div><span>{filteredUsers.length} records</span></div>
           <div className="table-wrap"><table><thead><tr><th>Client</th><th>Account ID</th><th>Verification</th><th>Status</th><th>Balance</th><th></th></tr></thead><tbody>
-            {filteredUsers.map(u => <tr key={u.id}><td><b>{u.name || '—'}</b><small>{u.email}</small></td><td className="mono">{u.id}</td><td><span className={`status ${stateClass(u.kyc_status || u.kycStatus)}`}>{u.kyc_status || u.kycStatus || 'Unknown'}</span></td><td><span className={`status ${stateClass(u.status)}`}>{u.status || 'Unknown'}</span></td><td>{money(u.balance)}</td><td><button className="row-button" disabled={users.source!=="postgres"} onClick={async () => { const d=await api(`/api/admin/users/${encodeURIComponent(u.id)}`,token).catch((e:any)=>({error:e.message})); if(d.user)setSelectedUser(d.user); else setNotice(d.error || 'Account details unavailable'); }}>Manage <ChevronRight size={14}/></button></td></tr>)}
+            {filteredUsers.map(u => <tr key={u.id}><td><b>{u.name || '—'}</b><small>{u.email}</small></td><td className="mono">{u.id}</td><td><span className={`status ${stateClass(u.kyc_status || u.kycStatus)}`}>{u.kyc_status || u.kycStatus || 'Unknown'}</span></td><td><span className={`status ${stateClass(u.status)}`}>{u.status || 'Unknown'}</span></td><td>{money(u.balance)}</td><td><button className="row-button" disabled={users.source!=="postgres"} onClick={async () => { const d=await api(`/api/admin/users/${encodeURIComponent(u.id)}`,token).catch((e:any)=>({error:e.message})); if(d.user)selectUser(d.user); else setNotice(d.error || 'Account details unavailable'); }}>Manage <ChevronRight size={14}/></button></td></tr>)}
             {filteredUsers.length===0 && <tr><td colSpan={6} className="empty-cell">{users.error || 'No matching accounts.'}</td></tr>}
           </tbody></table></div>
         </section>}
