@@ -1,7 +1,7 @@
 import pg from 'pg';
 import express from 'express';
 import crypto from 'node:crypto';
-import { verifyAdminSession } from './adminAuth';
+import { requireAdminForOperational } from './adminAuth';
 import { resolveCustomerSession } from './customerAuth';
 import { sendAxiBrandedEmail } from '../emailService';
 import type { Express, NextFunction, Request, Response } from 'express';
@@ -207,6 +207,9 @@ export function postgresOperationalRoutes(app: Express) {
     const id = String(body.id || `KYC-${identity.userId}-${Date.now()}`).slice(0,160);
     const documents = Array.isArray(body.documents) ? body.documents : [];
     const fileIds = documents.map((item:any)=>String(item?.fileId || '')).filter(Boolean);
+    if (!documents.length || fileIds.length !== documents.length) {
+      return res.status(400).json({success:false,error:'Attach at least one securely uploaded identity document before submitting KYC.'});
+    }
     if (fileIds.some((fileId:string)=>!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(fileId)) || new Set(fileIds).size !== fileIds.length) {
       return res.status(400).json({success:false,error:'KYC documents contain an invalid or duplicate file reference.'});
     }
@@ -227,7 +230,23 @@ export function postgresOperationalRoutes(app: Express) {
       if (!inserted.rows[0]) throw new Error('KYC reference is already in use by another record.');
       const userUpdate = await client.query("UPDATE axi_users SET verification_status='Pending',kyc_status='PENDING',status='Pending',updated_at=NOW() WHERE id=$1",[identity.userId]);
       if (!userUpdate.rowCount) throw new Error('Customer account record was not found.');
+      await client.query(
+        'INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)',
+        [identity.userEmail,'KYC_SUBMITTED',identity.userId,identity.userEmail,JSON.stringify({submissionId:id,documentCount:documents.length})]
+      );
       await client.query('COMMIT');
+      const adminRecipient = String(process.env.ADMIN_NOTIFICATION_EMAIL || process.env.ADMIN_EMAIL || String(process.env.ADMIN_EMAILS || '').split(',')[0] || '').trim();
+      if (adminRecipient) {
+        void sendAxiBrandedEmail(adminRecipient,'New KYC submission awaiting review',{
+          event:'admin_kyc_submission_alert',eyebrow:'Compliance queue',title:'New identity verification submission',
+          preheader:'A customer submitted identity documents for manual review.',
+          intro:'A customer identity verification submission is ready for compliance review.',
+          rows:[['Applicant',String(payload.fullName || payload.name || identity.userEmail)],['Customer email',identity.userEmail],['Reference',id],['Documents',String(documents.length)],['Status','Pending review']],
+          note:'Open the standalone administrator console and review the submitted documents before recording a decision.'
+        }).catch(error => console.error('[Axi KYC] administrator notification email failed:',error));
+      } else {
+        console.warn('[Axi KYC] no administrator email notification recipient is configured (set ADMIN_NOTIFICATION_EMAIL or ADMIN_EMAIL).');
+      }
       void sendAxiBrandedEmail(identity.userEmail,'Verification documents received',{
         event:'kyc_submitted',eyebrow:'Verification',title:'Verification documents received',
         preheader:'Your identity verification submission is pending review.',
@@ -268,15 +287,26 @@ async function updateKycStatus(req: Request,res: Response,status: string) {
     await client.query('BEGIN');
     const updated = await client.query(
       `UPDATE axi_operational_records SET status=$2,payload=jsonb_set(payload,'{status}',to_jsonb($2::text),true),updated_at=NOW()
-       WHERE id=$1 AND record_type='kyc' RETURNING *`,
+       WHERE id=$1 AND record_type='kyc' AND status='Pending' RETURNING *`,
       [id,status]
     );
-    if (!updated.rows[0]) { await client.query('ROLLBACK'); return res.status(404).json({success:false,error:'KYC submission not found'}); }
+    if (!updated.rows[0]) {
+      const existing = await client.query("SELECT status FROM axi_operational_records WHERE id=$1 AND record_type='kyc' LIMIT 1",[id]);
+      await client.query('ROLLBACK');
+      return existing.rows[0]
+        ? res.status(409).json({success:false,error:'This KYC submission has already been reviewed.'})
+        : res.status(404).json({success:false,error:'KYC submission not found'});
+    }
     const userUpdate = await client.query(
       'UPDATE axi_users SET verification_status=$1,kyc_status=$2,status=$3,updated_at=NOW() WHERE id=$4',
       [verdict.verificationStatus,verdict.kycStatus,verdict.status,String(updated.rows[0].user_id || '')]
     );
     if (!userUpdate.rowCount) throw new Error('Customer account record was not found.');
+    const actor = String((req as any).adminEmail || 'administrator');
+    await client.query(
+      'INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)',
+      [actor,status === 'Approved' ? 'KYC_APPROVED' : 'KYC_REJECTED',String(updated.rows[0].user_id || ''),String(updated.rows[0].user_email || ''),JSON.stringify({submissionId:id,reason:status === 'Rejected' ? String(req.body?.reason || '').slice(0,500) : null})]
+    );
     await client.query('COMMIT');
     const recipient = String(updated.rows[0].user_email || '');
     const applicant = String(updated.rows[0].payload?.fullName || updated.rows[0].payload?.name || 'Client');
@@ -307,11 +337,4 @@ async function updateKycStatus(req: Request,res: Response,status: string) {
   } finally { client.release(); }
 }
 
-async function requireAdminForOperational(req: Request, res: Response, next: NextFunction) {
-  const match = String(req.headers.authorization || '').match(/^Bearer\\s+(.+)$/i);
-  const session = verifyAdminSession(match?.[1] || '');
-  if (!session) return res.status(401).json({ success: false, error: 'Administrator authentication required' });
-  (req as any).adminEmail = session.email;
-  (req as any).admin = { email: session.email };
-  return next();
-}
+
