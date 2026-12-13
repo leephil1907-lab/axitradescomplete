@@ -3,6 +3,7 @@ import pg from 'pg';
 import type { Express, Request, Response } from 'express';
 import { requireAuth, requireAdmin } from './adminAuth';
 import { sendAxiEmail } from '../emailService';
+import { supportReplyTemplate } from '../src/lib/emailTemplates';
 
 const { Pool } = pg;
 let pool: pg.Pool | null = null;
@@ -286,8 +287,8 @@ export function registerSupportControlPlane(app: Express) {
       const actor = admin(req);
       const id = crypto.randomUUID();
       try {
-        const html = `<p>Hello, </p><p>${escapeHtml(message).replace(/\r?\n/g, '<br>')}</p><p>Regards,<br>Axi Trades Client Support</p>`;
-        await sendAxiEmail(recipient, subject, title, html, 'A message from Axi Trades Client Support');
+        const reply = supportReplyTemplate({ subject, message });
+        await sendAxiEmail(recipient, reply.subject, title, reply.html, 'A reply from Axi client support.');
         await d.query(
           "INSERT INTO axi_admin_email_log(id,recipient_email,recipient_user_id,subject,body_text,status,sent_by) VALUES($1,$2,$3,$4,$5,'SENT',$6)",
           [id, recipient, recipientId, subject, message, actor]

@@ -1,4 +1,30 @@
 import nodemailer from 'nodemailer';
+import { layout } from './src/lib/emailTemplates';
+
+/**
+ * The sender address.
+ *
+ * Render is configured with EMAIL_FROM (that is the name every other part of the
+ * deployment uses), but this module only read RESEND_FROM_EMAIL — so on a
+ * deployment where only EMAIL_FROM was set, Resend was skipped and the
+ * nodemailer fallback had no SMTP host either, which surfaced as
+ * "Configure RESEND_API_KEY..." on every send. Accept every canonical name.
+ */
+export function emailFrom(): string {
+  return String(
+    process.env.RESEND_FROM_EMAIL
+    || process.env.EMAIL_FROM
+    || process.env.SMTP_FROM_EMAIL
+    || '',
+  ).trim();
+}
+
+function fromAddress(): string {
+  const raw = emailFrom();
+  // Bare address -> display name, so the inbox shows "AxiTrades" not "no-reply".
+  if (/^[^\s@]+@[^\s@]+$/.test(raw)) return `AxiTrades <${raw}>`;
+  return raw;
+}
 
 function getTransporter() {
   const host = process.env.SMTP_HOST;
@@ -12,26 +38,43 @@ function getTransporter() {
 const escapeHtml = (value: string) => value.replace(/[&<>'"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[c] as string));
 
 export function renderAxiEmail(title: string, bodyHtml: string, preheader = '') {
-  return `<!doctype html><html><body style="margin:0;background:#f4f6f8;font-family:Arial,sans-serif;color:#17202a"><div style="display:none;max-height:0;overflow:hidden">${escapeHtml(preheader)}</div><table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center"><table width="620" cellpadding="0" cellspacing="0" style="max-width:620px;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 18px rgba(0,0,0,.08)"><tr><td style="background:#111827;padding:26px 32px;color:#fff;font-size:24px;font-weight:700">Axi Trades</td></tr><tr><td style="padding:34px 32px"><h1 style="margin:0 0 18px;font-size:25px">${escapeHtml(title)}</h1>${bodyHtml}</td></tr><tr><td style="padding:20px 32px;background:#f8fafc;color:#64748b;font-size:12px">Axi Trades • This is an automated service message. Please do not reply to this email unless instructed.</td></tr></table></td></tr></table></body></html>`;
+  // One layout for every message: the branded shell lives in src/lib/emailTemplates
+  // so transactional mail cannot drift from the site's identity.
+  return layout({ preheader, heading: title, bodyHtml }).html;
 }
 
 export async function sendAxiEmail(to: string, subject: string, title: string, bodyHtml: string, preheader?: string) {
   if (!to || !/^\S+@\S+\.\S+$/.test(to)) throw new Error('A valid recipient email is required');
   const html = renderAxiEmail(title, bodyHtml, preheader);
   const resendKey = String(process.env.RESEND_API_KEY || '').trim();
-  const resendFrom = String(process.env.RESEND_FROM_EMAIL || '').trim();
-  if (resendKey && resendFrom) {
-    const response = await fetch('https://api.resend.com/emails', {
+  const from = fromAddress();
+  const plainText = `${title}\n\n${bodyHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}`;
+
+  if (resendKey && from) {
+    const endpoint = String(process.env.RESEND_API_URL || 'https://api.resend.com/emails');
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: resendFrom, to: [to], subject, html })
+      body: JSON.stringify({ from, to: [to], subject, html, text: plainText })
     });
-    if (!response.ok) throw new Error('Resend rejected the email request (HTTP ' + response.status + ').');
-    return;
+    if (response.ok) return;
+    const detail = await response.text().catch(() => '');
+    // Do not give up on the first provider: fall through to SMTP, and only report
+    // the failure when every configured path has been tried.
+    console.warn('[email] Resend rejected the message (HTTP ' + response.status + '): ' + detail.slice(0, 300));
+    if (!getTransporter()) {
+      throw new Error('Resend rejected the message (HTTP ' + response.status + '). Check RESEND_API_KEY and that the sending domain is verified.');
+    }
   }
+
   const transporter = getTransporter();
-  if (!transporter) throw new Error('Configure RESEND_API_KEY and RESEND_FROM_EMAIL or SMTP_HOST, SMTP_USER and SMTP_PASS.');
-  const from = process.env.EMAIL_FROM || process.env.SMTP_USER;
-  if (!from) throw new Error('EMAIL_FROM/SMTP_USER is not configured');
-  await transporter.sendMail({ from, to, subject, html, text: title + '\n\n' + bodyHtml.replace(/<[^>]+>/g, ' ') });
+  if (!transporter) {
+    const missing = [
+      !resendKey ? 'RESEND_API_KEY' : null,
+      !from ? 'EMAIL_FROM (or RESEND_FROM_EMAIL)' : null,
+      'SMTP_HOST/SMTP_USER/SMTP_PASS as an alternative',
+    ].filter(Boolean).join(', ');
+    throw new Error('Email delivery is not configured. Set ' + missing + '.');
+  }
+  await transporter.sendMail({ from: from || String(process.env.SMTP_USER), to, subject, html, text: plainText });
 }

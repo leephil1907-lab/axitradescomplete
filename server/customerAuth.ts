@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { getPool } from './postgres';
-import { sendAxiEmail, renderAxiEmail } from '../emailService';
+import { sendAxiEmail, renderAxiEmail, emailFrom } from '../emailService';
+import { verifyEmailTemplate, passwordResetTemplate, passwordChangedTemplate, welcomeTemplate } from '../src/lib/emailTemplates';
 
 const scrypt = promisify(crypto.scrypt);
 const COOKIE = 'axi_token';
@@ -174,18 +175,16 @@ export async function initCustomerAuth() {
   return true;
 }
 
+/**
+ * All customer mail goes through the shared sender.
+ *
+ * This function used to POST to https://api.resend.com/emails directly, with its
+ * own key/from lookup and no SMTP fallback. That bypassed the layout, the retry
+ * path and the configurable endpoint, so a deployment whose Resend key was set
+ * but whose domain/endpoint differed got a 401 on verification mail while the
+ * rest of the platform sent fine. One path now.
+ */
 async function sendCustomerEmail(to: string, subject: string, title: string, bodyHtml: string, preheader: string) {
-  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
-  const from = String(process.env.RESEND_FROM_EMAIL || '').trim();
-  if (apiKey && from) {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject, html: renderAxiEmail(title, bodyHtml, preheader) })
-    });
-    if (!response.ok) throw new Error(`Resend rejected the email request (HTTP ${response.status}).`);
-    return;
-  }
   await sendAxiEmail(to, subject, title, bodyHtml, preheader);
 }
 
@@ -197,7 +196,8 @@ async function issueEmailVerification(db: any, user: { id: string; email: string
   const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
   const url = `${base}/verify-email?token=${encodeURIComponent(token)}`;
   try {
-    await sendCustomerEmail(user.email,'Verify your Axi Trades email','Confirm your Axi Trades email address',`<p>Hello ${String(user.name || user.email).replace(/[&<>"]/g, '')},</p><p>Confirm that this email address belongs to you. The link expires in 24 hours.</p><p><a href="${url}">Verify email address</a></p>`,'Use the secure link below to verify your email address.');
+    const verifyMail = verifyEmailTemplate({ name: user.name, url, expiresHours: 24 });
+    await sendCustomerEmail(user.email, verifyMail.subject, 'Confirm your email address', verifyMail.html, 'Confirm your email address to finish setting up your Axi account.');
     return true;
   } catch (error) {
     await db.query('DELETE FROM axi_email_verification_tokens WHERE user_id=$1 AND token_hash=$2',[user.id,hash]);
@@ -245,6 +245,16 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)', [email,'USER_REGISTERED',id,email,JSON.stringify({provider:'Email / Password'})]);
       await client.query('COMMIT');
       const verificationEmailSent = await issueEmailVerification(db, { id, email, name }).catch(error => { console.error('[Axi auth] verification email delivery failed:', error); return false; });
+      // A short welcome note alongside the verification mail. Best-effort only:
+      // registration has already committed, so a mail outage must not fail it.
+      void (async () => {
+        try {
+          const welcome = welcomeTemplate({ name });
+          await sendCustomerEmail(email, welcome.subject, 'Welcome to Axi', welcome.html, 'Your Axi account is ready.');
+        } catch (error) {
+          console.warn('[Axi auth] welcome email not sent:', (error as any)?.message || error);
+        }
+      })();
       return res.status(201).json({ success: true, verificationEmailSent, user: { id, email, name, status: 'Pending', kycStatus: 'NOT_STARTED', balance: 0, country } });
     } catch (error: any) {
       await client.query('ROLLBACK').catch(() => {});
@@ -530,7 +540,8 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     await db.query('DELETE FROM axi_password_reset_tokens WHERE user_id=$1 AND used_at IS NULL',[user.id]);
     await db.query('INSERT INTO axi_password_reset_tokens(id,user_id,code_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL \'15 minutes\')',[crypto.randomUUID(),user.id,codeHash]);
     try {
-      await sendCustomerEmail(user.email,'Axi Trades password reset code','Reset your Axi Trades password',`<p>Your password reset code is:</p><p style="font-size:30px;font-weight:800;letter-spacing:8px">${code}</p><p>This code expires in 15 minutes. If you did not request this, ignore this email.</p>`,'Use the one-time code below to reset your account password.');
+      const resetMail = passwordResetTemplate({ name: user.name, code, expiresMinutes: 15 });
+      await sendCustomerEmail(user.email, resetMail.subject, 'Reset your password', resetMail.html, 'Your one-time password reset code.');
     } catch (error) {
       await db.query('DELETE FROM axi_password_reset_tokens WHERE user_id=$1 AND code_hash=$2',[user.id,codeHash]);
       console.error('[Axi auth] password reset email send failed:',error);
@@ -563,6 +574,19 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       await client.query('UPDATE axi_password_reset_tokens SET used_at=NOW() WHERE id=$1',[record.id]);
       await client.query('UPDATE axi_auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',[record.user_id]);
       await client.query('COMMIT');
+      // Tell the account owner their password changed — and that every other
+      // session was signed out. Sent after COMMIT so a mail outage can never roll
+      // back a completed password change.
+      void (async () => {
+        try {
+          const owner = await db.query('SELECT email,name FROM axi_users WHERE id=$1',[record.user_id]);
+          if (!owner.rows[0]) return;
+          const changed = passwordChangedTemplate({ name: owner.rows[0].name, at: new Date().toUTCString() });
+          await sendCustomerEmail(owner.rows[0].email, changed.subject, 'Your password was changed', changed.html, 'Your Axi password was changed.');
+        } catch (error) {
+          console.warn('[Axi auth] password-changed notice not sent:', (error as any)?.message || error);
+        }
+      })();
       return res.json({ok:true,message:'Password updated. Sign in with your new password.'});
     } catch(error) {
       await client.query('ROLLBACK').catch(()=>{});
