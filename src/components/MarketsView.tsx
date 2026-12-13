@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import AssetBrandLogo from './AssetBrandLogo';
-import MarketSessionsTracker from './MarketSessionsTracker';
+import MarketSessionsPanel from './MarketSessionsPanel';
 import { MarketQuote, TradeOrder, ClosedPosition, PriceAlert, ViewType } from '../types';
 import { subscribePaymentConfig } from '../services/paymentConfigService';
 import { authHeaders } from '../utils/authHeaders';
@@ -1192,7 +1192,7 @@ export default function MarketsView({
               exit={{ opacity: 0, height: 0 }}
               className="overflow-hidden"
             >
-              <MarketSessionsTracker />
+              <MarketSessionsPanel />
             </motion.div>
           )}
         </AnimatePresence>

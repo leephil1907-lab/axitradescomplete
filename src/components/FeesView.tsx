@@ -111,7 +111,7 @@ export default function FeesView({ setView }: { setView?: (view: string) => void
               </table>
             </div>
             <div className="px-5 py-4 bg-slate-50 border-t border-slate-100 text-xs text-slate-500 leading-5">
-              Standard accounts trade with spreads only — commission is USD 0.00. Pro and Elite accounts use raw spreads from 0.0 pips with a published per-lot commission (see Commissions tab).
+              Pricing is set by the execution venue connected to your account. No spread or commission figure is published here until a venue is configured, so the amounts in your client area are the ones that apply.
             </div>
           </div>
         )}

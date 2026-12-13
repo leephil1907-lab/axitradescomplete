@@ -4,7 +4,7 @@ import { safeStorage } from '../utils/storage';
 export const DEFAULT_CMS = {
   home: {
     heroTitle: "Tight spreads.\nReal prices.\nUnmatched\nexecution.",
-    heroSubtitle: "Trade Gold, Bitcoin and Ethereum with average spreads that compete with the best in the industry. As low as 16 cents on Gold, $12 on BTC and $1.25 on ETH.",
+    heroSubtitle: "Trade Gold, Bitcoin and Ethereum alongside forex, indices and shares from one account. Live quotes here come from the configured market-data feed, and nothing is simulated.",
     ctaText: "Open Account",
     partnershipTitle: "Passion for the edge, passion for football",
     partnershipSubtitle: "United by a shared passion for the edge, Axi has proudly partnered with eight-time Premier League Champions Manchester City since 2020. In 2023, the partnership expanded to include Manchester City Women.",

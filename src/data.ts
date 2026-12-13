@@ -199,13 +199,21 @@ export const COUNTRIES = [
   'United Kingdom', 'United States', 'Uruguay', 'Uzbekistan', 'Venezuela', 'Vietnam', 'Zambia', 'Zimbabwe'
 ];
 
+/**
+ * Account types.
+ *
+ * Spread and commission values are deliberately NOT quoted here: no execution
+ * venue is connected on this deployment, so there is no authoritative spread to
+ * publish. The UI renders these fields as "Set by your broker" until a venue
+ * supplies them, which is what the platform gate already says elsewhere.
+ */
 export const ACCOUNT_TYPES = [
   {
     name: 'Standard Account',
     badge: 'Popular',
     description: 'Perfect for retail traders seeking zero commission and simple spreads.',
-    spreadsFrom: '0.9 pips',
-    commission: 'USD 0.00',
+    spreadsFrom: 'Set by execution venue',
+    commission: 'Set by execution venue',
     minDeposit: 'USD 0.00',
     maxLeverage: '1:500',
     platforms: 'MetaTrader 4, Axi Webtrader',
@@ -216,8 +224,8 @@ export const ACCOUNT_TYPES = [
     name: 'Pro Account',
     badge: 'Pro Choice',
     description: 'Ultra-low raw spreads with a low flat commission for experienced traders.',
-    spreadsFrom: '0.0 pips',
-    commission: 'USD 7.00 per round turn',
+    spreadsFrom: 'Set by execution venue',
+    commission: 'Set by execution venue',
     minDeposit: 'USD 0.00',
     maxLeverage: '1:500',
     platforms: 'MetaTrader 4, Copy Trading',
@@ -228,8 +236,8 @@ export const ACCOUNT_TYPES = [
     name: 'Elite Account',
     badge: 'VIP clients',
     description: 'Institutional spreads and wholesale commissions for heavy volume VIPs.',
-    spreadsFrom: '0.0 pips',
-    commission: 'USD 3.50 per round turn',
+    spreadsFrom: 'Set by execution venue',
+    commission: 'Set by execution venue',
     minDeposit: 'USD 25,000 (or equivalent)',
     maxLeverage: '1:500',
     platforms: 'MetaTrader 4, API FIX Integration',

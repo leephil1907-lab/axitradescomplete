@@ -12,7 +12,7 @@ import ai from '../../assets/images/axi_ai_signals_1784835914680.jpg';
 import type { ViewType } from '../../types';
 
 const products = [
-  { label: 'CFDs', title: 'FX. Indices. Shares. Razor-sharp spreads.', body: 'One account for every major market. Trade 650+ instruments across forex, indices, shares, commodities and ETFs, with spreads as low as 0.68 pips on EUR/USD and 16 cents on Gold.', art: 'element_3_8a05f7dba7.webp', fallback: indices, button: 'Trade CFDs', view: 'cfds' as const },
+  { label: 'CFDs', title: 'FX. Indices. Shares. One account.', body: 'One account across forex, indices, shares, commodities and ETFs. The instrument list, spreads and trading hours shown on this site are the ones this deployment actually has configured.', art: 'element_3_8a05f7dba7.webp', fallback: indices, button: 'Trade CFDs', view: 'cfds' as const },
   { label: 'Crypto perpetuals', title: 'Crypto futures that never expire.', body: 'Trade Bitcoin, Ethereum and altcoins with perpetual crypto futures: no expiry date and no wallet required. Up to 125:1 leverage with taker fees from 0.035%, using your existing Axi account.', art: 'element_4_9f6eba74a7.webp', fallback: perps, button: 'Trade Perpetuals', view: 'perpetuals' as const },
   { label: 'Spot crypto', title: 'Spot it. Buy it. Own it.', body: 'Buy, sell and hold real cryptocurrencies directly on the spot market with the Axi Trading Platform. No hidden charges, secure custody, 24/7 market access.', art: 'element_5_a097bc1fa7.webp', fallback: watchlist, button: 'Buy Crypto', view: 'spot' as const },
 ];

@@ -100,7 +100,7 @@ export default function ForexVpsView({ setView, showToast, openSignUp }: ForexVp
           recipientName: clientName,
           type: 'Custom',
           subject: `⚡ Axi Forex VPS Provisioning Request Logged [Ref: ${vpsRef}]`,
-          customBody: `Dear ${clientName},\n\nWe have received your request for an Axi ${selectedTier} Forex VPS hosted at ${serverLocation}.\n\nYour request reference ID is: ${vpsRef}\n\nOur Systems Engineering Desk is preparing your virtual server instance with pre-configured ${platform} and optical cross-connects (<1ms latency to Axi liquidity bridges). RDP login credentials and IP allocation will be dispatched to this email address within 2-4 business hours.\n\nBest regards,\nAxi Server Engineering Team\naxitrades.com`
+          customBody: `Dear ${clientName},\n\nWe have received your request for an Axi ${selectedTier} Forex VPS hosted at ${serverLocation}.\n\nYour request reference ID is: ${vpsRef}\n\nOur Systems Engineering Desk is preparing your virtual server instance with pre-configured ${platform} and Your request has been logged and is queued for review. Access credentials and IP allocation are issued by our engineering desk once the hosting provider assignment is confirmed — no connection details have been created yet.\n\nBest regards,\nAxi Server Engineering Team\naxitrades.com`
         })
       }).catch(e => console.warn('Email notice:', e));
     } catch (e) {}
@@ -158,7 +158,7 @@ export default function ForexVpsView({ setView, showToast, openSignUp }: ForexVp
                 <li className="flex items-center gap-2.5"><Cpu className="w-4 h-4 text-slate-500" /> 1 vCPU (2.5 GHz Xeon)</li>
                 <li className="flex items-center gap-2.5"><Activity className="w-4 h-4 text-slate-500" /> 2 GB Dedicated DDR4 RAM</li>
                 <li className="flex items-center gap-2.5"><HardDrive className="w-4 h-4 text-slate-500" /> 40 GB NVMe SSD Storage</li>
-                <li className="flex items-center gap-2.5"><Zap className="w-4 h-4 text-emerald-600" /> 1 Gbps Port Speed (&lt;1ms ping)</li>
+                <li className="flex items-center gap-2.5"><Zap className="w-4 h-4 text-emerald-600" /> Port speed and latency are set by the hosting provider and confirmed with your allocation</li>
                 <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-600" /> *Free with 20 lots/month</li>
               </ul>
             </div>

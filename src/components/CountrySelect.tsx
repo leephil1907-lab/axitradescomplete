@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, ChevronDown, Check } from 'lucide-react';
 import { COUNTRIES } from '../data';
 import { motion, AnimatePresence } from 'motion/react';
@@ -15,11 +16,24 @@ export default function CountrySelect({ value, onChange, className = '', placeho
   const [searchQuery, setSearchQuery] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  // The option list is portaled onto the popover layer so it is a sibling of the
+  // <dialog> rather than part of its subtree. Inside the dialog it was rendered
+  // underneath the modal's own surface: the options were in the DOM and the
+  // accessibility tree, but a real pointer click landed on the dialog backdrop,
+  // which read as "outside", closed the picker and left Continue disabled.
+  const popupRef = useRef<HTMLDivElement>(null);
+  // A modal <dialog> is promoted to the browser's top layer, which paints above
+  // every stacking context in <body>. Portaling the list to body therefore left
+  // it *visually* under the dialog: pointer clicks landed on the dialog backdrop,
+  // the picker closed as an "outside" click and Continue stayed disabled. Portal
+  // into the dialog when there is one so the list shares the top layer.
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   // The popup is portaled into fixed coordinates so it can never be clipped by
   // the dialog card's overflow/clip-path (the country list must show in full).
   const [popupPos, setPopupPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
 
   const openDropdown = () => {
+    setPortalTarget((triggerRef.current?.closest('dialog') as HTMLElement) ?? document.body);
     const r = triggerRef.current?.getBoundingClientRect();
     if (r) {
       const spaceBelow = window.innerHeight - r.bottom - 16;
@@ -38,9 +52,10 @@ export default function CountrySelect({ value, onChange, className = '', placeho
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
+      const target = event.target as Node;
+      const insideTrigger = !!dropdownRef.current?.contains(target);
+      const insidePopup = !!popupRef.current?.contains(target);
+      if (!insideTrigger && !insidePopup) setIsOpen(false);
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -80,9 +95,12 @@ export default function CountrySelect({ value, onChange, className = '', placeho
         <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
-      <AnimatePresence>
+      {createPortal(
+        <AnimatePresence>
         {isOpen && (
           <motion.div
+            ref={popupRef}
+            data-axi-popover=""
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
@@ -134,7 +152,9 @@ export default function CountrySelect({ value, onChange, className = '', placeho
             </div>
           </motion.div>
         )}
-      </AnimatePresence>
+        </AnimatePresence>,
+        portalTarget ?? document.body,
+      )}
     </div>
   );
 }

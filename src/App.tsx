@@ -42,14 +42,37 @@ import GettingStartedView from './components/GettingStartedView';
 import { usePostgresData } from './hooks/usePostgresData';
 import { liveMarketFeed } from './services/liveMarketFeed';
 import { DEFAULT_MARKET_QUOTES } from './data';
-import { viewFromPath, pathForView, type ProductView } from './config/publicRoutes';
+import { viewFromPath, pathForView, isKnownPath, type ProductView } from './config/publicRoutes';
 import type { ViewType, MarketQuote, DisplayCurrency } from './types';
 
 const RISK_NOTICE = 'Over-the-counter derivatives are leveraged products that carry a high level of risk to your capital. Trading is not suitable for everyone and may result in you losing substantially more than your initial investment. You do not own, or have any rights to, the underlying assets. You should only trade with money you can afford to lose.';
 
 const FX_RATES: Record<DisplayCurrency, number> = { USD: 1, EUR: 0.92, GBP: 0.79 };
 
+/**
+ * Shown for a URL this app does not serve. Previously an unknown path fell
+ * through to viewFromPath's 'home' default and rendered the homepage with a 200
+ * at any URL — so /terms, /faq, /register and /kyc all "loaded" the homepage.
+ */
+function UnknownRoute({ path }: { path: string }) {
+  return <main className="min-h-[60vh] bg-white">
+    <div className="home-shell py-20">
+      <p className="home-kicker">/// 404</p>
+      <h1 className="mt-3 text-3xl font-semibold text-slate-900">This page does not exist</h1>
+      <p className="mt-3 max-w-xl text-sm text-slate-600">
+        <code className="rounded bg-slate-100 px-1.5 py-0.5">{path}</code> is not a page on this site. Nothing was loaded in its place.
+      </p>
+      <div className="mt-7 flex flex-wrap gap-3">
+        <a href="/" className="home-button home-button-primary">Back to home</a>
+        <a href="/markets" className="home-button reference-outline">View markets</a>
+        <a href="/support" className="home-button reference-outline">Contact support</a>
+      </div>
+    </div>
+  </main>;
+}
+
 function App() {
+  const [unknownPath, setUnknownPath] = useState<string | null>(() => (isKnownPath(window.location.pathname) ? null : window.location.pathname));
   const [activeTab, setActiveTab] = useState<string>(() => viewFromPath(window.location.pathname));
   const {
     user, balance, setBalance, liveBalance, setLiveBalance,
@@ -111,6 +134,7 @@ function App() {
   const openSignUp = useCallback(() => setSignupOpen(true), []);
 
   const setView = useCallback((view: string) => {
+    setUnknownPath(null);
     setActiveTab(view);
     const path = pathForView(view as ViewType);
     if (path && window.location.pathname !== path) {
@@ -132,8 +156,10 @@ function App() {
 
   useEffect(() => {
     const syncFromLocation = () => {
-      setActiveTab(viewFromPath(window.location.pathname));
-      setEmailAction(window.location.pathname === '/verify-email' || window.location.pathname === '/reset-password');
+      const path = window.location.pathname;
+      setUnknownPath(isKnownPath(path) ? null : path);
+      setActiveTab(viewFromPath(path));
+      setEmailAction(path === '/verify-email' || path === '/reset-password');
     };
     window.addEventListener('popstate', syncFromLocation);
     return () => window.removeEventListener('popstate', syncFromLocation);
@@ -156,6 +182,7 @@ function App() {
   const PROTECTED_VIEWS = new Set(['dashboard', 'deposit', 'quick_deposit', 'funds', 'settings', 'profile', 'funding_history']);
 
   const renderView = () => {
+    if (unknownPath) return <UnknownRoute path={unknownPath} />;
     if (PROTECTED_VIEWS.has(activeTab) && !user) {
       return <LoginGate view={activeTab} setView={setView} openSignUp={openSignUp} />;
     }
@@ -232,7 +259,7 @@ function App() {
   return (
     <div className="min-h-screen bg-white flex flex-col">
       <div className="site-risk-strip" role="note">
-        <div className="home-shell">{RISK_NOTICE}</div>
+        <div className="home-shell" id="global-risk-banner">{RISK_NOTICE}</div>
       </div>
       <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} openCommand={() => setCommandOpen(true)} />
 

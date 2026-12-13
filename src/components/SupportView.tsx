@@ -68,7 +68,7 @@ const FAQ_ENTRIES: FAQItem[] = [
     id: 'faq-7',
     category: 'Leverage & Risk Control',
     question: 'What are the trading fees, spreads, and commissions across Axi account types?',
-    answer: 'Axi offers two primary fee structures: 1) Standard Accounts feature 0.0% commission with ultra-tight spreads starting from 0.9 pips, and 2) Pro ECN Accounts feature raw spreads from 0.0 pips with a low $7 per round turn lot commission. There are zero account maintenance fees.'
+    answer: 'Account pricing depends on the execution venue connected to your account. This deployment does not quote spread or commission figures until a venue is configured, so the numbers you see in your client area are the ones that actually apply. There are no account maintenance fees.'
   },
   {
     id: 'faq-8',

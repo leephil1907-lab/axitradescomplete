@@ -1697,8 +1697,8 @@ export default function AccountsView({
                             </div>
                             <p className="text-slate-400 text-[9px] font-semibold">Perfect for retail investors. Low spreads without commissions.</p>
                             <div className="grid grid-cols-2 gap-2 mt-1 pt-1.5 border-t border-slate-100 font-mono">
-                              <div>Spread: <span className="font-extrabold text-slate-800">From 0.9 pips</span></div>
-                              <div>Commission: <span className="font-extrabold text-slate-800">No Commission</span></div>
+                              <div>Spread: <span className="font-extrabold text-slate-800">Set by venue</span></div>
+                              <div>Commission: <span className="font-extrabold text-slate-800">Set by venue</span></div>
                               <div>Min Trade: <span className="font-extrabold text-slate-800">0.01 Lot</span></div>
                               <div>Min Deposit: <span className="font-extrabold text-slate-800">No Minimum</span></div>
                             </div>
@@ -1711,8 +1711,8 @@ export default function AccountsView({
                             </div>
                             <p className="text-slate-400 text-[9px] font-semibold">Preferential raw market feeds. Ideal for wholesale scaling.</p>
                             <div className="grid grid-cols-2 gap-2 mt-1 pt-1.5 border-t border-slate-100 font-mono">
-                              <div>Spread: <span className="font-extrabold text-slate-800">From 0.0 pips</span></div>
-                              <div>Commission: <span className="font-extrabold text-slate-800">$4.50 Round-Trip</span></div>
+                              <div>Spread: <span className="font-extrabold text-slate-800">Set by venue</span></div>
+                              <div>Commission: <span className="font-extrabold text-slate-800">Set by venue</span></div>
                               <div>Min Trade: <span className="font-extrabold text-slate-800">0.01 Lot</span></div>
                               <div>Min Deposit: <span className="font-extrabold text-slate-800">No Minimum</span></div>
                             </div>
@@ -1725,8 +1725,8 @@ export default function AccountsView({
                             </div>
                             <p className="text-slate-400 text-[9px] font-semibold">Excellent for testing strategies under lower notional limits.</p>
                             <div className="grid grid-cols-2 gap-2 mt-1 pt-1.5 border-t border-slate-100 font-mono">
-                              <div>Spread: <span className="font-extrabold text-slate-800">From 0.9 pips</span></div>
-                              <div>Commission: <span className="font-extrabold text-slate-800">No Commission</span></div>
+                              <div>Spread: <span className="font-extrabold text-slate-800">Set by venue</span></div>
+                              <div>Commission: <span className="font-extrabold text-slate-800">Set by venue</span></div>
                               <div>Min Trade: <span className="font-extrabold text-slate-800">0.01 Cent Lot</span></div>
                               <div>Min Deposit: <span className="font-extrabold text-slate-800">No Minimum</span></div>
                             </div>
@@ -2019,7 +2019,7 @@ export default function AccountsView({
 
         {/* Bottom micro-copy safeguards disclosures */}
         <div className="bg-slate-50 border-t border-slate-100 py-4 px-6 text-center text-[10px] text-slate-400 font-semibold tracking-wide">
-          Secured with 256-Bit SSL Encryption • Axi Segregation Trust Guarantee
+          Secured with 256-bit SSL encryption • Client funds held in segregated accounts
         </div>
 
       </div>
