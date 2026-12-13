@@ -6,10 +6,8 @@
  * near-black footer with the risk warning. Everything is table-based with inline
  * styles because email clients strip stylesheets and ignore modern layout.
  *
- * The logo is referenced as an absolute URL from APP_URL. There is no
- * invented fallback domain: if the base URL is not configured the logo is omitted
- * and the wordmark is rendered as text, so a mail never points at a host this
- * deployment does not own.
+ * The wordmark is rendered as text and requires no external image asset.
+ * CTA links are generated only from the deployment's configured APP_URL.
  */
 
 export type EmailEvent =
@@ -22,6 +20,7 @@ export type EmailEvent =
   | "deposit_confirmed"
   | "deposit_rejected"
   | "withdrawal_pending"
+  | "withdrawal_approved"
   | "withdrawal_paid"
   | "withdrawal_rejected"
   | "kyc_submitted"
