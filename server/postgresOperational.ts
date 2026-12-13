@@ -235,7 +235,7 @@ export function postgresOperationalRoutes(app: Express) {
       const adminRecipient = String(process.env.ADMIN_NOTIFICATION_EMAIL || process.env.ADMIN_EMAIL || String(process.env.ADMIN_EMAILS || '').split(',')[0] || '').trim();
       if (adminRecipient) {
         void sendAxiBrandedEmail(adminRecipient,'New KYC submission awaiting review',{
-          event:'admin_kyc_submission_alert',eyebrow:'Compliance queue',title:'New identity verification submission',
+          event:'admin_notification',eyebrow:'Compliance queue',title:'New identity verification submission',
           preheader:'A customer submitted identity documents for manual review.',
           intro:'A customer identity verification submission is ready for compliance review.',
           rows:[['Applicant',String(payload.fullName || payload.name || identity.userEmail)],['Customer email',identity.userEmail],['Reference',id],['Documents',String(documents.length)],['Status','Pending review']],
