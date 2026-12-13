@@ -56,35 +56,37 @@ describe('every routable page renders cleanly', () => {
 });
 
 describe('navigation (desktop + URL integrity)', () => {
-  it('every header nav item navigates and updates the URL', async () => {
+  it('every header nav group opens and its primary child navigates', async () => {
     go('/');
     render(<App />);
     const nav = document.querySelector('nav[aria-label="Primary"]')!;
-    const cases: Array<[string, string]> = [
-      ['Markets', '/markets'],
-      ['Platforms', '/platforms'],
-      ['Accounts', '/signup'],
-      ['Funds', '/funds'],
-      ['Tools', '/tools'],
-      ['Academy', '/academy'],
-      ['Partners', '/partners'],
-      ['Support', '/support'],
+    const cases: Array<[string, string, string]> = [
+      ['Markets', 'All markets', '/markets'],
+      ['Platforms', 'Platform overview', '/platforms'],
+      ['Accounts', 'Account types', '/signup'],
+      ['Funds', 'Funding overview', '/funds'],
+      ['Tools', 'Trading tools', '/tools'],
+      ['Academy', 'Courses', '/academy'],
+      ['Partners', 'Partner program', '/partners'],
+      ['Support', 'Help centre', '/support'],
     ];
     let previousContent = mainText();
-    for (const [label, path] of cases) {
+    for (const [label, childLabel, path] of cases) {
       const button = Array.from(nav.querySelectorAll('button')).find(b => b.textContent?.startsWith(label));
       expect(button, `nav button ${label} missing`).toBeTruthy();
       fireEvent.click(button!);
+      const panel = screen.getByRole('group', { name: `${label} menu` });
+      const child = Array.from(panel.querySelectorAll<HTMLButtonElement>('.site-nav-panel-link')).find(item => item.textContent?.includes(childLabel));
+      expect(child, `menu child ${childLabel} missing`).toBeTruthy();
+      fireEvent.click(child!);
       // View transitions run through AnimatePresence (mode="wait") — allow
       // the outgoing view's exit animation to finish before asserting.
       await waitFor(() => {
-        expect(window.location.pathname, `after clicking ${label}`).toBe(path);
+        expect(window.location.pathname, `after choosing ${childLabel}`).toBe(path);
         expect(mainText().length, `${label} rendered empty`).toBeGreaterThan(40);
         expect(mainText(), `${label} did not replace previous page content`).not.toBe(previousContent);
       }, { timeout: 4000 });
-      // Let the 0.18s view-transition finish before the next click — firing
-      // mid-transition can wedge AnimatePresence(mode="wait") and leave the
-      // previous view mounted (observed intermittently under load).
+      // Let the 0.18s view-transition finish before the next selection.
       await new Promise(resolve => setTimeout(resolve, 250));
       previousContent = mainText();
     }

@@ -216,10 +216,10 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
               </>
             ) : (
               <>
-                <button onClick={() => setView('login')} className="hidden sm:inline-flex px-4 py-2.5 rounded-full text-sm font-semibold text-white hover:bg-white/10 transition-colors">
+                <button onClick={() => setView('login')} className="hidden whitespace-nowrap px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 sm:inline-flex">
                   Log in
                 </button>
-                <button onClick={openSignUp} className="inline-flex px-4 sm:px-5 py-2.5 rounded-full text-sm font-semibold bg-[#E3000F] text-white hover:bg-[#B5000B] transition-colors shadow-[0_10px_24px_-12px_rgba(227,0,15,0.8)]">
+                <button onClick={openSignUp} className="inline-flex whitespace-nowrap px-4 py-2.5 text-sm font-semibold bg-[#E3000F] text-white hover:bg-[#B5000B] transition-colors sm:px-5">
                   Open account
                 </button>
               </>

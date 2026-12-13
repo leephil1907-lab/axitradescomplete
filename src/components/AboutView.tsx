@@ -127,7 +127,7 @@ export default function AboutView({ showToast }: AboutViewProps) {
           <h1 className="mt-4 text-3xl md:text-5xl font-medium tracking-tight text-slate-950">{cmsContent.about?.title || 'About Axi Group'}</h1>
           <p className="mt-4 max-w-2xl text-sm md:text-base text-slate-600 leading-7">{cmsContent.about?.subtitle || 'Learn about Axi and its corporate and regulatory information.'}</p>
           <div className="mt-7 flex flex-wrap gap-3">
-            {['FCA & ASIC regulated entities', '24/5 client support', '1,000+ instruments'].map(chip => (
+            {['Client funds in segregated accounts', '24/5 client support', 'Multi-asset CFD access'].map(chip => (
               <span key={chip} className="px-4 py-2 rounded-full bg-white border border-slate-200 text-xs font-black uppercase tracking-wider text-slate-700 shadow-xs">{chip}</span>
             ))}
           </div>
