@@ -1,10 +1,4 @@
-import { authHeaders } from '../utils/authHeaders';
-
-const authenticatedFetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
-  const headers = await authHeaders(init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : {});
-  return fetch(input, { ...init, headers });
-};
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Upload, ShieldCheck, AlertCircle, FileText, CheckCircle2, User, MapPin, Calendar, CreditCard, Lock, ChevronDown, Check } from 'lucide-react';
 import CountrySelect from './CountrySelect';
@@ -19,7 +13,6 @@ interface IdentityVerificationModalProps {
 
 export default function IdentityVerificationModal({ isOpen, onClose, showToast, user }: IdentityVerificationModalProps) {
   const [step, setStep] = useState<1 | 2>(1);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form Fields for Level 1 Verification
   const [fullName, setFullName] = useState('');
@@ -31,10 +24,6 @@ export default function IdentityVerificationModal({ isOpen, onClose, showToast, 
   const [docType, setDocType] = useState('Passport');
   const [docNumber, setDocNumber] = useState('');
 
-  // File Upload States
-  const [idFrontFile, setIdFrontFile] = useState<File | null>(null);
-  const [idBackFile, setIdBackFile] = useState<File | null>(null);
-  const [proofResFile, setProofResFile] = useState<File | null>(null);
 
   if (!isOpen) return null;
 
@@ -49,55 +38,6 @@ export default function IdentityVerificationModal({ isOpen, onClose, showToast, 
     docNumber.trim()
   );
 
-  const isDocsUploaded = Boolean(idFrontFile && idBackFile && proofResFile);
-  const isFormComplete = isDetailsValid && isDocsUploaded;
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, setFile: (f: File | null) => void) => {
-    if (e.target.files && e.target.files[0]) {
-      setFile(e.target.files[0]);
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isFormComplete) {
-      showToast?.('Please complete all personal details and upload all 3 required verification documents.', 'error');
-      return;
-    }
-    const currentUser = user;
-    if (!currentUser?.id && !currentUser?.uid) {
-      showToast?.('Please sign in before submitting KYC.', 'error');
-      return;
-    }
-    setIsSubmitting(true);
-    try {
-      const submittedAt = new Date().toISOString();
-      const kycData = {
-        fullName: fullName.trim(), dob, streetAddress: streetAddress.trim(), city: city.trim(),
-        postalCode: postalCode.trim(), country: country.trim(), docType, docNumber: docNumber.trim(),
-        idFrontName: idFrontFile?.name || 'ID_Front.pdf', idBackName: idBackFile?.name || 'ID_Back.pdf',
-        proofResName: proofResFile?.name || 'Proof_Of_Residence.pdf', submittedAt, level: 1, status: 'Pending'
-      };
-      const newDoc = {
-        id: `KYC-${Date.now()}-${String(currentUser.id || currentUser.uid).slice(0,8)}`, user: fullName.trim(), userEmail: currentUser.email || '',
-        type: `${docType} & Proof of Address`,
-        fileName: `${idFrontFile?.name || 'Front_ID'}, ${idBackFile?.name || 'Back_ID'}, ${proofResFile?.name || 'Proof_Res'}`,
-        submittedAt, status: 'Pending', refCode: `DOC-${Math.floor(100000 + Math.random() * 900000)}`, details: kycData
-      };
-      const response = await fetch('/api/kyc/submit', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newDoc) });
-      const raw = await response.text();
-      let data: any = {};
-      try { data = raw ? JSON.parse(raw) : {}; } catch { throw new Error(`KYC service returned an invalid response (HTTP ${response.status}).`); }
-      if (!response.ok || !data.success) throw new Error(data.error || 'KYC submission could not be recorded.');
-      localStorage.setItem('axi_kyc_level', '1'); localStorage.setItem('axi_kyc_status', 'pending'); localStorage.setItem('axi_kyc_details', JSON.stringify(kycData));
-      const existingDocs = JSON.parse(localStorage.getItem('axi_kyc_docs') || '[]');
-      localStorage.setItem('axi_kyc_docs', JSON.stringify([newDoc, ...existingDocs]));
-      window.dispatchEvent(new Event('axi_kyc_update'));
-      showToast?.('Level 1 KYC submitted successfully and sent to the administrator for review.', 'success'); onClose(); setStep(1);
-    } catch (error) {
-      showToast?.(error?.message || 'KYC submission failed. Nothing was marked as submitted.', 'error');
-    } finally { setIsSubmitting(false); }
-  };
 
   return (
     <AnimatePresence>
@@ -202,7 +142,7 @@ export default function IdentityVerificationModal({ isOpen, onClose, showToast, 
           </div>
 
           {/* Form Content Body */}
-          <form onSubmit={handleSubmit} className="p-6 sm:p-8 overflow-y-auto flex-1 space-y-6 sm:space-y-8 bg-white dark:bg-slate-900">
+          <div className="p-6 sm:p-8 overflow-y-auto flex-1 space-y-6 sm:space-y-8 bg-white dark:bg-slate-900">
             {step === 1 && (
               <motion.div 
                 initial={{ opacity: 0, y: 6 }} 
@@ -385,7 +325,13 @@ export default function IdentityVerificationModal({ isOpen, onClose, showToast, 
                   userId={String(user?.id || user?.uid || '')}
                   userEmail={String(user?.email || '')}
                   showToast={showToast}
+                  dob={dob}
+                  streetAddress={streetAddress}
+                  city={city}
+                  postalCode={postalCode}
+                  country={country}
                   onUploadComplete={(results) => {
+                    const submittedAt = new Date().toISOString();
                     const kycData = {
                       fullName,
                       dob,
@@ -398,43 +344,28 @@ export default function IdentityVerificationModal({ isOpen, onClose, showToast, 
                       idFrontName: results[0]?.fileName || 'ID_Front.pdf',
                       idBackName: results[1]?.fileName || 'ID_Back.pdf',
                       proofResName: results[2]?.fileName || 'Proof_Of_Residence.pdf',
-                      submittedAt: new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC',
+                      submittedAt,
                       level: 1,
-                      status: 'Under Review'
+                      status: 'Pending'
                     };
-
-                    const activeUserEmail = user?.email || localStorage.getItem('axi_remembered_email') || 'trader@axi.com';
-
+                    const newDoc = {
+                      id: results.length ? `KYC-${user?.id || user?.uid}-${submittedAt}` : `KYC-${submittedAt}`,
+                      userId: String(user?.id || user?.uid || ''),
+                      user: fullName,
+                      userEmail: String(user?.email || ''),
+                      type: `${docType} & Proof of Address`,
+                      fileName: results.map(result => result.fileName).join(', '),
+                      documents: results.map(({label,fileName,fileId}) => ({label,fileName,fileId})),
+                      submittedAt,
+                      status: 'Pending',
+                      details: kycData
+                    };
                     localStorage.setItem('axi_kyc_level', '1');
                     localStorage.setItem('axi_kyc_status', 'pending');
                     localStorage.setItem('axi_kyc_details', JSON.stringify(kycData));
-
-                    const newDoc = {
-                      id: `KYC-${Date.now().toString().slice(-6)}`,
-                      user: fullName || user?.displayName || user?.name || 'Active Trader',
-                      userEmail: activeUserEmail,
-                      type: `${docType} & Proof of Address`,
-                      fileName: `${results[0]?.fileName || 'Front_ID'}, ${results[2]?.fileName || 'Proof_Res'}`,
-                      submittedAt: kycData.submittedAt,
-                      status: 'Under Review',
-                      refCode: `DOC-${Math.floor(100000 + Math.random() * 900000)}`,
-                      details: kycData
-                    };
-                    
-                    authenticatedFetch('/api/kyc/submit', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify(newDoc)
-                    }).catch(e => console.warn('Backend KYC submit notice:', e));
-
                     const existingDocs = JSON.parse(localStorage.getItem('axi_kyc_docs') || '[]');
                     localStorage.setItem('axi_kyc_docs', JSON.stringify([newDoc, ...existingDocs]));
                     window.dispatchEvent(new Event('axi_kyc_update'));
-
-                    if (showToast) {
-                      showToast('Level 1 Document Verification submitted! Status updated to Pending Review.', 'success');
-                    }
-                    
                     onClose();
                     setStep(1);
                   }}
@@ -451,7 +382,7 @@ export default function IdentityVerificationModal({ isOpen, onClose, showToast, 
                 </div>
               </motion.div>
             )}
-          </form>
+          </div>
         </motion.div>
       </div>
     </AnimatePresence>
