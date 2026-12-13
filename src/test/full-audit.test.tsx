@@ -76,7 +76,9 @@ describe('navigation (desktop + URL integrity)', () => {
       expect(button, `nav button ${label} missing`).toBeTruthy();
       fireEvent.click(button!);
       const panel = screen.getByRole('group', { name: `${label} menu` });
-      fireEvent.click(within(panel).getByRole('button', { name: new RegExp(childLabel, 'i') }));
+      const child = Array.from(panel.querySelectorAll<HTMLButtonElement>('.site-nav-panel-link')).find(item => item.textContent?.includes(childLabel));
+      expect(child, `menu child ${childLabel} missing`).toBeTruthy();
+      fireEvent.click(child!);
       // View transitions run through AnimatePresence (mode="wait") — allow
       // the outgoing view's exit animation to finish before asserting.
       await waitFor(() => {
