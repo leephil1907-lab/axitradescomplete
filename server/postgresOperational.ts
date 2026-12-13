@@ -284,7 +284,7 @@ async function updateKycStatus(req: Request,res: Response,status: string) {
     await client.query('BEGIN');
     const updated = await client.query(
       `UPDATE axi_operational_records SET status=$2,payload=jsonb_set(payload,'{status}',to_jsonb($2::text),true),updated_at=NOW()
-       WHERE id=$1 AND record_type='kyc' AND status='Pending' RETURNING *`,
+       WHERE id=$1 AND record_type='kyc' AND LOWER(status) IN ('pending','under review','under_review') RETURNING *`,
       [id,status]
     );
     if (!updated.rows[0]) {
