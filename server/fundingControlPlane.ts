@@ -92,7 +92,7 @@ export function registerFundingControlPlane(app: Express) {
         event:'deposit_confirmed',eyebrow:'Funding',title:'Your deposit is confirmed',
         preheader:'Your deposit was credited to your AxiTrades balance.',
         intro:'Your deposit was verified and the account balance was updated.',
-        firstName:String(f.account_name || '').trim().split(/\\s+/)[0] || null,
+        firstName:String(f.account_name || '').trim().split(/\s+/)[0] || null,
         rows:[['Amount',`${amount.toFixed(2)} ${f.currency || 'USD'}`],['Method',String(f.method || '—')],['Status','Credited'],['Reference',id]],
         cta:{label:'View account',path:'/profile'},
         note:'This notification reflects the completed ledger update recorded for this deposit.'
