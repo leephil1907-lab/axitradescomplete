@@ -1,6 +1,7 @@
 import pg from 'pg';
 import type { Express, NextFunction, Request, Response } from 'express';
 import { requireAuth, requireAdmin } from './adminAuth';
+import { sendAxiBrandedEmail } from '../emailService';
 
 const { Pool } = pg;
 let pool: pg.Pool | null = null;
