@@ -232,7 +232,7 @@ export function postgresOperationalRoutes(app: Express) {
         event:'kyc_submitted',eyebrow:'Verification',title:'Verification documents received',
         preheader:'Your identity verification submission is pending review.',
         intro:'We received your verification submission. Your status is now pending review. You will be notified when a compliance decision is recorded.',
-        firstName:String(payload.fullName || payload.name || '').trim().split(/\\s+/)[0] || null,
+        firstName:String(payload.fullName || payload.name || '').trim().split(/\s+/)[0] || null,
         rows:[['Status','Pending review'],['Reference',id]],
         cta:{label:'Review your account',path:'/profile'}
       }).catch(error => console.error('[Axi KYC] submission email failed:',error));
@@ -288,7 +288,7 @@ async function updateKycStatus(req: Request,res: Response,status: string) {
         title:status === 'Approved' ? 'Verification approved' : 'Verification update',
         preheader:'An update is available for your identity verification.',
         intro:status === 'Approved' ? 'Your identity verification has been approved.' : 'Your identity verification was not approved at this time. Review the note below and submit updated documents if requested.',
-        firstName:applicant.trim().split(/\\s+/)[0] || null,
+        firstName:applicant.trim().split(/\s+/)[0] || null,
         rows:[['Status',status === 'Approved' ? 'Approved' : 'Not approved'],['Reference',id]],
         cta:{label:'Review your account',path:'/profile'},
         note:status === 'Rejected' ? reason : 'Your account verification status has been updated.'
