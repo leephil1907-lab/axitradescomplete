@@ -2,6 +2,7 @@ import pg from 'pg';
 import express from 'express';
 import crypto from 'node:crypto';
 import { requireAdminForOperational } from './adminAuth';
+import { validateKycDocumentReferences } from './kycValidation';
 import { resolveCustomerSession } from './customerAuth';
 import { sendAxiBrandedEmail } from '../emailService';
 import type { Express, NextFunction, Request, Response } from 'express';
@@ -205,14 +206,10 @@ export function postgresOperationalRoutes(app: Express) {
     const db = getPool();
     if (!db) return res.status(503).json({success:false,error:'KYC database is unavailable. No submission was recorded.'});
     const id = String(body.id || `KYC-${identity.userId}-${Date.now()}`).slice(0,160);
-    const documents = Array.isArray(body.documents) ? body.documents : [];
-    const fileIds = documents.map((item:any)=>String(item?.fileId || '')).filter(Boolean);
-    if (!documents.length || fileIds.length !== documents.length) {
-      return res.status(400).json({success:false,error:'Attach at least one securely uploaded identity document before submitting KYC.'});
-    }
-    if (fileIds.some((fileId:string)=>!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(fileId)) || new Set(fileIds).size !== fileIds.length) {
-      return res.status(400).json({success:false,error:'KYC documents contain an invalid or duplicate file reference.'});
-    }
+    const validation = validateKycDocumentReferences(body.documents);
+    if (validation.error) return res.status(400).json({success:false,error:validation.error});
+    const documents = validation.documents;
+    const fileIds = validation.fileIds;
     const payload = {...body,id,userId:identity.userId,userEmail:identity.userEmail,status:'Pending'};
     const client = await db.connect();
     try {
