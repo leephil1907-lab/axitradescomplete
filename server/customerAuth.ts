@@ -367,6 +367,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       const db = getPool();
       if (!db || !schemaReady) return fail('service_unavailable');
       const email = profile.email.trim().toLowerCase();
+      let googleAccountCreated = false;
       const client = await db.connect();
       try {
         await client.query('BEGIN');
@@ -376,6 +377,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
         if (linkDecision === 'link_required') { await client.query('ROLLBACK'); return fail('google_link_required'); }
         if (user && (accountDisabled(user.status) || user.allow_login === false || String(user.session_status || 'ACTIVE').toUpperCase() !== 'ACTIVE')) { await client.query('ROLLBACK'); return fail('account_inactive'); }
         if (!user) {
+          googleAccountCreated = true;
           const id = crypto.randomUUID();
           const inserted = await client.query(
             `INSERT INTO axi_users(id,email,name,phone,country,status,verification_status,kyc_status,balance,demo_balance,provider,registered_at,last_active,updated_at,password_hash,google_subject,email_verified,role)
@@ -396,6 +398,26 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
         console.error('[Axi auth] Google sign-in failed:',error);
         return fail('google_signin_failed');
       } finally { client.release(); }
+      if (googleAccountCreated) {
+        void sendAxiBrandedEmail(email,'Welcome to AxiTrades',{
+          event:'welcome',eyebrow:'Account',title:'Welcome to AxiTrades',
+          preheader:'Your Google sign-in created an AxiTrades account.',
+          intro:'Your AxiTrades account has been created with Google sign-in. Complete the required account verification before funding or trading can be enabled.',
+          firstName:profile.given_name || String(profile.name || '').trim().split(/\\s+/)[0] || null,
+          rows:[['Next step','Complete account verification'],['Account status','Pending verification']],
+          cta:{label:'Open your account',path:'/dashboard'},
+          note:'Funding and trading availability depends on account verification and the connected execution venue.'
+        }).catch(error => console.error('[Axi auth] Google welcome email failed:',error));
+      }
+      void sendAxiBrandedEmail(email,'New Google sign-in to your AxiTrades account',{
+        event:'sign_in',eyebrow:'Security',title:'New sign-in to your account',
+        preheader:'A Google sign-in to your AxiTrades account was recorded.',
+        intro:'A Google sign-in to your account was completed successfully.',
+        firstName:profile.given_name || null,
+        rows:[['Time',new Date().toISOString()],['Provider','Google']],
+        cta:{label:'Review account',path:'/profile'},
+        note:'If this was not you, reset your password and contact support.'
+      }).catch(error => console.error('[Axi auth] Google sign-in notification failed:',error));
       clearCookie(res,STATE_COOKIE); clearCookie(res,STATE_COOKIE+'_verifier');
       return res.redirect(302,'/dashboard');
     } catch(error) {
