@@ -1,9 +1,3 @@
-import { authHeaders } from '../utils/authHeaders';
-
-const authenticatedFetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
-  const headers = await authHeaders(init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : {});
-  return fetch(input, { ...init, headers });
-};
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Upload, ShieldCheck, AlertCircle, FileText, CheckCircle2, User, MapPin, Calendar, CreditCard, Lock, ChevronDown, Check } from 'lucide-react';
