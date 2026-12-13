@@ -1,4 +1,5 @@
 import type { Express, Request, Response } from 'express';
+import { sendAxiBrandedEmail } from '../emailService';
 import { requireAdmin } from './adminAuth';
 import pg from 'pg';
 
@@ -73,7 +74,7 @@ export function registerFundingControlPlane(app: Express) {
     const client = await d.connect();
     try {
       await client.query('BEGIN');
-      const found = await client.query(`SELECT f.*, u.id AS account_id, u.email AS account_email, u.balance AS account_balance FROM axi_funding_records f LEFT JOIN axi_users u ON u.id=f.user_id WHERE f.id=$1 FOR UPDATE OF f`, [id]);
+      const found = await client.query(`SELECT f.*, u.id AS account_id, u.email AS account_email, u.name AS account_name, u.balance AS account_balance FROM axi_funding_records f LEFT JOIN axi_users u ON u.id=f.user_id WHERE f.id=$1 FOR UPDATE OF f`, [id]);
       if (!found.rows[0]) { await client.query('ROLLBACK'); return res.status(404).json({ success: false, error: 'Funding record not found' }); }
       const f = found.rows[0];
       if (['Credited', 'Rejected'].includes(String(f.status))) { await client.query('ROLLBACK'); return res.status(409).json({ success: false, error: `Funding record is already ${String(f.status).toLowerCase()}` }); }
@@ -87,6 +88,15 @@ export function registerFundingControlPlane(app: Express) {
       const ledger = await client.query(`INSERT INTO axi_balance_ledger(user_id,user_email,entry_type,amount,balance_before,balance_after,reason,reference_id,actor) VALUES($1,$2,'DEPOSIT',$3,$4,$5,$6,$7,$8) RETURNING *`, [f.account_id, updated.rows[0].email, amount, before, after, `Approved ${f.method || 'funding'} deposit`, id, admin]);
       await client.query(`INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'ADMIN_FUNDING_CREDIT',$2,$3,$4)`, [admin, f.account_id, updated.rows[0].email, JSON.stringify({ fundingId: id, amount, currency: f.currency, method: f.method, balanceBefore: before, balanceAfter: after, ledgerId: ledger.rows[0].id })]);
       await client.query('COMMIT');
+      void sendAxiBrandedEmail(String(f.account_email || f.user_email || ''),'Your AxiTrades deposit is confirmed',{
+        event:'deposit_confirmed',eyebrow:'Funding',title:'Your deposit is confirmed',
+        preheader:'Your deposit was credited to your AxiTrades balance.',
+        intro:'Your deposit was verified and the account balance was updated.',
+        firstName:String(f.account_name || '').trim().split(/\s+/)[0] || null,
+        rows:[['Amount',`${amount.toFixed(2)} ${f.currency || 'USD'}`],['Method',String(f.method || '—')],['Status','Credited'],['Reference',id]],
+        cta:{label:'View account',path:'/profile'},
+        note:'This notification reflects the completed ledger update recorded for this deposit.'
+      }).catch(error => console.error('[Axi funding] deposit confirmation email failed:',error));
       return res.json({ success: true, status: 'Credited', fundingId: id, balanceBefore: before, balanceAfter: after, ledger: ledger.rows[0] });
     } catch (e: any) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -111,6 +121,14 @@ export function registerFundingControlPlane(app: Express) {
       await client.query(`UPDATE axi_funding_records SET status='Rejected',updated_at=NOW() WHERE id=$1`, [id]);
       await client.query(`INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'ADMIN_FUNDING_REJECT',$2,$3,$4)`, [admin, f.user_id, f.user_email, JSON.stringify({ fundingId: id, amount: Number(f.amount || 0), currency: f.currency, method: f.method, reason })]);
       await client.query('COMMIT');
+      void sendAxiBrandedEmail(String(f.user_email || ''),'Your AxiTrades deposit request was not completed',{
+        event:'deposit_rejected',eyebrow:'Funding',title:'Deposit request update',
+        preheader:'Your deposit request was not completed.',
+        intro:'Your deposit request was not approved. Review the reason below and contact support if you need clarification.',
+        rows:[['Amount',`${Number(f.amount || 0).toFixed(2)} ${f.currency || 'USD'}`],['Method',String(f.method || '—')],['Status','Not completed'],['Reference',id]],
+        cta:{label:'Review your account',path:'/profile'},
+        note:reason
+      }).catch(error => console.error('[Axi funding] deposit rejection email failed:',error));
       return res.json({ success: true, status: 'Rejected', fundingId: id });
     } catch (e: any) {
       await client.query('ROLLBACK').catch(() => undefined);

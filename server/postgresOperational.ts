@@ -3,7 +3,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import { verifyAdminSession } from './adminAuth';
 import { resolveCustomerSession } from './customerAuth';
-import { sendAxiEmail } from '../emailService';
+import { sendAxiBrandedEmail } from '../emailService';
 import type { Express, NextFunction, Request, Response } from 'express';
 
 const { Pool } = pg;
@@ -228,6 +228,14 @@ export function postgresOperationalRoutes(app: Express) {
       const userUpdate = await client.query("UPDATE axi_users SET verification_status='Pending',kyc_status='PENDING',status='Pending',updated_at=NOW() WHERE id=$1",[identity.userId]);
       if (!userUpdate.rowCount) throw new Error('Customer account record was not found.');
       await client.query('COMMIT');
+      void sendAxiBrandedEmail(identity.userEmail,'Verification documents received',{
+        event:'kyc_submitted',eyebrow:'Verification',title:'Verification documents received',
+        preheader:'Your identity verification submission is pending review.',
+        intro:'We received your verification submission. Your status is now pending review. You will be notified when a compliance decision is recorded.',
+        firstName:String(payload.fullName || payload.name || '').trim().split(/\s+/)[0] || null,
+        rows:[['Status','Pending review'],['Reference',id]],
+        cta:{label:'Review your account',path:'/profile'}
+      }).catch(error => console.error('[Axi KYC] submission email failed:',error));
       await telegramNotifyOperational('KYC_SUBMISSION_ALERT',{
         'Applicant':String(payload.fullName || payload.name || identity.userEmail),
         'Email':identity.userEmail,
@@ -272,13 +280,19 @@ async function updateKycStatus(req: Request,res: Response,status: string) {
     await client.query('COMMIT');
     const recipient = String(updated.rows[0].user_email || '');
     const applicant = String(updated.rows[0].payload?.fullName || updated.rows[0].payload?.name || 'Client');
-    const reason = String(req.body?.reason || 'Please review your identity documents and submit updated information.');
-    const htmlEscape = (value: string) => value.replace(/[&<>'"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[c] as string));
+    const reason = String(req.body?.reason || 'Please review your identity documents and submit updated information.').slice(0,500);
     if (recipient) {
-      const emailBody = status === 'Approved'
-        ? `<p>Hello ${htmlEscape(applicant)},</p><p>Your identity verification has been approved. Your AXI account verification status has been updated.</p><p>Regards,<br>Axi Trades Compliance</p>`
-        : `<p>Hello ${htmlEscape(applicant)},</p><p>Your identity verification requires further information.</p><p><strong>Review note:</strong> ${htmlEscape(reason)}</p><p>Please sign in to your AXI account and submit the requested documents again.</p><p>Regards,<br>Axi Trades Compliance</p>`;
-      void sendAxiEmail(recipient, status === 'Approved' ? 'Axi Trades identity verification approved' : 'Axi Trades identity verification update', status === 'Approved' ? 'Identity verification approved' : 'Identity verification update', emailBody).catch((error: any) => console.warn('[Axi KYC] decision email not sent:', error?.message || error));
+      void sendAxiBrandedEmail(recipient,status === 'Approved' ? 'Identity verification approved' : 'Identity verification update',{
+        event:status === 'Approved' ? 'kyc_approved' : 'kyc_rejected',
+        eyebrow:'Verification',
+        title:status === 'Approved' ? 'Verification approved' : 'Verification update',
+        preheader:'An update is available for your identity verification.',
+        intro:status === 'Approved' ? 'Your identity verification has been approved.' : 'Your identity verification was not approved at this time. Review the note below and submit updated documents if requested.',
+        firstName:applicant.trim().split(/\s+/)[0] || null,
+        rows:[['Status',status === 'Approved' ? 'Approved' : 'Not approved'],['Reference',id]],
+        cta:{label:'Review your account',path:'/profile'},
+        note:status === 'Rejected' ? reason : 'Your account verification status has been updated.'
+      }).catch((error:any) => console.warn('[Axi KYC] decision email not sent:',error?.message || error));
     }
     await telegramNotifyOperational(status === 'Approved' ? 'KYC_APPROVED' : 'KYC_REJECTED',{
       'Trader':String(updated.rows[0].user_email || updated.rows[0].user_id || '—'),

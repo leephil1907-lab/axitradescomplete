@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { getPool } from './postgres';
 import { decideGoogleIdentityLink } from './googleIdentity';
-import { sendAxiEmail, renderAxiEmail } from '../emailService';
+import { sendAxiBrandedEmail } from '../emailService';
 
 const scrypt = promisify(crypto.scrypt);
 const COOKIE = 'axi_token';
@@ -175,21 +175,6 @@ export async function initCustomerAuth() {
   return true;
 }
 
-async function sendCustomerEmail(to: string, subject: string, title: string, bodyHtml: string, preheader: string) {
-  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
-  const from = String(process.env.RESEND_FROM_EMAIL || '').trim();
-  if (apiKey && from) {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject, html: renderAxiEmail(title, bodyHtml, preheader) })
-    });
-    if (!response.ok) throw new Error(`Resend rejected the email request (HTTP ${response.status}).`);
-    return;
-  }
-  await sendAxiEmail(to, subject, title, bodyHtml, preheader);
-}
-
 async function issueEmailVerification(db: any, user: { id: string; email: string; name?: string }) {
   const token = crypto.randomBytes(32).toString('base64url');
   const hash = tokenHash(token);
@@ -198,7 +183,14 @@ async function issueEmailVerification(db: any, user: { id: string; email: string
   const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
   const url = `${base}/verify-email?token=${encodeURIComponent(token)}`;
   try {
-    await sendCustomerEmail(user.email,'Verify your Axi Trades email','Confirm your Axi Trades email address',`<p>Hello ${String(user.name || user.email).replace(/[&<>"]/g, '')},</p><p>Confirm that this email address belongs to you. The link expires in 24 hours.</p><p><a href="${url}">Verify email address</a></p>`,'Use the secure link below to verify your email address.');
+    await sendAxiBrandedEmail(user.email,'Verify your Axi Trades email',{
+      event:'verify_email',eyebrow:'Account',title:'Confirm your email address',
+      preheader:'Use the secure link to verify your AxiTrades account.',
+      intro:'Confirm that this email address belongs to you.',
+      firstName:String(user.name || '').trim().split(/\s+/)[0] || null,
+      cta:{label:'Verify email address',path:`/verify-email?token=${encodeURIComponent(token)}`},
+      note:'This verification link expires in 24 hours. If you did not create this account, contact support.'
+    });
     return true;
   } catch (error) {
     await db.query('DELETE FROM axi_email_verification_tokens WHERE user_id=$1 AND token_hash=$2',[user.id,hash]);
@@ -246,6 +238,15 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)', [email,'USER_REGISTERED',id,email,JSON.stringify({provider:'Email / Password'})]);
       await client.query('COMMIT');
       const verificationEmailSent = await issueEmailVerification(db, { id, email, name }).catch(error => { console.error('[Axi auth] verification email delivery failed:', error); return false; });
+      void sendAxiBrandedEmail(email,'Welcome to AxiTrades',{
+        event:'welcome',eyebrow:'Account',title:'Welcome to AxiTrades',
+        preheader:'Your account has been created. Confirm your email to continue.',
+        intro:'Your AxiTrades account has been created. Confirm your email address, then complete the required account verification before funding or trading can be enabled.',
+        firstName,
+        rows:[['Next step','Confirm your email'],['Account status','Pending verification']],
+        cta:{label:'Open your account',path:'/dashboard'},
+        note:'Funding and trading availability depends on account verification and the connected execution venue. No funds are credited automatically.'
+      }).catch(error => console.error('[Axi auth] welcome email delivery failed:',error));
       return res.status(201).json({ success: true, verificationEmailSent, user: { id, email, name, status: 'Pending', kycStatus: 'NOT_STARTED', balance: 0, country } });
     } catch (error: any) {
       await client.query('ROLLBACK').catch(() => {});
@@ -281,6 +282,15 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       console.error('[Axi auth] login session failed:',error);
       return res.status(503).json({error:'A secure session could not be created. Please retry.'});
     } finally { client.release(); }
+    void sendAxiBrandedEmail(user.email,'New sign-in to your AxiTrades account',{
+      event:'sign_in',eyebrow:'Security',title:'New sign-in to your account',
+      preheader:'A new sign-in to your AxiTrades account was recorded.',
+      intro:'A sign-in to your account was completed successfully.',
+      firstName:String(user.name || '').trim().split(/\s+/)[0] || null,
+      rows:[['Time',new Date().toISOString()],['Device',String(req.get('user-agent') || 'Unknown device').slice(0,160)]],
+      cta:{label:'Review account',path:'/profile'},
+      note:'If this was not you, reset your password and contact support.'
+    }).catch(error => console.error('[Axi auth] sign-in notification failed:',error));
     return res.json({ success:true, user:publicUser(user) });
   });
 
@@ -357,6 +367,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       const db = getPool();
       if (!db || !schemaReady) return fail('service_unavailable');
       const email = profile.email.trim().toLowerCase();
+      let googleAccountCreated = false;
       const client = await db.connect();
       try {
         await client.query('BEGIN');
@@ -366,6 +377,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
         if (linkDecision === 'link_required') { await client.query('ROLLBACK'); return fail('google_link_required'); }
         if (user && (accountDisabled(user.status) || user.allow_login === false || String(user.session_status || 'ACTIVE').toUpperCase() !== 'ACTIVE')) { await client.query('ROLLBACK'); return fail('account_inactive'); }
         if (!user) {
+          googleAccountCreated = true;
           const id = crypto.randomUUID();
           const inserted = await client.query(
             `INSERT INTO axi_users(id,email,name,phone,country,status,verification_status,kyc_status,balance,demo_balance,provider,registered_at,last_active,updated_at,password_hash,google_subject,email_verified,role)
@@ -386,6 +398,26 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
         console.error('[Axi auth] Google sign-in failed:',error);
         return fail('google_signin_failed');
       } finally { client.release(); }
+      if (googleAccountCreated) {
+        void sendAxiBrandedEmail(email,'Welcome to AxiTrades',{
+          event:'welcome',eyebrow:'Account',title:'Welcome to AxiTrades',
+          preheader:'Your Google sign-in created an AxiTrades account.',
+          intro:'Your AxiTrades account has been created with Google sign-in. Complete the required account verification before funding or trading can be enabled.',
+          firstName:profile.given_name || String(profile.name || '').trim().split(/\s+/)[0] || null,
+          rows:[['Next step','Complete account verification'],['Account status','Pending verification']],
+          cta:{label:'Open your account',path:'/dashboard'},
+          note:'Funding and trading availability depends on account verification and the connected execution venue.'
+        }).catch(error => console.error('[Axi auth] Google welcome email failed:',error));
+      }
+      void sendAxiBrandedEmail(email,'New Google sign-in to your AxiTrades account',{
+        event:'sign_in',eyebrow:'Security',title:'New sign-in to your account',
+        preheader:'A Google sign-in to your AxiTrades account was recorded.',
+        intro:'A Google sign-in to your account was completed successfully.',
+        firstName:profile.given_name || null,
+        rows:[['Time',new Date().toISOString()],['Provider','Google']],
+        cta:{label:'Review account',path:'/profile'},
+        note:'If this was not you, reset your password and contact support.'
+      }).catch(error => console.error('[Axi auth] Google sign-in notification failed:',error));
       clearCookie(res,STATE_COOKIE); clearCookie(res,STATE_COOKIE+'_verifier');
       return res.redirect(302,'/dashboard');
     } catch(error) {
@@ -532,7 +564,14 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     await db.query('DELETE FROM axi_password_reset_tokens WHERE user_id=$1 AND used_at IS NULL',[user.id]);
     await db.query('INSERT INTO axi_password_reset_tokens(id,user_id,code_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL \'15 minutes\')',[crypto.randomUUID(),user.id,codeHash]);
     try {
-      await sendCustomerEmail(user.email,'Axi Trades password reset code','Reset your Axi Trades password',`<p>Your password reset code is:</p><p style="font-size:30px;font-weight:800;letter-spacing:8px">${code}</p><p>This code expires in 15 minutes. If you did not request this, ignore this email.</p>`,'Use the one-time code below to reset your account password.');
+      await sendAxiBrandedEmail(user.email,'Axi Trades password reset code',{
+        event:'password_reset',eyebrow:'Security',title:'Reset your password',
+        preheader:'Use this one-time code to choose a new password.',
+        intro:'Enter this code on the password reset screen to choose a new password.',
+        firstName:String(user.name || '').trim().split(/\s+/)[0] || null,
+        code,
+        note:'This code expires in 15 minutes and can only be used once. If you did not request it, ignore this email; your password remains unchanged.'
+      });
     } catch (error) {
       await db.query('DELETE FROM axi_password_reset_tokens WHERE user_id=$1 AND code_hash=$2',[user.id,codeHash]);
       console.error('[Axi auth] password reset email send failed:',error);
@@ -550,7 +589,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     const client = await db.connect();
     try {
       await client.query('BEGIN');
-      const found = await client.query('SELECT t.*,u.id AS account_id FROM axi_password_reset_tokens t JOIN axi_users u ON u.id=t.user_id WHERE lower(u.email)=lower($1) AND t.used_at IS NULL ORDER BY t.created_at DESC LIMIT 1 FOR UPDATE',[email]);
+      const found = await client.query('SELECT t.*,u.id AS account_id,u.email,u.name FROM axi_password_reset_tokens t JOIN axi_users u ON u.id=t.user_id WHERE lower(u.email)=lower($1) AND t.used_at IS NULL ORDER BY t.created_at DESC LIMIT 1 FOR UPDATE',[email]);
       const record = found.rows[0];
       const candidate = crypto.createHash('sha256').update(code).digest();
       const expected = record ? Buffer.from(record.code_hash,'hex') : Buffer.alloc(0);
@@ -565,6 +604,14 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       await client.query('UPDATE axi_password_reset_tokens SET used_at=NOW() WHERE id=$1',[record.id]);
       await client.query('UPDATE axi_auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',[record.user_id]);
       await client.query('COMMIT');
+      void sendAxiBrandedEmail(record.email,'Your AxiTrades password was changed',{
+        event:'password_changed',eyebrow:'Security',title:'Your password was changed',
+        preheader:'Your AxiTrades account password was changed.',
+        intro:'The password for your account was changed successfully.',
+        firstName:String(record.name || '').trim().split(/\s+/)[0] || null,
+        cta:{label:'Review account security',path:'/profile'},
+        note:'All existing sessions were revoked. If you did not make this change, contact support immediately.'
+      }).catch(error => console.error('[Axi auth] password-change notification failed:',error));
       return res.json({ok:true,message:'Password updated. Sign in with your new password.'});
     } catch(error) {
       await client.query('ROLLBACK').catch(()=>{});
