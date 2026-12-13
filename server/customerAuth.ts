@@ -403,7 +403,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
           event:'welcome',eyebrow:'Account',title:'Welcome to AxiTrades',
           preheader:'Your Google sign-in created an AxiTrades account.',
           intro:'Your AxiTrades account has been created with Google sign-in. Complete the required account verification before funding or trading can be enabled.',
-          firstName:profile.given_name || String(profile.name || '').trim().split(/\\s+/)[0] || null,
+          firstName:profile.given_name || String(profile.name || '').trim().split(/\s+/)[0] || null,
           rows:[['Next step','Complete account verification'],['Account status','Pending verification']],
           cta:{label:'Open your account',path:'/dashboard'},
           note:'Funding and trading availability depends on account verification and the connected execution venue.'
