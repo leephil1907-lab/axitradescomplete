@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { getPool } from './postgres';
+import { decideGoogleIdentityLink } from './googleIdentity';
 import { sendAxiEmail, renderAxiEmail } from '../emailService';
 
 const scrypt = promisify(crypto.scrypt);
@@ -361,7 +362,8 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
         await client.query('BEGIN');
         let result = await client.query('SELECT * FROM axi_users WHERE google_subject=$1 OR lower(email)=lower($2) ORDER BY CASE WHEN google_subject=$1 THEN 0 ELSE 1 END LIMIT 1 FOR UPDATE',[profile.sub,email]);
         let user = result.rows[0];
-        if (user && user.google_subject && user.google_subject !== profile.sub) { await client.query('ROLLBACK'); return fail('google_link_required'); }
+        const linkDecision = decideGoogleIdentityLink(user ? { google_subject: user.google_subject, password_hash: user.password_hash } : null, profile.sub);
+        if (linkDecision === 'link_required') { await client.query('ROLLBACK'); return fail('google_link_required'); }
         if (user && (accountDisabled(user.status) || user.allow_login === false || String(user.session_status || 'ACTIVE').toUpperCase() !== 'ACTIVE')) { await client.query('ROLLBACK'); return fail('account_inactive'); }
         if (!user) {
           const id = crypto.randomUUID();
@@ -376,7 +378,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
           user = linked.rows[0];
         }
         await createSession(client,user.id,user.role || 'user',req,res);
-        await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)',[email,'USER_GOOGLE_LOGIN',user.id,email,JSON.stringify({provider:'Google OAuth',emailVerified:true})]);
+        await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)',[email,linkDecision === 'link' ? 'USER_GOOGLE_LINKED' : 'USER_GOOGLE_LOGIN',user.id,email,JSON.stringify({provider:'Google OAuth',emailVerified:true,linkDecision})]);
         await client.query('COMMIT');
       } catch(error) {
         await client.query('ROLLBACK').catch(()=>{});
