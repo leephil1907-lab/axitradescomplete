@@ -26,10 +26,14 @@ describe('branded transactional email templates', () => {
     expect(html).not.toContain('<img src=x onerror=alert(1)>');
   });
 
-  it('omits CTA links when APP_URL is not configured instead of inventing a host', () => {
+  // A verification or reset mail with no link is undeliverable: the recipient
+  // reads it and has nothing to click. render.yaml provisions APP_URL, and the
+  // auth routes already fall back to the production origin, so the template
+  // must too rather than quietly stripping the action.
+  it('falls back to the production origin when APP_URL is not configured', () => {
     delete process.env.APP_URL;
     const html = renderEmail(baseSpec);
-    expect(html).not.toContain('href=');
+    expect(html).toContain('https://axitrades.com/verify-email?token=abc123');
     expect(html).toContain('Confirm your email');
   });
 
