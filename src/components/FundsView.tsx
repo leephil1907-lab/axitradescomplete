@@ -651,46 +651,10 @@ export default function FundsView({
       return;
     }
 
-    setIsProcessingWithdraw(true);
-
-    setTimeout(() => {
-      // Deduct balance
-      const newBal = Math.max(0, liveBalance - amountNum);
-      setLiveBalance(newBal);
-      setBalance(newBal);
-
-      const txId = `WTH-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
-      const newTx = {
-        id: txId,
-        type: 'Withdrawal',
-        amount: -amountNum,
-        date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-        status: 'In Review',
-        method: withdrawMethod === 'crypto' 
-          ? `Crypto (${cryptoWallets[withdrawCryptoAsset]?.network || withdrawCryptoAsset.toUpperCase()})` 
-          : withdrawMethod === 'bank' 
-          ? `Bank Wire (${withdrawBankName})` 
-          : withdrawMethod === 'skrill'
-          ? `Skrill Wallet (${withdrawEWalletEmail})`
-          : withdrawMethod === 'neteller'
-          ? `Neteller Account (${withdrawEWalletEmail})`
-          : 'Card Settlement Refund',
-        recipient: withdrawMethod === 'crypto' ? withdrawAddress : withdrawMethod === 'bank' ? withdrawAccountNumber : withdrawEWalletEmail || 'Card'
-      };
-
-      addTransaction(newTx);
-      authenticatedFetch('/api/transactions/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newTx)
-      }).catch(e => console.info('Transaction sync:', e));
-      setIsProcessingWithdraw(false);
-      setWithdrawAmount('');
-      setWithdrawAddress('');
-      setWithdrawEWalletEmail('');
-      showToast(`Withdrawal request for $${amountNum.toLocaleString()} submitted successfully (Ref: ${txId})`, 'success');
-      setActiveTab('history');
-    }, 800);
+    // No customer withdrawal-request endpoint is currently wired to a payout workflow.
+    // Do not debit the account, create a local transaction, or claim a request was submitted.
+    setIsProcessingWithdraw(false);
+    showToast('Withdrawal requests are not currently available. No funds were deducted and no request was submitted.', 'error');
   };
 
   // Add User-Defined Saved Method
@@ -749,9 +713,9 @@ export default function FundsView({
   });
 
   return (
-    <div className="funds-workspace min-h-screen pb-24">
+    <div className="funds-workspace min-h-screen pb-24 bg-[#F5F2EC]">
       {/* Header Banner */}
-      <div className="bg-white border-b border-slate-200">
+      <div className="bg-[#F5F2EC] border-b border-slate-200">
         <div className="home-shell py-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -905,7 +869,7 @@ export default function FundsView({
                         onClick={() => setSelectedMethodId(method.id)}
                         className={`p-4 rounded-xl border transition cursor-pointer flex items-center justify-between gap-4 ${
                           isSelected
-                            ? 'bg-red-50/40 border-brand-red ring-1 ring-brand-red'
+                            ? 'bg-violet-50 border-violet-500 ring-1 ring-violet-500'
                             : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/60'
                         }`}
                       >
@@ -983,7 +947,7 @@ export default function FundsView({
                       type="button"
                       onClick={handleStripeDeposit}
                       disabled={isProcessingDeposit}
-                      className="w-full bg-brand-red hover:bg-red-700 active:bg-red-800 text-white font-black py-4 px-6 rounded-xl text-sm uppercase tracking-wider transition shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full bg-[#FCD758] hover:bg-[#F2C94C] active:bg-[#EABF42] text-slate-900 font-black py-4 px-6 rounded-lg text-sm tracking-wide transition flex items-center justify-center gap-2 cursor-pointer"
                     >
                       {isProcessingDeposit ? (
                         <>
