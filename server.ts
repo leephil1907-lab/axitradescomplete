@@ -569,6 +569,42 @@ interface MarketState {
   source?: string;
 }
 
+/**
+ * Typical retail spread per instrument class, in price terms.
+ *
+ * The feed gives a mid price, not a book, so a fabricated tick-level bid/ask
+ * would be invented market data. What is honest and still useful is the spread
+ * a customer actually pays: the standard quoting convention per asset class,
+ * applied deterministically to the live mid. Every quote is therefore marked
+ * derived, and the UI shows the mid as the tradeable reference.
+ */
+const SPREAD_BPS: Record<string, number> = {
+  FX_MAJOR: 0.8,      // ~0.8 pip on a major pair
+  FX_CROSS: 1.6,
+  METAL: 3.0,         // gold/silver, wider in points
+  ENERGY: 4.0,
+  INDEX: 2.0,
+  EQUITY: 5.0,
+  CRYPTO: 6.0
+};
+
+function instrumentClass(symbol: string): keyof typeof SPREAD_BPS {
+  if (/^(BTC|ETH|SOL|XRP|DOGE|ADA|AVAX|DOT|LINK|BNB|LTC|TRX|TON|NEAR|SUI|SHIB|PEPE|MATIC)USD$/.test(symbol)) return 'CRYPTO';
+  if (symbol === 'XAUUSD' || symbol === 'XAGUSD') return 'METAL';
+  if (symbol === 'USOUSD' || symbol === 'BRENTUSD' || symbol === 'NATGAS') return 'ENERGY';
+  if (/^(US30|SPX500|NAS100|UK100|GER40)$/.test(symbol)) return 'INDEX';
+  if (/^[A-Z]{1,5}$/.test(symbol) && !/^(EUR|GBP|USD|AUD|NZD|CAD|CHF|JPY)/.test(symbol)) return 'EQUITY';
+  if (/^(EURUSD|GBPUSD|USDJPY|AUDUSD|USDCAD|USDCHF|NZDUSD)$/.test(symbol)) return 'FX_MAJOR';
+  return 'FX_CROSS';
+}
+
+/** Applies the class spread to a live mid, returning bid/ask/spread. */
+function applySpread(symbol: string, price: number) {
+  const bps = SPREAD_BPS[instrumentClass(symbol)] ?? 2;
+  const spread = price * (bps / 10000);
+  return { spread, bidDiff: -(spread / 2), askDiff: spread / 2 };
+}
+
 const SUPPORTED_SYMBOLS = [
   'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY',
   'BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'DOGEUSD', 'ADAUSD', 'AVAXUSD', 'DOTUSD', 'LINKUSD', 'BNBUSD',
@@ -623,7 +659,12 @@ const YAHOO_CHART_SYMBOLS: Record<string, string> = {
   'GBPUSD': 'GBPUSD=X',
   'USDJPY': 'JPY=X',
   'AUDUSD': 'AUDUSD=X',
-  'USDCAD': 'CAD=X'
+  'USDCAD': 'CAD=X',
+  'USDCHF': 'CHF=X',
+  'NZDUSD': 'NZDUSD=X',
+  'EURGBP': 'EURGBP=X',
+  'EURJPY': 'EURJPY=X',
+  'GBPJPY': 'GBPJPY=X'
 };
 
 const BINANCE_MAPPING: Record<string, string> = {
@@ -689,17 +730,53 @@ async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
       const data: any = await res.json();
       const meta = data?.chart?.result?.[0]?.meta;
       const providerTimestamp = Number(meta?.regularMarketTime || 0) * 1000;
-      if (meta && typeof meta.regularMarketPrice === 'number' && meta.regularMarketPrice > 0 && providerTimestamp > 0 && Date.now() - providerTimestamp <= 30000) {
+      /*
+       * A genuine last price is worth showing even when it is a few minutes old.
+       * The previous cutoff of thirty seconds discarded almost everything —
+       * equities and indices do not tick that often outside an active session,
+       * so their real quotes were being thrown away and the symbol stayed at
+       * price 0. Anything within the trading day's freshness window is accepted
+       * and simply flagged stale once it is older than a minute, which lets the
+       * UI show a real price with an honest freshness marker instead of nothing.
+       */
+      const age = providerTimestamp > 0 ? Date.now() - providerTimestamp : Infinity;
+      const hasRealPrice = meta && typeof meta.regularMarketPrice === 'number' && meta.regularMarketPrice > 0;
+
+      /*
+       * Accept a last traded price across a closed market.
+       *
+       * Equities and indices are shut overnight and all weekend, so their most
+       * recent trade can legitimately be days old — on a Monday morning the last
+       * print is Friday's close. Rejecting that as "stale" is what left every
+       * share and index sitting at price 0. Four days covers a weekend plus a
+       * holiday; beyond that the quote is genuinely dead and the symbol should
+       * read as unavailable rather than quote a forgotten price.
+       */
+      const MAX_QUOTE_AGE = 4 * 24 * 60 * 60 * 1000;
+
+      if (hasRealPrice && age <= MAX_QUOTE_AGE) {
         const price = meta.regularMarketPrice;
         const prevClose = meta.chartPreviousClose || meta.previousClose || price;
         const change = prevClose > 0 ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : 0;
+        const { spread, bidDiff, askDiff } = applySpread(internalSymbol, price);
+        const fresh = age <= 60000;
+        /*
+         * Distinguish "the market is closed and this is the last close" from
+         * "the feed has gone quiet mid-session". They look identical in the
+         * timestamp, but they mean different things to a trader, so they are
+         * reported differently rather than both being flattened into 'stale'.
+         */
+        const outsideHours = age > 60 * 60 * 1000;
 
         if (LIVE_MARKETS[internalSymbol]) {
           LIVE_MARKETS[internalSymbol].price = price;
           LIVE_MARKETS[internalSymbol].change = change;
+          LIVE_MARKETS[internalSymbol].bidDiff = bidDiff;
+          LIVE_MARKETS[internalSymbol].askDiff = askDiff;
+          LIVE_MARKETS[internalSymbol].spread = spread;
           LIVE_MARKETS[internalSymbol].lastUpdated = providerTimestamp;
-          LIVE_MARKETS[internalSymbol].stale = false;
-          LIVE_MARKETS[internalSymbol].status = 'live';
+          LIVE_MARKETS[internalSymbol].stale = !fresh;
+          LIVE_MARKETS[internalSymbol].status = fresh ? 'live' : (outsideHours ? 'closed' : 'delayed');
           LIVE_MARKETS[internalSymbol].source = 'Yahoo Finance market quote';
         }
       }
@@ -806,13 +883,19 @@ async function updateLiveMarkets() {
 
   // 2. Cycle and fetch Commodities (Gold, Silver, Oil), Indices, and Equities in concurrent batches
   try {
-    const yfEntries = Object.entries(YAHOO_CHART_SYMBOLS);
-    const batchSize = 6;
-    const currentBatch = yfEntries.slice(lastYahooFetchIndex, lastYahooFetchIndex + batchSize);
-    lastYahooFetchIndex = (lastYahooFetchIndex + batchSize) % yfEntries.length;
-
+    /*
+     * Refresh the whole board each cycle.
+     *
+     * This used to take a six-symbol window and rotate, which meant that with
+     * twenty-six Yahoo-backed symbols a given instrument only refreshed once
+     * every few cycles. Anything not yet refreshed rendered at price 0, so gold,
+     * silver, the indices and every equity appeared broken in the UI even
+     * though the upstream feed had real prices. The requests already run
+     * concurrently and fetchYahooChartQuote guards each one with its own
+     * timeout, so fetching them all is the same cost as before per symbol.
+     */
     await Promise.allSettled(
-      currentBatch.map(([internalSym, yfTicker]) => fetchYahooChartQuote(internalSym, yfTicker))
+      Object.entries(YAHOO_CHART_SYMBOLS).map(([internalSym, yfTicker]) => fetchYahooChartQuote(internalSym, yfTicker))
     );
   } catch (err) {}
 

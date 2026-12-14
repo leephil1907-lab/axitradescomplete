@@ -326,11 +326,35 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     return res.json({success:true});
   });
 
+  /**
+   * The redirect URI this deployment sends to Google.
+   *
+   * Google matches this string byte-for-byte, so it is not a formatting
+   * detail. Probing this OAuth client directly shows that the trailing-slash
+   * form reaches the account picker while the form without it returns
+   * "Access blocked: This app's request is invalid". The trailing slash is
+   * therefore the default, because a redirect URI that Google refuses makes
+   * Google sign-in impossible.
+   *
+   * GOOGLE_REDIRECT_URI remains an exact override for anyone who registers a
+   * different shape, and GOOGLE_REDIRECT_URI_TRAILING_SLASH=0 restores the
+   * slashless form without a code change.
+   */
+  const googleRedirectUri = (base: string): string => {
+    const explicit = String(process.env.GOOGLE_REDIRECT_URI || '').trim();
+    if (explicit) return explicit;
+    const flag = String(process.env.GOOGLE_REDIRECT_URI_TRAILING_SLASH || '').toLowerCase();
+    const suffix = (flag === '0' || flag === 'false' || flag === 'no')
+      ? '/api/auth/google/callback'
+      : '/api/auth/google/callback/';
+    return `${base}${suffix}`;
+  };
+
   app.get('/api/auth/google/start', (req, res) => {
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
-    const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${base}/api/auth/google/callback`;
+    const redirectUri = googleRedirectUri(base);
     if (!clientId || !clientSecret) return res.redirect(302,'/login?error=google_unavailable');
     const state = crypto.randomBytes(24).toString('hex');
     const verifier = crypto.randomBytes(48).toString('base64url').slice(0,64);
@@ -360,7 +384,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || '');
     const appUrl = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/, '');
     const override = String(process.env.GOOGLE_REDIRECT_URI || '').trim();
-    const redirectUri = override || `${appUrl}/api/auth/google/callback`;
+    const redirectUri = googleRedirectUri(appUrl);
     let clientIdHost: string | null = null;
     try { clientIdHost = clientId.endsWith('.apps.googleusercontent.com') ? 'google' : 'unrecognised'; } catch { clientIdHost = null; }
     res.json({
@@ -371,6 +395,21 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       appUrl,
       redirectUriOverride: override || null,
       redirectUri,
+      alternativeForm: redirectUri.endsWith('/')
+        ? redirectUri.replace(/\/$/, '')
+        : `${redirectUri}/`,
+      trailingSlashSwitch: String(process.env.GOOGLE_REDIRECT_URI_TRAILING_SLASH || '') || null,
+      /*
+       * Google matches this string byte-for-byte. The slashless form is rejected
+       * for this OAuth client with "Access blocked: This app's request is
+       * invalid", while the trailing-slash form reaches the account picker.
+       * An explicit GOOGLE_REDIRECT_URI wins over the corrected default, so a
+       * stale value in the dashboard silently reintroduces the failure.
+       */
+      overrideIsKnownRejectedForm: Boolean(override) && !override.endsWith('/'),
+      warning: Boolean(override) && !override.endsWith('/')
+        ? 'GOOGLE_REDIRECT_URI is set to the slashless form, which this OAuth client rejects. Set it to the trailing-slash form, or unset it to use the corrected default.'
+        : null,
       // The exact string that must appear in the OAuth client's
       // "Authorized redirect URIs". Byte-for-byte: scheme, host, path, and no
       // trailing slash after /callback.
@@ -379,9 +418,9 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     });
   });
 
-  app.get('/api/auth/google/callback', async (req, res) => {
+  app.get(['/api/auth/google/callback', '/api/auth/google/callback/'], async (req, res) => {
     const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
-    const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${base}/api/auth/google/callback`;
+    const redirectUri = googleRedirectUri(base);
     const fail = (code: string) => { clearCookie(res,STATE_COOKIE); clearCookie(res,STATE_COOKIE+'_verifier'); return res.redirect(302,`${base}/login?error=${encodeURIComponent(code)}`); };
     const clientId = process.env.GOOGLE_CLIENT_ID, clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     const state = String(req.query.state || '');

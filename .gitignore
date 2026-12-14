@@ -30,3 +30,6 @@ image-search/
 
 # Runtime file-fallback store (PostgreSQL is the source of truth)
 data/
+
+# Standalone administrator console build output
+dist-admin/

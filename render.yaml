@@ -19,8 +19,12 @@ services:
         value: 176432069025-j172302njtbtl67q1p6btrea8di5q374.apps.googleusercontent.com
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      # Google compares this string byte-for-byte. Probing the client directly
+      # shows the trailing-slash form reaching the account picker while the form
+      # without it returns "Access blocked: This app's request is invalid", so
+      # the slash is required, not cosmetic.
       - key: GOOGLE_REDIRECT_URI
-        value: https://axitrades.com/api/auth/google/callback
+        value: https://axitrades.com/api/auth/google/callback/
       - key: ADMIN_SESSION_SECRET
         sync: false
       - key: ADMIN_EMAILS
@@ -35,8 +39,11 @@ services:
         sync: false
       - key: RESEND_API_KEY
         sync: false
+      # Must be on a domain verified in Resend. Every link and image in the
+      # branded email is built from APP_URL, so a stale or localhost value is
+      # what makes mail land as spam or get flagged for mismatched URLs.
       - key: RESEND_FROM_EMAIL
-        sync: false
+        value: AxiTrades <support@axitrades.com>
       - key: ADMIN_NOTIFICATION_EMAIL
         sync: false
       - key: SMTP_HOST
