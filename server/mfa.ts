@@ -43,7 +43,11 @@ function verifyToken(secret: string, token: string): boolean {
   const clean = String(token || '').replace(/\s/g, '');
   if (!/^\d{6}$/.test(clean)) return false;
   try {
-    // window: 1 accepts the previous and next 30-second step as well.
+    /*
+     * One step of clock tolerance either side of now, which is the standard
+     * allowance for phone clocks that drift. otplib v13 takes this in the epoch
+     * tolerance argument rather than a `window` option.
+     */
     const result: any = verifySync({ secret, token: clean, epochTolerance: 30 });
     return result === true || result?.valid === true;
   } catch {

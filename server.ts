@@ -567,7 +567,8 @@ interface MarketState {
   spread: number;
   lastUpdated: number;
   stale: boolean;
-  status: 'live' | 'stale' | 'unavailable' | 'closed' | 'delayed';
+  /* 'closed' and 'delayed' distinguish a shut market from a quiet feed. */
+  status: 'live' | 'stale' | 'delayed' | 'closed' | 'unavailable';
   source?: string;
 }
 
