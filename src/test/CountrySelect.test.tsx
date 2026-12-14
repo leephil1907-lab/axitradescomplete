@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import CountrySelect from '../components/CountrySelect';
 
 afterEach(() => cleanup());
@@ -17,7 +17,7 @@ describe('CountrySelect', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'New Zealand' }));
 
     expect(onChange).toHaveBeenCalledWith('New Zealand');
-    expect(screen.queryByRole('listbox')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
   });
 
   it('does not select a country until the user chooses one', async () => {
