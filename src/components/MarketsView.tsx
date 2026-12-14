@@ -995,6 +995,10 @@ export default function MarketsView({
           side: type,
           volume: lotSize,
           leverage,
+          // LIMIT parks the order until the market reaches entryPrice; the server
+          // decides whether it can fill straight away.
+          orderType: entryType === 'Limit' ? 'LIMIT' : 'MARKET',
+          limitPrice: entryType === 'Limit' && entryPrice !== '' ? Number(entryPrice) : null,
           stopLoss: stopLoss === '' ? null : Number(stopLoss),
           takeProfit: takeProfit === '' ? null : Number(takeProfit)
         })
@@ -1020,10 +1024,18 @@ export default function MarketsView({
       // The server already persisted this position, so push the authoritative
       // row straight into state. Going through addOpenPosition here would hit the
       // legacy /api/orders route, which answers 503 by design.
-      setOpenPositions(prev => prev.some(p => p.id === mapped.id) ? prev : [mapped, ...prev]);
-      setTradeSuccess(type);
-      setTimeout(() => setTradeSuccess(null), 1400);
-      if (showToast) showToast(`${type} ${lotSize} lots ${selectedSymbol} opened at ${Number(position.openPrice).toFixed(5)}.`, 'success');
+      const isWorking = position.status === 'PENDING';
+      if (showToast) showToast(
+        String(payload?.message || (isWorking
+          ? `${type} limit order placed at ${Number(position.openPrice).toFixed(5)}. It fills when the market reaches your price.`
+          : `${type} ${lotSize} lots ${selectedSymbol} opened at ${Number(position.openPrice).toFixed(5)}.`)),
+        'success'
+      );
+      if (!isWorking) {
+        setOpenPositions(prev => prev.some(p => p.id === mapped.id) ? prev : [mapped, ...prev]);
+        setTradeSuccess(type);
+        setTimeout(() => setTradeSuccess(null), 1400);
+      }
     } catch {
       if (showToast) showToast('The order could not be sent. Check your connection and try again.', 'error');
     } finally {
@@ -1675,6 +1687,27 @@ export default function MarketsView({
                       </button>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {/* Spot holding cost, shown before the order is committed. The
+                  server recomputes this from the stored open time, so this is a
+                  preview only and never the figure that gets settled. */}
+              {currentQuote && (
+                <div className="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px]">
+                  <span className="font-bold text-slate-500 uppercase tracking-wider">Est. daily swap</span>
+                  <span className="font-mono font-bold text-slate-700">
+                    {(() => {
+                      const mult = currentQuote.symbol?.includes('BTC') || currentQuote.symbol?.includes('ETH') ? 1
+                        : currentQuote.symbol?.includes('XAU') || currentQuote.symbol?.includes('XAG') ? 100
+                        : currentQuote.symbol?.includes('US30') || currentQuote.symbol?.includes('SPX') ? 1 : 100000;
+                      const base = currentQuote.symbol?.includes('BTC') || currentQuote.symbol?.includes('ETH') ? 0.00035
+                        : currentQuote.symbol?.includes('XAU') || currentQuote.symbol?.includes('XAG') ? -0.00018 : -0.00012;
+                      const notional = currentQuote.price * lotSize * mult;
+                      const value = notional * base;
+                      return `${value >= 0 ? '+' : '-'}$${Math.abs(value).toFixed(2)}`;
+                    })()}
+                  </span>
                 </div>
               )}
 

@@ -8,6 +8,7 @@ import FundingHistory from './components/FundingHistory';
 import MT4Session from './components/MT4Session';
 import MT5Session from './components/MT5Session';
 import WebTrade from './components/WebTrade';
+import FundingPage from './components/FundingPage';
 import LoginView from './components/LoginView';
 import LoginGate from './components/LoginGate';
 import TradingAssets from './components/TradingAssets';
@@ -182,7 +183,10 @@ function App() {
 
   // Account/money surfaces require an authenticated session — logged-out
   // visitors never see balances, deposits or the trading workspace.
-  const PROTECTED_VIEWS = new Set(['dashboard', 'deposit', 'quick_deposit', 'funds', 'settings', 'profile', 'funding_history']);
+  // 'funds' is deliberately public: it is the reference-matched "Deposits and
+  // Withdrawals" page. The funding workspace itself lives on 'deposit', which
+  // stays gated so a logged-out visitor never sees a balance or a form.
+  const PROTECTED_VIEWS = new Set(['dashboard', 'deposit', 'quick_deposit', 'settings', 'profile', 'funding_history']);
 
   const renderView = () => {
     if (unknownPath) return <UnknownRoute path={unknownPath} />;
@@ -198,6 +202,7 @@ function App() {
       case 'accounts':
         return <AccountsView showToast={showToast} openSignUp={openSignUp} signUpStep={signUpStep} setSignUpStep={setSignUpStep} signupCountry={signupCountry} setView={setView} user={user} balance={balance} liveBalance={liveBalance} />;
       case 'funds':
+        if (!user) return <FundingPage setView={setView} openSignUp={openSignUp} signedIn={false} />;
         return <FundsView user={user} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} transactions={transactions} setTransactions={setTransactions} addTransaction={addTransaction} updateTransactionStatus={updateTransactionStatus} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
       case 'tools':
         return <ToolsView quotes={quotes} showToast={showToast} setView={setView} />;

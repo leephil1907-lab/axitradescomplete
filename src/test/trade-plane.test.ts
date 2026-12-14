@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contractSizeFor, positionPnl } from '../../server/tradeControlPlane';
+import { contractSizeFor, positionPnl, swapRateFor, swapAccruedFor, triggeredExit, limitIsFillable } from '../../server/tradeControlPlane';
 
 /**
  * These two functions decide what a position is worth when real balances move,
@@ -40,5 +40,59 @@ describe('trade profit and loss', () => {
 
   it('returns exactly zero at the entry price', () => {
     expect(positionPnl('BUY', 1.2345, 1.2345, 2, 100000)).toBe(0);
+  });
+});
+
+describe('spot swap accrual', () => {
+  it('charges a long FX position and credits the short', () => {
+    expect(swapRateFor('EURUSD', 'BUY')).toBeLessThan(0);
+    expect(swapRateFor('EURUSD', 'SELL')).toBeGreaterThan(0);
+  });
+
+  it('pays carry on crypto longs', () => {
+    expect(swapRateFor('BTCUSD', 'BUY')).toBeGreaterThan(0);
+  });
+
+  it('accrues nothing before a day has passed in proportion', () => {
+    const open = new Date('2026-01-01T00:00:00Z');
+    expect(swapAccruedFor('EURUSD', 'BUY', 100000, open, open)).toBe(0);
+    const oneDay = swapAccruedFor('EURUSD', 'BUY', 100000, open, new Date('2026-01-02T00:00:00Z'));
+    expect(oneDay).toBeCloseTo(-12, 0);
+  });
+});
+
+describe('stop loss and take profit triggers', () => {
+  it('fires a long stop when price falls to it', () => {
+    expect(triggeredExit('BUY', 1.09, 1.095, null)).toEqual({ price: 1.095, reason: 'stop_loss' });
+  });
+
+  it('fires a long target when price rises to it', () => {
+    expect(triggeredExit('BUY', 1.11, null, 1.105)).toEqual({ price: 1.105, reason: 'take_profit' });
+  });
+
+  it('mirrors both for a short', () => {
+    expect(triggeredExit('SELL', 1.11, 1.105, null)).toEqual({ price: 1.105, reason: 'stop_loss' });
+    expect(triggeredExit('SELL', 1.09, null, 1.095)).toEqual({ price: 1.095, reason: 'take_profit' });
+  });
+
+  it('does nothing while price sits between the levels', () => {
+    expect(triggeredExit('BUY', 1.10, 1.095, 1.105)).toBeNull();
+  });
+
+  it('handles a position with no stop or target', () => {
+    expect(triggeredExit('BUY', 1.0, null, null)).toBeNull();
+  });
+});
+
+describe('limit order fillability', () => {
+  it('fills a buy limit only at or below the limit', () => {
+    expect(limitIsFillable('BUY', 1.10, 1.10)).toBe(true);
+    expect(limitIsFillable('BUY', 1.10, 1.09)).toBe(true);
+    expect(limitIsFillable('BUY', 1.10, 1.11)).toBe(false);
+  });
+
+  it('fills a sell limit only at or above the limit', () => {
+    expect(limitIsFillable('SELL', 1.10, 1.11)).toBe(true);
+    expect(limitIsFillable('SELL', 1.10, 1.09)).toBe(false);
   });
 });

@@ -63,3 +63,10 @@
   .attention-strip{margin:12px 12px 0;padding:10px 12px}
   .command-backdrop{padding-top:8vh}
 }
+
+/* Axi wordmark in the console chrome. The red mark sits on the sign-in card,
+   the white inverse sits on the dark sidebar, matching the main site's header
+   and footer treatment. */
+.login-logo{display:block;width:78px;height:auto;margin-bottom:26px}
+.side-logo{display:block;width:54px;height:auto;flex:0 0 auto}
+@media(max-width:650px){ .side-brand{padding-bottom:10px} .side-logo{width:46px} }

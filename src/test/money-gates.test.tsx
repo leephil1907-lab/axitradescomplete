@@ -27,8 +27,19 @@ describe('authentication gates on money surfaces', () => {
     cleanup();
   });
 
-  it('blocks the funds area when logged out', () => {
+  // /funds is now the public "Deposits and Withdrawals" page, so it is expected
+  // to render for a visitor. What must still be gated is the funding workspace
+  // itself and anything that shows a balance.
+  it('shows the public funding page but not the funding workspace when logged out', () => {
     window.history.pushState({}, '', '/funds');
+    render(<App />);
+    expect(screen.getByText(/Deposits and Withdrawals/)).toBeTruthy();
+    expect(screen.queryByText('Log in to continue')).toBeNull();
+    cleanup();
+  });
+
+  it('blocks the funding workspace when logged out', () => {
+    window.history.pushState({}, '', '/deposit');
     render(<App />);
     expect(screen.getByText('Log in to continue')).toBeTruthy();
     cleanup();

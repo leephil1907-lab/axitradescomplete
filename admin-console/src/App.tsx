@@ -295,7 +295,7 @@ export default function App() {
   if (!token) return (
     <main className="login-shell">
       <form className="login-card" onSubmit={login}>
-        <div className="brand-mark"><ShieldCheck size={22} /></div>
+        <img src="/axi-logo-red.svg" alt="Axi" width={78} height={42} className="login-logo" />
         <p className="eyebrow">AXI / PRIVATE ACCESS</p>
         <h1>Administrator sign in</h1>
         <p className="muted">This console is separate from the public trading website.</p>
@@ -365,7 +365,7 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="side-brand"><span className="brand-mark small"><ShieldCheck size={18} /></span><div><b>AXI CONTROL</b><small>Independent admin console</small></div></div>
+        <div className="side-brand"><img src="/axi-logo-white.svg" alt="Axi" width={54} height={29} className="side-logo" /><div><b>CONTROL</b><small>Independent admin console</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <nav>{nav.map(([key, label, Icon]) => {
           const count = badgeFor(key);
