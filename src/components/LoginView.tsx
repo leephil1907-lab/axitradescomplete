@@ -129,7 +129,8 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
           <button onClick={() => setView('home')} className="inline-block lg:hidden" aria-label="Axi home">
             <span className="inline-flex items-center bg-[#0C0C0D] rounded-xl px-4 py-3"><AxiLogo variant="white" size="lg" /></span>
           </button>
-          <h1 className="mt-6 text-[1.75rem] font-medium text-[#16161A] tracking-tight">Log in</h1>
+          <h1 className="mt-6 text-[1.75rem] font-semibold text-[#16161A] tracking-tight">Log in to your account.</h1>
+          <p className="mt-2 text-sm leading-6 text-[#77777E]">Access your account, manage your details and continue to your trading workspace.</p>
         </div>
 
         {error && (
@@ -157,7 +158,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
               placeholder="Password *"
               required
               aria-label="Password"
-              className="w-full h-[3.25rem] pl-4 pr-12 text-[1rem] text-[#16161A] placeholder:text-[#8A8A8E] bg-white border border-[#E2E2E2] rounded-lg outline-none focus:border-[#16161A] transition-colors"
+              className="w-full h-[3.25rem] pl-4 pr-12 text-[1rem] text-[#16161A] placeholder:text-[#8A8A8E] bg-white border border-[#E2E2E2] rounded-lg outline-none focus:border-[#E3000F] transition-colors"
             />
             <button
               type="button"
