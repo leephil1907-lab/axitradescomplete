@@ -17,17 +17,13 @@ export async function initPostgres(){const db=getPool();if(!db||initialized)retu
     ADD COLUMN IF NOT EXISTS totp_secret TEXT,
     ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     ADD COLUMN IF NOT EXISTS mfa_recovery_codes TEXT[] NOT NULL DEFAULT '{}';`);
-  // Never seed customer-facing receiving addresses. Disable only legacy system-seeded
-  // rows; administrator-saved payment methods (updated_by != system-seed) are preserved.
+  // Disable only payment methods that were created by the application's legacy
+  // system seeder. Never override administrator-managed payment configuration:
+  // admins own the enable/disable state and can maintain receiving addresses in the console.
+  // In particular, do not match by address: an administrator may intentionally use
+  // an address that also appeared in an older seed list.
   await db.query(
-    "UPDATE axi_payment_methods SET enabled=FALSE,updated_by='system-safety-migration',updated_at=NOW() WHERE method_type='crypto' AND (updated_by='system-seed' OR details->>'address'=ANY($1::text[]))",
-    [[
-      '0x12107F3eB874442301756daFBd3360418ae3C366',
-      'bc1qndch4p2dm8hdv4e4t0zm7jaf7ajasnjum25dhu',
-      'TBcivkHbpBh3fa14pPwYemqtNzg7bDQJZ4',
-      '7ds3cKbJNVXTLcsUea6qj1WsisdqRuqBTYENYi9vsd7F',
-      'rwyQp3eC5j6AumcptZhfmiXAykpeswZKeJ'
-    ]]
+    "UPDATE axi_payment_methods SET enabled=FALSE,updated_by='system-safety-migration',updated_at=NOW() WHERE method_type='crypto' AND updated_by='system-seed'"
   );
   initialized=true;return true;}
 export async function dbUsers(){const db=getPool();if(!db)return null;const {rows}=await db.query('SELECT * FROM axi_users ORDER BY registered_at DESC');return rows;}
