@@ -1656,3 +1656,111 @@ pre,
 @media (max-width: 720px) {
   .reference-country-page form { padding-top: 2.5rem; }
 }
+
+
+/* Auth pages: one coherent Axi-inspired system across entry, login and onboarding. */
+.reference-country-page {
+  background: #fff;
+  color: #131316;
+  font-family: var(--font-sans);
+}
+.reference-country-banner {
+  min-height: 76px;
+  background: #fff;
+  border-bottom: 1px solid #e8e8e8;
+  padding-inline: clamp(1.25rem, 5vw, 4rem);
+}
+.reference-country-page form {
+  width: min(100% - 2rem, 480px);
+  max-width: 480px;
+  margin: clamp(3.5rem, 10vh, 6.5rem) auto 0;
+  padding: 0 0 2.5rem;
+}
+.reference-country-page h1 {
+  color: #131316;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4.5vw, 2.75rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -.045em;
+}
+.reference-country-page form > p:not(.reference-country-risk) {
+  color: #69696f;
+  font-size: .9rem;
+  line-height: 1.6;
+  margin: .85rem 0 2.25rem;
+}
+.reference-country-page form > p button {
+  color: #e3000f;
+  font-weight: 700;
+}
+.reference-country-page form > label:not(.sr-only) {
+  display: block;
+  margin-bottom: .55rem;
+  color: #303036;
+  font-size: .82rem;
+  font-weight: 650;
+  letter-spacing: .01em;
+}
+.reference-country-page .reference-country-continue {
+  width: 100%;
+  min-height: 54px;
+  border: 0;
+  border-radius: 8px;
+  background: #e3000f;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: .96rem;
+  font-weight: 700;
+  transition: background-color .18s ease;
+}
+.reference-country-page .reference-country-continue:hover { background: #b5000b; }
+.reference-country-risk {
+  margin: 1rem 0 0;
+  color: #85858b;
+  font-size: .76rem;
+  text-align: center;
+}
+.account-application {
+  background: #fff !important;
+  color: #131316;
+  font-family: var(--font-sans);
+}
+.account-application > .absolute { display: none; }
+.account-application .max-w-xl {
+  border: 1px solid #e8e8e8 !important;
+  border-radius: 8px !important;
+  background: #fff !important;
+  box-shadow: 0 16px 48px rgba(19,19,22,.06) !important;
+}
+.account-application input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+.account-application select,
+.account-application textarea {
+  border-radius: 8px !important;
+  border-color: #d9d9dd !important;
+  background-color: #fff !important;
+  color: #131316 !important;
+  font-family: var(--font-sans);
+}
+.account-application input:focus,
+.account-application select:focus,
+.account-application textarea:focus {
+  border-color: #e3000f !important;
+  outline-color: #e3000f !important;
+}
+.account-application .auth-primary {
+  border-radius: 8px !important;
+  background: #e3000f !important;
+  color: #fff !important;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.account-application .auth-primary:hover { background: #b5000b !important; }
+@media (max-width: 720px) {
+  .reference-country-page form {
+    width: min(100% - 2rem, 480px);
+    margin-top: 3rem;
+  }
+}
