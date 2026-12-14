@@ -19,7 +19,16 @@ export async function initPostgres(){const db=getPool();if(!db||initialized)retu
     ADD COLUMN IF NOT EXISTS mfa_recovery_codes TEXT[] NOT NULL DEFAULT '{}';`);
   // Never seed customer-facing receiving addresses. Disable only legacy system-seeded
   // rows; administrator-saved payment methods (updated_by != system-seed) are preserved.
-  await db.query("UPDATE axi_payment_methods SET enabled=FALSE,updated_by='system-safety-migration',updated_at=NOW() WHERE method_type='crypto' AND updated_by='system-seed'");
+  await db.query(
+    "UPDATE axi_payment_methods SET enabled=FALSE,updated_by='system-safety-migration',updated_at=NOW() WHERE method_type='crypto' AND (updated_by='system-seed' OR details->>'address'=ANY($1::text[]))",
+    [[
+      '0x12107F3eB874442301756daFBd3360418ae3C366',
+      'bc1qndch4p2dm8hdv4e4t0zm7jaf7ajasnjum25dhu',
+      'TBcivkHbpBh3fa14pPwYemqtNzg7bDQJZ4',
+      '7ds3cKbJNVXTLcsUea6qj1WsisdqRuqBTYENYi9vsd7F',
+      'rwyQp3eC5j6AumcptZhfmiXAykpeswZKeJ'
+    ]]
+  );
   initialized=true;return true;}
 export async function dbUsers(){const db=getPool();if(!db)return null;const {rows}=await db.query('SELECT * FROM axi_users ORDER BY registered_at DESC');return rows;}
 export async function dbFindUser(query:string){const db=getPool();if(!db)return null;if(!String(query||'').trim())return null;const {rows}=await db.query('SELECT * FROM axi_users WHERE id=$1 OR LOWER(email)=LOWER($1) ORDER BY registered_at DESC LIMIT 1',[String(query).trim()]);return rows[0]||null;}
