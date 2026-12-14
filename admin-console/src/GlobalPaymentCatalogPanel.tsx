@@ -259,7 +259,7 @@ export default function GlobalPaymentCatalogPanel({ methods, source, busy, onSav
             className="primary"
             disabled={!dirty || busy || source !== 'postgres'}
             onClick={async () => {
-              const next = { ...methods, paymentCatalog: seed };
+              const next: Row = { ...methods, paymentCatalog: seed };
               // Keep the legacy top-level keys in step so the older screens and
               // /api/payment-methods agree with the global list.
               const bt = seed['bank-transfer'];
