@@ -99,3 +99,45 @@
   background: #fff;
 }
 .detail-form input:focus { outline: none; border-color: #131315; }
+
+/* ── Structured payment settings (PaymentSettingsPanel) ────────────────────
+   Replaces the raw JSON textarea. The panel is a stack of cards, one per
+   destination, so an operator edits a labelled wallet address instead of
+   hand-writing JSON. */
+.payment-settings { display: grid; gap: 14px; }
+.payment-settings .panel { margin-bottom: 0; }
+.crypto-list { display: grid; gap: 10px; }
+.crypto-card { border: 1px solid #262d38; border-radius: 11px; padding: 14px; background: #0e131a; }
+.crypto-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.crypto-card-head b { font-size: 12px; }
+.toggle-row { display: inline-flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 700; color: #b6bdc9; white-space: nowrap; }
+.toggle-row input { accent-color: #d92234; width: 14px; height: 14px; }
+.provider-row { border: 1px solid #262d38; border-radius: 10px; padding: 11px; background: #0e131a; }
+.provider-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.payment-save-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 13px 16px; border: 1px solid #262d38; background: #11161e; border-radius: 13px; position: sticky; bottom: 8px; z-index: 2; }
+.save-state { font-size: 10px; color: #798392; }
+.save-state.dirty { color: #f2c77b; font-weight: 700; }
+.mono-input { font-family: 'DM Mono', monospace; font-size: 11px; }
+.muted-inline { margin: 0; font-size: 10px; color: #7e8998; line-height: 1.5; }
+.row-button.danger { border-color: #5c2a33; color: #ff9da6; }
+.payment-settings .primary { display: inline-flex; align-items: center; gap: 5px; }
+.payment-settings .row-button { display: inline-flex; align-items: center; gap: 5px; }
+.payment-settings .form-field input, .payment-settings .form-field textarea, .payment-settings .form-field select {
+  width: 100%; border: 1px solid #303946; background: #0b1017; color: #eef2f7; border-radius: 9px; padding: 10px 11px; font: inherit; font-size: 11px;
+}
+
+/* Internal. The panel inherits the console dark theme; drop the light-mode
+   token over-ride that made form labels unreadable on dark cards. */
+.payment-settings .form-field { color: #b6bdc9; }
+.detail-form input, .detail-form textarea, .detail-form select {
+  background: #0b1017; border-color: #303946; color: #eef2f7;
+}
+.detail-form input:focus, .detail-form textarea:focus { border-color: #d83a48; }
+
+/* ── Chat attachments (admin console) ─────────────────────────────────── */
+.chat-attachment { display: block; margin: 7px 0; border: 1px solid #2e3542; border-radius: 9px; overflow: hidden; text-decoration: none; color: #dbe2ea; background: #0d1219; max-width: 320px; }
+.chat-attachment-image { display: block; max-width: 100%; max-height: 220px; object-fit: cover; }
+.chat-attachment-file { display: flex; align-items: center; gap: 8px; padding: 10px 11px; font-size: 11px; }
+.chat-attachment-audio { width: 100%; margin-top: 6px; }
+.chat-attachment-pending { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 8px; border: 1px solid #2e3542; border-radius: 9px; background: #0d1219; font-size: 11px; color: #dbe2ea; }
+.chat-attachment-pending button { margin-left: auto; border: 0; background: transparent; color: #ff9da6; font-size: 14px; }

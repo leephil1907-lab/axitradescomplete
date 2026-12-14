@@ -178,17 +178,31 @@ function App() {
   }, []);
 
   /*
-   * "Open Account" is an acquisition CTA. For a signed-in customer it is not
-   * merely redundant, it is confusing -- the footer band, the hero buttons and
-   * the marketing pages all offered it inside a live session, which reads as
-   * "you are not logged in". Guarding it here covers every caller at once
-   * instead of patching a dozen pages: a signed-in user goes to their account
-   * instead of a sign-up wizard.
+   * A signed-in customer has no reason to be on /login. The render guard swaps
+   * the screen, but the address bar and every "Log in" deep link would still say
+   * otherwise, so correct the URL as well.
+   */
+  useEffect(() => {
+    if (!user) return;
+    if (activeTab === 'login') {
+      setActiveTab('dashboard');
+      if (window.location.pathname !== '/dashboard') window.history.replaceState({}, '', '/dashboard');
+    }
+  }, [user, activeTab]);
+
+  /*
+   * "Open Account" is an acquisition CTA and must not exist inside a session.
+   *
+   * The real fix is that every button carrying it is now not rendered for a
+   * signed-in customer (see `signedIn` in the views below). This guard is the
+   * belt-and-braces: anything that still reaches here -- a keyboard shortcut, a
+   * deep link, a component we add later and forget about -- does nothing rather
+   * than opening a sign-up wizard on someone who already has an account.
    */
   const openSignUp = useCallback(() => {
-    if (user) { setView('dashboard'); return; }
+    if (user) return;
     setSignupOpen(true);
-  }, [user, setView]);
+  }, [user]);
 
 
   useEffect(() => {
@@ -231,11 +245,20 @@ function App() {
   // Withdrawals" page. The funding workspace itself lives on 'deposit', which
   // stays gated so a logged-out visitor never sees a balance or a form.
   const PROTECTED_VIEWS = new Set(['dashboard', 'deposit', 'quick_deposit', 'settings', 'profile', 'funding_history']);
+  const SIGNED_OUT_ONLY = new Set(['login']);
 
   const renderView = () => {
     if (unknownPath) return <UnknownRoute path={unknownPath} />;
     if (PROTECTED_VIEWS.has(activeTab) && !user) {
       return <LoginGate view={activeTab} setView={setView} openSignUp={openSignUp} />;
+    }
+    /*
+     * Sign-in and sign-up are for people who are not signed in. Rendering either
+     * for a customer with a live session is the contradiction the brief calls
+     * out, so they land on the trading workspace instead.
+     */
+    if (SIGNED_OUT_ONLY.has(activeTab) && user) {
+      return <DashboardView balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} closedPositions={closedPositions} transactions={transactions} user={user} quotes={quotes} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
     }
     switch (activeTab) {
       case 'markets':
@@ -263,13 +286,13 @@ function App() {
       case 'legal':
         return <LegalView showToast={showToast} />;
       case 'select':
-        return <AxiSelectView setView={setView} openSignUp={openSignUp} showToast={showToast} />;
+        return <AxiSelectView setView={setView} openSignUp={openSignUp} showToast={showToast} signedIn={Boolean(user)} />;
       case 'copy_trading':
         return <CopyTradingView setView={setView} />;
       case 'fees':
         return <FeesView setView={setView} />;
       case 'getting_started':
-        return <GettingStartedView setView={setView} openSignUp={openSignUp} />;
+        return <GettingStartedView setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
       case 'promotions':
         return <PromotionsView setView={setView} showToast={showToast} openSignUp={openSignUp} openQuickDeposit={() => setView('deposit')} />;
       case 'forex_vps':
@@ -302,9 +325,9 @@ function App() {
         return <TradingAssets showToast={showToast} />;
       default:
         if (productView) {
-          return <ProductLanding product={productView as ProductView} quotes={quotes} setView={setView} openSignUp={openSignUp} />;
+          return <ProductLanding product={productView as ProductView} quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
         }
-        return <HomeView quotes={quotes} setView={setView} openSignUp={openSignUp} />;
+        return <HomeView quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
     }
   };
 

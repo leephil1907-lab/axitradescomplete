@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import pg from 'pg';
-import type { Express, Request, Response } from 'express';
+import express, { type Express, type Request, type Response } from 'express';
 import { requireAuth, requireAdmin } from './adminAuth';
 import { sendAxiEmail } from '../emailService';
 
@@ -54,6 +54,30 @@ async function ensureSchema() {
       );
       CREATE INDEX IF NOT EXISTS axi_support_messages_conversation_idx
         ON axi_support_messages(conversation_id, created_at ASC);
+      /*
+       * Attachments for support messages: screenshots, files, audio.
+       *
+       * Stored in Postgres (bytea) with the same signature-sniffing discipline as
+       * KYC uploads, so a renamed executable cannot be served as an image. Rows are
+       * reachable only by their message's owner or an administrator -- the id is a
+       * UUID and the fetch routes check the relationship, never trusting the id
+       * alone.
+       */
+      CREATE TABLE IF NOT EXISTS axi_support_attachments (
+        id UUID PRIMARY KEY,
+        conversation_id UUID NOT NULL REFERENCES axi_support_conversations(id) ON DELETE CASCADE,
+        message_id UUID NOT NULL REFERENCES axi_support_messages(id) ON DELETE CASCADE,
+        uploader_role TEXT NOT NULL CHECK (uploader_role IN ('CUSTOMER','ADMIN')),
+        file_name TEXT NOT NULL DEFAULT 'attachment',
+        content_type TEXT NOT NULL,
+        file_size INTEGER NOT NULL,
+        file_data BYTEA NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS axi_support_attachments_message_idx
+        ON axi_support_attachments(message_id);
+      CREATE INDEX IF NOT EXISTS axi_support_attachments_conversation_idx
+        ON axi_support_attachments(conversation_id);
       CREATE TABLE IF NOT EXISTS axi_admin_email_log (
         id UUID PRIMARY KEY,
         recipient_email TEXT NOT NULL,
@@ -82,6 +106,107 @@ function escapeHtml(value: string) {
 }
 function safeText(value: unknown, max: number) { return String(value || '').trim().slice(0, max); }
 
+/*
+ * Attachment handling.
+ *
+ * Uploads are sniffed by magic bytes rather than trusted by their declared type:
+ * a file named "receipt.png" that is actually an HTML or executable payload must
+ * be rejected, because it will later be served back from our own origin. Serving
+ * always re-derives the content type from the stored value and sets
+ * X-Content-Type-Options: nosniff, so the browser cannot be talked into treating
+ * an image as a document.
+ */
+const ATTACHMENT_LIMIT_BYTES = 5 * 1024 * 1024;
+
+type Sniffed = { contentType: string; kind: 'image' | 'audio' | 'file' } | null;
+
+function sniffAttachment(data: Buffer, declared: string): Sniffed {
+  const d = data;
+  const start = (n: number) => d.subarray(0, n).toString('ascii');
+  if (d.length >= 8 && d.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return { contentType: 'image/png', kind: 'image' };
+  if (d.length >= 3 && d[0] === 0xff && d[1] === 0xd8 && d[2] === 0xff) return { contentType: 'image/jpeg', kind: 'image' };
+  if (d.length >= 12 && start(4) === 'RIFF' && d.subarray(8, 12).toString('ascii') === 'WEBP') return { contentType: 'image/webp', kind: 'image' };
+  if (d.length >= 6 && (start(6) === 'GIF87a' || start(6) === 'GIF89a')) return { contentType: 'image/gif', kind: 'image' };
+  if (d.length >= 5 && start(5) === '%PDF-') return { contentType: 'application/pdf', kind: 'file' };
+  if (d.length >= 12 && start(4) === 'RIFF' && d.subarray(8, 12).toString('ascii') === 'WAVE') return { contentType: 'audio/wav', kind: 'audio' };
+  if (d.length >= 4 && start(4) === 'OggS') return { contentType: 'audio/ogg', kind: 'audio' };
+  if (d.length >= 4 && start(4) === 'fLaC') return { contentType: 'audio/flac', kind: 'audio' };
+  // MP4/M4A and WebM share an ISO-BMFF / EBML container header.
+  if (d.length >= 12 && d.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const brand = d.subarray(8, 12).toString('ascii');
+    if (brand.startsWith('M4A')) return { contentType: 'audio/mp4', kind: 'audio' };
+    return { contentType: 'video/mp4', kind: 'file' };
+  }
+  if (d.length >= 4 && d.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) {
+    return { contentType: declared.startsWith('audio/') ? 'audio/webm' : 'video/webm', kind: declared.startsWith('audio/') ? 'audio' : 'file' };
+  }
+  if (d.length >= 2 && d[0] === 0x49 && d[1] === 0x44 && d.length >= 10 && d.subarray(4, 10).toString('ascii').startsWith('3')) {
+    return { contentType: 'audio/mpeg', kind: 'audio' };
+  }
+  // ZIP-based office formats are served as opaque downloads, never rendered inline.
+  if (d.length >= 4 && d[0] === 0x50 && d[1] === 0x4b) return { contentType: 'application/octet-stream', kind: 'file' };
+  return null;
+}
+
+const ATTACHMENT_KIND_BY_EXT: Record<string, 'image' | 'audio' | 'file'> = {
+  png: 'image', jpg: 'image', jpeg: 'image', webp: 'image', gif: 'image',
+  mp3: 'audio', wav: 'audio', ogg: 'audio', m4a: 'audio', webm: 'audio', flac: 'audio',
+  pdf: 'file', txt: 'file', csv: 'file', zip: 'file', doc: 'file', docx: 'file', xls: 'file', xlsx: 'file',
+};
+
+export function attachmentKind(contentType: string): 'image' | 'audio' | 'file' {
+  if (contentType.startsWith('image/')) return 'image';
+  if (contentType.startsWith('audio/')) return 'audio';
+  return 'file';
+}
+
+function safeFileName(raw: unknown, fallback = 'attachment') {
+  let name = String(raw || fallback).slice(0, 300);
+  try { name = decodeURIComponent(name); } catch { /* keep raw */ }
+  return name.replace(/[\u0000-\u001f\u007f/\\"<>|:*?]/g, '_').slice(0, 180) || fallback;
+}
+
+/** Reads the raw upload body. Returns null when the payload is absent or too big. */
+function readUpload(req: Request): Buffer | null {
+  const body = (req as any).body;
+  if (!Buffer.isBuffer(body)) return null;
+  if (!body.length || body.length > ATTACHMENT_LIMIT_BYTES) return null;
+  return body;
+}
+
+async function attachToList(d: pg.Pool, messages: any[]) {
+  if (!messages.length) return messages;
+  const ids = messages.map((m) => String(m.id));
+  const found = await d.query(
+    'SELECT id,message_id,file_name,content_type,file_size FROM axi_support_attachments WHERE message_id = ANY($1::uuid[]) ORDER BY created_at ASC',
+    [ids]
+  );
+  const byMessage = new Map<string, any[]>();
+  for (const row of found.rows) {
+    const list = byMessage.get(String(row.message_id)) || [];
+    list.push({
+      id: row.id,
+      fileName: row.file_name,
+      contentType: row.content_type,
+      size: Number(row.file_size),
+      kind: attachmentKind(String(row.content_type)),
+    });
+    byMessage.set(String(row.message_id), list);
+  }
+  return messages.map((m) => ({ ...m, attachments: byMessage.get(String(m.id)) || [] }));
+}
+
+function sendAttachment(res: Response, file: any) {
+  const type = String(file.content_type || 'application/octet-stream');
+  const inline = type.startsWith('image/') || type.startsWith('audio/') || type === 'application/pdf';
+  res.setHeader('Content-Type', type);
+  res.setHeader('Content-Length', String(file.file_size));
+  res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${String(file.file_name).replace(/["\\\r\n]/g, '_')}"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.status(200).send(file.file_data);
+}
+
 export function registerSupportControlPlane(app: Express) {
   // Customer chat history is always scoped to the authenticated session.
   app.get('/api/support/conversation', requireAuth, async (req, res) => {
@@ -104,16 +229,26 @@ export function registerSupportControlPlane(app: Express) {
         "UPDATE axi_support_messages SET read_by_user_at=NOW() WHERE conversation_id=$1 AND sender_role='ADMIN' AND read_by_user_at IS NULL",
         [conversation.id]
       );
-      return res.set('Cache-Control', 'no-store').json({ success: true, conversation, messages: messages.rows });
+      const withAttachments = await attachToList(d, messages.rows);
+      return res.set('Cache-Control', 'no-store').json({ success: true, conversation, messages: withAttachments });
     } catch (error) {
       console.error('[AXI support] customer conversation read failed:', error);
       return res.status(503).json({ success: false, error: 'Live support is temporarily unavailable.' });
     }
   });
 
-  app.post('/api/support/messages', requireAuth, async (req, res) => {
-    const body = safeText(req.body?.message, 3000);
-    if (!body) return res.status(400).json({ success: false, error: 'Enter a message before sending.' });
+  app.post('/api/support/messages', requireAuth, express.raw({
+    type: ['image/png','image/jpeg','image/webp','image/gif','application/pdf','audio/mpeg','audio/wav','audio/ogg','audio/mp4','audio/webm','audio/flac','audio/x-m4a','application/zip','application/octet-stream','text/plain','text/csv'],
+    limit: '6mb'
+  }), async (req, res) => {
+    const headerText = (() => {
+      const raw = String(req.headers['x-message'] || '');
+      if (!raw) return '';
+      try { return decodeURIComponent(raw); } catch { return raw; }
+    })();
+    const body = safeText(req.body?.message, 3000) || safeText(headerText, 3000);
+    const upload = readUpload(req);
+    if (!body && !upload) return res.status(400).json({ success: false, error: 'Enter a message before sending.' });
     const me = customer(req);
     if (!me.id || !me.email) return res.status(401).json({ success: false, error: 'Authentication required' });
     try {
@@ -136,10 +271,19 @@ export function registerSupportControlPlane(app: Express) {
             [conversationId, me.id, account.rows[0].email]
           );
         }
+        const messageId = crypto.randomUUID();
         await client.query(
           "INSERT INTO axi_support_messages(id,conversation_id,sender_role,sender_id,sender_email,body) VALUES($1,$2,'CUSTOMER',$3,$4,$5)",
-          [crypto.randomUUID(), conversationId, me.id, account.rows[0].email, body]
+          [messageId, conversationId, me.id, account.rows[0].email, body]
         );
+        if (upload) {
+          const sniffed = sniffAttachment(upload, String(req.headers['content-type'] || ''));
+          if (!sniffed) { await client.query('ROLLBACK'); return res.status(415).json({ success: false, error: 'That file type is not supported. Attach an image, PDF, audio clip or document.' }); }
+          await client.query(
+            "INSERT INTO axi_support_attachments(id,conversation_id,message_id,uploader_role,file_name,content_type,file_size,file_data) VALUES($1,$2,$3,'CUSTOMER',$4,$5,$6,$7)",
+            [crypto.randomUUID(), conversationId, messageId, safeFileName(req.headers['x-file-name']), sniffed.contentType, upload.length, upload]
+          );
+        }
         await client.query(
           'UPDATE axi_support_conversations SET user_email=$2,unread_admin=unread_admin+1,last_message_at=NOW(),updated_at=NOW() WHERE id=$1',
           [conversationId, account.rows[0].email]
@@ -153,6 +297,52 @@ export function registerSupportControlPlane(app: Express) {
     } catch (error) {
       console.error('[AXI support] customer message could not be saved:', error);
       return res.status(503).json({ success: false, error: 'Your message was not saved. Please try again.' });
+    }
+  });
+
+  /*
+   * Attachment bytes, for the conversation's owner or an administrator.
+   *
+   * The id is a UUID, but access is decided by the relationship, not the id: a
+   * customer can only read attachments on their own conversation. Content-Type
+   * comes from what was sniffed at upload time, and nosniff stops the browser
+   * from re-interpreting the bytes.
+   */
+  app.get('/api/support/attachments/:id', requireAuth, async (req: Request, res: Response) => {
+    try {
+      await ensureSchema();
+      const d = db()!;
+      const me = customer(req);
+      const result = await d.query(
+        `SELECT a.file_name, a.content_type, a.file_size, a.file_data
+           FROM axi_support_attachments a
+           JOIN axi_support_conversations c ON c.id = a.conversation_id
+          WHERE a.id=$1 AND c.user_id=$2 LIMIT 1`,
+        [String(req.params.id), me.id]
+      );
+      const file = result.rows[0];
+      if (!file) return res.status(404).json({ success: false, error: 'Attachment not found.' });
+      return sendAttachment(res, file);
+    } catch (error) {
+      console.error('[AXI support] attachment read failed:', error);
+      return res.status(503).json({ success: false, error: 'Attachment retrieval is unavailable.' });
+    }
+  });
+
+  app.get('/api/admin/support/attachments/:id', requireAdmin, async (req: Request, res: Response) => {
+    try {
+      await ensureSchema();
+      const d = db()!;
+      const result = await d.query(
+        'SELECT file_name, content_type, file_size, file_data FROM axi_support_attachments WHERE id=$1 LIMIT 1',
+        [String(req.params.id)]
+      );
+      const file = result.rows[0];
+      if (!file) return res.status(404).json({ success: false, error: 'Attachment not found.' });
+      return sendAttachment(res, file);
+    } catch (error) {
+      console.error('[AXI support] admin attachment read failed:', error);
+      return res.status(503).json({ success: false, error: 'Attachment retrieval is unavailable.' });
     }
   });
 
@@ -193,16 +383,26 @@ export function registerSupportControlPlane(app: Express) {
         'SELECT id,sender_role,sender_email,body,created_at FROM axi_support_messages WHERE conversation_id=$1 ORDER BY created_at ASC LIMIT 500',
         [id]
       );
-      return res.set('Cache-Control', 'no-store').json({ success: true, conversation: conversation.rows[0], messages: messages.rows });
+      const withAttachments = await attachToList(d, messages.rows);
+      return res.set('Cache-Control', 'no-store').json({ success: true, conversation: conversation.rows[0], messages: withAttachments });
     } catch (error) {
       console.error('[AXI support] conversation detail read failed:', error);
       return res.status(503).json({ success: false, error: 'Conversation messages are unavailable.' });
     }
   });
 
-  app.post('/api/admin/support/conversations/:id/reply', requireAdmin, async (req, res) => {
-    const message = safeText(req.body?.message, 3000);
-    if (!message) return res.status(400).json({ success: false, error: 'Reply text is required.' });
+  app.post('/api/admin/support/conversations/:id/reply', requireAdmin, express.raw({
+    type: ['image/png','image/jpeg','image/webp','image/gif','application/pdf','audio/mpeg','audio/wav','audio/ogg','audio/mp4','audio/webm','audio/flac','audio/x-m4a','application/zip','application/octet-stream','text/plain','text/csv'],
+    limit: '6mb'
+  }), async (req, res) => {
+    const headerText = (() => {
+      const raw = String(req.headers['x-message'] || '');
+      if (!raw) return '';
+      try { return decodeURIComponent(raw); } catch { return raw; }
+    })();
+    const message = safeText(req.body?.message, 3000) || safeText(headerText, 3000);
+    const upload = readUpload(req);
+    if (!message && !upload) return res.status(400).json({ success: false, error: 'Reply text is required.' });
     try {
       await ensureSchema();
       const d = db()!;
@@ -211,10 +411,19 @@ export function registerSupportControlPlane(app: Express) {
       const conversation = result.rows[0];
       if (!conversation) return res.status(404).json({ success: false, error: 'Conversation not found.' });
       const actor = admin(req);
+      const adminMessageId = crypto.randomUUID();
       await d.query(
         "INSERT INTO axi_support_messages(id,conversation_id,sender_role,sender_id,sender_email,body) VALUES($1,$2,'ADMIN',$3,$3,$4)",
-        [crypto.randomUUID(), id, actor, message]
+        [adminMessageId, id, actor, message]
       );
+      if (upload) {
+        const sniffed = sniffAttachment(upload, String(req.headers['content-type'] || ''));
+        if (!sniffed) { await d.query('DELETE FROM axi_support_messages WHERE id=$1', [adminMessageId]); return res.status(415).json({ success: false, error: 'That file type is not supported. Attach an image, PDF, audio clip or document.' }); }
+        await d.query(
+          "INSERT INTO axi_support_attachments(id,conversation_id,message_id,uploader_role,file_name,content_type,file_size,file_data) VALUES($1,$2,$3,'ADMIN',$4,$5,$6,$7)",
+          [crypto.randomUUID(), id, adminMessageId, safeFileName(req.headers['x-file-name']), sniffed.contentType, upload.length, upload]
+        );
+      }
       await d.query('UPDATE axi_support_conversations SET last_message_at=NOW(),updated_at=NOW() WHERE id=$1', [id]);
       await d.query(
         "INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'SUPPORT_CHAT_REPLY',$2,$3,$4)",

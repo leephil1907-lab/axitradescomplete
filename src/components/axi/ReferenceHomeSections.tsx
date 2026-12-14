@@ -52,7 +52,7 @@ function Trustpilot() {
   );
 }
 
-export function ReferenceHomeSections({ setView, openSignUp }: { setView: (view: ViewType) => void; openSignUp: () => void }) {
+export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }: { setView: (view: ViewType) => void; openSignUp: () => void; signedIn?: boolean }) {
   const [platform, setPlatform] = useState(0);
   const [product, setProduct] = useState(0);
   const active = platforms[platform];
@@ -76,7 +76,7 @@ export function ReferenceHomeSections({ setView, openSignUp }: { setView: (view:
         <p className="home-kicker" data-reveal="wipe">///Trading products</p>
         <h2 id="products-title" className="home-heading" data-reveal="wipe">CFDs, Crypto Perpetuals and <em>Spot Trading.</em> All in one account.</h2>
         <p className="reference-lede">CFDs and two ways to trade crypto under one roof. Trade perpetual futures or spot markets without switching accounts.</p>
-        <button type="button" className="home-button home-button-primary" onClick={openSignUp}>Open account <ArrowUpRight size={17} aria-hidden="true" /></button>
+        {!signedIn && <button type="button" className="home-button home-button-primary" onClick={openSignUp}>Open account <ArrowUpRight size={17} aria-hidden="true" /></button>}
         <div className="reference-product-grid" data-active={product}>
           {products.map((item, i) => <article key={item.label} data-reveal="scale" data-tilt="4" className={i === product ? 'is-active' : undefined}>
             <button type="button" className="home-kicker" aria-pressed={i === product} onClick={() => setProduct(i)}>///{item.label}</button>
@@ -85,7 +85,7 @@ export function ReferenceHomeSections({ setView, openSignUp }: { setView: (view:
             <a className="reference-link" href={productRoutes[item.view]} onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setView(item.view); }}>{item.button} <ArrowUpRight size={17} aria-hidden="true" /></a>
           </article>)}
         </div>
-        <button type="button" className="home-button home-button-primary mt-8" onClick={openSignUp}>Open account <ArrowUpRight size={17} aria-hidden="true" /></button>
+        {!signedIn && <button type="button" className="home-button home-button-primary mt-8" onClick={openSignUp}>Open account <ArrowUpRight size={17} aria-hidden="true" /></button>}
       </div>
     </section>
 
@@ -111,7 +111,7 @@ export function ReferenceHomeSections({ setView, openSignUp }: { setView: (view:
     <section id="home-perpetuals" tabIndex={-1} className="reference-band reference-perps scroll-mt-24">
       <div className="home-shell">
         <h2 className="home-heading">24/7 trading<br />with no expiry dates</h2>
-        <div className="reference-perps-grid">{perpsCards.map(([name, text, image, button]) => <article key={name}><ReferenceArt asset={image} fallback={perps} /><h3>{name}</h3><p>{text}</p>{button && <button type="button" className="reference-link" onClick={openSignUp}>{button} <ArrowUpRight size={17} aria-hidden="true" /></button>}</article>)}</div>
+        <div className="reference-perps-grid">{perpsCards.map(([name, text, image, button]) => <article key={name}><ReferenceArt asset={image} fallback={perps} /><h3>{name}</h3><p>{text}</p>{button && !signedIn && <button type="button" className="reference-link" onClick={openSignUp}>{button} <ArrowUpRight size={17} aria-hidden="true" /></button>}</article>)}</div>
         <button type="button" className="reference-link mt-6" onClick={() => setView('perpetuals')}>Explore perps <ArrowUpRight size={17} aria-hidden="true" /></button>
       </div>
     </section>

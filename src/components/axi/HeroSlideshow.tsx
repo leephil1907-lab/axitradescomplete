@@ -17,7 +17,7 @@ const slides = [
   { key: 'intro', label: 'Trade your edge', title: 'Trade your edge.', description: 'Discover markets, platforms and tools on AxiTrades.', action: 'open-account', cta: 'Open Account', secondary: 'View all markets', destination: 'markets', image: portrait },
 ];
 
-export default function HeroSlideshow({ onAction }: { onAction: (actionId: string) => void }) {
+export default function HeroSlideshow({ onAction, signedIn = false }: { onAction: (actionId: string) => void; signedIn?: boolean }) {
   const { cmsContent } = useSiteCMS();
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -66,7 +66,8 @@ export default function HeroSlideshow({ onAction }: { onAction: (actionId: strin
             <p className="reference-lede">{customize('heroSubtitle', slide.description || '')}</p>
           </motion.div>}
           {slide.action && <div className="reference-actions">
-            <button type="button" onClick={() => onAction(slide.action)} className="home-button home-button-primary">{customize('ctaText', slide.cta)}</button>
+            {/* An acquisition CTA inside a live session reads as "you are logged out". */}
+            {!signedIn && <button type="button" onClick={() => onAction(slide.action)} className="home-button home-button-primary">{customize('ctaText', slide.cta)}</button>}
             <button type="button" onClick={() => onAction(slide.destination)} className="home-button reference-outline">{slide.secondary}</button>
           </div>}
         </div>

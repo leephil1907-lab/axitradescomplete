@@ -33,23 +33,24 @@ interface HomeViewProps {
   quotes: Record<string, MarketQuote>;
   setView: (view: ViewType) => void;
   openSignUp: () => void;
+  signedIn?: boolean;
 }
 
-export default function HomeView({ quotes, setView, openSignUp }: HomeViewProps) {
+export default function HomeView({ quotes, setView, openSignUp, signedIn = false }: HomeViewProps) {
   const [selectedInsight, setSelectedInsight] = useState<number | null>(null);
   const reducedMotion = useReducedMotion();
   const { cmsContent } = useSiteCMS();
   const navigate = (view: ViewType) => { setView(view); window.scrollTo(0, 0); };
   return (
     <div className="axi-home flex flex-col bg-white">
-      <HeroSlideshow onAction={(action) => {
+      <HeroSlideshow signedIn={signedIn} onAction={(action) => {
         if (action === 'open-account') openSignUp();
         else if (action === 'copy') navigate('platforms');
         else if (action === 'perpetuals') navigate('perpetuals');
         else if (action === 'markets' || action === 'platforms' || action === 'tools') navigate(action);
       }} />
       <MarketRibbon quotes={quotes} onViewMarkets={() => navigate('markets')} />
-      <ReferenceHomeSections setView={navigate} openSignUp={openSignUp} />
+      <ReferenceHomeSections setView={navigate} openSignUp={openSignUp} signedIn={signedIn} />
       <section className="reference-band reference-editorial">
         <div className="home-shell">
           <div className="reference-partnership reference-cut">
@@ -63,7 +64,7 @@ export default function HomeView({ quotes, setView, openSignUp }: HomeViewProps)
           <div className="reference-get-started-copy">
             <p className="home-kicker">///GET STARTED</p>
             <h2 className="home-heading">Get started<br /> with CFD trading.</h2>
-            <button type="button" className="home-button home-button-primary" onClick={openSignUp}>Open account <ArrowRight size={17} /></button>
+            {!signedIn && <button type="button" className="home-button home-button-primary" onClick={openSignUp}>Open account <ArrowRight size={17} /></button>}
             <p>CFDs are complex instruments and come with a high risk of losing money rapidly due to leverage. Please ensure you understand how CFDs work and whether you can afford to take the high risk of losing your money.</p>
           </div>
           <div className="reference-get-started-art">

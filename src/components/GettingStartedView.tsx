@@ -9,9 +9,11 @@ import { UserPlus, ShieldCheck, Wallet, ArrowRight, Mail, IdCard, FileText } fro
 export default function GettingStartedView({
   setView,
   openSignUp,
+  signedIn = false,
 }: {
   setView?: (view: string) => void;
   openSignUp?: () => void;
+  signedIn?: boolean;
 }) {
   const steps = [
     {
@@ -105,20 +107,20 @@ export default function GettingStartedView({
 
         {/* Closing CTAs */}
         <div className="mt-10 flex flex-wrap gap-3">
-          <button
+{!signedIn && <button
             type="button"
             onClick={() => (openSignUp ? openSignUp() : setView?.('login'))}
             className="px-6 py-3.5 rounded-xl bg-[#E3000F] hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider transition cursor-pointer"
           >
             Open an account
-          </button>
-          <button
+          </button>}
+          {!signedIn && <button
             type="button"
             onClick={() => setView?.('login')}
             className="px-6 py-3.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-black uppercase tracking-wider hover:border-slate-400 transition cursor-pointer"
           >
             Log in instead
-          </button>
+          </button>}
           <button
             type="button"
             onClick={() => setView?.('fees')}

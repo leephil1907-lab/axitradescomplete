@@ -95,10 +95,12 @@ describe('sign-up CTAs respect a live session', () => {
     expect(src).toContain("!(signedIn && l.action === 'signup')");
   });
 
-  it('App passes the session state and guards openSignUp centrally', () => {
+  it('App passes the session state and makes openSignUp inert when signed in', () => {
     const src = read('src/App.tsx');
     expect(src).toContain('signedIn={Boolean(user)}');
-    expect(src).toContain("if (user) { setView('dashboard'); return; }");
+    // A signed-in customer gets nothing at all from a sign-up CTA: no wizard, no
+    // redirect. The buttons are not rendered, and this guard is the backstop.
+    expect(src).toContain('if (user) return;');
   });
 });
 

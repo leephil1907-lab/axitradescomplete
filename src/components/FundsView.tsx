@@ -446,13 +446,21 @@ export default function FundsView({
       }
     };
     void load();
-    timer = window.setInterval(() => { void load(); }, 20000);
+    /*
+     * Tight poll on purpose: an operator saving a wallet address or bank account
+     * expects it to appear on the customer's Funds page "immediately". Twenty
+     * seconds was too slow to feel that way, and the response is tiny.
+     */
+    timer = window.setInterval(() => { void load(); }, 7000);
     const onVisible = () => { if (document.visibilityState === 'visible') void load(); };
+    const onFocus = () => { void load(); };
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
     return () => {
       cancelled = true;
       if (timer) window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
     };
   }, []);
 

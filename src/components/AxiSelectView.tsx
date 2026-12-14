@@ -17,10 +17,11 @@ interface LeaderboardTrader {
 interface AxiSelectViewProps {
   setView?: (view: ViewType) => void;
   openSignUp?: () => void;
+  signedIn?: boolean;
   showToast?: (message: string, type?: 'error' | 'success' | 'info') => void;
 }
 
-export default function AxiSelectView({ setView, openSignUp, showToast }: AxiSelectViewProps) {
+export default function AxiSelectView({ setView, openSignUp, showToast, signedIn = false }: AxiSelectViewProps) {
   // Edge Score sub-scores (0-100)
   const [risk, setRisk] = useState(80);
   const [consistency, setConsistency] = useState(85);
@@ -94,7 +95,7 @@ export default function AxiSelectView({ setView, openSignUp, showToast }: AxiSel
   return (
     <div className="site-editorial-page min-h-screen">
       <PageHero label="Trader development" title="Explore Axi Select" description="Learn about the program stages, eligibility and the Edge Score before applying.">
-        <button type="button" className="home-button home-button-primary" onClick={() => openSignUp ? openSignUp() : setView?.('dashboard')}>Get started</button>
+        <button type="button" className="home-button home-button-primary" onClick={() => signedIn ? setView?.('dashboard') : openSignUp ? openSignUp() : setView?.('dashboard')}>{signedIn ? 'Go to dashboard' : 'Get started'}</button>
         <a href="#edge-calculator" className="home-button reference-outline">Calculate my Edge Score</a>
       </PageHero>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 flex flex-col gap-16">
@@ -268,7 +269,7 @@ export default function AxiSelectView({ setView, openSignUp, showToast }: AxiSel
 
                 <button
                   onClick={() => {
-                    if (openSignUp) openSignUp();
+                    if (signedIn) setView?.('dashboard'); else if (openSignUp) openSignUp();
                     else if (setView) setView('dashboard');
                   }}
                   className="w-full bg-[#C8102E] hover:bg-[#A60012] text-white font-bold text-xs uppercase tracking-wider py-3 rounded-lg shadow-md transition cursor-pointer"

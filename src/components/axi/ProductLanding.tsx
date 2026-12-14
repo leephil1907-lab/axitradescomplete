@@ -12,13 +12,13 @@ const content = {
   spot: { label: 'Spot crypto', title: 'Spot it. Buy it. Own it.', description: 'Learn how buying an asset outright differs from trading a leveraged crypto derivative. This page is a read-only market preview.', art: spotArt, source: '', instruments: ['BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD'], cardsTitle: 'Understand spot crypto', cards: [['Asset ownership', 'A settled spot purchase gives the buyer ownership of the asset. It is not a CFD position.'], ['Custody and fees', 'A live spot product needs verified custody and disclosed execution fees. Neither is enabled in this preview.']], faqs: [['Can I buy or sell crypto here?', 'No. Spot execution, custody, deposits and withdrawals are not available in this build.'], ['Are these executable prices?', 'No. Quotes shown here are market references, not offers to trade.']] },
 };
 
-export default function ProductLanding({ product, quotes, setView, openSignUp }: { product: ProductView; quotes: Record<string, MarketQuote>; setView: (view: ViewType) => void; openSignUp: () => void }) {
+export default function ProductLanding({ product, quotes, setView, openSignUp, signedIn = false }: { product: ProductView; quotes: Record<string, MarketQuote>; setView: (view: ViewType) => void; openSignUp: () => void; signedIn?: boolean }) {
   const page = content[product];
   return <div className="product-landing">
     <header className="product-hero"><div className="home-shell product-hero-grid">
       <div><nav aria-label="Breadcrumb" className="product-crumb"><button type="button" onClick={() => setView('home')}>Home</button><ChevronRight size={14} /><span>Trade</span><ChevronRight size={14} /><span aria-current="page">{page.label}</span></nav>
         <p className="home-kicker">/// {page.label}</p><h1>{page.title}</h1><p className="reference-lede">{page.description}</p>
-        {product === 'cfds' ? <button type="button" className="home-button home-button-primary" onClick={openSignUp}>Open account <ArrowUpRight size={17} /></button> : <a href="#product-market-preview" className="home-button home-button-primary">Explore market prices <ArrowUpRight size={17} /></a>}
+        {product === 'cfds' && !signedIn ? <button type="button" className="home-button home-button-primary" onClick={openSignUp}>Open account <ArrowUpRight size={17} /></button> : <a href="#product-market-preview" className="home-button home-button-primary">Explore market prices <ArrowUpRight size={17} /></a>}
       </div>
       <img className="reference-cut" src={page.source ? `https://media.axiglobal.net/media/${page.source}` : page.art} alt="" onError={event => { if (event.currentTarget.getAttribute('src') !== page.art) event.currentTarget.src = page.art; }} />
     </div></header>

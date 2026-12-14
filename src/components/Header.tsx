@@ -93,6 +93,15 @@ const NAV_ITEMS: NavItem[] = [
     ]},
 ];
 
+/**
+ * "Log in" belongs in the nav only while signed out. Leaving it in the signed-in
+ * menu was a visible contradiction: the customer is looking at their account and
+ * the site still offers to let them log in.
+ */
+function visibleChildren(item: NavItem, signedIn: boolean) {
+  return signedIn ? item.children.filter(child => child.view !== 'login') : item.children;
+}
+
 export default function Header({ currentView, setView, openSignUp, user, sessionChecked = true, openCommand, logout, isDarkMode, toggleDarkMode }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -187,7 +196,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                   </div>
                   <div className="site-nav-panel-grid">
                     <div className="site-nav-panel-links">
-                      {item.children.map(child => (
+                      {visibleChildren(item, Boolean(user)).map(child => (
                         <button
                           key={`${child.view}-${child.label}`}
                           type="button"
@@ -369,11 +378,11 @@ export default function Header({ currentView, setView, openSignUp, user, session
                 </button>
                 <div className="flex items-center justify-between px-2 mb-1">
                   <span className="mobile-menu-kicker">///{NAV_ITEMS[mobileGroup].kicker}</span>
-                  <span className="mobile-menu-count" aria-hidden="true">{String(NAV_ITEMS[mobileGroup].children.length).padStart(2, '0')}</span>
+                  <span className="mobile-menu-count" aria-hidden="true">{String(visibleChildren(NAV_ITEMS[mobileGroup], Boolean(user)).length).padStart(2, '0')}</span>
                 </div>
                 <h2 className="px-2 text-[1.6rem] font-bold text-white tracking-tight mb-3">{NAV_ITEMS[mobileGroup].label}</h2>
                 <div className="space-y-1">
-                  {NAV_ITEMS[mobileGroup].children.map((child, childIdx) => (
+                  {visibleChildren(NAV_ITEMS[mobileGroup], Boolean(user)).map((child, childIdx) => (
                     <button
                       key={`${child.view}-${child.label}`}
                       onClick={() => { setView(child.view); setMobileOpen(false); }}

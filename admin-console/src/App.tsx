@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import PaymentSettingsPanel from './PaymentSettingsPanel';
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronRight,
   CircleAlert, ClipboardList, CreditCard, LayoutDashboard, LockKeyhole,
-  LogOut, RefreshCw, Search, ShieldCheck, Users, Wallet, XCircle, FileCheck, MessageCircle, Mail, Send, TrendingUp, KeyRound
+  LogOut, RefreshCw, Search, ShieldCheck, Users, Wallet, XCircle, FileCheck, MessageCircle, Mail, Send, TrendingUp, KeyRound, Paperclip, Download, Mic
 } from 'lucide-react';
 
 const API = String(import.meta.env.VITE_ADMIN_API_BASE_URL || '').replace(/\/$/, '');
@@ -24,6 +25,28 @@ async function api(path: string, token: string, init: RequestInit = {}) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
+  return body;
+}
+
+/**
+ * Uploads a file with the administrator's token.
+ *
+ * Attachments are sent as the raw body so the server sniffs the real file type
+ * instead of trusting the name. The optional message rides in a header.
+ */
+async function apiUpload(path: string, token: string, file: File, message = '') {
+  const response = await fetch(API + path, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': file.type || 'application/octet-stream',
+      'X-File-Name': encodeURIComponent(file.name),
+      'X-Message': encodeURIComponent(message),
+    },
+    body: file,
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || `Upload failed (${response.status})`);
   return body;
 }
 
@@ -76,8 +99,6 @@ export default function App() {
   const [sessionDraft, setSessionDraft] = useState('ACTIVE');
   const [notesDraft, setNotesDraft] = useState('');
   const [methods, setMethods] = useState<Row | null>(null);
-  const [methodsDraft, setMethodsDraft] = useState('');
-  const [methodsDraftDirty, setMethodsDraftDirty] = useState(false);
   const [methodSource, setMethodSource] = useState('unavailable');
   const [selectedUser, setSelectedUser] = useState<Row | null>(null);
   const [adjustment, setAdjustment] = useState({ amount: '', reason: '' });
@@ -115,10 +136,10 @@ export default function App() {
     ]);
     setUsers(u); setFunding(f); setWithdrawals(w); setActivity(a); setKyc(k); setConversations(chats); setEmailHistory(emails); setTrades(tr);
     setDetailRequests(dr);
-    if (p.success) { setMethods(p.methods || {}); if (!quiet || !methodsDraftDirty) setMethodsDraft(JSON.stringify(p.methods || {}, null, 2)); setMethodSource(p.source || 'api'); }
+    if (p.success) { setMethods(p.methods || {}); setMethodSource(p.source || 'api'); }
     else { setMethods(null); setMethodSource('unavailable'); }
     if (!quiet) setLoading(false);
-  }, [token, methodsDraftDirty]);
+  }, [token]);
 
   useEffect(() => {
     if (!token) return;
@@ -183,6 +204,9 @@ export default function App() {
     } catch (error: any) { setNotice(error.message || 'Customer account details are unavailable.'); }
   };
 
+  const [chatFile, setChatFile] = useState<File | null>(null);
+  const chatFileRef = useRef<HTMLInputElement>(null);
+
   const openConversation = async (row: Row) => {
     setSelectedConversation(row);
     setChatMessages([]);
@@ -196,13 +220,17 @@ export default function App() {
   };
 
   const sendChatReply = async () => {
-    if (!selectedConversation || !chatReply.trim()) return;
+    if (!selectedConversation || (!chatReply.trim() && !chatFile)) return;
     setBusyAction('chat-reply');
     try {
-      await api(`/api/admin/support/conversations/${encodeURIComponent(selectedConversation.id)}/reply`, token, {
-        method: 'POST', body: JSON.stringify({ message: chatReply.trim() })
-      });
+      const path = `/api/admin/support/conversations/${encodeURIComponent(selectedConversation.id)}/reply`;
+      if (chatFile) {
+        await apiUpload(path, token, chatFile, chatReply.trim());
+      } else {
+        await api(path, token, { method: 'POST', body: JSON.stringify({ message: chatReply.trim() }) });
+      }
       setChatReply('');
+      setChatFile(null);
       await openConversation(selectedConversation);
       setNotice('Reply saved to the customer conversation.');
     } catch (error: any) {
@@ -210,16 +238,14 @@ export default function App() {
     } finally { setBusyAction(''); }
   };
 
-  const savePaymentSettings = async () => {
-    let parsed: Row;
-    try { parsed = JSON.parse(methodsDraft); }
-    catch { setNotice('Payment settings are not valid JSON. No changes were saved.'); return; }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { setNotice('Payment settings must be a JSON object.'); return; }
+  /** Persists the structured payment form. The Funds page polls this same config. */
+  const savePaymentSettings = async (updated: Row) => {
+    if (!updated || typeof updated !== 'object' || Array.isArray(updated)) { setNotice('Payment settings are invalid.'); return; }
     setBusyAction('payment-settings');
     try {
-      await api('/api/admin/payment-methods', token, { method: 'POST', body: JSON.stringify({ methods: parsed }) });
-      setMethodsDraftDirty(false);
-      setNotice('Payment and platform settings were saved to PostgreSQL.');
+      await api('/api/admin/payment-methods', token, { method: 'POST', body: JSON.stringify({ methods: updated }) });
+      setMethods(updated);
+      setNotice('Payment settings saved. The Funds page picks the change up within a few seconds.');
       await load(token, false);
     } catch (error: any) { setNotice(error.message || 'Payment settings could not be saved.'); }
     finally { setBusyAction(''); }
@@ -533,9 +559,31 @@ export default function App() {
               {selectedConversation && <button className="text-button" onClick={()=>void action('chat-status',`/api/admin/support/conversations/${encodeURIComponent(selectedConversation.id)}/status`,{status:selectedConversation.status==='OPEN'?'CLOSED':'OPEN'},`${selectedConversation.status==='OPEN'?'Close':'Reopen'} this support conversation?`)}>{selectedConversation.status==='OPEN'?'Close chat':'Reopen chat'}</button>}
             </div>
             {selectedConversation ? <>
-              <div className="chat-message-list">{chatMessages.map(m=><div key={m.id} className={m.sender_role==='ADMIN'?'chat-message-wrap admin':'chat-message-wrap customer'}><div className={m.sender_role==='ADMIN'?'chat-bubble admin':'chat-bubble customer'}><b >{m.sender_role==='ADMIN'?'AXI Support':m.sender_email || 'Customer'}</b><p >{m.body}</p><small>{date(m.created_at)}</small></div></div>)}
+              <div className="chat-message-list">{chatMessages.map(m=><div key={m.id} className={m.sender_role==='ADMIN'?'chat-message-wrap admin':'chat-message-wrap customer'}><div className={m.sender_role==='ADMIN'?'chat-bubble admin':'chat-bubble customer'}><b >{m.sender_role==='ADMIN'?'AXI Support':m.sender_email || 'Customer'}</b>{m.body ? <p >{m.body}</p> : null}
+                  {(Array.isArray(m.attachments) ? m.attachments : []).map((att: any) => {
+                    /* Admin attachments live behind the admin endpoint, which needs the bearer token. */
+                    const url = `/api/admin/support/attachments/${att.id}`;
+                    return (
+                      <a key={att.id} href={url} target="_blank" rel="noopener noreferrer" className="chat-attachment">
+                        {att.kind === 'image' ? <img src={url} alt={att.fileName} className="chat-attachment-image" loading="lazy" />
+                          : att.kind === 'audio' ? <span className="chat-attachment-file"><Mic size={13}/> {att.fileName}<audio src={url} controls preload="none" className="chat-attachment-audio" /></span>
+                          : <span className="chat-attachment-file"><Download size={13}/> {att.fileName} · {(att.size/1024).toFixed(0)} KB</span>}
+                      </a>
+                    );
+                  })}
+                  <small>{date(m.created_at)}</small></div></div>)}
                 {chatMessages.length===0 && <p className="empty-inline">No messages in this conversation.</p>}</div>
-              <div className="border-t pt-3"><textarea rows={3} value={chatReply} onChange={e=>setChatReply(e.target.value)} placeholder="Write a reply to this customer…" className="form-textarea"/><button className="primary" disabled={!chatReply.trim()||busyAction==='chat-reply'||selectedConversation.status!=='OPEN'} onClick={()=>void sendChatReply()}><Send size={14}/> Send reply</button></div>
+              <div className="border-t pt-3">
+                {chatFile && (
+                  <div className="chat-attachment-pending"><Paperclip size={13}/> <span>{chatFile.name}</span><button type="button" onClick={()=>setChatFile(null)}>×</button></div>
+                )}
+                <textarea rows={3} value={chatReply} onChange={e=>setChatReply(e.target.value)} placeholder="Write a reply to this customer…" className="form-textarea"/>
+                <input ref={chatFileRef} type="file" accept="image/*,audio/*,.pdf,.txt,.csv,.zip,.doc,.docx,.xls,.xlsx" className="hidden" style={{display:'none'}} onChange={(e)=>{const f=e.target.files?.[0]||null;if(f&&f.size>5*1024*1024){setNotice('Attachments must be 5 MB or smaller.');e.target.value='';return;}setChatFile(f);}}/>
+                <div className="inline-actions">
+                  <button type="button" className="row-button" onClick={()=>chatFileRef.current?.click()}><Paperclip size={14}/> Attach screenshot, file or audio</button>
+                  <button className="primary" disabled={(!chatReply.trim()&&!chatFile)||busyAction==='chat-reply'||selectedConversation.status!=='OPEN'} onClick={()=>void sendChatReply()}><Send size={14}/> Send reply</button>
+                </div>
+              </div>
             </>:<div className="empty-panel">Select a customer conversation to read and reply.</div>}
             </article>
           </div>
@@ -574,7 +622,9 @@ export default function App() {
         {active === 'payments' && <section className="content">
           <div className="page-intro"><div><h2>Payment and platform settings</h2><p>Manage deposit destinations, crypto networks, payment availability, KYC requirements and payment maintenance mode.</p></div><span className={methodSource==='postgres'?'source-good':'source-warn'}>{methodSource}</span></div>
           {methodSource!=='postgres' && <div className="error-box compact">PostgreSQL settings are unavailable. Editing is disabled to prevent unsaved or fallback configuration.</div>}
-          {methods ? <article className="panel"><div className="panel-head"><div><h3>Live payment configuration</h3><p>Changes are saved to PostgreSQL and audited by the server.</p></div></div><textarea className="form-textarea" rows={24} spellCheck={false} value={methodsDraft} onChange={e=>{setMethodsDraft(e.target.value);setMethodsDraftDirty(true);}}/><div className="inline-actions"><button className="primary" disabled={methodSource!=='postgres'||busyAction==='payment-settings'} onClick={()=>void savePaymentSettings()}>{busyAction==='payment-settings'?'Saving…':'Save payment settings'}</button><button className="row-button" onClick={()=>{setMethodsDraft(JSON.stringify(methods,null,2));setMethodsDraftDirty(false);}}>Discard edits</button></div></article> : <div className="empty-panel">Payment configuration is unavailable from the backend.</div>}
+          {methods
+            ? <PaymentSettingsPanel methods={methods} source={methodSource} busy={busyAction==='payment-settings'} onSave={savePaymentSettings} />
+            : <div className="empty-panel">Payment configuration is unavailable from the backend.</div>}
         </section>}
 
         <footer className="footer-note"><LockKeyhole size={14}/> Privileged operations are validated by the AXI backend. Every balance or account-control change requires a separate administrator action.</footer>

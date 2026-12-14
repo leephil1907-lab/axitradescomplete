@@ -1,12 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MessageCircle, Send, X, Minimize2, RefreshCw, ShieldCheck, LogIn } from 'lucide-react';
+import { MessageCircle, Send, X, Minimize2, RefreshCw, ShieldCheck, LogIn, Paperclip, Download, FileText, Mic } from 'lucide-react';
 import { ViewType } from '../types';
+
+type Attachment = {
+  id: string;
+  fileName: string;
+  contentType: string;
+  size: number;
+  kind: 'image' | 'audio' | 'file';
+};
 
 type Message = {
   id: string;
   sender_role: 'CUSTOMER' | 'ADMIN';
   body: string;
   created_at: string;
+  attachments?: Attachment[];
 };
 
 interface FloatingLiveSupportWidgetProps {
@@ -29,6 +38,9 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [unread, setUnread] = useState(0);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [attaching, setAttaching] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const lastSeenRef = useRef('');
 
@@ -84,19 +96,39 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
     }
   }, [messages, isOpen, isMinimized]);
 
+  /** Send a message, with an optional attached screenshot, file or audio clip. */
   const sendMessage = async (event: React.FormEvent) => {
     event.preventDefault();
     const text = message.trim();
-    if (!text || sending) return;
+    if ((!text && !pendingFile) || sending) return;
     setSending(true);
     setError('');
     try {
-      const response = await fetch('/api/support/messages', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text })
-      });
+      let response: Response;
+      if (pendingFile) {
+        /*
+         * Attachments go up as the raw body so the server can sniff the real file
+         * type rather than trusting a filename. The text rides in a header because
+         * the body is the file itself.
+         */
+        response = await fetch('/api/support/messages', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': pendingFile.type || 'application/octet-stream',
+            'X-File-Name': encodeURIComponent(pendingFile.name),
+            'X-Message': encodeURIComponent(text.slice(0, 3000)),
+          },
+          body: pendingFile,
+        });
+      } else {
+        response = await fetch('/api/support/messages', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text })
+        });
+      }
       const data = await response.json().catch(() => ({}));
       if (response.status === 401) {
         setAuthenticated(false);
@@ -104,6 +136,7 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
       }
       if (!response.ok || data.success !== true) throw new Error(data.error || 'Your message was not saved.');
       setMessage('');
+      setPendingFile(null);
       await refresh(true);
     } catch (err: any) {
       setError(err?.message || 'Your message was not sent.');
@@ -161,7 +194,35 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
             ) : messages.map((item) => (
               <div key={item.id} className={item.sender_role === 'CUSTOMER' ? 'flex justify-end' : 'flex justify-start'}>
                 <div className={item.sender_role === 'CUSTOMER' ? 'max-w-[84%] rounded-2xl rounded-br-sm bg-[#E3000F] px-3 py-2.5 text-sm text-white' : 'max-w-[84%] rounded-2xl rounded-bl-sm border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-slate-100'}>
-                  <p className="whitespace-pre-wrap break-words">{item.body}</p>
+                  {item.body && <p className="whitespace-pre-wrap break-words">{item.body}</p>}
+                  {(item.attachments || []).map((att) => (
+                    <a
+                      key={att.id}
+                      href={`/api/support/attachments/${att.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download={att.kind === 'file' ? att.fileName : undefined}
+                      className="mt-1.5 block overflow-hidden rounded-lg border border-white/20 bg-black/20"
+                    >
+                      {att.kind === 'image' ? (
+                        <img src={`/api/support/attachments/${att.id}`} alt={att.fileName} className="max-h-52 w-full object-cover" loading="lazy" />
+                      ) : att.kind === 'audio' ? (
+                        <span className="flex flex-col gap-1 px-2.5 py-2">
+                          <span className="flex items-center gap-2">
+                            <Mic size={14} />
+                            <span className="truncate text-[11px]">{att.fileName}</span>
+                          </span>
+                          <audio src={`/api/support/attachments/${att.id}`} controls className="w-full" preload="none" />
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-2 px-2.5 py-2">
+                          <FileText size={14} />
+                          <span className="truncate text-[11px]">{att.fileName}</span>
+                          <Download size={13} className="ml-auto shrink-0" />
+                        </span>
+                      )}
+                    </a>
+                  ))}
                   <p className="mt-1 text-right text-[9px] opacity-65">{item.sender_role === 'ADMIN' ? 'Axi Support' : 'You'} · {timeLabel(item.created_at)}</p>
                 </div>
               </div>
@@ -172,18 +233,54 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
 
           {error && <div className="border-t border-rose-900/60 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">{error}</div>}
           {authenticated !== false && (
-            <form onSubmit={sendMessage} className="flex items-end gap-2 border-t border-slate-800 bg-slate-900 p-3">
-              <textarea
-                value={message}
-                onChange={e => setMessage(e.target.value)}
-                rows={2}
-                maxLength={3000}
-                placeholder="Write a message to Axi Support…"
-                className="max-h-28 min-h-11 flex-1 resize-y rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none placeholder:text-slate-500 focus:border-[#E3000F]"
-              />
-              <button type="submit" disabled={sending || !message.trim()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E3000F] text-white disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message">
-                <Send size={17}/>
-              </button>
+            <form onSubmit={sendMessage} className="flex flex-col gap-2 border-t border-slate-800 bg-slate-900 p-3">
+              {pendingFile && (
+                <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs">
+                  <Paperclip size={13} className="shrink-0" />
+                  <span className="truncate">{pendingFile.name}</span>
+                  <span className="ml-auto shrink-0 text-[10px] text-slate-400">{(pendingFile.size / 1024 / 1024).toFixed(1)} MB</span>
+                  <button type="button" onClick={() => setPendingFile(null)} className="rounded p-1 text-slate-400 hover:text-white" aria-label="Remove attachment"><X size={13}/></button>
+                </div>
+              )}
+              <div className="flex items-end gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,audio/*,.pdf,.txt,.csv,.zip,.doc,.docx,.xls,.xlsx"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    if (file && file.size > 5 * 1024 * 1024) {
+                      setError('Attachments must be 5 MB or smaller.');
+                      e.target.value = '';
+                      return;
+                    }
+                    setError('');
+                    setPendingFile(file);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={attaching}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-40"
+                  aria-label="Attach a screenshot, file or audio clip"
+                  title="Attach a screenshot, file or audio clip"
+                >
+                  <Paperclip size={17}/>
+                </button>
+                <textarea
+                  value={message}
+                  onChange={e => setMessage(e.target.value)}
+                  rows={2}
+                  maxLength={3000}
+                  placeholder="Write a message to Axi Support…"
+                  className="max-h-28 min-h-11 flex-1 resize-y rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none placeholder:text-slate-500 focus:border-[#E3000F]"
+                />
+                <button type="submit" disabled={sending || (!message.trim() && !pendingFile)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E3000F] text-white disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message">
+                  <Send size={17}/>
+                </button>
+              </div>
             </form>
           )}
         </section>
