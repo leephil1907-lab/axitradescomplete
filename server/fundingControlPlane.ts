@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from 'express';
 import { sendAxiBrandedEmail } from '../emailService';
-import { requireAdmin } from './adminAuth';
+import { requireAdmin, requireAuth } from './adminAuth';
+import crypto from 'node:crypto';
 import pg from 'pg';
 
 const { Pool } = pg;
@@ -19,6 +20,7 @@ async function ensureSchema() {
     const d = db();
     if (!d) return;
     await d.query(`
+      ALTER TABLE axi_funding_records ADD COLUMN IF NOT EXISTS proof_details JSONB NOT NULL DEFAULT '{}'::jsonb;
       CREATE INDEX IF NOT EXISTS axi_funding_pending_idx ON axi_funding_records(status, created_at ASC);
       CREATE INDEX IF NOT EXISTS axi_audit_target_idx ON axi_audit_logs(target_user_id, created_at DESC);
     `);
@@ -40,6 +42,7 @@ function mapDeposit(row: any, user?: any) {
     stripeRef: row.external_reference || undefined,
     receivedAt: row.created_at,
     creditedByAdmin: row.status === 'Credited',
+    proofDetails: row.proof_details || {},
     user: user ? { id: user.id, email: user.email, name: user.name, balance: Number(user.balance || 0) } : undefined
   };
 }
@@ -51,6 +54,32 @@ export async function initFundingControlPlane() {
 }
 
 export function registerFundingControlPlane(app: Express) {
+  // Customer-submitted bank/crypto transfer declarations enter the admin queue only.
+  // This endpoint never changes the customer's balance; only the atomic admin credit route does.
+  app.post('/api/funding/request', requireAuth, async (req: any, res) => {
+    const d = db();
+    if (!d) return res.status(503).json({ success: false, error: 'Funding records are unavailable. No request was submitted.' });
+    const user = req.user || {};
+    if (user.allow_deposits === false || String(user.risk_status || '').toUpperCase() === 'RESTRICTED') return res.status(403).json({ success: false, error: 'Deposits are not enabled for this account.' });
+    const amount = Number(req.body?.amount);
+    const method = String(req.body?.method || '').trim().slice(0, 100);
+    const currency = String(req.body?.currency || 'USD').toUpperCase().slice(0, 8);
+    if (!Number.isFinite(amount) || amount < 1 || amount > 100000000 || !method) return res.status(400).json({ success: false, error: 'Enter a valid deposit amount and payment method.' });
+    const id = 'DEP-' + crypto.randomUUID().toUpperCase();
+    const externalReference = String(req.body?.externalReference || '').trim().slice(0, 200) || null;
+    const proofDetails = req.body?.proofDetails && typeof req.body.proofDetails === 'object' ? req.body.proofDetails : {};
+    try {
+      const inserted = await d.query(
+        "INSERT INTO axi_funding_records(id,user_id,user_email,amount,currency,method,status,external_reference,proof_details) VALUES($1,$2,$3,$4,$5,$6,'Awaiting Admin Verification',$7,$8::jsonb) RETURNING id,status,created_at",
+        [id, String(user.uid || ''), String(user.email || '').trim().toLowerCase(), amount, currency, method, externalReference, JSON.stringify(proofDetails)]
+      );
+      if (!inserted.rows[0]) return res.status(503).json({ success: false, error: 'Funding request was not saved.' });
+      return res.status(201).json({ success: true, funding: { id, status: inserted.rows[0].status, receivedAt: inserted.rows[0].created_at }, message: 'Deposit declaration submitted for manual administrator verification. Your balance has not changed.' });
+    } catch (error) {
+      console.error('[Axi funding] customer deposit request failed:', error);
+      return res.status(503).json({ success: false, error: 'Deposit request could not be saved. Your balance has not changed.' });
+    }
+  });
   app.get('/api/admin/funding/pending', requireAdmin, async (_req, res) => {
     try {
       await ensureSchema();
