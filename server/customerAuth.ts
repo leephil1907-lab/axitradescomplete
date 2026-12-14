@@ -454,6 +454,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     const verifier = cookieValue(req,STATE_COOKIE+'_verifier');
     const code = String(req.query.code || '');
     if (req.query.error || !clientId || !clientSecret || !code || !state || !expected || !verifier || !safeEqual(Buffer.from(state),Buffer.from(expected))) return fail(req.query.error ? 'google_cancelled' : 'google_state');
+    let oauthStage = 'token_exchange';
     try {
       const tokenResponse = await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,code,grant_type:'authorization_code',redirect_uri:redirectUri,code_verifier:verifier})});
       let tokenData: {access_token?:string; error?:string; error_description?:string} = {};
@@ -484,6 +485,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
         }));
         return fail('google_exchange');
       }
+      oauthStage = 'profile_lookup';
       const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:`Bearer ${tokenData.access_token}`}});
       if (!profileResponse.ok) return fail('google_profile');
       const profile = await profileResponse.json() as {sub?:string,email?:string,email_verified?:boolean,given_name?:string,family_name?:string,name?:string};
@@ -545,7 +547,14 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       clearCookie(res,STATE_COOKIE); clearCookie(res,STATE_COOKIE+'_verifier');
       return res.redirect(302,'/dashboard');
     } catch(error) {
-      console.error('[Axi auth] Google OAuth error:',error);
+      const err = error as NodeJS.ErrnoException;
+      const safeCode = /^[A-Z0-9_]{1,40}$/i.test(String(err?.code || '')) ? String(err.code) : 'unspecified';
+      console.error('[google-oauth] request_failed', JSON.stringify({
+        stage: oauthStage,
+        errorName: err?.name || 'Error',
+        errorCode: safeCode,
+        requestId: String(req.headers['x-request-id'] || req.headers['x-render-request-id'] || '').slice(0, 100) || null,
+      }));
       return fail('google_signin_failed');
     }
   });
