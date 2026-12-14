@@ -91,11 +91,11 @@ function ghostButton(label: string, path: string): string {
 }
 
 function logo(): string {
-  return `<span style="font-family:Arial,Helvetica,sans-serif;font-size:26px;font-weight:900;letter-spacing:-1.5px;color:${INK}">axi<span style="color:${RED}">.</span></span>`;
+  return `<img src="${escapeHtml(absolute('/axi-email-logo-red.svg'))}" width="76" height="41" alt="Axi" style="display:block;width:76px;height:auto;border:0;outline:none;text-decoration:none" />`;
 }
 
 function logoInverse(): string {
-  return `<span style="font-family:Arial,Helvetica,sans-serif;font-size:24px;font-weight:900;letter-spacing:-1.5px;color:#ffffff">axi</span>`;
+  return `<img src="${escapeHtml(absolute('/axi-email-logo-white.svg'))}" width="76" height="41" alt="Axi" style="display:block;width:76px;height:auto;border:0;outline:none;text-decoration:none" />`;
 }
 
 /** Red ▸ marker, drawn as a rotated square so it survives image blocking. */
