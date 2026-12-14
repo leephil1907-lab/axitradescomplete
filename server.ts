@@ -3204,48 +3204,35 @@ app.post('/api/email/send', async (req, res) => {
       : `Axi Trades Transaction #${txId || 'TX-849201'} - ${status || 'Notification'}`
   );
 
-  const emailHtml = buildAxiEmailHtml({
-    recipientName,
-    recipientEmail,
-    type,
-    subject: emailSubject,
-    code,
-    txId,
-    txType,
-    amount,
-    status,
-    method,
-    reason,
-    accountNo,
-    platform,
-    refCode,
-    customBody
+  const safeName = String(recipientName || 'Client').replace(/[<>]/g, '').trim() || 'Client';
+  const plainBody = String(customBody || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const rows: Array<[string, string]> = [];
+  if (txId) rows.push(['Transaction ID', String(txId)]);
+  if (txType) rows.push(['Transaction type', String(txType)]);
+  if (amount !== undefined && amount !== null && String(amount).trim()) rows.push(['Amount', String(amount)]);
+  if (status) rows.push(['Status', String(status)]);
+  if (method) rows.push(['Method', String(method)]);
+  if (refCode) rows.push(['Reference', String(refCode)]);
+
+  // Admin-authored messages use the same Axi logo, layout, sender and delivery
+  // pipeline as automated account emails. Resend is primary; configured SMTP
+  // remains the fallback inside sendAxiBrandedEmail.
+  await sendAxiBrandedEmail(recipientStr, emailSubject, {
+    event: 'admin_notification',
+    eyebrow: 'Account notice',
+    title: emailSubject,
+    preheader: emailSubject,
+    intro: `Hello ${safeName},`,
+    body: plainBody || 'Please review the account update below.',
+    rows,
+    cta: { label: 'Review your account', path: '/profile' },
+    note: 'This message was sent by the AxiTrades client support team. If you were not expecting it, contact support.'
   });
 
-  let smtpDelivered = false;
-  let smtpError = null;
-
-  // Send via Google SMTP if configured
-  try {
-    const transporter = createSmtpTransporter();
-    
-    if (smtpRuntimeConfig.user && smtpRuntimeConfig.pass) {
-      const info = await transporter.sendMail({
-        from: `"${smtpRuntimeConfig.fromName}" <${smtpRuntimeConfig.fromEmail}>`,
-        to: recipientEmail,
-        subject: emailSubject,
-        html: emailHtml
-      });
-
-      smtpDelivered = true;
-      console.log(`[EMAIL DISPATCH SUCCESS] Real Google SMTP email sent to ${recipientEmail} (ID: ${info.messageId})`);
-    }
-  } catch (err: any) {
-    smtpError = err.message;
-    console.warn('[EMAIL DISPATCH WARN] Google SMTP delivery notice:', err.message);
-  }
-
-  // Telegram alert broadcast for admin live audit
+  // Keep the existing admin audit notification, but report provider acceptance.
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
   if (botToken && chatId) {
@@ -3254,21 +3241,20 @@ app.post('/api/email/send', async (req, res) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
-        text: `<b>[AXI EMAIL DISPATCH ALERT]</b>\n\n📩 <b>To</b>: ${recipientName || 'Client'} &lt;${recipientEmail}&gt;\n<b>Subject</b>: ${emailSubject}\n<b>Type</b>: ${type || 'Transaction'}\n<b>Code/ID</b>: ${code || txId || 'N/A'}\n<b>SMTP Delivery</b>: ${smtpDelivered ? '✅ Direct Inbox Sent' : 'Pending Credentials'}\n\n<i>Sent via Axi Server Engine at ${new Date().toUTCString()}</i>`,
+        text: `<b>[AXI EMAIL DISPATCH]</b>\\n\\n📩 <b>To</b>: ${safeName} &lt;${recipientStr}&gt;\\n<b>Subject</b>: ${emailSubject}\\n<b>Type</b>: ${type || 'Custom'}\\n<b>Delivery</b>: Accepted by Axi branded email service\\n\\n<i>Sent via Axi Server Engine at ${new Date().toUTCString()}</i>`,
         parse_mode: 'HTML'
       })
-    }).catch(e => console.error(e));
+    }).catch(e => console.error('[Axi email] Telegram audit notification failed:', e));
   }
 
-  return res.json({ 
-    success: true, 
-    dispatchedTo: recipientEmail, 
-    smtpDelivered,
-    smtpError,
-    method: smtpDelivered ? 'Google SMTP (smtp.gmail.com)' : 'Axi Secure Mail Engine', 
-    timestamp: new Date().toISOString() 
-  });
-});
+  return res.json({
+    success: true,
+    dispatchedTo: recipientStr,
+    smtpDelivered: true,
+    smtpError: null,
+    method: 'Axi Branded Mail',
+    timestamp: new Date().toISOString()
+  });});
 
 // Live Financial News RSS & API Aggregator Endpoint (Finnhub / Alpha Vantage / Live Market Feed)
 app.get('/api/news', async (req, res) => {
