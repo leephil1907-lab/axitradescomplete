@@ -45,6 +45,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
    */
   const [mfaCode, setMfaCode] = useState('');
   const [mfaNeeded, setMfaNeeded] = useState(false);
+  const [googleFailed, setGoogleFailed] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -64,6 +65,10 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
     };
     if (code) {
       setError(messages[code] || 'Sign-in could not be completed. Please try again.');
+      // Enable the retry affordance so the user is not left staring at a dead
+      // form: the state cookie is cleared on failure, so a second attempt is the
+      // correct next step and needs no manual cleanup.
+      setGoogleFailed(true);
       window.history.replaceState({}, '', window.location.pathname);
     }
   }, []);
@@ -288,8 +293,14 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
             className="relative w-full h-[3.25rem] rounded-md border border-[#DCDCE0] bg-white text-[0.95rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"
           >
             <span className="absolute left-4 top-1/2 -translate-y-1/2"><GoogleGlyph /></span>
-            Log In with Google
+            {googleFailed ? 'Try Google again' : 'Log In with Google'}
           </button>
+          {googleFailed && (
+            <p className="text-center text-[0.75rem] leading-5 text-[#8A8A8E]">
+              A second attempt usually clears this. If it keeps failing, use email and password and
+              contact support so we can check the sign-in setup.
+            </p>
+          )}
           <button
             onClick={() => showToast('Apple sign-in is not available yet.', 'info')}
             className="relative w-full h-[3.25rem] rounded-md border border-[#DCDCE0] bg-white text-[0.95rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"

@@ -32,11 +32,26 @@ function cookieValue(req: Request, name: string) {
 }
 function setCookie(res: Response, name: string, value: string, maxAge: number, httpOnly = true) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; SameSite=Lax${httpOnly ? '; HttpOnly' : ''}${secure}`);
+  /*
+   * The OAuth handshake cookies must survive the trip out to accounts.google.com
+   * and back. SameSite=Lax is supposed to allow that for a top-level GET, but it
+   * is dropped by mobile browsers and intermediary proxies in practice, which
+   * surfaces as "the session expired" even though the user only took a few
+   * seconds. None is safe here because the value is a random single-use nonce
+   * that is compared with safeEqual, so the cookie itself is the CSRF token and
+   * nothing is authenticated by it being sent early.
+   */
+  // sameSite=None is only honoured alongside Secure, so fall back to Lax when
+  // running over plain HTTP locally rather than emitting a cookie browsers drop.
+  const sameSite = secure ? 'None' : 'Lax';
+  res.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; SameSite=${sameSite}${httpOnly ? '; HttpOnly' : ''}${secure}`);
 }
 function clearCookie(res: Response, name: string) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.append('Set-Cookie', `${name}=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly${secure}`);
+  // Must match the attributes used when setting it, or some browsers keep the
+  // stale cookie around and the next attempt fails at the same place.
+  const sameSite = secure ? 'None' : 'Lax';
+  res.append('Set-Cookie', `${name}=; Path=/; Max-Age=0; SameSite=${sameSite}; HttpOnly${secure}`);
 }
 function rateLimit(key: string, limit: number, windowMs: number) {
   const now = Date.now();
@@ -447,13 +462,22 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
   app.get(['/api/auth/google/callback', '/api/auth/google/callback/'], async (req, res) => {
     const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
     const redirectUri = googleRedirectUri(base);
-    const fail = (code: string) => { clearCookie(res,STATE_COOKIE); clearCookie(res,STATE_COOKIE+'_verifier'); return res.redirect(302,`${base}/login?error=${encodeURIComponent(code)}`); };
+    const fail = (code: string, detail = '') => {
+      clearCookie(res,STATE_COOKIE); clearCookie(res,STATE_COOKIE+'_verifier');
+      if (detail) console.error('[google-oauth] callback_rejected', JSON.stringify({ code, detail: detail.slice(0, 200), redirectUri }));
+      return res.redirect(302,`${base}/login?error=${encodeURIComponent(code)}`);
+    };
     const clientId = process.env.GOOGLE_CLIENT_ID, clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     const state = String(req.query.state || '');
     const expected = cookieValue(req,STATE_COOKIE);
     const verifier = cookieValue(req,STATE_COOKIE+'_verifier');
     const code = String(req.query.code || '');
-    if (req.query.error || !clientId || !clientSecret || !code || !state || !expected || !verifier || !safeEqual(Buffer.from(state),Buffer.from(expected))) return fail(req.query.error ? 'google_cancelled' : 'google_state');
+    if (req.query.error) return fail('google_cancelled');
+    if (!clientId || !clientSecret) return fail('google_unavailable', 'credentials missing at callback');
+    if (!code) return fail('google_exchange', 'no authorization code returned');
+    if (!state || !expected) return fail('google_state', `state cookie absent (state=${Boolean(state)}, cookie=${Boolean(expected)}, cookies=${String(req.headers.cookie || '') ? 'present' : 'none'})`);
+    if (!verifier) return fail('google_state', 'pkce verifier cookie absent');
+    if (!safeEqual(Buffer.from(state), Buffer.from(expected))) return fail('google_state', 'state mismatch');
     let oauthStage = 'token_exchange';
     try {
       const tokenResponse = await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,code,grant_type:'authorization_code',redirect_uri:redirectUri,code_verifier:verifier})});
