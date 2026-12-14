@@ -545,7 +545,7 @@ export default function AccountsView({
   React.useEffect(() => {
     if (signUpStep === 1) {
       if (signupCountry) setFormData(previous => ({ ...previous, country: signupCountry }));
-      setWizardStep(1);
+      setWizardStep(2); // Start with residence country, before collecting credentials.
       setSignUpStep(0); // Reset master trigger so it can fire again
     }
   }, [signUpStep, setSignUpStep, signupCountry]);
@@ -949,7 +949,7 @@ export default function AccountsView({
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    onClick={() => setWizardStep(1)}
+                    onClick={() => setWizardStep(2)}
                     className="w-full auth-primary font-black text-xs sm:text-sm py-4 rounded-xl shadow-md uppercase tracking-wider cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                   >
                     Start Onboarding Application <ArrowRight className="w-4 h-4 stroke-[3]" />
