@@ -76,20 +76,25 @@ export default function AdminDashboardView({ setView, showToast, transactions = 
     if (!emailRecipient.trim()) { showToast('Please enter a recipient email', 'error'); return; }
     setSendingEmail(true);
     try {
-      const res = await fetch('/api/email/send', {
+      /*
+       * Use the admin branded-email endpoint rather than the transactional
+       * /api/email/send. That endpoint takes the message itself, renders it in
+       * the Axi template, and writes axi_admin_email_log + an audit entry — so
+       * there is a record of what was sent to whom and by which admin.
+       */
+      const res = await fetch('/api/admin/send-email', {
         method: 'POST',
         credentials: 'include',
         headers: await adminAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          to: emailRecipient,
-          template: emailTemplate.id,
-          variables: {},
+          email: emailRecipient,
           subject: emailSubject,
-          body: emailBody,
+          title: emailSubject,
+          message: emailBody,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to send');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || data.message || 'Failed to send');
       const log = { id: data.id || Date.now().toString(), to: emailRecipient, subject: emailSubject, template: emailTemplate.name, sentAt: new Date().toISOString(), status: 'Sent' };
       setEmailLog(prev => [log, ...prev]);
       showToast(`Email sent to ${emailRecipient}`, 'success');

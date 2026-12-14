@@ -245,41 +245,42 @@ export default function DepositPage({
 
   const renderMethodStep = () => (
     <div className="space-y-4">
-      <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Select Payment Method</h2>
-      <p className="text-sm text-slate-500 font-medium">Choose how you'd like to fund your account.</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <h2 className="text-[1.35rem] font-medium text-[#16161A] tracking-tight">Select payment method</h2>
+      <p className="text-[0.9rem] text-[#3D3D42] leading-[1.5]">Choose how you&rsquo;d like to fund your account.</p>
+      {/*
+        Styled to the same Axi reference language as the country step of signup:
+        paper ground, white cards, hairline borders, violet for the active
+        choice rather than a heavy red border. Each option is a single row with
+        a chevron so the list reads like the reference's pickers.
+      */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {paymentMethods.map(m => (
           <button
             key={m.id}
             disabled={!m.available}
             onClick={() => { setSelectedMethod(m); goNext(); }}
-            className={`p-5 rounded-2xl border-2 text-left transition-all duration-200 ${
+            className={`group flex w-full items-center gap-3 rounded-[0.25rem] border p-4 text-left transition-colors ${
               !m.available
-                ? 'opacity-50 cursor-not-allowed border-slate-200 bg-slate-50'
+                ? 'cursor-not-allowed border-[#E7E4DC] bg-[#F5F2EC]/60 opacity-60'
                 : selectedMethod?.id === m.id
-                ? 'border-[#E3000F] bg-red-50/50 shadow-lg shadow-red-500/10'
-                : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-md'
+                ? 'border-[#635DFF] bg-white'
+                : 'border-[#DCDCE0] bg-white hover:border-[#9A9AA0]'
             }`}
           >
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-600">
-                {m.icon}
-              </div>
-              <div>
-                <p className="font-bold text-slate-900 text-sm">{m.name}</p>
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{m.processingTime}</p>
-              </div>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.25rem] bg-[#F5F2EC] text-[#16161A]">
+              {m.icon}
             </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-500">Min: {formatCurrency(m.minDeposit)}</span>
-              <span className="text-slate-500">Fee: {m.fee}</span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[0.95rem] font-medium text-[#16161A]">{m.name}</p>
+              <p className="mt-0.5 text-[0.75rem] text-[#8A8A8E]">{m.processingTime} &middot; min {formatCurrency(m.minDeposit)} &middot; fee {m.fee}</p>
             </div>
+            <ChevronRight className="h-4 w-4 shrink-0 text-[#9A9AA0]" aria-hidden="true" />
           </button>
         ))}
       </div>
       <button
         onClick={goBack}
-        className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-slate-700 transition-colors mt-4"
+        className="mt-4 flex items-center gap-2 text-[0.9rem] font-medium text-[#635DFF] hover:underline underline-offset-4"
       >
         <ChevronLeft className="w-4 h-4" /> Back
       </button>

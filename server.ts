@@ -2858,23 +2858,45 @@ app.post('/api/email/test', requireAdmin, async (req, res) => {
 
 // Official Transactional Email Dispatch Endpoint
 app.post('/api/email/send', async (req, res) => {
-  const { 
-    recipientEmail, 
-    recipientName, 
-    type, 
-    subject, 
-    code, 
-    txId, 
-    txType, 
-    amount, 
+  const {
+    recipientEmail: bodyRecipientEmail,
+    recipientName,
+    type,
+    subject,
+    code,
+    txId,
+    txType,
+    amount,
     status, 
     method, 
     reason, 
     accountNo, 
     platform,
     refCode,
-    customBody 
-  } = req.body || {};
+    customBody: bodyCustomBody,
+  } = (() => {
+    const raw = req.body || {};
+    return {
+      ...raw,
+      // Accept the admin dashboard's names as fallbacks.
+      recipientEmail: raw.recipientEmail ?? raw.to ?? '',
+      recipientName: raw.recipientName ?? raw.toName ?? '',
+      type: raw.type ?? raw.templateId ?? 'Custom',
+      customBody: raw.customBody ?? raw.body ?? '',
+    };
+  })();
+
+  /*
+   * Field-name tolerance.
+   *
+   * The admin dashboard has always posted { to, subject, body, template }; this
+   * handler only ever read { recipientEmail, subject, customBody, type }. Every
+   * branded email sent from the admin screen therefore failed with "A valid
+   * recipient email is required". Accept both spellings rather than churning a
+   * published contract and a working caller in opposite directions.
+   */
+  const recipientEmail = bodyRecipientEmail.trim();
+  const customBody = bodyCustomBody;
 
   // ---- anti-abuse guard ----
   const typeStr = String(type || '').toLowerCase();
@@ -2884,9 +2906,21 @@ app.post('/api/email/send', async (req, res) => {
   }
   const bearerToken = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   const adminSession = bearerToken ? verifyAdminSession(bearerToken) : null;
-  // Bulk/broadcast mail is admin-only so the endpoint can never be used as a public relay.
-  if (typeStr === 'broadcast' && !adminSession) {
-    return res.status(403).json({ success: false, message: 'Broadcast email requires administrator access' });
+
+  /*
+   * Only the transactional templates the app itself raises may go out without
+   * an admin session. Everything else — broadcasts, custom bodies, and the
+   * 'Custom' type the admin dashboard posts — must be authenticated, otherwise
+   * this endpoint is an open relay that will send branded mail from our domain
+   * to any address a stranger supplies.
+   */
+  const ADMIN_ONLY_TYPES = new Set(['broadcast', 'custom', 'admin', 'manual']);
+  const ADMIN_ONLY_KEYS = new Set(['customBody', 'body', 'template', 'templateId']);
+  const looksAdminAuthored =
+    ADMIN_ONLY_TYPES.has(typeStr) ||
+    (req.body && Object.keys(req.body).some(key => ADMIN_ONLY_KEYS.has(key)));
+  if ((typeStr === 'broadcast' || looksAdminAuthored) && !adminSession) {
+    return res.status(403).json({ success: false, message: 'This email requires administrator access' });
   }
   if (hitRateLimit(`email-ip:${clientIp(req)}`, 40, 60000)) {
     return res.status(429).json({ success: false, message: 'Too many email requests from this network. Please try again later.' });
