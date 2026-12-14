@@ -36,16 +36,16 @@ export default function CountrySelect({ value, onChange, className = '', placeho
     setPortalTarget((triggerRef.current?.closest('dialog') as HTMLElement) ?? document.body);
     const r = triggerRef.current?.getBoundingClientRect();
     if (r) {
-      const spaceBelow = window.innerHeight - r.bottom - 16;
-      const spaceAbove = r.top - 16;
+      const spaceBelow = Math.max(0, window.innerHeight - r.bottom - 16);
+      const spaceAbove = Math.max(0, r.top - 16);
       const openUp = spaceBelow < 240 && spaceAbove > spaceBelow;
-      const maxHeight = Math.max(200, Math.min(360, openUp ? spaceAbove : spaceBelow));
-      setPopupPos({
-        top: openUp ? Math.max(8, r.top - 8 - maxHeight) : r.bottom + 8,
-        left: r.left,
-        width: r.width,
-        maxHeight,
-      });
+      const available = openUp ? spaceAbove : spaceBelow;
+      const maxHeight = Math.max(120, Math.min(360, available - 8));
+      const top = openUp
+        ? Math.max(8, r.top - maxHeight - 8)
+        : Math.min(window.innerHeight - maxHeight - 8, r.bottom + 8);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - r.width - 8));
+      setPopupPos({ top, left, width: Math.min(r.width, window.innerWidth - 16), maxHeight });
     }
     setIsOpen(true);
   };
