@@ -193,6 +193,9 @@ export function postgresOperationalRoutes(app: Express) {
     const body = asRecord(req.body);
     const identity = recordUser(req, body);
     if (!identity.userId) return res.status(401).json({ success: false, error: 'Authenticated user is required' });
+    if (String(body.type || '').trim().toLowerCase() === 'deposit') {
+      return res.status(409).json({ success: false, error: 'Deposit records must use the funding verification workflow. No balance was changed.' });
+    }
     const id = String(body.id || `TX-${Date.now()}-${Math.random().toString(36).slice(2,8)}`);
     try {
       await db.query(`INSERT INTO axi_operational_records(id,record_type,user_id,user_email,status,amount,currency,payload) VALUES($1,'transaction',$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO NOTHING`, [id, identity.userId, identity.userEmail, String(body.status || 'Pending'), Number.isFinite(Number(body.amount)) ? Number(body.amount) : null, String(body.currency || 'USD'), JSON.stringify({ ...body, id, userId: identity.userId, userEmail: identity.userEmail })]);
