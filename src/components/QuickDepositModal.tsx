@@ -336,7 +336,7 @@ export default function QuickDepositModal({
   const handleStripeCardSuccess = async (txResult: any) => {
     const numAmount = Number(txResult.amount || amount) || 0;
     const paymentIntentId = String(txResult.id || '');
-    const piStatus = String(txResult.status || 'succeeded');
+    const piStatus = String(txResult.status || '');
     setIsProcessing(true);
     let refCode = String(txResult.refCode || '');
     try {
