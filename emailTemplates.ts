@@ -7,7 +7,8 @@
  * styles because email clients strip stylesheets and ignore modern layout.
  *
  * The wordmark is rendered as text and requires no external image asset.
- * CTA links are generated only from the deployment's configured APP_URL.
+ * CTA links are generated from APP_URL, falling back to https://axitrades.com so a
+ * missing variable can never strip an actionable link out of a security email.
  */
 
 export type EmailEvent =
@@ -59,21 +60,25 @@ export function escapeHtml(value: string): string {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char] as string));
 }
 
-function baseUrl(): string | null {
+/**
+ * Deployments always have a canonical origin: render.yaml sets APP_URL, and the
+ * auth routes already fall back to https://axitrades.com. Mirror that fallback
+ * here so a missing APP_URL degrades to the production domain instead of
+ * silently removing the verification or reset link from the email.
+ */
+function baseUrl(): string {
   const configured = (process.env.APP_URL || "").trim().replace(/\/+$/, "");
-  return configured.length > 0 ? configured : null;
+  return configured.length > 0 ? configured : "https://axitrades.com";
 }
 
-function absolute(path: string): string | null {
+function absolute(path: string): string {
   const base = baseUrl();
-  if (!base) return null;
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
 /** Red square arrow chip — the same control used across the public site. */
 function ctaButton(label: string, path: string): string {
   const href = absolute(path);
-  if (!href) return "";
   return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:30px 0 6px"><tr>
 <td style="background:${RED};border-radius:4px">
 <a href="${escapeHtml(href)}" style="display:inline-block;padding:15px 26px;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:#ffffff;text-decoration:none">${escapeHtml(label)}</a>
@@ -82,7 +87,6 @@ function ctaButton(label: string, path: string): string {
 
 function ghostButton(label: string, path: string): string {
   const href = absolute(path);
-  if (!href) return "";
   return `<a href="${escapeHtml(href)}" style="display:inline-block;margin:0 0 4px;padding:13px 22px;border:1px solid #c4c8cc;border-radius:4px;font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:${INK};text-decoration:none">${escapeHtml(label)}</a>`;
 }
 
