@@ -65,13 +65,13 @@ describe('Axi homepage (reference-matched)', () => {
     expect(tab!.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('opens the signup dialog from the header CTA', () => {
+  it('routes the Open Account CTA to the standalone country-first signup page', async () => {
     render(<App />);
     const ctaButtons = screen.getAllByRole('button', { name: /Open account/i });
     fireEvent.click(ctaButtons[0]);
-    const dialog = document.querySelector('dialog.reference-signup');
-    expect(dialog).toBeTruthy();
-    expect((dialog as HTMLDialogElement).open).toBe(true);
-    expect(text(dialog)).toContain('Create your account in minutes');
+    await waitFor(() => expect(window.location.pathname).toBe('/signup'));
+    expect(screen.getByRole('heading', { name: 'Create your account in minutes.' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Country of residence' })).toBeTruthy();
+    expect(document.querySelector('dialog.reference-signup')).toBeNull();
   });
 });
