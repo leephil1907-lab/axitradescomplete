@@ -82,7 +82,7 @@ export default function HomeView({ quotes, setView, openSignUp, signedIn = false
         <div className="home-shell">
           <p className="home-kicker">///AXI BLOG</p><h2 className="home-heading">Insights to <em>sharpen your edge</em></h2>
           <div className="reference-blog-rail" aria-label="Featured insights" tabIndex={0}>
-          {insights.map(([title, image], i) => <button type="button" className="reference-cut" key={title} aria-pressed={selectedInsight === i} onClick={() => setSelectedInsight(i)}><img src={`https://media.axiglobal.net/media/${image}`} alt="" loading="lazy" onError={event => { event.currentTarget.hidden = true; }} /><span>{title}</span></button>)}
+          {insights.map(([title, image], i) => <button type="button" className="reference-cut" key={title} aria-pressed={selectedInsight === i} onClick={() => setSelectedInsight(i)}><span>{title}</span><img src={`https://media.axiglobal.net/media/${image}`} alt="" loading="lazy" onError={event => { event.currentTarget.hidden = true; }} /></button>)}
           </div>
           {selectedInsight !== null && <motion.article key={selectedInsight} className="home-insight-note" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} aria-live="polite"><h3>{insights[selectedInsight][0]}</h3><p>{insights[selectedInsight][2]}</p><p className="reference-blog-by">by{insights[selectedInsight][3]}</p></motion.article>}
           <button type="button" className="reference-link mt-5" onClick={() => navigate('blog')}>Explore the blog <ArrowRight size={17} aria-hidden="true" /></button>

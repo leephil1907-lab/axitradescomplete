@@ -1,6 +1,6 @@
 import { productRoutes } from '../../config/publicRoutes';
 import { useState } from 'react';
-import { ArrowUpRight, Smartphone, ChartCandlestick, ChartNoAxesCombined, Copy } from 'lucide-react';
+import { ArrowUpRight, ArrowRight, Smartphone, ChartCandlestick, ChartNoAxesCombined, Copy } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import app from '../../assets/axi-reference/platform-app.webp';
 import watchlist from '../../assets/axi-reference/watchlist.webp';
@@ -38,16 +38,17 @@ function ReferenceArt({ asset, fallback, alt = '' }: { asset?: string; fallback:
 }
 
 function Trustpilot() {
+  /* The reference renders this as one borderless inline row: the rating word,
+     the green stars, the review count and the Trustpilot wordmark. */
   return (
     <a className="reference-trustpilot" href="https://www.trustpilot.com/review/axi.com?utm_medium=trustbox&utm_source=MicroCombo" target="_blank" rel="noopener noreferrer">
+      <strong className="reference-trustpilot-word">Great</strong>
       <span className="reference-trustpilot-stars" aria-hidden="true">
         {[0, 1, 2, 3].map(i => <i key={i}>★</i>)}
         <i style={{ background: 'linear-gradient(90deg, #00B67A 10%, #E3E3E3 10%)' }}>★</i>
       </span>
-      <span className="reference-trustpilot-copy">
-        <strong>Great</strong>
-        <span><b>4.1</b> out of 5 star rating on Trustpilot · <b>8,540</b> reviews</span>
-      </span>
+      <span className="reference-trustpilot-copy"><b>4.1</b> out of 5 · <b>8,540</b> reviews on</span>
+      <span className="reference-trustpilot-brand"><i aria-hidden="true">★</i> Trustpilot</span>
     </a>
   );
 }
@@ -78,11 +79,16 @@ export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }:
         <p className="reference-lede">CFDs and two ways to trade crypto under one roof. Trade perpetual futures or spot markets without switching accounts.</p>
         {!signedIn && <button type="button" className="home-button home-button-primary" onClick={openSignUp}>Open account <ArrowUpRight size={17} aria-hidden="true" /></button>}
         <div className="reference-product-grid" data-active={product}>
-          {products.map((item, i) => <article key={item.label} data-reveal="scale" data-tilt="4" className={i === product ? 'is-active' : undefined}>
-            <button type="button" className="home-kicker" aria-pressed={i === product} onClick={() => setProduct(i)}>///{item.label}</button>
-            <h3>{item.title}</h3><p>{item.body}</p>
+          {products.map((item, i) => <article key={item.label} data-reveal="scale" data-tilt="4" data-tone={['rose', 'slate', 'taupe'][i]} className={i === product ? 'is-active' : undefined}>
+            {/* The art is a full-bleed backdrop; the copy sits on top of it in
+                white, as on the reference's tinted photographic tiles. */}
             <ReferenceArt asset={item.art} fallback={item.fallback} />
-            <a className="reference-link" href={productRoutes[item.view]} onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setView(item.view); }}>{item.button} <ArrowUpRight size={17} aria-hidden="true" /></a>
+            <div className="reference-product-body">
+              <button type="button" className="home-kicker" aria-pressed={i === product} onClick={() => setProduct(i)}>///{item.label}</button>
+              <h3>{item.title}</h3>
+              <p>{item.body}</p>
+            </div>
+            <a className="reference-product-cta" href={productRoutes[item.view]} onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setView(item.view); }}><span>{item.button}</span><ArrowUpRight size={17} aria-hidden="true" /></a>
           </article>)}
         </div>
         {!signedIn && <button type="button" className="home-button home-button-primary mt-8" onClick={openSignUp}>Open account <ArrowUpRight size={17} aria-hidden="true" /></button>}
@@ -128,7 +134,23 @@ export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }:
           ['Open live account', 'Free to join with no registration or membership fees. Deposit from $500 to get started.'],
           ['Build your Edge Score', 'Your personalised Edge Score measures skill, consistency, risk management and experience as you trade.'],
           ['Get funded', "Progress from Seed to Pro M across six stages and trade up to $1,000,000 of Axi's capital.*"],
-        ].map(([title, text], i) => <article className="reference-cut" key={title}><h3>{title}</h3><p>{text}</p>{i < 2 && <ReferenceArt asset={i === 0 ? 'Frame_2147204759_67ebe9d7e9.webp' : 'Frame_2147204760_ab5d7b0d65.webp'} fallback={i === 0 ? app : watchlist} />}{i === 2 && <button type="button" className="home-button home-button-primary" onClick={() => setView('select')}>Join Axi Select <ArrowUpRight size={17} /></button>}</article>)}</div>
+        ].map(([title, text], i) => <article className="reference-cut" key={title}>
+          <h3>{title}</h3><p>{text}</p>
+          {i < 2 && <ReferenceArt asset={i === 0 ? 'Frame_2147204759_67ebe9d7e9.webp' : 'Frame_2147204760_ab5d7b0d65.webp'} fallback={i === 0 ? app : watchlist} />}
+          {/* The reference's "Get funded" card carries a stat strip above the
+              CTA (80% profit share, 40K+ active traders, $0 entry fee) and a
+              full-width arrow-ended button. */}
+          {i === 2 && <>
+            <ul className="reference-select-chips">
+              <li>80% profit share</li>
+              <li>40K+ active traders</li>
+              <li>$0 entry fee</li>
+            </ul>
+            <button type="button" className="reference-select-cta" onClick={() => setView('select')}>
+              <span>Join Axi Select</span><ArrowRight size={17} aria-hidden="true" />
+            </button>
+          </>}
+        </article>)}</div>
       </div>
       <div className="home-shell">
         <div className="reference-select-stats">

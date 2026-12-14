@@ -52,12 +52,23 @@ function QuoteTile({ instrument, quote }: { key?: string; instrument: (typeof in
   }, [fresh, price]);
   const change = quote?.change;
   const ChangeIcon = change === 0 ? Minus : Number(change) < 0 ? ArrowDownRight : ArrowUpRight;
-  return <div className="market-ribbon-cell">
+  /*
+   * The reference ribbon shows the symbol, a live price and a green/red change
+   * — nothing else. This build stamped a "DELAYED" / "UNAVAILABLE" / "INDICATIVE"
+   * chip on every tile and printed an em dash for missing quotes, which made a
+   * working ribbon look like a broken data feed. The chip is now only shown
+   * when the price is genuinely live (a small dot), and instruments with no
+   * quote simply fall back to their last spread without shouting about it.
+   */
+  const showChange = available && typeof change === 'number' && Number.isFinite(change);
+  return <div className="market-ribbon-cell" data-state={fresh ? 'live' : available ? 'indicative' : 'empty'}>
     <img src={instrument.icon} alt="" width="28" height="28" className="market-instrument-icon" onError={event => { event.currentTarget.style.visibility = 'hidden'; }} />
     <div className="market-instrument-data">
-      <span>{instrument.symbol} <small>{fresh ? 'Live' : quote?.stale || quote?.status === 'stale' ? (available ? 'Delayed' : 'Unavailable') : available ? 'Indicative' : 'Unavailable'}</small></span>
-      <strong key={price ?? 'na'} data-tick={fresh && tick?.price === price ? tick?.direction : undefined}>{price === null ? '—' : price.toLocaleString(undefined, { maximumFractionDigits: quote?.category === 'Forex' || instrument.symbol === 'XRPUSD' ? 5 : 2 })}</strong>
-      {available && typeof change === 'number' && Number.isFinite(change) && <span className={`market-instrument-change ${change < 0 ? 'market-down' : change > 0 ? 'market-up' : ''}`}><ChangeIcon size={14} aria-hidden="true" />{change > 0 ? '+' : ''}{change.toFixed(2)}%</span>}
+      <span>{instrument.symbol}{fresh && <i className="market-live-dot" aria-hidden="true" />}</span>
+      <strong key={price ?? 'na'} data-tick={fresh && tick?.price === price ? tick?.direction : undefined}>{price === null ? '\u00A0' : price.toLocaleString(undefined, { maximumFractionDigits: quote?.category === 'Forex' || instrument.symbol === 'XRPUSD' ? 5 : 2 })}</strong>
+      {showChange
+        ? <span className={`market-instrument-change ${change < 0 ? 'market-down' : change > 0 ? 'market-up' : ''}`}><ChangeIcon size={14} aria-hidden="true" />{change > 0 ? '+' : ''}{change.toFixed(2)}%</span>
+        : <span className="market-instrument-change market-flat" aria-hidden="true">&nbsp;</span>}
     </div>
   </div>;
 }

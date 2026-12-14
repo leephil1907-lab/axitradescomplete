@@ -171,7 +171,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                   aria-expanded={openMenu === i}
                   aria-haspopup="true"
                   aria-controls={openMenu === i ? `nav-panel-${i}` : undefined}
-                  className={`nav-trigger px-3 py-2 rounded-full text-[0.9rem] font-semibold transition-colors inline-flex items-center gap-1 ${currentView === item.view ? 'text-white bg-white/10' : 'text-white/70 hover:text-white hover:bg-white/5'}`}
+                  className={`nav-trigger px-3 py-2 text-[0.9rem] font-medium transition-colors inline-flex items-center gap-1 ${currentView === item.view ? 'text-white' : 'text-white/80 hover:text-white'}`}
                 >
                   {item.label}
                   <ChevronDown size={13} aria-hidden="true" className={`transition-transform duration-200 ${openMenu === i ? 'rotate-180' : ''}`} />
@@ -318,10 +318,12 @@ export default function Header({ currentView, setView, openSignUp, user, session
               </div>
             ) : (
               <>
-                <button onClick={() => setView('login')} className="hidden whitespace-nowrap px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 sm:inline-flex">
+                {/* Reference treatment: "Log in" is a white ghost button with dark
+                    text beside the red "Open Account" pill, not bare white text. */}
+                <button onClick={() => setView('login')} className="hidden whitespace-nowrap rounded-md border border-white/70 bg-white px-4 py-2 text-sm font-semibold text-[#131316] transition-colors hover:bg-white/90 sm:inline-flex">
                   Log in
                 </button>
-                <button onClick={openSignUp} className="inline-flex whitespace-nowrap px-4 py-2.5 text-sm font-semibold bg-[#E3000F] text-white hover:bg-[#B5000B] transition-colors sm:px-5">
+                <button onClick={openSignUp} className="inline-flex whitespace-nowrap rounded-md bg-[#E3000F] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#B5000B] sm:px-5">
                   Open account
                 </button>
               </>

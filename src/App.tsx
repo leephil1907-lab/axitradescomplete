@@ -32,7 +32,6 @@ import DashboardView from './components/DashboardView';
 import ProductLanding from './components/axi/ProductLanding';
 import OpenAccountDialog from './components/axi/OpenAccountDialog';
 import ForgotPasswordModal from './components/ForgotPasswordModal';
-import WhatsAppChatButton from './components/WhatsAppChatButton';
 import FloatingLiveSupportWidget from './components/FloatingLiveSupportWidget';
 import CommandMenu from './components/CommandMenu';
 import EmailActionPage from './components/EmailActionPage';
@@ -118,6 +117,12 @@ function App() {
     logout,
   } = usePostgresData();
 
+  /*
+   * The risk notice is a bottom-fixed black bar on the reference, dismissible
+   * with a ✕. It used to be a beige strip at the very top of the page, which
+   * pushed the header down and read as part of the chrome.
+   */
+  const [riskNoticeOpen, setRiskNoticeOpen] = useState(true);
   const [quotes, setQuotes] = useState<Record<string, MarketQuote>>(DEFAULT_MARKET_QUOTES);
   /* One observer drives every scroll reveal and pointer-depth effect. */
   useScrollReveal();
@@ -396,9 +401,6 @@ function App() {
 
   return (
     <div className="min-h-screen bg-white dark:bg-[#0B0C0F] flex flex-col transition-colors">
-      <div className="site-risk-strip" role="note">
-        <div className="home-shell" id="global-risk-banner">{RISK_NOTICE}</div>
-      </div>
       <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} sessionChecked={sessionChecked} openCommand={() => setCommandOpen(true)} logout={logout} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />
 
       <main className="axi-content flex-grow">
@@ -410,7 +412,23 @@ function App() {
       </main>
 
       <Footer setView={setView} openSignUp={openSignUp} showCallout={true} signedIn={Boolean(user)} />
-      <WhatsAppChatButton />
+
+      {riskNoticeOpen && (
+        <aside className="site-risk-strip" role="note" aria-label="Risk warning">
+          <p className="home-shell" id="global-risk-banner">{RISK_NOTICE}</p>
+          <button
+            type="button"
+            className="site-risk-strip-close"
+            aria-label="Dismiss risk warning"
+            onClick={() => setRiskNoticeOpen(false)}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </aside>
+      )}
+
+      {/* One launcher only: the reference carries a single red chat circle
+          bottom-right. The second WhatsApp disc was removed from the shell. */}
       <FloatingLiveSupportWidget setView={setView} showToast={showToast} />
 
       {signupOpen && (

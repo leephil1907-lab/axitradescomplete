@@ -149,17 +149,18 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
   return (
     <div className="fixed bottom-5 right-5 z-[80] flex flex-col items-end pointer-events-auto">
       {(!isOpen || isMinimized) && (
+        /* The reference has ONE small red circular launcher bottom-right, not a
+           labelled pill stacked with a second WhatsApp disc. The label is kept
+           for screen readers only, and the pill is gone. */
         <button
           type="button"
           onClick={() => { setIsOpen(true); setIsMinimized(false); setUnread(0); }}
-          className="relative flex items-center gap-3 rounded-full border border-slate-700 bg-slate-950 px-4 py-3 text-white shadow-2xl hover:bg-slate-900"
+          className="relative flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[#E3000F] text-white shadow-[0_10px_28px_-8px_rgba(227,0,15,0.75)] transition-transform hover:scale-105"
           aria-label="Open Axi support chat"
+          title="Axi Support"
         >
-          {/* The reference site's own launcher mark — red rounded square, white
-              speech bubble with three dots — rather than a generic chat glyph. */}
-          <img src="/brand/axi-support.png" alt="" width={36} height={36} className="h-9 w-9 rounded-full" loading="lazy" decoding="async" />
-          <span className="hidden sm:flex flex-col text-left"><b className="text-xs uppercase tracking-wide">Axi Support</b><small className="text-[10px] text-slate-300">Secure account messaging</small></span>
-          {unread > 0 && <span className="absolute -left-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#E3000F] px-1 text-[10px] font-bold">{unread}</span>}
+          <MessageCircle size={24} aria-hidden="true" />
+          {unread > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-[10px] font-bold text-[#E3000F] shadow">{unread}</span>}
         </button>
       )}
 
