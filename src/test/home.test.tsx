@@ -50,8 +50,12 @@ describe('Axi homepage (reference-matched)', () => {
     // 7. Footer carries the CFD risk disclaimer.
     const footer = document.querySelector('footer');
     expect(footer).toBeTruthy();
-    expect(text(footer)).toContain('CFDs are complex instruments');
-    expect(text(footer)).toContain('Over-the-counter');
+    // The footer carries the full disclosure the reference site publishes, not
+    // just a one-line warning.
+    expect(text(footer)).toContain('Over-the-counter derivatives are complex instruments');
+    expect(text(footer)).toContain('AxiTrader LLC');
+    expect(text(footer)).toContain('execution only basis');
+    expect(text(footer)).toContain('Financial Commission');
   });
 
   it('switches platform tabs', () => {

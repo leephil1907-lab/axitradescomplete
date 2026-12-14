@@ -38,6 +38,13 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  /*
+   * Set when the server answers mfa_required. The password has already been
+   * accepted at that point, so the form switches to a code prompt instead of
+   * making the user re-enter everything.
+   */
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaNeeded, setMfaNeeded] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -67,10 +74,16 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
     if (password.length < 8) { setError('Password must be at least 8 characters.'); return; }
     setBusy(true);
     try {
-      await loginWithEmail(email, password);
+      await loginWithEmail(email, password, mfaNeeded ? mfaCode : undefined);
       setView('dashboard');
     } catch (err: any) {
       const message = err?.message || 'Invalid email or password.';
+      if (err?.code === 'mfa_required' || err?.code === 'mfa_invalid') {
+        // Keep the user on the form with the code field open.
+        setMfaNeeded(true);
+        setError(message);
+        return;
+      }
       setError(message);
       showToast(message, 'error');
     } finally { setBusy(false); }
@@ -204,6 +217,31 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
               </button>
             </div>
           </fieldset>
+
+          {/*
+            Second factor. Only rendered once the server has confirmed the
+            password and asked for a code, so it never clutters the normal form.
+          */}
+          {mfaNeeded && (
+            <fieldset className="axi-field">
+              <legend className="axi-legend">Authentication code <span aria-hidden="true">*</span></legend>
+              <input
+                type="text"
+                value={mfaCode}
+                onChange={e => setMfaCode(e.target.value.replace(/[^0-9A-Fa-f-]/g, '').slice(0, 12))}
+                placeholder="123456"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                aria-label="Six digit authentication code"
+                aria-describedby="mfa-help"
+                className="axi-field-input tracking-[0.35em] font-mono"
+              />
+              <p id="mfa-help" className="mt-2 text-xs text-[#6B6B70]">
+                Enter the 6-digit code from your authenticator app, or one of your recovery codes.
+              </p>
+            </fieldset>
+          )}
 
           <button
             type="button"

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Express, Request, Response, NextFunction } from 'express';
+import { verifyMfaForUser } from './mfa';
 import { getPool } from './postgres';
 import { decideGoogleIdentityLink } from './googleIdentity';
 import { sendAxiBrandedEmail } from '../emailService';
@@ -269,6 +270,31 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     if (!user || accountDisabled(user.status) || user.allow_login === false || String(user.session_status || 'ACTIVE').toUpperCase() !== 'ACTIVE') return res.status(401).json({ error: 'Invalid email or password.' });
     if (!user.password_hash) return res.status(401).json({ code: 'legacy_auth_required', error: 'This account needs a password reset before email/password sign-in. Use Forgot Password to set a new password.' });
     if (!(await verifyCustomerPassword(password,user.password_hash))) return res.status(401).json({ error: 'Invalid email or password.' });
+
+    /*
+     * Second factor, checked after the password and before any session exists.
+     *
+     * The response deliberately starts with a distinct code rather than the
+     * generic invalid-credentials message, because the client has to know to
+     * show a code prompt. It leaks nothing beyond "this account has a second
+     * factor", which the attacker already had to guess a correct password to
+     * reach.
+     */
+    if (user.mfa_enabled) {
+      const mfaCode = typeof req.body?.mfaCode === 'string' ? req.body.mfaCode : '';
+      if (!mfaCode) {
+        return res.status(401).json({
+          code: 'mfa_required',
+          error: 'Enter the 6-digit code from your authenticator app.',
+        });
+      }
+      const verdict = await verifyMfaForUser(user.id, mfaCode);
+      if (!verdict.ok) {
+        await audit('MFA_FAILED', { actor: email, email, metadata: { reason: verdict.error } }).catch(() => {});
+        return res.status(401).json({ code: 'mfa_invalid', error: verdict.error || 'That code is not valid.' });
+      }
+    }
+
     const client = await db.connect();
     try {
       await client.query('BEGIN');

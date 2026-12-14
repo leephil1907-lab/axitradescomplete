@@ -12,6 +12,7 @@ import { hasPostgres, checkPostgres, initPostgres, dbUsers, dbFindUser, dbUpsert
 import YahooFinanceRaw from 'yahoo-finance2';
 import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured, verifyAdminSession } from './server/adminAuth';
 import { registerCustomerAuthRoutes, initCustomerAuth, isCustomerAuthReady, resolveCustomerSession } from './server/customerAuth';
+import { registerMfaRoutes } from './server/mfa';
 import { initControlPlane, registerControlPlane } from './server/controlPlane';
 import { initFundingControlPlane, registerFundingControlPlane } from './server/fundingControlPlane';
 import { registerSupportControlPlane } from './server/supportControlPlane';
@@ -366,6 +367,7 @@ app.use(express.json());
 
 // Axi-Trader customer identity, Google OAuth and revocable PostgreSQL sessions.
 registerCustomerAuthRoutes(app, requireAuth);
+registerMfaRoutes(app, requireAuth);
 
 // AUTHORITATIVE_CONTROL_PLANE_WIRED
 registerControlPlane(app);

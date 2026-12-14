@@ -540,6 +540,12 @@ export default function AccountsView({
   }
 
   const [wizardStep, setWizardStep] = useState<number>(0);
+  /* Security-step state: enrolment payload, the code being typed, and what the
+     server handed back once MFA was confirmed. */
+  const [mfaQr, setMfaQr] = useState<{ secret: string; qrDataUrl: string } | null>(null);
+  const [mfaCodeInput, setMfaCodeInput] = useState('');
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaRecovery, setMfaRecovery] = useState<string[] | null>(null);
 
   // Synchronize master application triggers (e.g. Header Open Account click)
   React.useEffect(() => {
@@ -799,6 +805,13 @@ export default function AccountsView({
         window.dispatchEvent(new Event('axi_session_changed'));
         setGeneratedAccount(null);
         showToast(result.verificationEmailSent ? 'Account created. Check your email to verify your address; your application is pending review.' : 'Account created. Email verification could not be sent yet; use Resend Verification from your account. Your application is pending review.', result.verificationEmailSent ? 'success' : 'info');
+        /*
+         * Straight into the security step rather than the success screen: the
+         * account exists now, so this is the one moment where the person is
+         * already authenticated and can enrol a second factor in context.
+         * Skipping is allowed — MFA can be enabled later from the account — but
+         * offering it here is what gets it adopted.
+         */
         setWizardStep(15);
       } catch (err: any) {
         showToast(err?.message || 'Unable to complete registration. Please try again.', 'error');
@@ -887,7 +900,7 @@ export default function AccountsView({
       <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] bg-brand-yellow/5 rounded-full blur-3xl pointer-events-none"></div>
 
       {/* Real-time brand red header progress bar */}
-      {wizardStep > 0 && wizardStep < 15 && (
+      {wizardStep > 0 && wizardStep < 16 && (
         <div className="fixed top-0 left-0 right-0 h-1.5 bg-slate-200 z-50">
           <motion.div 
             className="h-full bg-[#E3000F]" 
@@ -909,7 +922,7 @@ export default function AccountsView({
               <span className="text-[10px] uppercase font-bold text-slate-400 border border-slate-200 px-1.5 py-0.5 rounded tracking-widest bg-slate-50">ACCOUNT APPLICATION</span>
             </span>
           </div>
-          {wizardStep > 0 && wizardStep < 15 && (
+          {wizardStep > 0 && wizardStep < 16 && (
             <span className="text-[11px] font-medium text-slate-500">
               Step {wizardStep} of 14
             </span>
@@ -1963,8 +1976,112 @@ export default function AccountsView({
               </motion.div>
             )}
 
-            {/* STEP 15: PLATFORM EXPLORATION & SUCCESS WELCOME */}
+            {/* STEP 15: TWO-FACTOR ENROLMENT */}
             {wizardStep === 15 && (
+              <motion.div key="step-15-mfa" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} className="space-y-5">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#E3000F] mb-2">Step 15 · Security</p>
+                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight leading-tight">
+                    Protect your account with two-factor authentication
+                  </h2>
+                  <p className="text-slate-500 text-xs font-semibold mt-2 leading-relaxed">
+                    AxiTrades will ask for a 6-digit code from your authenticator app whenever you sign in.
+                    This is the single most effective protection against a stolen password.
+                  </p>
+                </div>
+
+                {mfaRecovery ? (
+                  <div className="space-y-4">
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                      <p className="text-xs font-black uppercase tracking-wider text-emerald-700">Two-factor is on</p>
+                      <p className="text-[11px] font-semibold text-emerald-800 mt-1">Save these recovery codes now. Each works once, and they will not be shown again.</p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {mfaRecovery.map(code => (
+                        <code key={code} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs font-mono font-bold text-slate-700">{code}</code>
+                      ))}
+                    </div>
+                    <button
+                      onClick={() => { setMfaRecovery(null); setWizardStep(16); }}
+                      className="w-full auth-primary font-black text-xs py-3.5 rounded-xl uppercase tracking-wider"
+                    >
+                      I have saved my codes
+                    </button>
+                  </div>
+                ) : !mfaQr ? (
+                  <div className="space-y-3">
+                    <button
+                      disabled={mfaBusy}
+                      onClick={async () => {
+                        setMfaBusy(true);
+                        try {
+                          const res = await fetch('/api/auth/mfa/enroll', { method: 'POST', credentials: 'include' });
+                          const data = await res.json().catch(() => ({}));
+                          if (!res.ok || !data.success) throw new Error(data.error || 'Enrolment could not be started.');
+                          setMfaQr({ secret: data.secret, qrDataUrl: data.qrDataUrl });
+                        } catch (err: any) {
+                          showToast(err?.message || 'Enrolment could not be started.', 'error');
+                        } finally { setMfaBusy(false); }
+                      }}
+                      className="w-full auth-primary font-black text-xs py-3.5 rounded-xl uppercase tracking-wider flex items-center justify-center gap-2"
+                    >
+                      <ShieldCheck className="w-4 h-4" /> {mfaBusy ? 'Starting…' : 'Set up authenticator app'}
+                    </button>
+                    <button onClick={() => setWizardStep(16)} className="w-full bg-white border border-slate-200 text-slate-600 font-extrabold text-xs py-3.5 rounded-xl uppercase tracking-wider">
+                      Skip for now
+                    </button>
+                    <p className="text-[10px] text-slate-400 font-semibold text-center leading-relaxed">
+                      You can enable two-factor later from your account security settings.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="flex flex-col items-center gap-3 rounded-xl border border-slate-200 bg-white p-4">
+                      <img src={mfaQr.qrDataUrl} alt="QR code for authenticator app enrolment" width={180} height={180} className="rounded-lg" />
+                      <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Or enter this key manually</p>
+                      <code className="select-all break-all rounded-lg bg-slate-50 px-3 py-2 text-[11px] font-mono font-bold text-slate-700">{mfaQr.secret}</code>
+                    </div>
+                    <div>
+                      <label htmlFor="mfa-code" className="block text-[11px] font-black uppercase tracking-wider text-slate-500 mb-2">Enter the 6-digit code</label>
+                      <input
+                        id="mfa-code"
+                        value={mfaCodeInput}
+                        onChange={e => setMfaCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        placeholder="123456"
+                        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-center text-lg font-mono font-bold tracking-[0.4em] focus:border-[#E3000F] outline-none"
+                      />
+                    </div>
+                    <button
+                      disabled={mfaBusy || mfaCodeInput.length !== 6}
+                      onClick={async () => {
+                        setMfaBusy(true);
+                        try {
+                          const res = await fetch('/api/auth/mfa/confirm', {
+                            method: 'POST', credentials: 'include',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ code: mfaCodeInput }),
+                          });
+                          const data = await res.json().catch(() => ({}));
+                          if (!res.ok || !data.success) throw new Error(data.error || 'That code could not be verified.');
+                          setMfaRecovery(Array.isArray(data.recoveryCodes) ? data.recoveryCodes : []);
+                          showToast('Two-factor authentication enabled.', 'success');
+                        } catch (err: any) {
+                          showToast(err?.message || 'That code could not be verified.', 'error');
+                        } finally { setMfaBusy(false); }
+                      }}
+                      className="w-full auth-primary font-black text-xs py-3.5 rounded-xl uppercase tracking-wider disabled:opacity-50"
+                    >
+                      {mfaBusy ? 'Verifying…' : 'Verify and enable'}
+                    </button>
+                  </div>
+                )}
+              </motion.div>
+            )}
+
+            {/* STEP 16: PLATFORM EXPLORATION & SUCCESS WELCOME */}
+            {wizardStep === 16 && (
               <motion.div
                 key="step-15"
                 initial={{ opacity: 0, scale: 0.95 }}

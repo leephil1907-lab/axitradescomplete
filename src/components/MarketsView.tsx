@@ -557,8 +557,15 @@ const SwapModal = ({
       return;
     }
 
+    /*
+     * There is no swap handler wired to this dialog and no custody service
+     * behind it, so nothing has moved. This branch used to report
+     * "Instant Swap Complete!" and close — a success message for an operation
+     * that never happened. Reporting a fake fill on a live trading account is
+     * the worst possible failure mode, so this now refuses and says so.
+     */
     if (showToast) {
-      showToast(`🔄 Instant Swap Complete! Swapped ${num} ${fromSymbol} for ${outputVal.toFixed(6)} ${toSymbol} at 0% fee!`, 'success');
+      showToast('Conversions are currently unavailable for this account. No funds were moved.', 'error');
     }
     onClose();
   };

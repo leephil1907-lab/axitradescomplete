@@ -68,15 +68,23 @@ export function usePostgresData() {
     return { user: data.user, balance: Number(data.balance || 0), liveBalance: Number(data.liveBalance || 0) };
   }, []);
 
-  const loginWithEmail = useCallback(async (email: string, password: string) => {
+  const loginWithEmail = useCallback(async (email: string, password: string, mfaCode?: string) => {
     const normalizedEmail = email.trim().toLowerCase();
     const response = await apiFetch(`${API_BASE}/auth/login`, {
-      method: 'POST', body: JSON.stringify({ email: normalizedEmail, password }),
+      method: 'POST',
+      body: JSON.stringify({ email: normalizedEmail, password, ...(mfaCode ? { mfaCode } : {}) }),
     });
     const result = await response.json().catch(() => ({}));
     if (response.ok) return refreshAccount();
 
-    throw new Error(result.error || 'Unable to sign in. Please try again.');
+    /*
+     * A second factor is not a credentials failure, so it must not be reported
+     * as one. The code is carried on the error so the login form can swap to a
+     * code prompt instead of telling the user their password was wrong.
+     */
+    const error: any = new Error(result.error || 'Unable to sign in. Please try again.');
+    if (result.code) error.code = result.code;
+    throw error;
   }, [refreshAccount]);
 
   const loginWithSocial = useCallback(async (provider: 'google') => {
@@ -100,7 +108,34 @@ export function usePostgresData() {
     catch (err) { console.error('Update transaction failed:', err); }
   }, [authHeaders]);
 
-  const addOpenPosition = useCallback((pos: any) => setOpenPositions(prev => [...prev, pos]), []);
+  /**
+   * Opening a position now goes through the server, not local state.
+   *
+   * This used to append the position to a React array. The ticket looked like it
+   * filled, the blotter showed it, and then a reload erased it because nothing
+   * had ever been written down — a trade that never existed is worse than a
+   * rejected trade, especially on an account showing a real balance. The server
+   * refuses order submission while no broker adapter is connected, returning
+   * 503 BROKER_ADAPTER_UNAVAILABLE, and that refusal is now what the trader
+   * sees. A position is only added to the blotter when the server accepts it.
+   */
+  const addOpenPosition = useCallback(async (pos: any): Promise<{ ok: boolean; message: string }> => {
+    try {
+      const res = await apiFetch(`${API_BASE}/orders`, {
+        method: 'POST',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(pos)
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, message: body?.error || 'Order was not accepted. No position was opened.' };
+      }
+      setOpenPositions(prev => [...prev, body?.order || pos]);
+      return { ok: true, message: 'Order accepted.' };
+    } catch (err: any) {
+      return { ok: false, message: err?.message || 'Order could not be submitted. No position was opened.' };
+    }
+  }, [authHeaders]);
   const removeOpenPosition = useCallback((id: string) => setOpenPositions(prev => prev.filter(p => p.id !== id)), []);
   const addClosedPosition = useCallback((pos: any) => setClosedPositions(prev => [...prev, pos]), []);
   const addPriceAlert = useCallback((alert: any) => setPriceAlerts(prev => [...prev, alert]), []);

@@ -140,7 +140,7 @@ export default function CopyTradeSection({
   const isTraderCopied = (traderId: string) => copiedTraders.some(c => c.traderId === traderId);
 
   // Handle Start Copying Trader
-  const handleConfirmCopyTrader = () => {
+  const handleConfirmCopyTrader = async () => {
     if (!selectedTraderForModal) return;
 
     // Live copy-trading is never simulated — no mirroring service is connected.
@@ -158,7 +158,7 @@ export default function CopyTradeSection({
     const newMirroredIds: string[] = [];
 
     // Create mirrored trades for each open position held by the master trader
-    trader.openPositions.forEach(p => {
+    for (const p of trader.openPositions) {
       const livePrice = quotes?.[p.symbol]?.price || p.entryPrice;
       const scaledVolume = parseFloat((p.volume * lotMultiplier).toFixed(2)) || 0.10;
 
@@ -175,12 +175,21 @@ export default function CopyTradeSection({
 
       newMirroredIds.push(newMirroredTrade.id);
 
+      /*
+       * Mirroring a position is a real order, so it has to be accepted by the
+       * server before it appears in the blotter. Previously this appended to
+       * client state and the mirrored trades disappeared on reload.
+       */
       if (addOpenPosition) {
-        addOpenPosition(newMirroredTrade);
+        const result = await addOpenPosition(newMirroredTrade);
+        if (!result.ok) {
+          showToast(result.message, 'error');
+          return;
+        }
       } else if (setOpenPositions) {
         setOpenPositions(prev => [...prev, newMirroredTrade]);
       }
-    });
+    }
 
     const newRecord: CopiedTraderRecord = {
       traderId: trader.id,
@@ -650,7 +659,7 @@ export default function CopyTradeSection({
                 </button>
                 <button
                   type="button"
-                  onClick={handleConfirmCopyTrader}
+                  onClick={() => void handleConfirmCopyTrader()}
                   className="bg-[#E3000F] hover:bg-red-700 text-white text-xs font-black px-6 py-2.5 rounded-xl transition shadow-md cursor-pointer flex items-center gap-2"
                 >
                   <Users className="w-4 h-4" />
