@@ -663,8 +663,12 @@ export default function FundsView({
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  // Convert USD deposit to the user's selected Display Currency for clear transparency
-  const numericDepositUSD = parseFloat(depositAmount) || 0;
+  // The amount field is labelled and prefixed in the selected display currency,
+  // so the number typed is already EUR/GBP when the selector is not USD. Divide
+  // by the same rate convertFromUSD multiplies by, or a €500 entry was stored and
+  // summarised as €460 (parsed as USD, then converted a second time).
+  const displayRate = convertFromUSD(1, displayCurrency) || 1;
+  const numericDepositUSD = (parseFloat(depositAmount) || 0) / displayRate;
   const depositInSelectedCurrency = convertFromUSD(numericDepositUSD, displayCurrency);
 
   // File upload handler for payment receipt/proof
@@ -698,7 +702,7 @@ export default function FundsView({
       showToast('Your secure account session has expired. Sign in again to continue.', 'error');
       return;
     }
-    const amountNum = Number(depositAmount);
+    const amountNum = numericDepositUSD;
     if (!Number.isFinite(amountNum) || amountNum < 1) {
       showToast('Please specify a valid deposit amount.', 'error');
       return;
@@ -762,7 +766,7 @@ export default function FundsView({
 
   // Real-world Stripe Deposit Submission
   const handleStripeDeposit = async () => {
-    const amountNum = parseFloat(depositAmount);
+    const amountNum = numericDepositUSD;
     if (!amountNum || amountNum < 10) {
       showToast('Minimum deposit amount is $10.00', 'error');
       return;
@@ -1231,7 +1235,7 @@ export default function FundsView({
                         </>
                       ) : (
                         <>
-                          Pay ${numericDepositUSD.toLocaleString()} with Card
+                          Pay {formatCurrency(numericDepositUSD)} with Card
                         </>
                       )}
                     </button>
