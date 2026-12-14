@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { verifyMfaForUser } from './mfa';
-import { getPool } from './postgres';
+import { getPool, audit } from './postgres';
 import { decideGoogleIdentityLink } from './googleIdentity';
 import { sendAxiBrandedEmail } from '../emailService';
 
