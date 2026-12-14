@@ -311,7 +311,8 @@ export default function QuickDepositModal({
     const paymentIntentId = String(txResult.id || '');
     const piStatus = String(txResult.status || '');
     setIsProcessing(true);
-    let refCode = String(txResult.refCode || '');
+    let refCode = '';
+    let verified = false;
     try {
       const res = await authenticatedFetch('/api/stripe/verify-deposit', {
         method: 'POST',
@@ -319,50 +320,42 @@ export default function QuickDepositModal({
         body: JSON.stringify({ paymentIntentId, sessionId: '', amount: numAmount })
       });
       const data = await res.json().catch(() => ({}));
-      if (data && data.verified && data.refCode) refCode = String(data.refCode);
-    } catch (e) {
-      // If this transiently fails, the Stripe webhook still records the payment and alerts
-      // the admin; the receipt below honestly reports that the payment was received.
-      console.warn('Card verify-deposit unreachable — the Stripe webhook remains the fallback notifier.', e);
+      if (!res.ok || data?.verified !== true || !data?.refCode) {
+        throw new Error('Stripe has not confirmed this payment with the server yet. No deposit has been marked as received and no balance was changed.');
+      }
+      verified = true;
+      refCode = String(data.refCode);
+    } catch (error: any) {
+      console.warn('Stripe payment verification is pending:', error);
+      setIsProcessing(false);
+      setStep('amount_method');
+      if (showToast) showToast(error?.message || 'Payment confirmation is pending. No balance was changed.', 'error');
+      return;
     }
 
-    const received = piStatus === 'succeeded';
-    const status = received
-      ? 'Payment Received — Awaiting Admin Credit'
-      : 'Payment Processing — Awaiting Confirmation';
-
     const newTx = {
-      id: String(txResult.id || `DEP-${Math.random().toString(36).substring(2, 8).toUpperCase()}`),
+      id: refCode,
       type: 'Deposit',
       amount: numAmount,
       method: 'Credit/Debit Card (Stripe)',
       date: String(txResult.date || new Date().toISOString().replace('T', ' ').substring(0, 19)),
-      status,
-      account: 'Live ECN Account',
+      status: verified ? 'Payment Received — Awaiting Admin Credit' : 'Payment Processing — Awaiting Confirmation',
       refCode,
-      proofNote: 'Stripe card payment received — admin must manually credit the user balance (no auto-credit).',
+      proofNote: 'Stripe payment verified by the server. Administrator must manually credit the user balance.',
       stripeCard: true
     };
 
+    // The verification endpoint writes the durable funding record to PostgreSQL.
+    // Do not create a second generic transaction record or rely on local state.
     if (addTransaction) addTransaction(newTx);
-    authenticatedFetch('/api/transactions/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newTx)
-    }).catch(e => console.info('Transaction sync:', e));
-
     setTxReceipt(newTx);
     setIsProcessing(false);
     setStep('receipt');
     if (showToast) {
-      if (received) {
-        showToast(
-          `Payment received by Stripe: $${numAmount.toLocaleString()} USD (Ref: ${refCode}). Our finance team will credit your trading balance after verification.`,
-          'success'
-        );
-      } else {
-        showToast(`Payment is processing: $${numAmount.toLocaleString()} USD. We will notify you once it is confirmed.`, 'info');
-      }
+      showToast(
+        `Payment verified by Stripe: ${numAmount.toLocaleString()} USD (Ref: ${refCode}). Balance credit still requires administrator approval.`,
+        'success'
+      );
     }
   };
 
@@ -383,7 +376,6 @@ export default function QuickDepositModal({
     sendTelegramAlert('DEPOSIT_BUTTON_CLICKED', `💳 User Initiated Deposit: ${numAmount.toLocaleString()} USD`, {
       'Amount': `${numAmount.toLocaleString()} USD`,
       'Payment Method': selectedMethod.toUpperCase(),
-      'Target Account': 'Live ECN Account (#8849201)'
     });
 
     if (selectedMethod === 'crypto') {
