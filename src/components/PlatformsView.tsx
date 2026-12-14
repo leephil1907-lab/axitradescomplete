@@ -4,6 +4,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { ArrowUpRight, BarChart3, Check, Globe2, Laptop, Monitor, Smartphone } from 'lucide-react';
 import { TRADING_PLATFORMS } from '../config/tradingPlatforms';
+import { PLATFORM_PAGES, type PlatformSlug } from '../config/sectionRoutes';
 
 const platformCards = [
   { key: 'mt4' as const, eyebrow: 'CLASSIC FOREX PLATFORM', title: 'MetaTrader 4', description: 'A familiar multi-device trading terminal with charting, Expert Advisors and browser access through WebTrader.', features: ['Desktop trading terminal', 'Expert Advisors & custom indicators', 'MT4 WebTrader access'], icon: Monitor, image: TRADING_PLATFORMS.mt4.logoUrl, accent: 'from-[#15191f] to-[#05070a]' },
@@ -11,12 +12,34 @@ const platformCards = [
   { key: 'webTrader' as const, eyebrow: 'BROWSER TRADING', title: 'Axi Web Trading Platform', description: 'Trade from your browser with a modern web experience designed to keep analysis, positions and account management close at hand.', features: ['No desktop installation', 'Browser-based access', 'TradingView-powered charting on Axi platform'], icon: Globe2, image: TRADING_PLATFORMS.webTrader.logoUrl, accent: 'from-[#1a1113] to-[#05070a]' }
 ];
 
-export default function PlatformsView({ onViewMarkets, setView }: { onViewMarkets: () => void; setView: (view: string) => void }) {
+export default function PlatformsView({ onViewMarkets, setView, navigate }: { onViewMarkets: () => void; setView: (view: string) => void; navigate?: (path: string) => void }) {
   return (
     <div className="site-editorial-page min-h-screen">
       <PageHero label="Trading platforms" title="Choose your platform." description="Explore MetaTrader 4, MetaTrader 5 and the Axi web trading experience. Availability depends on your account permissions." image={platformArt}>
         <a className="home-button home-button-primary" href="#platform-comparison">Compare platforms</a>
       </PageHero>
+
+      {navigate && (
+        <section className="home-shell py-10">
+          <p className="home-kicker"><span aria-hidden="true">/// </span>PLATFORM GUIDES</p>
+          <h2 className="home-heading">Everything on each platform</h2>
+          <div className="section-link-grid">
+            {(Object.keys(PLATFORM_PAGES) as PlatformSlug[]).map(slug => (
+              <a
+                key={slug}
+                className="section-link-tile reference-cut"
+                data-spa="true"
+                href={PLATFORM_PAGES[slug].path}
+                onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(PLATFORM_PAGES[slug].path); }}
+              >
+                <span className="section-link-tile-title">{PLATFORM_PAGES[slug].name}</span>
+                <span className="section-link-tile-sub">{PLATFORM_PAGES[slug].short}</span>
+                <ArrowUpRight size={18} aria-hidden="true" className="section-link-tile-arrow" />
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="mx-auto max-w-7xl px-5 pt-10 sm:px-8 lg:px-10">
         <motion.div initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="overflow-hidden rounded-[28px] bg-[#090b0f] text-white">

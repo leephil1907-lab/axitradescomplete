@@ -32,6 +32,11 @@ import DashboardView from './components/DashboardView';
 import ProductLanding from './components/axi/ProductLanding';
 import { MarketCategoryPage, MarketInstrumentPage, MarketDirectory } from './components/axi/MarketPages';
 import InsightArticle from './components/axi/InsightArticle';
+import PlatformPage, { DemoAccountPage } from './components/axi/sections/PlatformPage';
+import { GlossaryPage, WebinarsPage, EbooksPage, SimulatorPage, HolidaysPage, DividendsPage, RolloversPage } from './components/axi/sections/LearningPages';
+import { CareersPage, CsrPage, ContactPage, FundingRegionPage, IslamicAccountPage } from './components/axi/sections/CompanyPages';
+import LivePricePage from './components/axi/sections/LivePricePages';
+import { sectionFromPath } from './config/sectionRoutes';
 import OpenAccountDialog from './components/axi/OpenAccountDialog';
 import ForgotPasswordModal from './components/ForgotPasswordModal';
 import FloatingLiveSupportWidget from './components/FloatingLiveSupportWidget';
@@ -50,6 +55,20 @@ import type { ViewType, MarketQuote, DisplayCurrency } from './types';
 const RISK_NOTICE = 'Over-the-counter derivatives are leveraged products that carry a high level of risk to your capital. Trading is not suitable for everyone and may result in you losing substantially more than your initial investment. You do not own, or have any rights to, the underlying assets. You should only trade with money you can afford to lose.';
 
 const FX_RATES: Record<DisplayCurrency, number> = { USD: 1, EUR: 0.92, GBP: 0.79 };
+
+/**
+ * Which nav tab a section detail page belongs to. Used to keep the header
+ * highlight correct when a deep link lands directly on a section URL.
+ */
+function sectionTabFor(kind: string): string {
+  if (kind === 'platform') return 'platforms';
+  if (kind === 'demo' || kind === 'account') return 'accounts';
+  if (kind === 'live') return 'markets';
+  if (kind === 'academy') return 'academy';
+  if (kind === 'tool') return 'tools';
+  if (kind === 'funding') return 'funds';
+  return 'about';
+}
 
 /**
  * Shown for a URL this app does not serve. Previously an unknown path fell
@@ -121,8 +140,14 @@ function App() {
   const [insightPathState, setInsightPathState] = useState<{ slug?: string; category?: string } | null>(
     () => insightFromPath(window.location.pathname) ?? null
   );
+  /* Section detail pages — platform, academy, tools, company, funding region,
+     live prices and the two standalone pages. */
+  const [sectionState, setSectionState] = useState<ReturnType<typeof sectionFromPath> | null>(
+    () => sectionFromPath(window.location.pathname) ?? null
+  );
   const {
-    user, balance, setBalance, liveBalance, setLiveBalance, sessionChecked,
+    user, balance, setBalance, liveBalance, setLiveBalance,
+    demoBalance, resetDemoAccount, sessionChecked,
     openPositions, setOpenPositions, addOpenPosition,
     closedPositions, setClosedPositions,
     transactions, setTransactions, addTransaction, updateTransactionStatus,
@@ -191,6 +216,7 @@ function App() {
     setUnknownPath(null);
     setMarketPath(null);
     setInsightPathState(null);
+    setSectionState(null);
     setActiveTab(view);
     const path = pathForView(view as ViewType);
     if (path && window.location.pathname !== path) {
@@ -203,7 +229,20 @@ function App() {
   const navigateMarket = useCallback((path: string) => {
     setUnknownPath(null);
     setInsightPathState(null);
+    setSectionState(null);
     setMarketPath(marketFromPath(path) ?? null);
+    window.history.pushState({}, '', path);
+    window.scrollTo(0, 0);
+  }, []);
+
+  /** Navigate to a section detail URL (platform, academy, tools, company, funding region, live prices). */
+  const navigateSection = useCallback((path: string) => {
+    setUnknownPath(null);
+    setMarketPath(null);
+    setInsightPathState(null);
+    const parsed = sectionFromPath(path) ?? null;
+    setSectionState(parsed);
+    setActiveTab(parsed ? sectionTabFor(parsed.kind) : viewFromPath(path));
     window.history.pushState({}, '', path);
     window.scrollTo(0, 0);
   }, []);
@@ -212,6 +251,7 @@ function App() {
   const navigateInsight = useCallback((path: string) => {
     setUnknownPath(null);
     setMarketPath(null);
+    setSectionState(null);
     const parsed = insightFromPath(path) ?? null;
     setInsightPathState(parsed);
     setActiveTab(parsed ? 'blog' : viewFromPath(path));
@@ -264,6 +304,7 @@ function App() {
       setUnknownPath(isKnownPath(path) ? null : path);
       setMarketPath(marketFromPath(path) ?? null);
       setInsightPathState(insightFromPath(path) ?? null);
+      setSectionState(sectionFromPath(path) ?? null);
       setActiveTab(viewFromPath(path));
       setEmailAction(path === '/verify-email' || path === '/reset-password');
     };
@@ -302,10 +343,39 @@ function App() {
      * out, so they land on the trading workspace instead.
      */
     if (SIGNED_OUT_ONLY.has(activeTab) && user) {
-      return <DashboardView balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} closedPositions={closedPositions} transactions={transactions} user={user} quotes={quotes} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
+      return <DashboardView balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} demoBalance={demoBalance} resetDemoAccount={resetDemoAccount} showToast={showToast} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} closedPositions={closedPositions} transactions={transactions} user={user} quotes={quotes} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
     }
     if (insightPathState?.slug) {
       return <InsightArticle slug={insightPathState.slug} showToast={showToast} navigate={navigateInsight} />;
+    }
+
+    if (sectionState) {
+      switch (sectionState.kind) {
+        case 'platform':
+          return <PlatformPage slug={sectionState.slug as never} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} navigate={navigateSection} />;
+        case 'demo':
+          return <DemoAccountPage setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
+        case 'live':
+          return <LivePricePage slug={sectionState.slug as never} quotes={quotes} navigate={navigateSection} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
+        case 'academy':
+          if (sectionState.slug === 'glossary') return <GlossaryPage kind="glossary" navigate={navigateSection} setView={setView} />;
+          if (sectionState.slug === 'crypto-glossary') return <GlossaryPage kind="crypto-glossary" navigate={navigateSection} setView={setView} />;
+          if (sectionState.slug === 'webinars') return <WebinarsPage setView={setView} showToast={showToast} />;
+          return <EbooksPage setView={setView} showToast={showToast} />;
+        case 'tool':
+          if (sectionState.slug === 'simulator') return <SimulatorPage setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
+          if (sectionState.slug === 'holidays-calendar') return <HolidaysPage />;
+          if (sectionState.slug === 'dividend-schedule') return <DividendsPage />;
+          return <RolloversPage />;
+        case 'company':
+          if (sectionState.slug === 'careers') return <CareersPage setView={setView} showToast={showToast} />;
+          if (sectionState.slug === 'csr') return <CsrPage setView={setView} />;
+          return <ContactPage setView={setView} showToast={showToast} />;
+        case 'funding':
+          return <FundingRegionPage slug={sectionState.slug} navigate={navigateSection} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
+        case 'account':
+          return <IslamicAccountPage setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} showToast={showToast} />;
+      }
     }
 
     if (marketPath) {
@@ -319,16 +389,16 @@ function App() {
       case 'trading':
         return <MarketsView quotes={quotes} setQuotes={setQuotes} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} showToast={showToast} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} closedPositions={closedPositions} setClosedPositions={setClosedPositions} priceAlerts={priceAlerts} setPriceAlerts={setPriceAlerts} setView={setView} user={user} navigateMarket={navigateMarket} />;
       case 'platforms':
-        return <PlatformsView onViewMarkets={() => setView('markets')} setView={setView} />;
+        return <PlatformsView onViewMarkets={() => setView('markets')} setView={setView} navigate={navigateSection} />;
       case 'accounts':
-        return <AccountsView showToast={showToast} openSignUp={openSignUp} signUpStep={signUpStep} setSignUpStep={setSignUpStep} signupCountry={signupCountry} setView={setView} user={user} balance={balance} liveBalance={liveBalance} />;
+        return <AccountsView showToast={showToast} openSignUp={openSignUp} signUpStep={signUpStep} setSignUpStep={setSignUpStep} signupCountry={signupCountry} setView={setView} user={user} balance={balance} liveBalance={liveBalance} navigate={navigateSection} />;
       case 'funds':
-        if (!user) return <FundingPage setView={setView} openSignUp={openSignUp} signedIn={false} />;
+        if (!user) return <FundingPage setView={setView} openSignUp={openSignUp} signedIn={false} navigate={navigateSection} />;
         return <FundsView user={user} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} transactions={transactions} setTransactions={setTransactions} addTransaction={addTransaction} updateTransactionStatus={updateTransactionStatus} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
       case 'tools':
-        return <ToolsView quotes={quotes} showToast={showToast} setView={setView} />;
+        return <ToolsView quotes={quotes} showToast={showToast} setView={setView} navigate={navigateSection} />;
       case 'academy':
-        return <AcademyView setView={setView} showToast={showToast} />;
+        return <AcademyView setView={setView} showToast={showToast} navigate={navigateSection} />;
       case 'partners':
         return <PartnersView setView={setView} showToast={showToast} openSignUp={openSignUp} />;
       case 'support':
@@ -336,7 +406,7 @@ function App() {
       case 'blog':
         return <BlogView showToast={showToast} navigate={navigateInsight} initialCategory={insightPathState?.category} />;
       case 'about':
-        return <AboutView showToast={showToast} />;
+        return <AboutView showToast={showToast} navigate={navigateSection} setView={setView} />;
       case 'legal':
         return <LegalView showToast={showToast} />;
       case 'select':
@@ -356,7 +426,7 @@ function App() {
       case 'settings':
         return <SettingsView user={user} showToast={showToast} setView={setView} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />;
       case 'dashboard':
-        return <DashboardView balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} closedPositions={closedPositions} transactions={transactions} user={user} quotes={quotes} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
+        return <DashboardView balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} demoBalance={demoBalance} resetDemoAccount={resetDemoAccount} showToast={showToast} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} closedPositions={closedPositions} transactions={transactions} user={user} quotes={quotes} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
       case 'login':
         return <LoginView setView={setView} showToast={showToast} openSignUp={openSignUp} openForgotPassword={() => setForgotOpen(true)} loginWithEmail={loginWithEmail} loginWithSocial={loginWithSocial} />;
       case 'deposit':
@@ -450,7 +520,7 @@ function App() {
 
   return (
     <div className="min-h-screen bg-white dark:bg-[#0B0C0F] flex flex-col transition-colors">
-      <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} sessionChecked={sessionChecked} openCommand={() => setCommandOpen(true)} logout={logout} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />
+      <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} sessionChecked={sessionChecked} openCommand={() => setCommandOpen(true)} logout={logout} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} navigate={navigateSection} />
 
       <main className="axi-content flex-grow">
         <AnimatePresence mode="wait">
@@ -460,7 +530,7 @@ function App() {
         </AnimatePresence>
       </main>
 
-      <Footer setView={setView} openSignUp={openSignUp} showCallout={true} signedIn={Boolean(user)} />
+      <Footer setView={setView} openSignUp={openSignUp} showCallout={true} signedIn={Boolean(user)} navigate={navigateSection} />
 
       {riskNoticeOpen && (
         <aside className="site-risk-strip" role="note" aria-label="Risk warning">

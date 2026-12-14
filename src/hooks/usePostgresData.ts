@@ -33,6 +33,7 @@ export function usePostgresData() {
   const [loading, setLoading] = useState(true);
   const [balance, setBalance] = useState<number>(0);
   const [liveBalance, setLiveBalance] = useState<number>(0);
+  const [demoBalance, setDemoBalance] = useState<number>(0);
   const [kycStatus, setKycStatus] = useState<string>('NOT_STARTED');
   const [openPositions, setOpenPositions] = useState<any[]>([]);
   const [closedPositions, setClosedPositions] = useState<any[]>([]);
@@ -79,7 +80,7 @@ export function usePostgresData() {
          */
         if (res.status === 401 || res.status === 403 || res.status === 404) {
           try { localStorage.removeItem('axi_signed_in'); } catch { /* ignore */ }
-          setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED');
+          setUser(null); setBalance(0); setLiveBalance(0); setDemoBalance(0); setKycStatus('NOT_STARTED');
         }
         setSessionChecked(true);
         return;
@@ -87,7 +88,7 @@ export function usePostgresData() {
       const data = await res.json();
       if (!data.user) {
         try { localStorage.removeItem('axi_signed_in'); } catch { /* ignore */ }
-        setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED');
+        setUser(null); setBalance(0); setLiveBalance(0); setDemoBalance(0); setKycStatus('NOT_STARTED');
         setSessionChecked(true);
         return;
       }
@@ -97,6 +98,7 @@ export function usePostgresData() {
       setUser(data.user);
       setBalance(Number(data.balance || 0));
       setLiveBalance(Number(data.liveBalance || 0));
+      setDemoBalance(Number(data.demoBalance ?? data.user?.demoBalance ?? 0));
       setKycStatus(String(data.kycStatus || data.user.kycStatus || 'NOT_STARTED'));
       const history = await apiFetch(`${API_BASE}/transactions`);
       if (history.ok) { const historyData = await history.json(); setTransactions(Array.isArray(historyData.transactions) ? historyData.transactions : []); }
@@ -131,10 +133,17 @@ export function usePostgresData() {
     const data = await res.json();
     if (!data.user) throw new Error('No authenticated customer session was returned by the server.');
     setUser(data.user); setBalance(Number(data.balance || 0));
-    setLiveBalance(Number(data.liveBalance || 0)); setKycStatus(String(data.kycStatus || 'NOT_STARTED'));
+    setLiveBalance(Number(data.liveBalance || 0));
+    setDemoBalance(Number(data.demoBalance ?? data.user?.demoBalance ?? 0));
+    setKycStatus(String(data.kycStatus || 'NOT_STARTED'));
     const history = await apiFetch(`${API_BASE}/transactions`);
     if (history.ok) { const historyData = await history.json(); setTransactions(Array.isArray(historyData.transactions) ? historyData.transactions : []); }
-    return { user: data.user, balance: Number(data.balance || 0), liveBalance: Number(data.liveBalance || 0) };
+    return {
+      user: data.user,
+      balance: Number(data.balance || 0),
+      liveBalance: Number(data.liveBalance || 0),
+      demoBalance: Number(data.demoBalance ?? data.user?.demoBalance ?? 0),
+    };
   }, []);
 
   const loginWithEmail = useCallback(async (email: string, password: string, mfaCode?: string) => {
@@ -222,8 +231,26 @@ export function usePostgresData() {
   const handleSaveVoiceNote = useCallback((note: any) => setSavedVoiceNotes(prev => [...prev, note]), []);
   const handleDeleteVoiceNote = useCallback((id: string) => setSavedVoiceNotes(prev => prev.filter(n => n.id !== id)), []);
 
+  /** Resets the practice account: closes demo positions, restores the practice balance. */
+  const resetDemoAccount = useCallback(async () => {
+    try {
+      const res = await apiFetch(`${API_BASE}/demo/reset`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({}) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        return { ok: false, message: String(data?.error || 'The practice account could not be reset.') };
+      }
+      const next = Number(data.demoBalance ?? 0);
+      setDemoBalance(next);
+      window.dispatchEvent(new Event('axi_session_changed'));
+      return { ok: true, message: String(data?.message || 'Practice account reset.') };
+    } catch {
+      return { ok: false, message: 'The practice account could not be reset. Check your connection.' };
+    }
+  }, [authHeaders]);
+
   return {
-    user, loading, sessionChecked, balance, setBalance, liveBalance, setLiveBalance, kycStatus, setKycStatus,
+    user, loading, sessionChecked, balance, setBalance, liveBalance, setLiveBalance,
+    demoBalance, setDemoBalance, resetDemoAccount, kycStatus, setKycStatus,
     openPositions, setOpenPositions, addOpenPosition, removeOpenPosition,
     closedPositions, setClosedPositions, addClosedPosition,
     transactions, setTransactions, addTransaction, updateTransactionStatus,

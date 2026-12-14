@@ -959,85 +959,62 @@ export default function FundsView({
   });
 
   return (
-    <div className="funds-workspace min-h-screen pb-24 bg-[#F5F2EC]">
-      {/* Header Banner */}
-      <div className="bg-[#F5F2EC] border-b border-slate-200">
-        <div className="home-shell py-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="funds-workspace min-h-screen pb-24 bg-white">
+      {/*
+        Axi client-portal header: a plain white canvas, a 2rem/500 title, small
+        grey support text, and a horizontal rule. The previous cream band with
+        the breadcrumb, the yellow badge and the currency pills read like an
+        admin console rather than a broker's funding page.
+      */}
+      <div className="border-b border-[#EEF0F1] bg-white">
+        <div className="home-shell pt-8 pb-0">
+          <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
             <div>
-              <div className="flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-slate-400 mb-1">
-                <span>Client Portal</span>
-                <span>/</span>
-                <span className="text-brand-red font-extrabold">Funds Management</span>
-              </div>
-              <h1 className="workspace-title text-slate-900">Funds & Payment Center</h1>
-              <p className="text-xs text-slate-500 mt-0.5">Review funding methods, withdrawal requests, and transaction records.</p>
+              <h1 className="text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-[#131315]">
+                Add funds
+              </h1>
+              <p className="mt-1.5 text-[0.85rem] leading-6 text-[#54595E]">
+                Choose a payment method, transfer the amount, and we will credit your account once
+                the payment is confirmed.
+              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <div className="bg-slate-100 rounded-xl p-3 border border-slate-200 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
-                  <DollarSign className="w-5 h-5 font-black" />
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Available Balance</span>
-                  <div className="text-lg font-black text-slate-900 leading-none">
-                    {formatCurrency(liveBalance)}
-                  </div>
-                </div>
+              <div className="flex items-center gap-3 rounded-[4px] border border-[#DCDCE0] bg-white px-4 py-2.5">
+                <span className="text-[0.65rem] font-medium uppercase tracking-[0.12em] text-[#8A8A8E]">
+                  Available balance
+                </span>
+                <span className="text-[1.05rem] font-medium text-[#131315]">
+                  {formatCurrency(liveBalance)}
+                </span>
               </div>
-              
-              {/* Live Interactive Currency Selector Component */}
               <CurrencySelector displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} />
             </div>
           </div>
 
-          {/* Navigation Tabs */}
-          <div className="flex items-center gap-2 mt-6 border-b border-slate-200 -mb-px overflow-x-auto">
-            <button
-              onClick={() => setActiveTab('add_funds')}
-              className={`pb-3 px-4 text-xs font-black uppercase tracking-wider border-b-2 transition flex items-center gap-2 cursor-pointer shrink-0 ${
-                activeTab === 'add_funds'
-                  ? 'border-brand-red text-brand-red'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <ArrowDownRight className="w-4 h-4" />
-              Add Funds / Deposit
-            </button>
-            <button
-              onClick={() => setActiveTab('withdraw')}
-              className={`pb-3 px-4 text-xs font-black uppercase tracking-wider border-b-2 transition flex items-center gap-2 cursor-pointer shrink-0 ${
-                activeTab === 'withdraw'
-                  ? 'border-brand-red text-brand-red'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <ArrowUpRight className="w-4 h-4" />
-              Withdraw Funds
-            </button>
-            <button
-              onClick={() => setActiveTab('history')}
-              className={`pb-3 px-4 text-xs font-black uppercase tracking-wider border-b-2 transition flex items-center gap-2 cursor-pointer shrink-0 ${
-                activeTab === 'history'
-                  ? 'border-brand-red text-brand-red'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <Clock className="w-4 h-4" />
-              Transaction History ({transactions.length})
-            </button>
-            <button
-              onClick={() => setActiveTab('my_methods')}
-              className={`pb-3 px-4 text-xs font-black uppercase tracking-wider border-b-2 transition flex items-center gap-2 cursor-pointer shrink-0 ${
-                activeTab === 'my_methods'
-                  ? 'border-brand-red text-brand-red'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <CreditCard className="w-4 h-4" />
-              My Payment Methods ({userSavedMethods.length})
-            </button>
+          {/* Axi-style tab strip: plain text with a 2px red underline on the active tab. */}
+          <div className="mt-7 flex items-center gap-6 overflow-x-auto border-b border-transparent">
+            {([
+              { key: 'add_funds', label: 'Deposits' },
+              { key: 'withdraw', label: 'Withdrawals' },
+              { key: 'history', label: `Transaction history (${transactions.length})` },
+              { key: 'my_methods', label: `My payment methods (${userSavedMethods.length})` },
+            ] as const).map(tab => (
+              <button
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key as typeof activeTab)}
+                className={`relative shrink-0 pb-3 text-[0.82rem] font-medium transition cursor-pointer ${
+                  activeTab === tab.key
+                    ? 'text-[#131315]'
+                    : 'text-[#8A8A8E] hover:text-[#131315]'
+                }`}
+              >
+                {tab.label}
+                {activeTab === tab.key && (
+                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#E4002E]" aria-hidden="true" />
+                )}
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -1062,19 +1039,19 @@ export default function FundsView({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* Left: Method Selection */}
             <div className="lg:col-span-7 space-y-6">
-              {/* Amount Box */}
-              <div className="bg-white rounded-[4px] p-6 border border-[#EEF0F1]">
-                <div className="flex items-center justify-between mb-4">
-                  <label className="text-[0.7rem] font-medium uppercase tracking-[0.14em] text-[#8A8A8E] block">
-                    Step one &mdash; amount
-                  </label>
-                  <span className="text-[0.75rem] text-[#8A8A8E]">
+              {/* Amount */}
+              <div>
+                <div className="mb-3 flex items-baseline justify-between gap-4">
+                  <h2 className="text-[1.15rem] font-medium tracking-[-0.01em] text-[#131315]">
+                    How much would you like to deposit?
+                  </h2>
+                  <span className="shrink-0 text-[0.75rem] text-[#8A8A8E]">
                     Currency: <strong className="font-medium text-[#131315]">{displayCurrency}</strong>
                   </span>
                 </div>
 
-                <div className="relative mb-4">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[1.1rem] font-medium text-[#8A8A8E]">
+                <div className="relative mb-3 max-w-[22rem]">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[1.15rem] font-medium text-[#8A8A8E]">
                     {displayCurrency === 'EUR' ? '€' : displayCurrency === 'GBP' ? '£' : '$'}
                   </span>
                   <input
@@ -1083,11 +1060,11 @@ export default function FundsView({
                     onChange={(e) => setDepositAmount(e.target.value)}
                     placeholder="500.00"
                     min="10"
-                    className="w-full pl-9 pr-4 py-4 bg-[#F9F9F9] border border-[#E4E4E6] rounded-[4px] text-[1.4rem] font-medium text-[#131315] focus:bg-white focus:border-[#131315] outline-none transition"
+                    className="w-full rounded-[4px] border border-[#DCDCE0] bg-white py-3.5 pl-9 pr-4 text-[1.35rem] font-medium text-[#131315] outline-none transition focus:border-[#131315]"
                   />
                 </div>
 
-                <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                <div className="flex flex-wrap gap-2">
                   {quickAmounts.map((amt) => {
                     const sym = displayCurrency === 'EUR' ? '€' : displayCurrency === 'GBP' ? '£' : '$';
                     return (
@@ -1095,10 +1072,10 @@ export default function FundsView({
                         key={amt}
                         type="button"
                         onClick={() => setDepositAmount(amt)}
-                        className={`py-2.5 px-1 text-[0.75rem] font-medium rounded-[3px] border transition cursor-pointer ${
+                        className={`rounded-[3px] border px-3.5 py-2 text-[0.78rem] font-medium transition cursor-pointer ${
                           depositAmount === amt
-                            ? 'bg-[#131315] text-white border-[#131315]'
-                            : 'bg-white text-[#3D3D42] border-[#DCDCE0] hover:border-[#131315]'
+                            ? 'border-[#131315] bg-[#131315] text-white'
+                            : 'border-[#DCDCE0] bg-white text-[#3D3D42] hover:border-[#131315]'
                         }`}
                       >
                         {sym}{parseInt(amt).toLocaleString()}
@@ -1108,26 +1085,14 @@ export default function FundsView({
                 </div>
               </div>
 
-              {/* Method Selection Box */}
-              <div className="bg-white rounded-[4px] p-6 border border-[#EEF0F1]">
-                <div className="mb-4 flex items-center justify-between">
-                  <label className="text-[0.7rem] font-medium uppercase tracking-[0.14em] text-[#8A8A8E]">
-                    Step two &mdash; payment method
-                  </label>
-                  {depositMethods.length > 0 && (
-                    <span className="text-[0.7rem] font-medium uppercase tracking-[0.1em] text-[#E4002E]">
-                      {depositMethods.length} available
-                    </span>
-                  )}
-                </div>
+              {/* Payment method tiles */}
+              <div>
+                <h2 className="mb-3 text-[1.15rem] font-medium tracking-[-0.01em] text-[#131315]">
+                  Pay using other methods
+                </h2>
 
-                {/*
-                  Methods are whatever the operator enabled, and nothing else.
-                  The empty and failed states are named rather than hidden: a
-                  blank panel would look broken and invite a support ticket.
-                */}
                 {depositMethods.length === 0 ? (
-                  <div className="border border-[#EEF0F1] bg-[#F9F9F9] px-5 py-6 rounded-[4px]">
+                  <div className="rounded-[4px] border border-[#E4E4E6] bg-[#F9F9F9] px-5 py-6">
                     <p className="text-[0.9rem] font-medium text-[#131315]">No payment method is open yet.</p>
                     <p className="mt-1.5 text-[0.8rem] leading-6 text-[#54595E]">
                       Our team has not switched on a funding route for this account. Nothing is
@@ -1136,7 +1101,7 @@ export default function FundsView({
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {depositMethods.map((method) => {
                       const isSelected = selectedMethodId === method.id;
                       const badge = processingBadge(method.processingTime);
@@ -1146,43 +1111,38 @@ export default function FundsView({
                           key={method.id}
                           onClick={() => setSelectedMethodId(method.id)}
                           aria-pressed={isSelected}
-                          className={`w-full p-4 rounded-[4px] border text-left transition flex items-center justify-between gap-4 cursor-pointer ${
+                          className={`flex flex-col rounded-[4px] border p-4 text-left transition cursor-pointer ${
                             isSelected
-                              ? 'border-[#E4002E] bg-[#FFF7F8]'
+                              ? 'border-[#E4002E] bg-[#FFF7F8] shadow-[inset_0_0_0_1px_#E4002E]'
                               : 'border-[#DCDCE0] bg-white hover:border-[#9A9AA0]'
                           }`}
                         >
-                          <div className="flex items-center gap-3.5 min-w-0">
-                            <PaymentMethodBrandIcon id={method.iconId} className="w-10 h-7 shrink-0" />
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[0.9rem] font-medium text-[#131315]">{method.name}</span>
-                                <span className={`text-[0.65rem] font-medium uppercase tracking-[0.08em] px-2 py-0.5 rounded-[2px] border ${
-                                  badge.label === 'Instant'
-                                    ? 'text-[#0F6B3A] bg-[#F1F8F3] border-[#CFE6D7]'
-                                    : 'text-[#54595E] bg-[#F9F9F9] border-[#E4E4E6]'
-                                }`}>
-                                  {badge.label}
-                                </span>
-                              </div>
-                              <span className="mt-0.5 block truncate text-[0.78rem] text-[#8A8A8E]">{method.description}</span>
-                            </div>
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-3">
-                            <div className="hidden text-right sm:block">
-                              {Number(method.feePercent || 0) > 0 && (
-                                <div className="text-[0.75rem] font-medium text-[#0F6B3A]">{method.fee}</div>
-                              )}
-                              <div className="text-[0.7rem] text-[#8A8A8E]">{badge.label}</div>
-                            </div>
-                            {/* Radio dot, matching Axi's picker affordance. */}
-                            <span className={`grid h-[1.05rem] w-[1.05rem] place-items-center rounded-full border ${
+                          <div className="flex items-start justify-between gap-3">
+                            <PaymentMethodBrandIcon id={method.iconId} className="h-8 w-11 shrink-0" />
+                            <span className={`grid h-[1.05rem] w-[1.05rem] shrink-0 place-items-center rounded-full border ${
                               isSelected ? 'border-[#E4002E]' : 'border-[#C4C8CC]'
                             }`} aria-hidden="true">
                               {isSelected && <span className="h-[0.55rem] w-[0.55rem] rounded-full bg-[#E4002E]" />}
                             </span>
                           </div>
+
+                          <span className="mt-3 text-[0.9rem] font-medium leading-snug text-[#131315]">
+                            {method.name}
+                          </span>
+                          <span className="mt-1 line-clamp-2 text-[0.75rem] leading-5 text-[#8A8A8E]">
+                            {method.description}
+                          </span>
+
+                          <span className="mt-3 flex items-center gap-1.5 text-[0.7rem] text-[#54595E]">
+                            <Clock className="h-3 w-3" aria-hidden="true" />
+                            {badge.label}
+                            {Number(method.feePercent || 0) > 0 && (
+                              <>
+                                <span className="text-[#C4C8CC]">·</span>
+                                <span className="text-[#0F6B3A]">{method.fee}</span>
+                              </>
+                            )}
+                          </span>
                         </button>
                       );
                     })}
@@ -1191,15 +1151,16 @@ export default function FundsView({
               </div>
             </div>
 
-            {/* Right: Payment Instructions & Transaction Proof Session */}
+            {/* Right: summary + instructions */}
             <div className="lg:col-span-5">
-              <div className="bg-white rounded-[4px] p-6 border border-[#EEF0F1] sticky top-6 space-y-6">
-                <div className="flex items-center justify-between border-b border-[#EEF0F1] pb-4">
-                  <h3 className="text-[0.95rem] font-medium text-[#131315]">Your deposit</h3>
-                  <span className="text-[0.7rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">
-                    Awaiting payment
-                  </span>
-                </div>
+              <div className="sticky top-6 space-y-5">
+                <div className="rounded-[4px] border border-[#DCDCE0] bg-white p-6">
+                  <div className="flex items-center justify-between gap-4 border-b border-[#EEF0F1] pb-4">
+                    <h3 className="text-[1.05rem] font-medium text-[#131315]">Your deposit</h3>
+                    <span className="rounded-[2px] border border-[#E4E4E6] bg-[#F9F9F9] px-2 py-0.5 text-[0.62rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">
+                      Awaiting payment
+                    </span>
+                  </div>
 
                 {/*
                   No fee and no "total credited" line, because the platform does
@@ -1207,22 +1168,29 @@ export default function FundsView({
                   before review. Showing an invented total here was the kind of
                   claim this build is meant to remove.
                 */}
-                <div className="space-y-3 text-[0.8rem] bg-[#F9F9F9] p-4 rounded-[4px] border border-[#EEF0F1]">
-                  <div className="flex justify-between text-[#54595E]">
-                    <span>Amount</span>
-                    <span className="font-medium text-[#131315]">{formatCurrency(numericDepositUSD)}</span>
-                  </div>
-                  <div className="flex justify-between text-[#54595E]">
-                    <span>Method</span>
-                    <span className="font-medium text-[#131315]">{activeMethod?.name || 'Not selected'}</span>
-                  </div>
-                  <div className="flex justify-between text-[#54595E]">
-                    <span>Once verified</span>
-                    <span className="font-medium text-[#131315]">{formatCurrency(numericDepositUSD)} credited</span>
-                  </div>
-                  <div className="border-t border-[#EEF0F1] pt-3 text-[0.75rem] leading-5 text-[#8A8A8E]">
+                  <dl className="mt-4 space-y-2.5 text-[0.82rem]">
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#54595E]">Amount</dt>
+                      <dd className="font-medium text-[#131315]">{formatCurrency(numericDepositUSD)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#54595E]">Method</dt>
+                      <dd className="font-medium text-[#131315]">{activeMethod?.name || 'Not selected'}</dd>
+                    </div>
+                    {activeMethod && processingBadge(activeMethod.processingTime).label !== 'Configured' && (
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-[#54595E]">Time to account</dt>
+                        <dd className="font-medium text-[#131315]">{processingBadge(activeMethod.processingTime).label}</dd>
+                      </div>
+                    )}
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#54595E]">Fees</dt>
+                      <dd className="font-medium text-[#0F6B3A]">Free</dd>
+                    </div>
+                  </dl>
+                  <p className="mt-4 border-t border-[#EEF0F1] pt-3 text-[0.75rem] leading-5 text-[#8A8A8E]">
                     Your balance stays unchanged until a person confirms the payment arrived.
-                  </div>
+                  </p>
                 </div>
 
                 {/* Method 1: Credit/Debit Card */}
@@ -1232,8 +1200,9 @@ export default function FundsView({
                   'card' -- which is the default -- so it appeared even when card
                   payments were not enabled at all.
                 */}
+                <div className="rounded-[4px] border border-[#DCDCE0] bg-white p-6 space-y-5">
                 {depositMethods.length === 0 && (
-                  <div className="border border-[#EEF0F1] bg-[#F9F9F9] px-4 py-5 rounded-[4px] text-[0.8rem] leading-6 text-[#54595E]">
+                  <div className="rounded-[4px] border border-[#EEF0F1] bg-[#F9F9F9] px-4 py-5 text-[0.8rem] leading-6 text-[#54595E]">
                     Nothing can be paid until a funding method is enabled. Your balance is
                     unaffected and no payment has been requested.
                   </div>
@@ -1451,46 +1420,39 @@ export default function FundsView({
                       </div>
                     ) : (
                       <>
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-3">
-                          <div className="font-bold text-slate-900 flex items-center gap-2">
-                            <Building2 className="w-4 h-4 text-slate-700" />
-                            Official Bank Settlement Details
+                        <div className="rounded-[4px] border border-[#DCDCE0] bg-white p-4">
+                          <div className="mb-3 flex items-center justify-between gap-3">
+                            <span className="flex items-center gap-2 text-[0.85rem] font-medium text-[#131315]">
+                              <Building2 className="h-4 w-4 text-[#54595E]" aria-hidden="true" />
+                              Transfer to this bank account
+                            </span>
+                            <span className="text-[0.62rem] font-medium uppercase tracking-[0.1em] text-[#E4002E]">
+                              Click to copy
+                            </span>
                           </div>
 
-                          <div className="space-y-2 text-[11px]">
-                            <div className="flex justify-between border-b border-slate-200 pb-1">
-                              <span className="text-slate-500">Beneficiary Bank:</span>
-                              <span className="font-bold text-slate-900">{bankSettings.bankName}</span>
-                            </div>
-                            {bankSettings.accountName && (
-                              <div className="flex justify-between border-b border-slate-200 pb-1">
-                                <span className="text-slate-500">Account Name:</span>
-                                <span className="font-bold text-slate-900">{bankSettings.accountName}</span>
+                          <dl className="space-y-2 text-[0.78rem]">
+                            {([
+                              ['Beneficiary bank', bankSettings.bankName],
+                              ['Account name', bankSettings.accountName],
+                              ['Account number / IBAN', bankSettings.accountNumber],
+                              ['SWIFT / BIC', bankSettings.swiftBic],
+                              ['Routing / sort code', bankSettings.routingNumber],
+                              ['Bank address', bankSettings.bankAddress],
+                            ] as const).filter(([, v]) => Boolean(v)).map(([label, value]) => (
+                              <div
+                                key={label}
+                                onClick={() => handleCopy(String(value), label)}
+                                title={`Copy ${label}`}
+                                className="flex cursor-pointer items-baseline justify-between gap-4 rounded-[3px] border border-transparent px-2 py-1.5 transition hover:border-[#EEF0F1] hover:bg-[#F9F9F9]"
+                              >
+                                <dt className="shrink-0 text-[#8A8A8E]">{label}</dt>
+                                <dd className="min-w-0 break-all text-right font-mono text-[0.78rem] font-medium text-[#131315]">
+                                  {copiedKey === label ? <Check className="ml-auto h-3.5 w-3.5 text-[#0F6B3A]" /> : value}
+                                </dd>
                               </div>
-                            )}
-                            <div className="flex justify-between border-b border-slate-200 pb-1">
-                              <span className="text-slate-500">Account Number / IBAN:</span>
-                              <span className="font-mono font-bold text-slate-900">{bankSettings.accountNumber}</span>
-                            </div>
-                            {bankSettings.swiftBic && (
-                              <div className="flex justify-between border-b border-slate-200 pb-1">
-                                <span className="text-slate-500">SWIFT / BIC:</span>
-                                <span className="font-mono font-bold text-slate-900">{bankSettings.swiftBic}</span>
-                              </div>
-                            )}
-                            {bankSettings.routingNumber && (
-                              <div className="flex justify-between border-b border-slate-200 pb-1">
-                                <span className="text-slate-500">Routing / Sort Code:</span>
-                                <span className="font-mono font-bold text-slate-900">{bankSettings.routingNumber}</span>
-                              </div>
-                            )}
-                            {bankSettings.bankAddress && (
-                              <div className="flex justify-between">
-                                <span className="text-slate-500">Bank Address:</span>
-                                <span className="font-bold text-slate-900 text-right">{bankSettings.bankAddress}</span>
-                              </div>
-                            )}
-                          </div>
+                            ))}
+                          </dl>
                         </div>
 
                         {/* Proof Form */}
@@ -1553,82 +1515,77 @@ export default function FundsView({
 
                 {/* Method 4: Cryptocurrency Deposit */}
                 {(activeMethod?.category === 'crypto' || activeMethod?.type === 'crypto') && (
-                  <div className="space-y-4">
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-center">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block mb-2">
-                        Scan QR to Send {activeCryptoWallet?.network || 'Crypto'}
-                      </span>
-                      {activeCryptoWallet?.address ? (
-                        <div className="inline-block bg-white p-3 rounded-xl border border-slate-200 shadow-xs mb-3">
-                          <img
-                            src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(activeCryptoWallet.address)}`}
-                            alt="Deposit QR Code"
-                            className="w-36 h-36 mx-auto rounded"
-                          />
-                        </div>
-                      ) : null}
+                  <div className="space-y-5">
+                    <div className="rounded-[4px] border border-[#DCDCE0] bg-white p-5">
+                      <div className="mb-4 flex items-center justify-between gap-3">
+                        <span className="flex items-center gap-2 text-[0.85rem] font-medium text-[#131315]">
+                          <Wallet className="h-4 w-4 text-[#54595E]" aria-hidden="true" />
+                          Send {activeCryptoWallet?.network || 'crypto'} to this address
+                        </span>
+                        <span className="text-[0.62rem] font-medium uppercase tracking-[0.1em] text-[#E4002E]">
+                          Click to copy
+                        </span>
+                      </div>
 
-                      <div className="text-left space-y-3">
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                              Deposit Address ({activeCryptoWallet?.network})
-                            </label>
-                            <span className="text-[10px] font-bold text-brand-red">Click address to copy</span>
+                      <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+                        {activeCryptoWallet?.address ? (
+                          <div className="shrink-0 rounded-[4px] border border-[#E4E4E6] bg-white p-2.5">
+                            <img
+                              src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(activeCryptoWallet.address)}`}
+                              alt={`QR code for the ${activeCryptoWallet?.network || 'crypto'} deposit address`}
+                              className="h-32 w-32"
+                            />
                           </div>
-                          <div 
-                            onClick={() => handleCopy(activeCryptoWallet?.address || '', 'address')}
-                            className="flex items-center gap-2 bg-white hover:bg-slate-50 p-2.5 rounded-lg border border-slate-200 hover:border-brand-red/60 transition cursor-pointer group shadow-2xs"
-                            title="Click to copy crypto deposit address"
-                          >
-                            <span className="font-mono text-xs text-slate-900 break-all select-all flex-1 group-hover:text-brand-red transition">
-                              {activeCryptoWallet?.address}
-                            </span>
+                        ) : null}
+
+                        <div className="min-w-0 flex-1 space-y-3">
+                          <div>
+                            <label className="mb-1 block text-[0.65rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">
+                              Deposit address{activeCryptoWallet?.network ? ` (${activeCryptoWallet.network})` : ''}
+                            </label>
                             <button
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleCopy(activeCryptoWallet?.address || '', 'address');
-                              }}
-                              className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition cursor-pointer shrink-0"
-                              title="Copy to clipboard"
+                              onClick={() => handleCopy(activeCryptoWallet?.address || '', 'address')}
+                              title="Click to copy the deposit address"
+                              className="flex w-full items-center gap-2 rounded-[4px] border border-[#DCDCE0] bg-[#F9F9F9] px-3 py-2.5 text-left transition hover:border-[#131315]"
                             >
-                              {copiedKey === 'address' ? <Check className="w-4 h-4 text-emerald-600 font-black" /> : <Copy className="w-4 h-4" />}
+                              <span className="min-w-0 flex-1 break-all font-mono text-[0.78rem] text-[#131315]">
+                                {activeCryptoWallet?.address || 'No address configured yet'}
+                              </span>
+                              {copiedKey === 'address'
+                                ? <Check className="h-4 w-4 shrink-0 text-[#0F6B3A]" />
+                                : <Copy className="h-4 w-4 shrink-0 text-[#8A8A8E]" />}
                             </button>
                           </div>
-                        </div>
 
-                        {activeCryptoWallet?.memo && (
-                          <div>
-                            <div className="flex items-center justify-between mb-1">
-                              <label className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block">
-                                Destination Memo / Tag (Required for {walletDisplayLabel})
+                          {activeCryptoWallet?.memo && (
+                            <div>
+                              <label className="mb-1 block text-[0.65rem] font-medium uppercase tracking-[0.1em] text-[#8A6D00]">
+                                Destination memo / tag (required for {walletDisplayLabel})
                               </label>
-                              <span className="text-[10px] font-bold text-amber-800">Click memo to copy</span>
-                            </div>
-                            <div 
-                              onClick={() => handleCopy(activeCryptoWallet.memo || '', 'memo')}
-                              className="flex items-center gap-2 bg-amber-50/60 hover:bg-amber-100/60 p-2.5 rounded-lg border border-amber-200 hover:border-amber-400 transition cursor-pointer group shadow-2xs"
-                              title="Click to copy destination memo/tag"
-                            >
-                              <span className="font-mono text-xs font-bold text-amber-950 flex-1 select-all">
-                                {activeCryptoWallet.memo}
-                              </span>
                               <button
                                 type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleCopy(activeCryptoWallet.memo || '', 'memo');
-                                }}
-                                className="p-2 text-amber-800 hover:bg-amber-100 rounded-md transition cursor-pointer shrink-0"
-                                title="Copy memo to clipboard"
+                                onClick={() => handleCopy(activeCryptoWallet.memo || '', 'memo')}
+                                title="Click to copy the destination memo"
+                                className="flex w-full items-center gap-2 rounded-[4px] border border-[#F0E4C8] bg-[#FDF9EE] px-3 py-2.5 text-left transition hover:border-[#C9A227]"
                               >
-                                {copiedKey === 'memo' ? <Check className="w-4 h-4 text-emerald-600 font-black" /> : <Copy className="w-4 h-4" />}
+                                <span className="min-w-0 flex-1 break-all font-mono text-[0.78rem] font-medium text-[#5C4700]">
+                                  {activeCryptoWallet.memo}
+                                </span>
+                                {copiedKey === 'memo'
+                                  ? <Check className="h-4 w-4 shrink-0 text-[#0F6B3A]" />
+                                  : <Copy className="h-4 w-4 shrink-0 text-[#8A6D00]" />}
                               </button>
                             </div>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
+
+                      <p className="mt-4 border-t border-[#EEF0F1] pt-3 text-[0.75rem] leading-5 text-[#8A8A8E]">
+                        Send only {activeCryptoWallet?.asset ? String(activeCryptoWallet.asset).toUpperCase() : 'the selected asset'}
+                        {activeCryptoWallet?.network ? ` on ${activeCryptoWallet.network}` : ''} to this address. Transfers on any
+                        other network cannot be recovered.
+                      </p>
                     </div>
 
                     {/* Proof Form for Crypto */}
@@ -1670,26 +1627,27 @@ export default function FundsView({
                     </form>
                   </div>
                 )}
+                </div>
+                </div>
               </div>
             </div>
-          </div>
           </>
         )}
 
         {/* ================= TAB 2: WITHDRAW ================= */}
         {activeTab === 'withdraw' && (
-          <div className="max-w-3xl mx-auto">
-            <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow-xs">
-              <div className="border-b border-slate-100 pb-6 mb-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-xl font-black text-slate-900">Request Withdrawal</h2>
-                    <p className="text-xs text-slate-500 mt-1">Withdraw trading profits directly to your external destination</p>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Available to Withdraw</span>
-                    <span className="text-lg font-black text-brand-red">{formatCurrency(liveBalance)}</span>
-                  </div>
+          <div className="mx-auto max-w-3xl">
+            <div className="rounded-[4px] border border-[#DCDCE0] bg-white p-8">
+              <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[#EEF0F1] pb-5">
+                <div>
+                  <h2 className="text-[1.5rem] font-medium tracking-[-0.01em] text-[#131315]">Withdraw funds</h2>
+                  <p className="mt-1 text-[0.85rem] leading-6 text-[#54595E]">
+                    Withdraw to the same destination you funded from, or to a nominated account.
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span className="block text-[0.65rem] font-medium uppercase tracking-[0.12em] text-[#8A8A8E]">Available to withdraw</span>
+                  <span className="text-[1.35rem] font-medium text-[#131315]">{formatCurrency(liveBalance)}</span>
                 </div>
               </div>
 
@@ -1699,14 +1657,14 @@ export default function FundsView({
                 * stops the form pretending to be available.
                 */}
               {withdrawCapability.known && !withdrawCapability.allowed && (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 p-4">
-                  <p className="text-xs font-black uppercase tracking-wider text-amber-800">Withdrawals are not available on this account yet</p>
-                  <p className="mt-1.5 text-xs font-semibold text-amber-900 leading-relaxed">{withdrawCapability.reason}</p>
+                <div className="rounded-[4px] border border-[#F0E4C8] bg-[#FDF9EE] p-4">
+                  <p className="text-[0.78rem] font-medium text-[#5C4700]">Withdrawals are not available on this account yet</p>
+                  <p className="mt-1.5 text-[0.82rem] leading-6 text-[#5C4700]">{withdrawCapability.reason}</p>
                   {withdrawCapability.kycStatus && String(withdrawCapability.kycStatus).toUpperCase() !== 'APPROVED' && (
                     <button
                       type="button"
                       onClick={() => setView('settings')}
-                      className="mt-3 rounded-lg bg-amber-900 px-4 py-2 text-[11px] font-black uppercase tracking-wider text-white"
+                      className="mt-3 rounded-[4px] bg-[#131315] px-4 py-2 text-[0.78rem] font-medium text-white"
                     >
                       Complete verification
                     </button>
@@ -1717,85 +1675,85 @@ export default function FundsView({
               <form onSubmit={handleWithdrawSubmit} className="space-y-6">
                 {/* Method selector */}
                 <div>
-                  <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600 block mb-3">
+                  <label className="mb-3 block text-[1.05rem] font-medium tracking-[-0.01em] text-[#131315]">
                     Select Withdrawal Channel
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <button
                       type="button"
                       onClick={() => setWithdrawMethod('crypto')}
-                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      className={`rounded-[4px] border p-4 text-left transition cursor-pointer ${
                         withdrawMethod === 'crypto'
-                          ? 'border-brand-red bg-red-50/30 ring-1 ring-brand-red'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                          ? 'border-[#E4002E] bg-[#FFF7F8] shadow-[inset_0_0_0_1px_#E4002E]'
+                          : 'border-[#DCDCE0] bg-white hover:border-[#9A9AA0]'
                       }`}
                     >
                       <Wallet className="w-5 h-5 text-slate-800 mb-1.5" />
-                      <div className="text-xs font-bold text-slate-900">Crypto</div>
-                      <div className="text-[10px] text-slate-500">USDT, BTC</div>
+                      <div className="text-[0.85rem] font-medium text-[#131315]">Crypto</div>
+                      <div className="text-[0.72rem] text-[#8A8A8E]">USDT, BTC</div>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setWithdrawMethod('bank')}
-                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      className={`rounded-[4px] border p-4 text-left transition cursor-pointer ${
                         withdrawMethod === 'bank'
-                          ? 'border-brand-red bg-red-50/30 ring-1 ring-brand-red'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                          ? 'border-[#E4002E] bg-[#FFF7F8] shadow-[inset_0_0_0_1px_#E4002E]'
+                          : 'border-[#DCDCE0] bg-white hover:border-[#9A9AA0]'
                       }`}
                     >
                       <Building2 className="w-5 h-5 text-slate-800 mb-1.5" />
-                      <div className="text-xs font-bold text-slate-900">Bank Wire</div>
-                      <div className="text-[10px] text-slate-500">SWIFT / ACH</div>
+                      <div className="text-[0.85rem] font-medium text-[#131315]">Bank Wire</div>
+                      <div className="text-[0.72rem] text-[#8A8A8E]">SWIFT / ACH</div>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setWithdrawMethod('skrill')}
-                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      className={`rounded-[4px] border p-4 text-left transition cursor-pointer ${
                         withdrawMethod === 'skrill'
-                          ? 'border-brand-red bg-red-50/30 ring-1 ring-brand-red'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                          ? 'border-[#E4002E] bg-[#FFF7F8] shadow-[inset_0_0_0_1px_#E4002E]'
+                          : 'border-[#DCDCE0] bg-white hover:border-[#9A9AA0]'
                       }`}
                     >
                       <PaymentMethodBrandIcon id="skrill" className="w-6 h-4 mb-1.5" />
-                      <div className="text-xs font-bold text-slate-900">Skrill</div>
-                      <div className="text-[10px] text-slate-500">E-Wallet</div>
+                      <div className="text-[0.85rem] font-medium text-[#131315]">Skrill</div>
+                      <div className="text-[0.72rem] text-[#8A8A8E]">E-Wallet</div>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setWithdrawMethod('neteller')}
-                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      className={`rounded-[4px] border p-4 text-left transition cursor-pointer ${
                         withdrawMethod === 'neteller'
-                          ? 'border-brand-red bg-red-50/30 ring-1 ring-brand-red'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                          ? 'border-[#E4002E] bg-[#FFF7F8] shadow-[inset_0_0_0_1px_#E4002E]'
+                          : 'border-[#DCDCE0] bg-white hover:border-[#9A9AA0]'
                       }`}
                     >
                       <PaymentMethodBrandIcon id="neteller" className="w-6 h-4 mb-1.5" />
-                      <div className="text-xs font-bold text-slate-900">Neteller</div>
-                      <div className="text-[10px] text-slate-500">E-Wallet</div>
+                      <div className="text-[0.85rem] font-medium text-[#131315]">Neteller</div>
+                      <div className="text-[0.72rem] text-[#8A8A8E]">E-Wallet</div>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setWithdrawMethod('card')}
-                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      className={`rounded-[4px] border p-4 text-left transition cursor-pointer ${
                         withdrawMethod === 'card'
-                          ? 'border-brand-red bg-red-50/30 ring-1 ring-brand-red'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                          ? 'border-[#E4002E] bg-[#FFF7F8] shadow-[inset_0_0_0_1px_#E4002E]'
+                          : 'border-[#DCDCE0] bg-white hover:border-[#9A9AA0]'
                       }`}
                     >
                       <CreditCard className="w-5 h-5 text-slate-800 mb-1.5" />
-                      <div className="text-xs font-bold text-slate-900">Card Refund</div>
-                      <div className="text-[10px] text-slate-500">Original Card</div>
+                      <div className="text-[0.85rem] font-medium text-[#131315]">Card Refund</div>
+                      <div className="text-[0.72rem] text-[#8A8A8E]">Original Card</div>
                     </button>
                   </div>
                 </div>
 
                 {/* Amount input */}
                 <div>
-                  <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600 block mb-2">
+                  <label className="mb-1.5 block text-[0.68rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">
                     Withdrawal Amount ($ USD)
                   </label>
                   <div className="relative mb-3">
@@ -1807,7 +1765,7 @@ export default function FundsView({
                       placeholder="0.00"
                       max={liveBalance}
                       min="10"
-                      className="w-full pl-9 pr-4 py-3.5 bg-slate-50 border border-slate-300 rounded-xl text-lg font-black text-slate-900 focus:bg-white focus:border-brand-red focus:ring-2 focus:ring-brand-red/20 outline-none transition"
+                      className="w-full rounded-[4px] border border-[#DCDCE0] bg-white py-3 pl-9 pr-4 text-[1.35rem] font-medium text-[#131315] outline-none transition focus:border-[#131315]"
                     />
                   </div>
 
@@ -1829,13 +1787,13 @@ export default function FundsView({
                 {withdrawMethod === 'crypto' && (
                   <div className="space-y-4 pt-2">
                     <div>
-                      <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600 block mb-2">
+                      <label className="mb-1.5 block text-[0.68rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">
                         Select Cryptocurrency Asset
                       </label>
                       <select
                         value={withdrawCryptoAsset}
                         onChange={(e) => setWithdrawCryptoAsset(e.target.value)}
-                        className="w-full py-3 px-4 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 outline-none focus:border-brand-red transition"
+                        className="w-full rounded-[4px] border border-[#DCDCE0] bg-white px-3.5 py-2.5 text-[0.85rem] font-medium text-[#131315] outline-none transition focus:border-[#131315]"
                       >
                         <option value="usdt_trc20">Tether (USDT) - TRON TRC20 (Fastest)</option>
                         <option value="usdt_erc20">Tether (USDT) - Ethereum ERC20</option>
@@ -1848,7 +1806,7 @@ export default function FundsView({
                     </div>
 
                     <div>
-                      <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600 block mb-2">
+                      <label className="mb-1.5 block text-[0.68rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">
                         Recipient Destination Wallet Address
                       </label>
                       <input
@@ -1856,7 +1814,7 @@ export default function FundsView({
                         value={withdrawAddress}
                         onChange={(e) => setWithdrawAddress(e.target.value)}
                         placeholder="Paste your external wallet address"
-                        className="w-full py-3.5 px-4 bg-slate-50 border border-slate-300 rounded-xl font-mono text-sm text-slate-900 outline-none focus:border-brand-red transition"
+                        className="w-full rounded-[4px] border border-[#DCDCE0] bg-white px-3.5 py-2.5 font-mono text-[0.85rem] text-[#131315] outline-none transition focus:border-[#131315]"
                       />
                     </div>
                   </div>
@@ -1866,46 +1824,46 @@ export default function FundsView({
                   <div className="space-y-4 pt-2">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600 block mb-2">Bank Name</label>
+                        <label className="mb-1.5 block text-[0.68rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">Bank Name</label>
                         <input
                           type="text"
                           value={withdrawBankName}
                           onChange={(e) => setWithdrawBankName(e.target.value)}
                           placeholder="e.g. JPMorgan Chase"
-                          className="w-full py-3 px-4 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 outline-none focus:border-brand-red transition"
+                          className="w-full rounded-[4px] border border-[#DCDCE0] bg-white px-3.5 py-2.5 text-[0.85rem] text-[#131315] outline-none transition focus:border-[#131315]"
                         />
                       </div>
                       <div>
-                        <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600 block mb-2">Beneficiary Account Name</label>
+                        <label className="mb-1.5 block text-[0.68rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">Beneficiary Account Name</label>
                         <input
                           type="text"
                           value={withdrawAccountName}
                           onChange={(e) => setWithdrawAccountName(e.target.value)}
                           placeholder="Full Name on Account"
-                          className="w-full py-3 px-4 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 outline-none focus:border-brand-red transition"
+                          className="w-full rounded-[4px] border border-[#DCDCE0] bg-white px-3.5 py-2.5 text-[0.85rem] text-[#131315] outline-none transition focus:border-[#131315]"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600 block mb-2">Account Number / IBAN</label>
+                        <label className="mb-1.5 block text-[0.68rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">Account Number / IBAN</label>
                         <input
                           type="text"
                           value={withdrawAccountNumber}
                           onChange={(e) => setWithdrawAccountNumber(e.target.value)}
                           placeholder="Account or IBAN"
-                          className="w-full py-3 px-4 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 outline-none focus:border-brand-red transition"
+                          className="w-full rounded-[4px] border border-[#DCDCE0] bg-white px-3.5 py-2.5 text-[0.85rem] text-[#131315] outline-none transition focus:border-[#131315]"
                         />
                       </div>
                       <div>
-                        <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600 block mb-2">SWIFT / BIC Code</label>
+                        <label className="mb-1.5 block text-[0.68rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">SWIFT / BIC Code</label>
                         <input
                           type="text"
                           value={withdrawSwift}
                           onChange={(e) => setWithdrawSwift(e.target.value)}
                           placeholder="e.g. CHASUS33XXX"
-                          className="w-full py-3 px-4 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 outline-none focus:border-brand-red transition"
+                          className="w-full rounded-[4px] border border-[#DCDCE0] bg-white px-3.5 py-2.5 text-[0.85rem] text-[#131315] outline-none transition focus:border-[#131315]"
                         />
                       </div>
                     </div>
@@ -1915,7 +1873,7 @@ export default function FundsView({
                 {(withdrawMethod === 'skrill' || withdrawMethod === 'neteller') && (
                   <div className="space-y-4 pt-2">
                     <div>
-                      <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600 block mb-2">
+                      <label className="mb-1.5 block text-[0.68rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">
                         Recipient {withdrawMethod === 'skrill' ? 'Skrill' : 'Neteller'} Account Email
                       </label>
                       <input
@@ -1924,7 +1882,7 @@ export default function FundsView({
                         value={withdrawEWalletEmail}
                         onChange={(e) => setWithdrawEWalletEmail(e.target.value)}
                         placeholder="your-email@example.com"
-                        className="w-full py-3.5 px-4 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 outline-none focus:border-brand-red transition"
+                        className="w-full rounded-[4px] border border-[#DCDCE0] bg-white px-3.5 py-2.5 text-[0.85rem] text-[#131315] outline-none transition focus:border-[#131315]"
                       />
                     </div>
                   </div>
@@ -1934,7 +1892,7 @@ export default function FundsView({
                 <button
                   type="submit"
                   disabled={isProcessingWithdraw || !withdrawAmount || parseFloat(withdrawAmount) <= 0 || (withdrawCapability.known && !withdrawCapability.allowed)}
-                  className="w-full bg-brand-red hover:bg-red-700 active:bg-red-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black py-4 px-6 rounded-xl text-sm uppercase tracking-wider transition shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-[4px] bg-[#E4002E] px-6 py-3.5 text-[0.85rem] font-medium text-white transition hover:bg-[#C8001F] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isProcessingWithdraw ? (
                     <>
@@ -1957,34 +1915,34 @@ export default function FundsView({
         {activeTab === 'history' && (
           <div className="space-y-6">
             {/* Filter Bar */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="rounded-[4px] border border-[#DCDCE0] bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setHistoryFilter('all')}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-bold rounded-[4px] transition cursor-pointer ${
                     historyFilter === 'all'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      ? 'bg-[#131315] text-white'
+                      : 'bg-white text-[#54595E] border border-[#DCDCE0] hover:border-[#131315]'
                   }`}
                 >
                   All ({transactions.length})
                 </button>
                 <button
                   onClick={() => setHistoryFilter('deposit')}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-bold rounded-[4px] transition cursor-pointer ${
                     historyFilter === 'deposit'
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      ? 'bg-[#131315] text-white'
+                      : 'bg-white text-[#54595E] border border-[#DCDCE0] hover:border-[#131315]'
                   }`}
                 >
                   Deposits
                 </button>
                 <button
                   onClick={() => setHistoryFilter('withdraw')}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-bold rounded-[4px] transition cursor-pointer ${
                     historyFilter === 'withdraw'
-                      ? 'bg-brand-red text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      ? 'bg-[#131315] text-white'
+                      : 'bg-white text-[#54595E] border border-[#DCDCE0] hover:border-[#131315]'
                   }`}
                 >
                   Withdrawals
@@ -1997,13 +1955,13 @@ export default function FundsView({
                   value={historySearch}
                   onChange={(e) => setHistorySearch(e.target.value)}
                   placeholder="Search reference or method..."
-                  className="w-full pl-3 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 outline-none focus:border-brand-red transition"
+                  className="w-full pl-3 pr-4 py-2 bg-white border border-[#DCDCE0] rounded-[4px] text-xs text-slate-900 outline-none focus:border-brand-red transition"
                 />
               </div>
             </div>
 
             {/* Table */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="bg-white rounded-[4px] border border-[#EEF0F1] shadow-xs overflow-hidden">
               {filteredTransactions.length === 0 ? (
                 <div className="text-center py-16 px-4">
                   <Clock className="w-10 h-10 text-slate-300 mx-auto mb-3" />
@@ -2013,7 +1971,7 @@ export default function FundsView({
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-extrabold uppercase tracking-wider">
+                    <thead className="bg-slate-50 border-b border-[#EEF0F1] text-slate-500 font-extrabold uppercase tracking-wider">
                       <tr>
                         <th className="py-3.5 px-6">Type</th>
                         <th className="py-3.5 px-6">Reference ID</th>
@@ -2032,7 +1990,7 @@ export default function FundsView({
                           <tr key={tx.id || idx} className="hover:bg-slate-50/70 transition">
                             <td className="py-4 px-6">
                               <div className="flex items-center gap-2">
-                                <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs ${
+                                <div className={`w-7 h-7 rounded-[4px] flex items-center justify-center font-bold text-xs ${
                                   isDeposit ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-brand-red'
                                 }`}>
                                   {isDeposit ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
@@ -2081,15 +2039,15 @@ export default function FundsView({
         {/* ================= TAB 4: MY PAYMENT METHODS (USER CHOSEN ONLY) ================= */}
         {activeTab === 'my_methods' && (
           <div className="space-y-6 max-w-4xl mx-auto">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-[4px] border border-[#DCDCE0] bg-white p-6">
               <div>
-                <h2 className="text-xl font-black text-slate-900">My Payment Methods</h2>
-                <p className="text-xs text-slate-500 mt-0.5">Add and manage your personal saved payment accounts for 1-click funding</p>
+                <h2 className="text-[1.5rem] font-medium tracking-[-0.01em] text-[#131315]">My payment methods</h2>
+                <p className="mt-1 text-[0.85rem] leading-6 text-[#54595E]">Add and manage your personal saved payment accounts for faster funding.</p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsAddMethodModalOpen(true)}
-                className="bg-brand-red hover:bg-red-700 text-white font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer shadow-xs self-start sm:self-auto"
+                className="flex cursor-pointer items-center gap-2 self-start rounded-[4px] bg-[#131315] px-4 py-2.5 text-[0.8rem] font-medium text-white transition hover:bg-[#2A2A2E] sm:self-auto"
               >
                 <Plus className="w-4 h-4" />
                 Add Personal Method
@@ -2098,16 +2056,16 @@ export default function FundsView({
 
             {/* List of user-added methods */}
             {userSavedMethods.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
+              <div className="bg-white rounded-[4px] border border-dashed border-slate-300 p-12 text-center">
                 <CreditCard className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-                <h3 className="text-base font-bold text-slate-800">No Personal Payment Methods Added Yet</h3>
+                <h3 className="text-[1.05rem] font-medium text-[#131315]">No personal payment methods added yet</h3>
                 <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-6">
                   You have full control over your payment methods. Click "Add Personal Method" to save your personal bank account, Skrill wallet, credit card, or crypto address.
                 </p>
                 <button
                   type="button"
                   onClick={() => setIsAddMethodModalOpen(true)}
-                  className="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-xl transition cursor-pointer"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-[4px] bg-[#E4002E] px-5 py-2.5 text-[0.85rem] font-medium text-white transition hover:bg-[#C8001F]"
                 >
                   <Plus className="w-4 h-4" />
                   Add Your First Payment Method
@@ -2116,7 +2074,7 @@ export default function FundsView({
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {userSavedMethods.map((m) => (
-                  <div key={m.id} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs relative flex flex-col justify-between">
+                  <div key={m.id} className="bg-white rounded-[4px] p-6 border border-slate-200 shadow-xs relative flex flex-col justify-between">
                     <div>
                       <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center gap-3">
@@ -2139,7 +2097,7 @@ export default function FundsView({
                         </button>
                       </div>
 
-                      <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 break-all select-all mb-3">
+                      <div className="bg-slate-50 p-3 rounded-[4px] border border-slate-200 text-xs font-mono text-slate-800 break-all select-all mb-3">
                         {m.detail}
                         {m.subDetail && (
                           <div className="text-[10px] font-sans text-slate-500 font-bold mt-1">

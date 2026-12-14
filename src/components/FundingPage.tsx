@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, Minus } from 'lucide-react';
 import type { ViewType } from '../types';
+import { FUNDING_REGION_PAGES, type FundingRegionSlug } from '../config/sectionRoutes';
 
 /**
  * Public "Deposits and Withdrawals" page.
@@ -93,9 +94,10 @@ interface FundingPageProps {
   setView: (view: ViewType) => void;
   openSignUp: () => void;
   signedIn?: boolean;
+  navigate?: (path: string) => void;
 }
 
-export default function FundingPage({ setView, openSignUp, signedIn = false }: FundingPageProps) {
+export default function FundingPage({ setView, openSignUp, signedIn = false, navigate }: FundingPageProps) {
   const [methods, setMethods] = useState<PublicMethod[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -231,6 +233,19 @@ export default function FundingPage({ setView, openSignUp, signedIn = false }: F
                         : regionMethods.length === 0
                           ? 'No method is currently enabled for this region.'
                           : `${regionMethods.length} method${regionMethods.length === 1 ? '' : 's'} enabled for this region.`}
+                      {navigate && FUNDING_REGION_PAGES[region.key as FundingRegionSlug] && (
+                        <>
+                          {' '}
+                          <a
+                            className="font-semibold text-[#e4002e] underline underline-offset-2"
+                            data-spa="true"
+                            href={FUNDING_REGION_PAGES[region.key as FundingRegionSlug].path}
+                            onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(FUNDING_REGION_PAGES[region.key as FundingRegionSlug].path); }}
+                          >
+                            Funding in {region.name}
+                          </a>
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>

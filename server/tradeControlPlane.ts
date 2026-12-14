@@ -124,6 +124,11 @@ async function ensureSchema() {
       ALTER TABLE axi_trade_positions ADD COLUMN IF NOT EXISTS swap_accrued NUMERIC(20,8) NOT NULL DEFAULT 0;
       ALTER TABLE axi_trade_positions ADD COLUMN IF NOT EXISTS swap_rate NUMERIC(20,10) NOT NULL DEFAULT 0;
       ALTER TABLE axi_trade_positions ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+      -- Demo positions live in the same table behind a flag. They are priced by
+      -- the same engine and settled against axi_users.demo_balance, never the
+      -- real balance, so a demo trade can never move customer money.
+      ALTER TABLE axi_trade_positions ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE axi_users ADD COLUMN IF NOT EXISTS demo_granted BOOLEAN NOT NULL DEFAULT FALSE;
       CREATE INDEX IF NOT EXISTS axi_trade_user_idx ON axi_trade_positions(user_id, opened_at DESC);
       CREATE INDEX IF NOT EXISTS axi_trade_open_idx ON axi_trade_positions(status, opened_at DESC);
     `);
@@ -132,6 +137,8 @@ async function ensureSchema() {
 }
 
 const MAX_VOLUME = 200;
+/** Must match DEMO_START_BALANCE in customerAuth. */
+const DEMO_START_BALANCE = 100000;
 const ALLOWED_LEVERAGE = new Set([1, 2, 5, 10, 20, 30, 50, 100, 200, 300, 400, 500]);
 
 function shape(row: any) {
@@ -151,6 +158,7 @@ function shape(row: any) {
     realizedPnl: row.realized_pnl === null || row.realized_pnl === undefined ? null : Number(row.realized_pnl),
     status: row.status,
     orderType: row.order_type || 'MARKET',
+    demo: Boolean(row.is_demo),
     swapAccrued: Number(row.swap_accrued || 0),
     swapRate: Number(row.swap_rate || 0),
     expiresAt: row.expires_at || null,
@@ -184,7 +192,8 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
     const d = db();
     if (!d) return res.status(503).json({ success: false, error: 'Trading is unavailable. No position was opened.' });
     const user = req.user || {};
-    if (user.allow_trading === false || String(user.risk_status || '').toUpperCase() === 'RESTRICTED') {
+    const isDemo = req.body?.demo === true || String(req.body?.mode || '').toLowerCase() === 'demo';
+    if (!isDemo && (user.allow_trading === false || String(user.risk_status || '').toUpperCase() === 'RESTRICTED')) {
       return res.status(403).json({ success: false, error: 'Trading is not enabled for this account.' });
     }
     const symbol = String(req.body?.symbol || '').toUpperCase().trim().slice(0, 24);
@@ -207,7 +216,10 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
     const quote = getQuote(symbol);
     const markPrice = Number(quote?.price);
     if (!quote || !Number.isFinite(markPrice) || markPrice <= 0) return res.status(409).json({ success: false, error: 'No live price is available for this instrument. No order was placed.' });
-    if (quote.stale) return res.status(409).json({ success: false, error: 'The market feed for this instrument is stale. No order was placed.' });
+    // A live order needs a fresh price: filling on a closed market would be a
+    // fill nobody could have got. A demo order may use the last known price so
+    // a practice session still works at the weekend, when forex is shut.
+    if (quote.stale && !isDemo) return res.status(409).json({ success: false, error: 'The market feed for this instrument is stale. No order was placed.' });
 
     // A LIMIT order is parked until the market reaches the trader's price. It is
     // only allowed to fill immediately if the market is already at or through
@@ -238,19 +250,25 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
     const client = await d.connect();
     try {
       await client.query('BEGIN');
-      const accountResult = await client.query('SELECT id,email,name,balance,allow_trading,risk_status FROM axi_users WHERE id=$1 FOR UPDATE', [String(user.uid || '')]);
+      const accountResult = await client.query('SELECT id,email,name,balance,demo_balance,allow_trading,risk_status FROM axi_users WHERE id=$1 FOR UPDATE', [String(user.uid || '')]);
       const account = accountResult.rows[0];
       if (!account) { await client.query('ROLLBACK'); return res.status(404).json({ success: false, error: 'Account not found.' }); }
-      if (account.allow_trading === false || String(account.risk_status || '').toUpperCase() === 'RESTRICTED') {
+      if (!isDemo && (account.allow_trading === false || String(account.risk_status || '').toUpperCase() === 'RESTRICTED')) {
         await client.query('ROLLBACK');
         return res.status(403).json({ success: false, error: 'Trading is not enabled for this account.' });
       }
-      const balance = Number(account.balance || 0);
+      // A demo order is margin-tested against the practice balance and nothing
+      // else; a live order is tested against the real balance.
+      const balance = Number((isDemo ? account.demo_balance : account.balance) || 0);
       // A parked limit order reserves nothing, so it is not margin-tested here;
       // the test is applied when the engine fills it.
       if (fillable && marginUsed > balance) {
         await client.query('ROLLBACK');
-        return res.status(409).json({ success: false, error: `Insufficient free margin. This order needs ${money(marginUsed)} and your balance is ${money(balance)}.`, requiredMargin: marginUsed, balance });
+        return res.status(409).json({
+          success: false,
+          error: `Insufficient free margin. This order needs ${money(marginUsed)} and your ${isDemo ? 'demo practice ' : ''}balance is ${money(balance)}.`,
+          requiredMargin: marginUsed, balance,
+        });
       }
       // Spot positions carry a 30-day expiry and accrue swap daily. An unfilled
       // limit order is stored as PENDING and holds no margin until it fills.
@@ -258,15 +276,26 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
       const swapRate = swapRateFor(symbol, side);
       const expiresAt = new Date(Date.now() + 30 * 86400000).toISOString();
       const inserted = await client.query(
-        `INSERT INTO axi_trade_positions(id,user_id,user_email,symbol,side,volume,open_price,stop_loss,take_profit,leverage,contract_size,margin_used,status,order_type,swap_rate,expires_at)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
-        [id, account.id, String(account.email || user.email || ''), symbol, side, volume, price, stopLoss, takeProfit, leverage, contractSize, fillable ? marginUsed : 0, status, orderType, swapRate, expiresAt]
+        `INSERT INTO axi_trade_positions(id,user_id,user_email,symbol,side,volume,open_price,stop_loss,take_profit,leverage,contract_size,margin_used,status,order_type,swap_rate,expires_at,is_demo)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+        [id, account.id, String(account.email || user.email || ''), symbol, side, volume, price, stopLoss, takeProfit, leverage, contractSize, fillable ? marginUsed : 0, status, orderType, swapRate, expiresAt, isDemo]
       );
       await client.query(
         `INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'TRADE_OPENED',$2,$3,$4)`,
-        [String(account.email || ''), account.id, String(account.email || ''), JSON.stringify({ positionId: id, symbol, side, volume, price, leverage, marginUsed })]
+        [String(account.email || ''), account.id, String(account.email || ''), JSON.stringify({ positionId: id, symbol, side, volume, price, leverage, marginUsed, demo: isDemo })]
       );
       await client.query('COMMIT');
+
+      // A demo fill is practice: no email is sent and no real money moves.
+      if (isDemo) {
+        return res.status(201).json({
+          success: true,
+          position: shape(inserted.rows[0]),
+          message: fillable
+            ? `[Demo] ${side} ${volume} lots ${symbol} opened at ${price}.`
+            : `[Demo] ${side} limit order placed at ${price}. It fills when the market reaches that price.`,
+        });
+      }
 
       if (!fillable) {
         void sendAxiBrandedEmail(String(account.email || ''), `Your ${side} limit order on ${symbol} is working`, {
@@ -331,14 +360,18 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
 
       const quote = getQuote(String(position.symbol));
       const price = Number(quote?.price);
-      if (!quote || !Number.isFinite(price) || price <= 0 || quote.stale) {
+      // A demo position can be closed at the last known price when the market is
+      // shut; a live one needs a fresh quote to settle real money.
+      const staleCloseBlocked = Boolean(quote?.stale) && !position.is_demo;
+      if (!quote || !Number.isFinite(price) || price <= 0 || staleCloseBlocked) {
         await client.query('ROLLBACK');
         return res.status(409).json({ success: false, error: 'No live price is available to close this position. It remains open.' });
       }
 
-      const accountResult = await client.query('SELECT id,email,name,balance FROM axi_users WHERE id=$1 FOR UPDATE', [String(position.user_id)]);
+      const accountResult = await client.query('SELECT id,email,name,balance,demo_balance FROM axi_users WHERE id=$1 FOR UPDATE', [String(position.user_id)]);
       const account = accountResult.rows[0];
       if (!account) { await client.query('ROLLBACK'); return res.status(409).json({ success: false, error: 'The owning account no longer exists.' }); }
+      const isDemoPos = Boolean(position.is_demo);
 
       const contractSize = Number(position.contract_size || contractSizeFor(String(position.symbol)));
       const grossPnl = positionPnl(String(position.side), Number(position.open_price), price, Number(position.volume), contractSize);
@@ -346,24 +379,41 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
       // client-supplied figure, then added to the realised result.
       const swap = swapAccruedFor(String(position.symbol), String(position.side), price * Number(position.volume) * contractSize, new Date(position.opened_at), new Date());
       const pnl = Number((grossPnl + swap).toFixed(2));
-      const before = Number(account.balance || 0);
+      // A demo position settles against the practice balance only. Customer
+      // money can never be debited or credited by a demo trade.
+      const before = Number((isDemoPos ? account.demo_balance : account.balance) || 0);
       const after = Number((before + pnl).toFixed(2));
 
-      await client.query(`UPDATE axi_users SET balance=$2,updated_at=NOW() WHERE id=$1`, [account.id, after]);
+      if (isDemoPos) {
+        await client.query(`UPDATE axi_users SET demo_balance=$2,updated_at=NOW() WHERE id=$1`, [account.id, after]);
+      } else {
+        await client.query(`UPDATE axi_users SET balance=$2,updated_at=NOW() WHERE id=$1`, [account.id, after]);
+      }
       const closed = await client.query(
         `UPDATE axi_trade_positions SET status='CLOSED',close_price=$2,realized_pnl=$3,swap_accrued=$4,closed_at=NOW(),closed_by=$5 WHERE id=$1 RETURNING *`,
         [id, price, pnl, swap, String(account.email || '')]
       );
-      await client.query(
-        `INSERT INTO axi_balance_ledger(user_id,user_email,entry_type,amount,balance_before,balance_after,reason,reference_id,actor)
-         VALUES($1,$2,'TRADE_PNL',$3,$4,$5,$6,$7,$8)`,
-        [account.id, String(account.email || ''), pnl, before, after, `Closed ${position.side} ${position.volume} ${position.symbol}`, id, String(account.email || '')]
-      );
+      // The ledger records real money only; a demo settle stays out of it.
+      if (!isDemoPos) {
+        await client.query(
+          `INSERT INTO axi_balance_ledger(user_id,user_email,entry_type,amount,balance_before,balance_after,reason,reference_id,actor)
+           VALUES($1,$2,'TRADE_PNL',$3,$4,$5,$6,$7,$8)`,
+          [account.id, String(account.email || ''), pnl, before, after, `Closed ${position.side} ${position.volume} ${position.symbol}`, id, String(account.email || '')]
+        );
+      }
       await client.query(
         `INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'TRADE_CLOSED',$2,$3,$4)`,
-        [String(account.email || ''), account.id, String(account.email || ''), JSON.stringify({ positionId: id, symbol: position.symbol, side: position.side, volume: Number(position.volume), openPrice: Number(position.open_price), closePrice: price, pnl, balanceBefore: before, balanceAfter: after })]
+        [String(account.email || ''), account.id, String(account.email || ''), JSON.stringify({ positionId: id, symbol: position.symbol, side: position.side, volume: Number(position.volume), openPrice: Number(position.open_price), closePrice: price, pnl, balanceBefore: before, balanceAfter: after, demo: isDemoPos })]
       );
       await client.query('COMMIT');
+
+      // Demo closes are silent: no email, no balance email, no ledger entry.
+      if (isDemoPos) {
+        return res.json({
+          success: true, position: shape(closed.rows[0]), pnl, balanceBefore: before, balanceAfter: after,
+          message: `[Demo] Position closed. Practice P&L ${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}.`,
+        });
+      }
 
       const outcome = pnl > 0 ? 'closed in profit' : pnl < 0 ? 'closed at a loss' : 'closed at break even';
       void sendAxiBrandedEmail(String(account.email || ''), `Your ${position.symbol} position ${outcome}`, {
@@ -394,13 +444,54 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
     } finally { client.release(); }
   });
 
+  /**
+   * Reset the practice account: closes every open demo position at the current
+   * mark and restores the practice balance to the starting figure. Real money,
+   * real positions and the real ledger are untouched.
+   */
+  app.post('/api/demo/reset', requireAuth, async (req: any, res) => {
+    const d = db();
+    if (!d) return res.status(503).json({ success: false, error: 'Trading is unavailable.' });
+    await ensureSchema();
+    const client = await d.connect();
+    try {
+      await client.query('BEGIN');
+      const account = await client.query('SELECT id,email FROM axi_users WHERE id=$1 FOR UPDATE', [String(req.user?.uid || '')]);
+      if (!account.rows[0]) { await client.query('ROLLBACK'); return res.status(404).json({ success: false, error: 'Account not found.' }); }
+      const closed = await client.query(
+        `UPDATE axi_trade_positions SET status='CLOSED',closed_at=NOW(),closed_by='demo-reset',realized_pnl=0
+         WHERE user_id=$1 AND is_demo=TRUE AND status IN ('OPEN','PENDING') RETURNING id`,
+        [account.rows[0].id]
+      );
+      const updated = await client.query(
+        `UPDATE axi_users SET demo_balance=$2,updated_at=NOW() WHERE id=$1 RETURNING demo_balance`,
+        [account.rows[0].id, DEMO_START_BALANCE]
+      );
+      await client.query('COMMIT');
+      return res.json({
+        success: true,
+        demoBalance: Number(updated.rows[0]?.demo_balance || DEMO_START_BALANCE),
+        closed: closed.rowCount || 0,
+        message: `Practice account reset to ${money(DEMO_START_BALANCE)}.`,
+      });
+    } catch (e: any) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      console.error('[Axi trading] demo reset failed:', e?.message || e);
+      return res.status(500).json({ success: false, error: 'The practice account could not be reset.' });
+    } finally { client.release(); }
+  });
+
   /** The signed-in customer's own open positions. */
   app.get('/api/trades', requireAuth, async (req: any, res) => {
     try {
       await ensureSchema();
       const d = db();
       if (!d) return res.status(503).json({ success: false, error: 'Trading is unavailable.' });
-      const { rows } = await d.query(`SELECT * FROM axi_trade_positions WHERE user_id=$1 AND status='OPEN' ORDER BY opened_at DESC`, [String(req.user?.uid || '')]);
+      const demo = String(req.query?.mode || '').toLowerCase() === 'demo';
+      const { rows } = await d.query(
+        `SELECT * FROM axi_trade_positions WHERE user_id=$1 AND status='OPEN' AND is_demo=$2 ORDER BY opened_at DESC`,
+        [String(req.user?.uid || ''), demo]
+      );
       const positions = rows.map((row) => {
         const quote = getQuote(String(row.symbol));
         const mark = Number(quote?.price);
@@ -423,7 +514,11 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
       await ensureSchema();
       const d = db();
       if (!d) return res.status(503).json({ success: false, error: 'Trade history is unavailable.' });
-      const { rows } = await d.query(`SELECT * FROM axi_trade_positions WHERE user_id=$1 AND status='CLOSED' ORDER BY closed_at DESC LIMIT 100`, [String(req.user?.uid || '')]);
+      const demo = String(req.query?.mode || '').toLowerCase() === 'demo';
+      const { rows } = await d.query(
+        `SELECT * FROM axi_trade_positions WHERE user_id=$1 AND status='CLOSED' AND is_demo=$2 ORDER BY closed_at DESC LIMIT 100`,
+        [String(req.user?.uid || ''), demo]
+      );
       return res.set('Cache-Control', 'no-store').json({ success: true, trades: rows.map(shape), source: 'postgres' });
     } catch (e) {
       return res.status(503).json({ success: false, error: 'Trade history is temporarily unavailable.' });
@@ -456,10 +551,12 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
         await client.query('BEGIN');
         const locked = await client.query(`SELECT * FROM axi_trade_positions WHERE id=$1 AND status='PENDING' FOR UPDATE`, [row.id]);
         if (!locked.rows[0]) { await client.query('ROLLBACK'); continue; }
-        const account = await client.query('SELECT id,email,name,balance FROM axi_users WHERE id=$1 FOR UPDATE', [String(row.user_id)]);
+        const isDemoRow = Boolean(row.is_demo);
+        const account = await client.query('SELECT id,email,name,balance,demo_balance FROM axi_users WHERE id=$1 FOR UPDATE', [String(row.user_id)]);
         if (!account.rows[0]) { await client.query('ROLLBACK'); continue; }
         const margin = Number(row.margin_used || 0) || (Number(row.open_price) * Number(row.volume) * Number(row.contract_size)) / Number(row.leverage || 100);
-        if (margin > Number(account.rows[0].balance || 0)) {
+        const fillBalance = Number((isDemoRow ? account.rows[0].demo_balance : account.rows[0].balance) || 0);
+        if (margin > fillBalance) {
           // Cannot fund the fill: cancel rather than leave it hanging forever.
           await client.query(`UPDATE axi_trade_positions SET status='CANCELLED',closed_at=NOW(),closed_by='engine' WHERE id=$1`, [row.id]);
           await client.query('COMMIT');
@@ -468,6 +565,7 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
         await client.query(`UPDATE axi_trade_positions SET status='OPEN',margin_used=$2,opened_at=NOW() WHERE id=$1`, [row.id, margin]);
         await client.query('COMMIT');
         filled += 1;
+        if (isDemoRow) continue;
         void sendAxiBrandedEmail(String(account.rows[0].email || ''), `Your ${row.side} limit order on ${row.symbol} has filled`, {
           event: 'trade_opened', eyebrow: 'Trading', title: 'Limit order filled',
           preheader: `${row.side} ${row.volume} lots ${row.symbol} filled at your limit.`,
@@ -502,31 +600,40 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
         const locked = await client.query(`SELECT * FROM axi_trade_positions WHERE id=$1 AND status='OPEN' FOR UPDATE`, [row.id]);
         if (!locked.rows[0]) { await client.query('ROLLBACK'); continue; }
         const pos = locked.rows[0];
-        const account = await client.query('SELECT id,email,name,balance FROM axi_users WHERE id=$1 FOR UPDATE', [String(pos.user_id)]);
+        const isDemoPos = Boolean(pos.is_demo);
+        const account = await client.query('SELECT id,email,name,balance,demo_balance FROM axi_users WHERE id=$1 FOR UPDATE', [String(pos.user_id)]);
         if (!account.rows[0]) { await client.query('ROLLBACK'); continue; }
         const contractSize = Number(pos.contract_size || contractSizeFor(String(pos.symbol)));
         const gross = positionPnl(String(pos.side), Number(pos.open_price), trigger.price, Number(pos.volume), contractSize);
         const swap = swapAccruedFor(String(pos.symbol), String(pos.side), trigger.price * Number(pos.volume) * contractSize, new Date(pos.opened_at), new Date());
         const pnl = Number((gross + swap).toFixed(2));
-        const before = Number(account.rows[0].balance || 0);
+        const before = Number((isDemoPos ? account.rows[0].demo_balance : account.rows[0].balance) || 0);
         const after = Number((before + pnl).toFixed(2));
-        await client.query('UPDATE axi_users SET balance=$2,updated_at=NOW() WHERE id=$1', [account.rows[0].id, after]);
+        await client.query(
+          isDemoPos
+            ? 'UPDATE axi_users SET demo_balance=$2,updated_at=NOW() WHERE id=$1'
+            : 'UPDATE axi_users SET balance=$2,updated_at=NOW() WHERE id=$1',
+          [account.rows[0].id, after]
+        );
         await client.query(
           `UPDATE axi_trade_positions SET status='CLOSED',close_price=$2,realized_pnl=$3,swap_accrued=$4,closed_at=NOW(),closed_by=$5 WHERE id=$1`,
           [pos.id, trigger.price, pnl, swap, trigger.reason === 'stop_loss' ? 'stop-loss' : 'take-profit']
         );
-        await client.query(
-          `INSERT INTO axi_balance_ledger(user_id,user_email,entry_type,amount,balance_before,balance_after,reason,reference_id,actor)
-           VALUES($1,$2,'TRADE_PNL',$3,$4,$5,$6,$7,$8)`,
-          [account.rows[0].id, String(account.rows[0].email || ''), pnl, before, after,
-           `${trigger.reason === 'stop_loss' ? 'Stop loss' : 'Take profit'} on ${pos.side} ${pos.volume} ${pos.symbol}`, pos.id, 'engine']
-        );
+        if (!isDemoPos) {
+          await client.query(
+            `INSERT INTO axi_balance_ledger(user_id,user_email,entry_type,amount,balance_before,balance_after,reason,reference_id,actor)
+             VALUES($1,$2,'TRADE_PNL',$3,$4,$5,$6,$7,$8)`,
+            [account.rows[0].id, String(account.rows[0].email || ''), pnl, before, after,
+             `${trigger.reason === 'stop_loss' ? 'Stop loss' : 'Take profit'} on ${pos.side} ${pos.volume} ${pos.symbol}`, pos.id, 'engine']
+          );
+        }
         await client.query(
           `INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'TRADE_CLOSED',$2,$3,$4)`,
           ['engine:' + trigger.reason, account.rows[0].id, String(account.rows[0].email || ''), JSON.stringify({ positionId: pos.id, symbol: pos.symbol, side: pos.side, closePrice: trigger.price, pnl, swap, auto: trigger.reason })]
         );
         await client.query('COMMIT');
         closed += 1;
+        if (isDemoPos) continue;
         void sendAxiBrandedEmail(String(account.rows[0].email || ''), `Your ${pos.symbol} ${trigger.reason === 'stop_loss' ? 'stop loss was triggered' : 'take profit was reached'}`, {
           event: 'trade_closed', eyebrow: 'Trading',
           title: trigger.reason === 'stop_loss' ? 'Stop loss triggered' : 'Take profit reached',

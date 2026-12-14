@@ -1,5 +1,6 @@
 import { CANONICAL_INSTRUMENTS } from '../src/data';
 import { INSIGHT_POSTS } from '../src/config/insights';
+import { allSectionPaths } from '../src/config/sectionRoutes';
 import { MARKET_CATEGORY_SLUGS, marketCategoryPath, marketInstrumentPath, insightPath, type MarketCategorySlug } from '../src/config/publicRoutes';
 
 /**
@@ -73,6 +74,13 @@ export function buildSitemap(): string {
 
   for (const post of INSIGHT_POSTS) {
     urls.push({ loc: `${SITE}${insightPath(post.slug)}`, priority: '0.5' });
+  }
+
+  // Section detail pages: platforms, live prices, academy, tools, company,
+  // regional funding and the two standalone pages, all derived from the same
+  // route table the app uses so the sitemap cannot drift from what resolves.
+  for (const path of allSectionPaths()) {
+    urls.push({ loc: `${SITE}${path}`, priority: '0.6' });
   }
 
   const body = urls

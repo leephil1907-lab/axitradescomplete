@@ -36,6 +36,8 @@ import { ACADEMY_COURSES, DEFAULT_MARKET_QUOTES } from '../data';
 import { MarketQuote } from '../types';
 
 import PositionSizeCalculator from './PositionSizeCalculator';
+import { TOOL_PAGES, type ToolSlug } from '../config/sectionRoutes';
+import { ArrowUpRight } from 'lucide-react';
 
 export const FINANCIAL_GLOSSARY: Record<string, string> = {
   'Margin Required': 'The minimum cash required in your trading account to open and maintain a leveraged contract.',
@@ -100,7 +102,7 @@ interface MasterTrader {
 
 const TOP_MASTER_TRADERS: MasterTrader[] = [];
 
-export default function ToolsView({ quotes, showToast, setView }: ToolsViewProps & { setView?: (view: string) => void }) {
+export default function ToolsView({ quotes, showToast, setView, navigate }: ToolsViewProps & { setView?: (view: string) => void; navigate?: (path: string) => void }) {
   // Calculator State
   const [calcType, setCalcType] = useState<'margin' | 'pip' | 'position'>('margin');
   const [calcSymbol, setCalcSymbol] = useState<string>('EURUSD');
@@ -243,6 +245,28 @@ export default function ToolsView({ quotes, showToast, setView }: ToolsViewProps
   return (
     <div className="site-editorial-page">
       <PageHero label="Trading tools" title="Tools to plan your trades" description="Calculate position sizes and explore resources for managing trading risk." />
+
+      {navigate && (
+        <section className="home-shell pt-10">
+          <p className="home-kicker"><span aria-hidden="true">/// </span>TOOL LIBRARY</p>
+          <h2 className="home-heading">Schedules, simulator and more</h2>
+          <div className="section-link-grid">
+            {(Object.keys(TOOL_PAGES) as ToolSlug[]).map(slug => (
+              <a
+                key={slug}
+                className="section-link-tile reference-cut"
+                data-spa="true"
+                href={TOOL_PAGES[slug].path}
+                onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(TOOL_PAGES[slug].path); }}
+              >
+                <span className="section-link-tile-title">{TOOL_PAGES[slug].title}</span>
+                <span className="section-link-tile-sub">Open</span>
+                <ArrowUpRight size={18} aria-hidden="true" className="section-link-tile-arrow" />
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Sheet pattern: quick grid of the real tools this site ships */}
       <div className="home-shell pt-10">

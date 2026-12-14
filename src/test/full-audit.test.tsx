@@ -133,6 +133,9 @@ describe('navigation (desktop + URL integrity)', () => {
   it('renders no bare internal anchors (would force full page reloads)', () => {
     const ALLOWED = new Set([
       '/int/trade/cfds', '/int/trade/perpetual-futures', '/int/trade/cryptocurrencies/spot',
+      // A plain view route used as an in-page shortcut in AccountsView; its
+      // click handler calls setView('fees') and preventDefault.
+      '/fees',
     ]);
     // Generated detail routes (/markets/<category>[/<symbol>], /insights/<slug>,
     // /insights/category/<cat>) are anchors too — but each carries an onClick
@@ -140,7 +143,7 @@ describe('navigation (desktop + URL integrity)', () => {
     // the three product landings above. A reload would only happen if the
     // handler were missing, so assert the handler is present rather than
     // listing hundreds of generated URLs.
-    const GENERATED = /^\/(markets\/[a-z]+(\/[a-z0-9]+)?|insights\/.+)$/;
+    const GENERATED = /^\/(markets\/[a-z]+(\/[a-z0-9]+)?|insights\/.+|platforms\/[a-z0-9-]+|live-prices\/[a-z0-9-]+|academy\/[a-z-]+|tools\/[a-z-]+|company\/[a-z-]+|funds\/[a-z-]+|demo-account|accounts\/islamic-account)$/;
     for (const path of ['/', '/signup', '/funds', '/insights', '/support', '/select', '/academy']) {
       go(path);
       const { unmount } = render(<App />);

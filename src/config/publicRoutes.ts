@@ -1,4 +1,5 @@
 import type { ViewType } from '../types';
+import { isSectionPath } from './sectionRoutes';
 
 export const productRoutes = {
   cfds: '/int/trade/cfds',
@@ -74,6 +75,7 @@ export function isKnownPath(path: string): boolean {
     || !!aliasRoutes[clean]
     || isMarketPath(clean)
     || isInsightPath(clean)
+    || isSectionPath(clean)
     || (Object.keys(pageRoutes) as ViewType[]).some(view => pageRoutes[view] === clean);
 }
 export function pathForView(view: ViewType): string | undefined {

@@ -24,7 +24,7 @@ interface AboutViewProps {
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
 }
 
-export default function AboutView({ showToast }: AboutViewProps) {
+export default function AboutView({ showToast, navigate, setView }: AboutViewProps & { navigate?: (path: string) => void; setView?: (view: string) => void }) {
   const { cmsContent } = useSiteCMS();
   // Support Contact Form State
   const [contactName, setContactName] = useState('');
@@ -134,6 +134,32 @@ export default function AboutView({ showToast }: AboutViewProps) {
         </div>
       </section>
       <div className="home-shell flex flex-col gap-12 py-12 md:py-16">
+
+      {navigate && (
+        <section>
+          <p className="home-kicker"><span aria-hidden="true">/// </span>COMPANY</p>
+          <h2 className="home-heading">More about us</h2>
+          <div className="section-link-grid">
+            {[
+              { title: 'Careers', sub: 'Join the team', path: '/company/careers' },
+              { title: 'Contact us', sub: 'Get in touch', path: '/company/contact' },
+              { title: 'Responsibility', sub: 'CSR', path: '/company/csr' },
+              { title: 'Islamic account', sub: 'Swap-free', path: '/accounts/islamic-account' },
+            ].map(tile => (
+              <a
+                key={tile.path}
+                className="section-link-tile reference-cut"
+                data-spa="true"
+                href={tile.path}
+                onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(tile.path); }}
+              >
+                <span className="section-link-tile-title">{tile.title}</span>
+                <span className="section-link-tile-sub">{tile.sub}</span>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Global Regulation Grid - Redesigned cleanly */}
       <section className="flex flex-col gap-6">

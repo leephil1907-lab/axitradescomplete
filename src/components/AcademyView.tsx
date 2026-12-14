@@ -4,13 +4,16 @@ import React, { useState } from 'react';
 import { ViewType } from '../types';
 import { BookOpen, PlayCircle, CheckCircle2, ChevronRight, Award, GraduationCap, Clock, MonitorPlay } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { ArrowUpRight } from 'lucide-react';
+import { ACADEMY_PAGES, type AcademySlug } from '../config/sectionRoutes';
 
 interface AcademyViewProps {
   setView: (view: ViewType) => void;
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
+  navigate?: (path: string) => void;
 }
 
-export default function AcademyView({ setView, showToast }: AcademyViewProps) {
+export default function AcademyView({ setView, showToast, navigate }: AcademyViewProps) {
   const [activeCourse, setActiveCourse] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<'courses' | 'articles' | 'glossary'>('courses');
   const [openArticle, setOpenArticle] = useState<number | null>(null);
@@ -87,6 +90,29 @@ export default function AcademyView({ setView, showToast }: AcademyViewProps) {
       <PageHero label="Education" title="Axi Academy" description="Build market knowledge with courses, trading guides and interactive lessons for every experience level.">
         <a href="#academy-courses" className="home-button home-button-primary">Explore courses</a>
       </PageHero>
+
+      {navigate && (
+        <section className="home-shell pt-10">
+          <p className="home-kicker"><span aria-hidden="true">/// </span>ACADEMY LIBRARY</p>
+          <h2 className="home-heading">Glossaries, webinars and eBooks</h2>
+          <div className="section-link-grid">
+            {(Object.keys(ACADEMY_PAGES) as AcademySlug[]).map(slug => (
+              <a
+                key={slug}
+                className="section-link-tile reference-cut"
+                data-spa="true"
+                href={ACADEMY_PAGES[slug].path}
+                onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(ACADEMY_PAGES[slug].path); }}
+              >
+                <span className="section-link-tile-title">{ACADEMY_PAGES[slug].title}</span>
+                <span className="section-link-tile-sub">Free</span>
+                <ArrowUpRight size={18} aria-hidden="true" className="section-link-tile-arrow" />
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+
       <div id="academy-courses" tabIndex={-1} className="home-shell scroll-mt-24 py-12">
         {/* Content tabs — sheet pattern */}
         <div className="flex flex-wrap gap-2 mb-8" role="tablist" aria-label="Academy sections">

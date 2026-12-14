@@ -170,6 +170,9 @@ function publicUser(row: any) {
     currency: metadata.currency || 'USD', emailVerified: Boolean(row.email_verified),
   };
 }
+/** Practice balance every account starts with. Not withdrawable, not real money. */
+export const DEMO_START_BALANCE = 100000;
+
 function accountDisabled(status: unknown) {
   return ['disabled', 'suspended', 'closed', 'blocked', 'frozen'].includes(String(status || '').toLowerCase());
 }
@@ -277,7 +280,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       if (existing.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'An account already exists for this email. Sign in or recover your password.' }); }
       await client.query(
         `INSERT INTO axi_users(id,email,name,phone,country,status,verification_status,kyc_status,balance,demo_balance,provider,registered_at,last_active,updated_at,password_hash,email_verified,role,profile_data)
-         VALUES($1,$2,$3,$4,$5,'Pending','Pending','NOT_STARTED',0,0,'Email / Password',NOW(),NOW(),NOW(),$6,FALSE,'user',$7::jsonb)`,
+         VALUES($1,$2,$3,$4,$5,'Pending','Pending','NOT_STARTED',0,100000,'Email / Password',NOW(),NOW(),NOW(),$6,FALSE,'user',$7::jsonb)`,
         [id,email,name,String(body.phone || '').slice(0,40),country,passwordHash,JSON.stringify(profileData)]
       );
       await createSession(client,id,'user',req,res);
@@ -374,7 +377,25 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     if (!user) return res.status(404).json({error:'The authenticated identity has no registered Axi account.'});
     if (accountDisabled(user.status)) return res.status(403).json({error:'This account is not active. Contact support.'});
     const balance = Number(user.balance || 0);
-    return res.set('Cache-Control','no-store').json({user:publicUser(user),balance,liveBalance:balance,kycStatus:user.kyc_status || 'NOT_STARTED'});
+    /*
+     * Every account gets one practice balance. Legacy rows predate the demo
+     * grant, so the first session read backfills it exactly once — flagged by
+     * demo_granted so a customer who spends their practice balance cannot reset
+     * it by reloading the page.
+     */
+    let demoBalance = Number(user.demo_balance || 0);
+    if (!user.demo_granted) {
+      const granted = await db.query(
+        `UPDATE axi_users SET demo_balance=GREATEST(demo_balance,$2),demo_granted=TRUE,updated_at=NOW() WHERE id=$1 RETURNING demo_balance`,
+        [user.id, DEMO_START_BALANCE]
+      ).catch(() => null as any);
+      demoBalance = Number(granted?.rows?.[0]?.demo_balance ?? demoBalance);
+    }
+    return res.set('Cache-Control','no-store').json({
+      user: { ...publicUser(user), demoBalance },
+      balance, liveBalance: balance, demoBalance,
+      kycStatus: user.kyc_status || 'NOT_STARTED',
+    });
   });
 
   /*
@@ -678,7 +699,7 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
           const id = crypto.randomUUID();
           const inserted = await client.query(
             `INSERT INTO axi_users(id,email,name,phone,country,status,verification_status,kyc_status,balance,demo_balance,provider,registered_at,last_active,updated_at,password_hash,google_subject,email_verified,role)
-             VALUES($1,$2,$3,'','','Pending','Pending','NOT_STARTED',0,0,'Google OAuth',NOW(),NOW(),NOW(),NULL,$4,TRUE,'user') RETURNING *`,
+             VALUES($1,$2,$3,'','','Pending','Pending','NOT_STARTED',0,100000,'Google OAuth',NOW(),NOW(),NOW(),NULL,$4,TRUE,'user') RETURNING *`,
             [id,email,String(profile.name || email.split('@')[0]).slice(0,200),profile.sub]
           );
           user = inserted.rows[0];

@@ -18,9 +18,11 @@ interface HeaderProps {
   openCommand?: () => void;
   balance?: number;
   liveBalance?: number;
+  /** Navigate to a section detail URL (platform guides, live prices, glossary…). */
+  navigate?: (path: string) => void;
 }
 
-interface NavChild { label: string; view: string; desc: string; }
+interface NavChild { label: string; view: string; desc: string; path?: string; }
 interface NavItem {
   label: string;
   view: string;
@@ -40,6 +42,9 @@ const NAV_ITEMS: NavItem[] = [
       { label: 'Perpetuals', view: 'perpetuals', desc: '24/7 perps, no expiry' },
       { label: 'Spot crypto', view: 'spot', desc: 'BTC, ETH and top tokens' },
       { label: 'Economic calendar', view: 'economic_calendar', desc: 'Every high-impact release' },
+      { label: 'Live gold prices', view: 'markets', path: '/live-prices/gold', desc: 'Live XAU/USD price' },
+      { label: 'Live oil prices', view: 'markets', path: '/live-prices/oil', desc: 'WTI, Brent, NatGas' },
+      { label: 'Live spreads', view: 'markets', path: '/live-prices/spreads', desc: 'Current spread on every market' },
     ]},
   { label: 'Platforms', view: 'platforms', kicker: 'PLATFORMS',
     feature: { title: 'Choose your platform', body: 'Explore available trading platforms and account access.', cta: 'Compare platforms', view: 'platforms' },
@@ -48,6 +53,8 @@ const NAV_ITEMS: NavItem[] = [
       { label: 'MetaTrader 4', view: 'mt4', desc: 'The industry classic' },
       { label: 'MetaTrader 5', view: 'mt5', desc: 'Multi-asset powerhouse' },
       { label: 'WebTrader', view: 'webtrade', desc: 'Trade in your browser' },
+      { label: 'Mobile trading', view: 'platforms', path: '/platforms/mobile', desc: 'iOS & Android apps' },
+      { label: 'Platform guides', view: 'platforms', path: '/platforms/metatrader-4', desc: 'Everything on each platform' },
     ]},
   { label: 'Accounts', view: 'accounts', kicker: 'ACCOUNTS',
     feature: { title: 'Explore trading accounts', body: 'Review account options and their published terms.', cta: 'Get started', view: 'accounts' },
@@ -56,6 +63,8 @@ const NAV_ITEMS: NavItem[] = [
       { label: 'Axi Select', view: 'select', desc: 'Up to $1M funded capital' },
       { label: 'Copy Trading', view: 'copy_trading', desc: 'Follow verified strategies' },
       { label: 'Trading fees', view: 'fees', desc: 'Spreads, commissions, costs' },
+      { label: 'Islamic account', view: 'accounts', path: '/accounts/islamic-account', desc: 'Swap-free terms' },
+      { label: 'Demo account', view: 'dashboard', path: '/demo-account', desc: 'Practise with no risk' },
       { label: 'Log in', view: 'login', desc: 'Access your trading account' },
     ]},
   { label: 'Funds', view: 'funds', kicker: 'FUNDS',
@@ -69,12 +78,20 @@ const NAV_ITEMS: NavItem[] = [
     feature: { title: 'Sharpen your edge', body: 'Calculators, calendars and VPS hosting for serious traders.', cta: 'Explore tools', view: 'tools' },
     children: [
       { label: 'Trading tools', view: 'tools', desc: 'Calculators and scanners' },
+      { label: 'Trading simulator', view: 'tools', path: '/tools/simulator', desc: 'Practise on the terminal' },
+      { label: 'Holidays calendar', view: 'tools', path: '/tools/holidays-calendar', desc: 'Market closures' },
+      { label: 'Dividend schedule', view: 'tools', path: '/tools/dividend-schedule', desc: 'Ex-dividend dates' },
+      { label: 'Contract rollovers', view: 'tools', path: '/tools/contract-rollovers', desc: 'Futures roll dates' },
       { label: 'Forex VPS', view: 'forex_vps', desc: 'Ultra-low latency hosting' },
     ]},
   { label: 'Academy', view: 'academy', kicker: 'ACADEMY',
     feature: { title: 'Learn about the markets', body: 'Explore educational resources and market insights.', cta: 'Start learning', view: 'academy' },
     children: [
       { label: 'Courses', view: 'academy', desc: 'Structured trading courses' },
+      { label: 'Trading glossary', view: 'academy', path: '/academy/glossary', desc: 'Plain-language terms' },
+      { label: 'Crypto glossary', view: 'academy', path: '/academy/crypto-glossary', desc: 'Digital asset terms' },
+      { label: 'Webinars', view: 'academy', path: '/academy/webinars', desc: 'On-demand sessions' },
+      { label: 'eBooks', view: 'academy', path: '/academy/ebooks', desc: 'Free downloadable guides' },
       { label: 'Insights', view: 'blog', desc: 'Daily market read' },
       { label: 'Getting started', view: 'getting_started', desc: 'Three steps to your first trade' },
     ]},
@@ -88,7 +105,9 @@ const NAV_ITEMS: NavItem[] = [
     feature: { title: 'Help when you need it', body: 'Find account assistance, support and important information.', cta: 'Get help', view: 'support' },
     children: [
       { label: 'Help centre', view: 'support', desc: 'Answers in seconds' },
+      { label: 'Contact us', view: 'support', path: '/company/contact', desc: 'Reach the team' },
       { label: 'About us', view: 'about', desc: 'The broker behind the edge' },
+      { label: 'Careers', view: 'about', path: '/company/careers', desc: 'Join the team' },
       { label: 'Legal', view: 'legal', desc: 'Policies and disclosures' },
     ]},
 ];
@@ -102,7 +121,7 @@ function visibleChildren(item: NavItem, signedIn: boolean) {
   return signedIn ? item.children.filter(child => child.view !== 'login') : item.children;
 }
 
-export default function Header({ currentView, setView, openSignUp, user, sessionChecked = true, openCommand, logout, isDarkMode, toggleDarkMode }: HeaderProps) {
+export default function Header({ currentView, setView, openSignUp, user, sessionChecked = true, openCommand, logout, isDarkMode, toggleDarkMode, navigate }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement | null>(null);
@@ -387,7 +406,11 @@ export default function Header({ currentView, setView, openSignUp, user, session
                   {visibleChildren(NAV_ITEMS[mobileGroup], Boolean(user)).map((child, childIdx) => (
                     <button
                       key={`${child.view}-${child.label}`}
-                      onClick={() => { setView(child.view); setMobileOpen(false); }}
+                      onClick={() => {
+                        if (child.path && navigate) navigate(child.path);
+                        else setView(child.view);
+                        setMobileOpen(false);
+                      }}
                       className={`w-full text-left px-3 py-3.5 rounded-xl text-[15px] font-medium transition-colors flex items-center gap-3 ${currentView === child.view ? 'text-[#FF5A66] bg-white/[0.06]' : 'text-white/70 hover:text-white hover:bg-white/5'}`}
                     >
                       <span className="mobile-menu-index" aria-hidden="true">{String(childIdx + 1).padStart(2, '0')}</span>

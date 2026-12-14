@@ -46,6 +46,7 @@ interface AccountsViewProps {
   user?: any;
   balance?: number;
   liveBalance?: number;
+  navigate?: (path: string) => void;
 }
 
 export default function AccountsView({ 
@@ -57,7 +58,8 @@ export default function AccountsView({
   setView,
   user,
   balance = 0,
-  liveBalance = 0
+  liveBalance = 0,
+  navigate
 }: AccountsViewProps) {
   const [selectedSubPlatform, setSelectedSubPlatform] = useState<'MT5' | 'MT4'>('MT5');
   const [selectedSubTier, setSelectedSubTier] = useState<'Standard' | 'Pro'>('Standard');
@@ -2238,6 +2240,36 @@ export default function AccountsView({
           })}
         </div>
       </div>
+
+      {navigate && (
+        <div className="w-full max-w-4xl mt-12">
+          <p className="home-kicker text-center"><span aria-hidden="true">/// </span>MORE ACCOUNT OPTIONS</p>
+          <div className="section-link-grid">
+            {[
+              { title: 'Islamic account', sub: 'Swap-free', path: '/accounts/islamic-account' },
+              { title: 'Demo account', sub: 'No risk', path: '/demo-account' },
+              { title: 'Platform guides', sub: 'MT4, MT5, Web', path: '/platforms/metatrader-4' },
+              { title: 'Trading fees', sub: 'Costs', path: '/fees' },
+            ].map(tile => (
+              <a
+                key={tile.path}
+                className="section-link-tile reference-cut"
+                data-spa="true"
+                href={tile.path}
+                onClick={e => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                  e.preventDefault();
+                  if (tile.path === '/fees') setView?.('fees');
+                  else navigate(tile.path);
+                }}
+              >
+                <span className="section-link-tile-title">{tile.title}</span>
+                <span className="section-link-tile-sub">{tile.sub}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
 
     </div>
   );

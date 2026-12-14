@@ -4,6 +4,8 @@ import AxiLogo from './AxiLogo';
 interface FooterProps {
   setView: (view: any) => void;
   openSignUp: () => void;
+  /** Navigate to a section detail URL (live prices, careers, glossary, …). */
+  navigate?: (path: string) => void;
   showCallout?: boolean;
   /**
    * Whether a customer is signed in. "Open Account" is an acquisition CTA: it
@@ -15,7 +17,7 @@ interface FooterProps {
 
 // Reference structure (axi.com/int): six categories, all links visible —
 // Essentials · Trading · Education · Partnerships · Legal · Client support.
-const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; action?: 'signup'; hash?: string }[] }[] = [
+const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; action?: 'signup'; hash?: string; path?: string }[] }[] = [
   { title: 'Essentials', links: [
     { label: 'Open Account', action: 'signup' },
     { label: 'Payment Methods', view: 'funds' },
@@ -28,10 +30,18 @@ const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; a
     { label: 'Account Types', view: 'accounts' },
     { label: 'Platforms', view: 'platforms' },
     { label: 'Tools', view: 'tools' },
+    { label: 'Live prices', path: '/live-prices/forex' },
+    { label: 'Live gold prices', path: '/live-prices/gold' },
+    { label: 'Live spreads', path: '/live-prices/spreads' },
+    { label: 'Demo account', path: '/demo-account' },
+    { label: 'Islamic account', path: '/accounts/islamic-account' },
   ]},
   { title: 'Education', links: [
     { label: 'Axi Academy', view: 'academy' },
-    { label: 'Free eBooks', view: 'academy' },
+    { label: 'Free eBooks', path: '/academy/ebooks' },
+    { label: 'Webinars', path: '/academy/webinars' },
+    { label: 'Trading glossary', path: '/academy/glossary' },
+    { label: 'Crypto glossary', path: '/academy/crypto-glossary' },
     { label: 'Blog', view: 'blog' },
   ]},
   { title: 'Partnerships', links: [
@@ -46,14 +56,21 @@ const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; a
     { label: 'Privacy Policy', view: 'legal', hash: '#privacy-policy' },
     { label: 'Website Terms & Conditions', view: 'legal', hash: '#terms-and-conditions' },
   ]},
+  { title: 'Company', links: [
+    { label: 'About us', view: 'about' },
+    { label: 'Careers', path: '/company/careers' },
+    { label: 'Responsibility', path: '/company/csr' },
+    { label: 'Contact us', path: '/company/contact' },
+  ]},
   { title: 'Client support', links: [
     { label: 'Request a callback', view: 'support' },
     { label: 'WhatsApp', view: 'support' },
     { label: 'Help Centre', view: 'support' },
+    { label: 'Contact us', path: '/company/contact' },
   ]},
 ];
 
-export default function Footer({ setView, openSignUp, showCallout, signedIn = false }: FooterProps) {
+export default function Footer({ setView, openSignUp, showCallout, signedIn = false, navigate }: FooterProps) {
   return (
     <footer className="bg-[#0C0C0D] text-slate-300">
       {showCallout && !signedIn && (
@@ -114,6 +131,7 @@ export default function Footer({ setView, openSignUp, showCallout, signedIn = fa
                     <button
                       onClick={() => {
                         if (link.action === 'signup') openSignUp();
+                        else if (link.path && navigate) navigate(link.path);
                         else if (link.view) { setView(link.view); if (link.hash) window.location.hash = link.hash; }
                       }}
                       className="text-sm text-slate-400 hover:text-white transition-colors text-left"

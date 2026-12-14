@@ -24,6 +24,9 @@ interface DashboardViewProps {
   setBalance: React.Dispatch<React.SetStateAction<number>>;
   liveBalance: number;
   setLiveBalance: React.Dispatch<React.SetStateAction<number>>;
+  /** Practice balance. Only demo trades and the demo reset touch this. */
+  demoBalance?: number;
+  resetDemoAccount?: () => Promise<{ ok: boolean; message: string }>;
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
   openPositions: TradeOrder[];
   setOpenPositions?: React.Dispatch<React.SetStateAction<TradeOrder[]>>;
@@ -78,6 +81,8 @@ export default function DashboardView({
   setBalance,
   liveBalance,
   setLiveBalance,
+  demoBalance = 0,
+  resetDemoAccount,
   showToast,
   openPositions: propOpenPositions,
   setOpenPositions,
@@ -95,10 +100,20 @@ export default function DashboardView({
   formatCurrency = (amt) => `$${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
   convertFromUSD = (amt) => amt
 }: DashboardViewProps) {
-  const [accountMode] = useState<'live' | 'demo'>('live');
+  /*
+   * Live or Demo. The choice is persisted so a reload returns to the same
+   * account, but it is only ever a local switch: the server decides which
+   * balance a trade settles against from the request it receives.
+   */
+  const [accountMode, setAccountMode] = useState<'live' | 'demo'>(() => {
+    try { return localStorage.getItem('axi_terminal_mode') === 'demo' ? 'demo' : 'live'; } catch { return 'live'; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('axi_terminal_mode', accountMode); } catch { /* ignore */ }
+  }, [accountMode]);
 
   // Ledger used by the active account mode (demo = practice balance, live = live).
-  const ledger = liveBalance;
+  const ledger = accountMode === 'demo' ? demoBalance : liveBalance;
   const applyLedgerDelta = (delta: number) => {
     const next = accountMode === 'demo' ? setBalance : setLiveBalance;
     next((prev) => Math.max(0, Number(prev || 0) + Number(delta || 0)));
@@ -139,9 +154,16 @@ export default function DashboardView({
   const [editSl, setEditSl] = useState<string>('');
   const [editTp, setEditTp] = useState<string>('');
 
-  const engine = useTradingEngine(Boolean(user?.id));
+  const engine = useTradingEngine(Boolean(user?.id), accountMode);
   const tradingUnavailable = engine.unavailable;
   const isExecutingTrade = engine.busy;
+
+  /*
+   * Signed-out visitors can still try the demo. Their practice tickets live in
+   * this tab only; they are never sent to the server and never mix with a real
+   * account's book.
+   */
+  const [demoTickets, setDemoTickets] = useState<TradeOrder[]>([]);
 
   /**
    * Open positions this terminal renders. The server list is authoritative; the
@@ -149,11 +171,17 @@ export default function DashboardView({
    * trading is unavailable.
    */
   const openPositions = useMemo<TradeOrder[]>(() => {
+    if (accountMode === 'demo') {
+      // Demo shows only demo positions. The live book in the shell is a real
+      // account's book and must never be rendered as practice trades.
+      if (!user?.id) return demoTickets;
+      return engine.positions.map((pos) => toOrder(pos, quotes?.[String(pos.symbol)]));
+    }
     if (engine.positions.length) {
       return engine.positions.map((pos) => toOrder(pos, quotes?.[String(pos.symbol)]));
     }
     return propOpenPositions;
-  }, [engine.positions, quotes, propOpenPositions]);
+  }, [accountMode, engine.positions, quotes, propOpenPositions, user?.id, demoTickets]);
 
   // Find active instrument definition
   const activeInstrument = useMemo(() => {
@@ -250,8 +278,34 @@ export default function DashboardView({
    * intent and renders the result. A tampered client cannot choose its own fill.
    */
 
-  /** Places a market or limit order; returns true only when the server accepted it. */
+  /**
+   * Places a market or limit order; returns true only when the server accepted it.
+   *
+   * A signed-out demo ticket is the one case that stays in this tab: there is no
+   * account to own it, and it must never touch the server or a real ledger.
+   */
   const submitOrder = async (type: 'BUY' | 'SELL', options: { orderType?: 'MARKET' | 'LIMIT'; limitPrice?: number } = {}): Promise<boolean> => {
+    if (accountMode === 'demo' && !user?.id) {
+      const price = Number(activeQuote?.price || 0);
+      if (!Number.isFinite(price) || price <= 0) {
+        if (showToast) showToast('No live price is available for this instrument. No demo order was placed.', 'error');
+        return false;
+      }
+      const ticket: TradeOrder = {
+        id: 'DEMO-' + Math.random().toString(36).slice(2, 10).toUpperCase(),
+        symbol: selectedSymbol,
+        type,
+        entryPrice: price,
+        openPrice: price,
+        currentPrice: price,
+        volume: Number(tradeVolume) || 0.1,
+        profit: 0,
+        timestamp: new Date().toISOString(),
+      };
+      setDemoTickets(prev => [ticket, ...prev]);
+      if (showToast) showToast(`[Demo] ${type} ${ticket.volume} lots ${selectedSymbol} opened at ${price}. Practice only — sign in to keep a demo account.`, 'success');
+      return true;
+    }
     const result = await engine.openOrder({
       symbol: selectedSymbol,
       side: type,
@@ -280,6 +334,12 @@ export default function DashboardView({
 
   /** Closes at the server's mark; the engine computes the realised P&L. */
   const closePositionNow = async (posId: string) => {
+    // A signed-out practice ticket has no server row; close it in the tab.
+    if (String(posId).startsWith('DEMO-')) {
+      setDemoTickets(prev => prev.filter(t => t.id !== posId));
+      if (showToast) showToast('[Demo] Practice position closed.', 'success');
+      return;
+    }
     const result = await engine.closePosition(posId);
     if (showToast) showToast(result.message, result.ok ? 'success' : 'error');
   };
@@ -292,7 +352,10 @@ export default function DashboardView({
     const ids = openPositions.map((p) => p.id).filter(Boolean);
     if (!ids.length) return;
     void (async () => {
-      for (const id of ids) await engine.closePosition(id);
+      for (const id of ids) {
+        if (String(id).startsWith('DEMO-')) setDemoTickets(prev => prev.filter(t => t.id !== id));
+        else await engine.closePosition(id);
+      }
       if (showToast) showToast(`Closed ${ids.length} position${ids.length === 1 ? '' : 's'}.`, 'success');
     })();
   };
@@ -368,19 +431,60 @@ export default function DashboardView({
                 <p className="text-xs text-slate-600">
                   {tradingUnavailable
                     ? tradingUnavailable
-                    : `Live pricing · instant execution · ${openPositions.length ? `${openPositions.length} open` : 'no open positions'}`}
+                    : accountMode === 'demo'
+                      ? `Demo · practice balance · ${openPositions.length ? `${openPositions.length} open` : 'no open positions'}`
+                      : `Live pricing · instant execution · ${openPositions.length ? `${openPositions.length} open` : 'no open positions'}`}
                 </p>
               </div>
             </div>
 
             <div
-              className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-800"
+              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[10px] font-black uppercase tracking-wider ${
+                accountMode === 'demo'
+                  ? 'border-amber-300 bg-amber-50 text-amber-800'
+                  : 'border-emerald-300 bg-emerald-50 text-emerald-800'
+              }`}
               role="status"
               aria-live="polite"
             >
               <ShieldCheck className="h-3 w-3" />
-              {isExecutingTrade ? 'Sending order…' : 'Orders enabled · live execution'}
+              {isExecutingTrade ? 'Sending order…' : accountMode === 'demo' ? 'Demo account · practice only' : 'Orders enabled · live execution'}
             </div>
+
+            {/* Live / Demo switch. Demo fills go to the practice balance, never the real one. */}
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[10px] font-black uppercase tracking-wider" role="group" aria-label="Account mode">
+              {(['live', 'demo'] as const).map(mode => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setAccountMode(mode)}
+                  aria-pressed={accountMode === mode}
+                  className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                    accountMode === mode
+                      ? mode === 'demo'
+                        ? 'bg-amber-500 text-white shadow-xs'
+                        : 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {mode === 'demo' ? 'Demo' : 'Live'}
+                </button>
+              ))}
+            </div>
+
+            {accountMode === 'demo' && resetDemoAccount && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!window.confirm('Reset the practice account? Open demo positions will be closed and the practice balance restored. Your real balance is not affected.')) return;
+                  const result = await resetDemoAccount();
+                  if (showToast) showToast(result.message, result.ok ? 'success' : 'error');
+                }}
+                className="bg-white hover:bg-slate-50 text-amber-700 border border-amber-300 font-bold text-[10px] uppercase tracking-wider px-2.5 py-1.5 rounded-lg cursor-pointer transition"
+              >
+                Reset practice
+              </button>
+            )}
 
             <div className="hidden sm:flex items-center text-[11px] text-slate-500 gap-2 pl-2">
               <span>Leverage: <strong className="text-slate-700 font-mono">1:100</strong></span>
@@ -393,7 +497,9 @@ export default function DashboardView({
           <div className="flex items-center gap-2 sm:gap-4 overflow-x-auto py-1 text-xs">
             
             <div className="bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0">
-              <div className="text-[10px] uppercase font-bold text-slate-500">Account balance</div>
+              <div className="text-[10px] uppercase font-bold text-slate-500">
+                {accountMode === 'demo' ? 'Practice balance' : 'Account balance'}
+              </div>
               <div className="font-mono font-black text-slate-900 text-sm">
                 {formatCurrency(ledger)}
               </div>
@@ -465,9 +571,9 @@ export default function DashboardView({
               .reduce((sum, t) => sum + Math.abs(Number(t?.amountChange ?? t?.amount ?? 0)), 0);
             const realised = historyTrades.reduce((sum, t) => sum + Number(t.profit || 0), 0);
             const cards = [
-              { label: 'Balance', value: formatCurrency(ledger), note: accountMode === 'demo' ? 'Demo account' : 'Live account' },
+              { label: accountMode === 'demo' ? 'Practice balance' : 'Balance', value: formatCurrency(ledger), note: accountMode === 'demo' ? 'Demo account · not real money' : 'Live account' },
               { label: 'Total deposits', value: formatCurrency(depositTotal), note: 'Confirmed funding to date' },
-              { label: 'Open positions', value: String(openPositions.length), note: 'Live orders in the market' },
+              { label: 'Open positions', value: String(openPositions.length), note: accountMode === 'demo' ? 'Demo orders · practice' : 'Live orders in the market' },
               { label: 'Realised P/L', value: `${realised >= 0 ? '+' : '−'}${formatCurrency(Math.abs(realised))}`, note: `${historyTrades.length} closed trade${historyTrades.length === 1 ? '' : 's'}` },
             ];
             return cards.map(card => (
@@ -1081,6 +1187,7 @@ export default function DashboardView({
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-medium">
                     {openPositions.map((pos) => {
+                      const isDemoTicket = accountMode === 'demo';
                       const curQuote = quotes[pos.symbol];
                       const curPrice = curQuote?.price || pos.currentPrice || pos.entryPrice;
                       const mult = pos.symbol.includes('BTC') ? 1 : pos.symbol.includes('XAU') ? 100 : pos.symbol.includes('JPY') ? 1000 : 100000;
@@ -1089,7 +1196,14 @@ export default function DashboardView({
 
                       return (
                         <tr key={pos.id} className="hover:bg-slate-100 transition">
-                          <td className="py-2.5 px-3 font-mono text-slate-500">{pos.id}</td>
+                          <td className="py-2.5 px-3 font-mono text-slate-500">
+                            {pos.id}
+                            {isDemoTicket && (
+                              <span className="ml-2 align-middle text-[9px] font-black uppercase tracking-wider text-amber-700 bg-amber-100 border border-amber-200 px-1.5 py-0.5 rounded">
+                                Demo
+                              </span>
+                            )}
+                          </td>
                           <td className="py-2.5 px-3 font-extrabold text-slate-900 flex items-center gap-1.5">
                             <AssetBrandLogo symbol={pos.symbol} size="sm" />
                             <span>{pos.symbol}</span>
@@ -1326,7 +1440,16 @@ export default function DashboardView({
           {/* Terminal Bottom Status Bar */}
           <div className="bg-slate-50 border-t border-slate-200 px-3 py-1.5 flex items-center justify-between text-[10px] text-slate-500 font-mono shrink-0">
             <div className="flex items-center gap-3">
-              <span>Order execution: <strong className="text-amber-700">Unavailable</strong></span>
+              <span>
+                Order execution:{' '}
+                {accountMode === 'demo' ? (
+                  <strong className="text-amber-700">Demo · practice fills</strong>
+                ) : tradingUnavailable ? (
+                  <strong className="text-amber-700">Unavailable</strong>
+                ) : (
+                  <strong className="text-emerald-700">Live</strong>
+                )}
+              </span>
               <span>•</span>
               <span>Open Lots: <strong className="text-slate-700">{openPositions.reduce((acc, p) => acc + p.volume, 0).toFixed(2)}</strong></span>
             </div>

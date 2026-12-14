@@ -10,6 +10,8 @@ import type { TradeOrder } from '../types';
  * balance is always reconciled against the ledger the server wrote.
  */
 
+export type TradingMode = 'live' | 'demo';
+
 export interface OpenOrderRequest {
   symbol: string;
   side: 'BUY' | 'SELL';
@@ -49,15 +51,16 @@ async function readJson(res: Response): Promise<any> {
   try { return await res.json(); } catch { return {}; }
 }
 
-export function useTradingEngine(enabled: boolean) {
+export function useTradingEngine(enabled: boolean, mode: TradingMode = 'live') {
   const [positions, setPositions] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
   const [unavailable, setUnavailable] = useState<string | null>(null);
+  const demo = mode === 'demo';
 
   const refresh = useCallback(async () => {
     if (!enabled) return;
     try {
-      const res = await fetch('/api/trades', { credentials: 'include', cache: 'no-store' });
+      const res = await fetch(`/api/trades${demo ? '?mode=demo' : ''}`, { credentials: 'include', cache: 'no-store' });
       const data = await readJson(res);
       if (res.status === 401 || res.status === 403) {
         // Not signed in (or trading disabled): fall back to whatever the shell holds.
@@ -74,7 +77,7 @@ export function useTradingEngine(enabled: boolean) {
     } catch {
       /* transient network blip — the next tick retries */
     }
-  }, [enabled]);
+  }, [enabled, demo]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -115,6 +118,7 @@ export function useTradingEngine(enabled: boolean) {
           limitPrice: orderType === 'LIMIT' ? Number(req.limitPrice) : undefined,
           stopLoss: req.stopLoss && req.stopLoss > 0 ? Number(req.stopLoss) : undefined,
           takeProfit: req.takeProfit && req.takeProfit > 0 ? Number(req.takeProfit) : undefined,
+          demo,
         }),
       });
       const data = await readJson(res);
@@ -129,7 +133,7 @@ export function useTradingEngine(enabled: boolean) {
     } finally {
       setBusy(false);
     }
-  }, [refresh]);
+  }, [refresh, demo]);
 
   const closePosition = useCallback(async (id: string): Promise<OpenOrderResult> => {
     if (!id) return { ok: false, message: 'That position is no longer open.' };

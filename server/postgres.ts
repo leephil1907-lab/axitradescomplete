@@ -16,6 +16,7 @@ export async function initPostgres(){const db=getPool();if(!db||initialized)retu
   ALTER TABLE axi_users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS country TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'Pending', ADD COLUMN IF NOT EXISTS verification_status TEXT NOT NULL DEFAULT 'Pending', ADD COLUMN IF NOT EXISTS kyc_status TEXT NOT NULL DEFAULT 'NOT_STARTED', ADD COLUMN IF NOT EXISTS demo_balance NUMERIC(20,8) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'Email / Portal Auth', ADD COLUMN IF NOT EXISTS last_active TIMESTAMPTZ NOT NULL DEFAULT NOW(), ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     ADD COLUMN IF NOT EXISTS totp_secret TEXT,
     ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS demo_granted BOOLEAN NOT NULL DEFAULT FALSE,
     ADD COLUMN IF NOT EXISTS mfa_recovery_codes TEXT[] NOT NULL DEFAULT '{}';`);
   // Disable only payment methods that were created by the application's legacy
   // system seeder. Never override administrator-managed payment configuration:
