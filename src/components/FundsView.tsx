@@ -523,8 +523,8 @@ export default function FundsView({
         e.target.value = '';
         return;
       }
-      if (file.size > 2 * 1024 * 1024) {
-        showToast('Payment evidence must be 2 MB or smaller.', 'error');
+      if (file.size > 60 * 1024) {
+        showToast('Payment evidence must be 60 KB or smaller so it can be safely attached to the verification request.', 'error');
         e.target.value = '';
         return;
       }
