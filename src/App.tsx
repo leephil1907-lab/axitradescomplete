@@ -40,6 +40,7 @@ import CopyTradingView from './components/CopyTradingView';
 import FeesView from './components/FeesView';
 import GettingStartedView from './components/GettingStartedView';
 import { usePostgresData } from './hooks/usePostgresData';
+import { useScrollReveal } from './hooks/useScrollReveal';
 import { liveMarketFeed } from './services/liveMarketFeed';
 import { DEFAULT_MARKET_QUOTES } from './data';
 import { viewFromPath, pathForView, isKnownPath, type ProductView } from './config/publicRoutes';
@@ -86,6 +87,9 @@ function App() {
   } = usePostgresData();
 
   const [quotes, setQuotes] = useState<Record<string, MarketQuote>>(DEFAULT_MARKET_QUOTES);
+  /* One observer drives every scroll reveal and pointer-depth effect. */
+  useScrollReveal();
+
   useEffect(() => {
     liveMarketFeed.init(DEFAULT_MARKET_QUOTES);
     return liveMarketFeed.subscribe(next => setQuotes(next));

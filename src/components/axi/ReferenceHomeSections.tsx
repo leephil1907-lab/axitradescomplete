@@ -60,7 +60,7 @@ export function ReferenceHomeSections({ setView, openSignUp }: { setView: (view:
   return <>
     <section className="reference-band reference-intro">
       <div className="home-shell reference-intro-center">
-        <h2 className="home-heading">Trade <em>CFDs, Crypto and Forex</em> with a Global Online Broker</h2>
+        <h2 className="home-heading" data-reveal="wipe">Trade <em>CFDs, Crypto and Forex</em> with a Global Online Broker</h2>
         <p className="reference-lede">*AxiTrader LLC (Company) is part of Axi (Group), which operates its business globally.</p>
         <Trustpilot />
         <div className="reference-intro-art"><ReferenceArt fallback={watchlist} alt="Axi trading app showing a CFD watchlist and account overview" /></div>
@@ -73,12 +73,12 @@ export function ReferenceHomeSections({ setView, openSignUp }: { setView: (view:
 
     <section className="reference-band reference-products" aria-labelledby="products-title">
       <div className="home-shell">
-        <p className="home-kicker">///Trading products</p>
-        <h2 id="products-title" className="home-heading">CFDs, Crypto Perpetuals and <em>Spot Trading.</em> All in one account.</h2>
+        <p className="home-kicker" data-reveal="wipe">///Trading products</p>
+        <h2 id="products-title" className="home-heading" data-reveal="wipe">CFDs, Crypto Perpetuals and <em>Spot Trading.</em> All in one account.</h2>
         <p className="reference-lede">CFDs and two ways to trade crypto under one roof. Trade perpetual futures or spot markets without switching accounts.</p>
         <button type="button" className="home-button home-button-primary" onClick={openSignUp}>Open account <ArrowUpRight size={17} aria-hidden="true" /></button>
         <div className="reference-product-grid" data-active={product}>
-          {products.map((item, i) => <article key={item.label} className={i === product ? 'is-active' : undefined}>
+          {products.map((item, i) => <article key={item.label} data-reveal="scale" data-tilt="4" className={i === product ? 'is-active' : undefined}>
             <button type="button" className="home-kicker" aria-pressed={i === product} onClick={() => setProduct(i)}>///{item.label}</button>
             <h3>{item.title}</h3><p>{item.body}</p>
             <ReferenceArt asset={item.art} fallback={item.fallback} />
@@ -91,8 +91,8 @@ export function ReferenceHomeSections({ setView, openSignUp }: { setView: (view:
 
     <section className="reference-band reference-platforms">
       <div className="home-shell">
-        <p className="home-kicker">///Axi trading platforms</p>
-        <h2 className="home-heading">Choose your platform. The Axi app, MT4, MT5 or Copy Trading.</h2>
+        <p className="home-kicker" data-reveal="wipe">///Axi trading platforms</p>
+        <h2 className="home-heading" data-reveal="wipe">Choose your platform. The Axi app, MT4, MT5 or Copy Trading.</h2>
         <p className="reference-lede">Your trading style deserves the right platform. Choose from the award-winning Axi trading app, MT4, MT5 or Axi Copy Trading.</p>
         <div className="reference-platform-switch" role="group" aria-label="Choose a platform">
           {platforms.map((item, i) => <button type="button" key={item.name} aria-pressed={platform === i} onClick={() => setPlatform(i)}><span className="platform-index" aria-hidden="true">0{i + 1}</span><item.icon size={16} aria-hidden="true" />{item.name}</button>)}

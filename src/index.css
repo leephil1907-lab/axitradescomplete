@@ -2106,3 +2106,96 @@ pre,
   -webkit-box-shadow: 0 0 0 1000px #fff inset;
   transition: background-color 9999s ease-out 0s;
 }
+
+/* ============================================================================
+   Scroll-driven reveals and depth
+   ============================================================================
+
+   Matched to the motion measured on the reference site: entrances are a short
+   upward translate with a fade over 0.6-0.7s on cubic-bezier(0, 0, 0.2, 1),
+   and headings wipe open horizontally rather than sliding.
+
+   Deliberately CSS-only. The animation runs on opacity and transform, which the
+   compositor handles without touching layout, and the trigger is a single
+   IntersectionObserver that unobserves each element once it has played. There is
+   no scroll listener and no per-frame JavaScript, so this cannot add work to the
+   main thread on a long page.
+
+   Everything is wrapped in a no-preference query: a visitor who has asked their
+   system to reduce motion gets the final state immediately with no transition. */
+
+:root {
+  --reveal-duration: 0.66s;
+  --reveal-ease: cubic-bezier(0, 0, 0.2, 1);
+  --reveal-distance: 18px;
+  --reveal-stagger: 70ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal] {
+    opacity: 0;
+    transform: translate3d(0, var(--reveal-distance), 0);
+    transition:
+      opacity var(--reveal-duration) var(--reveal-ease),
+      transform var(--reveal-duration) var(--reveal-ease);
+    will-change: opacity, transform;
+  }
+
+  /* Headline wipe: the text is nudged up and un-clipped left to right, which is
+     how the reference's section headings arrive. */
+  [data-reveal="wipe"] {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 100% 0 0);
+    transition: clip-path 0.7s var(--reveal-ease);
+  }
+
+  [data-reveal="left"] { transform: translate3d(calc(var(--reveal-distance) * -1), 0, 0); }
+  [data-reveal="right"] { transform: translate3d(var(--reveal-distance), 0, 0); }
+  [data-reveal="scale"] { transform: scale(0.97); }
+
+  [data-reveal].is-revealed {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 0 0);
+  }
+
+  /* Once played, drop the compositing hint so we are not holding layers that no
+     longer animate. */
+  [data-reveal].is-revealed {
+    will-change: auto;
+  }
+}
+
+/* Depth: a pointer-tracked tilt for cards. --tilt-x / --tilt-y are set by the
+   reveal controller from pointer position, clamped to a few degrees. The
+   transform is composited, so this stays smooth without a JS animation loop. */
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  [data-tilt] {
+    transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    transform-style: preserve-3d;
+    transition: transform 0.24s ease-out;
+  }
+}
+
+/* Layered parallax for decorative art. --parallax is a small pixel offset the
+   controller writes at most once per frame, only while the element is on
+   screen. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-parallax] {
+    transform: translate3d(0, var(--parallax, 0px), 0);
+    will-change: transform;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal],
+  [data-tilt],
+  [data-parallax] {
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: none !important;
+    transition: none !important;
+    will-change: auto !important;
+  }
+}

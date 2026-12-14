@@ -54,7 +54,7 @@ export default function HeroSlideshow({ onAction }: { onAction: (actionId: strin
       <div className="campaign-layers" data-playing={playing} aria-hidden="true">
         {slides.map((item, i) => <motion.div className="campaign-scene" key={item.key} data-active={i === index} data-scene={item.key}
           initial={false} animate={{ opacity: i === index ? 1 : 0 }} transition={{ duration: reduced ? 0 : .75 }}>
-          <img src={item.image} alt="" data-art={item.key} fetchPriority={i === 0 ? 'high' : 'low'}
+          <img src={item.image} alt="" data-art={item.key} data-parallax="0.06" fetchPriority={i === 0 ? 'high' : 'low'}
           /><span className="campaign-light" /></motion.div>)}
       </div>
       <div className="home-shell reference-campaign-shell">
