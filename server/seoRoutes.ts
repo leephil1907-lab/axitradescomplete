@@ -82,5 +82,24 @@ export function buildSitemap(): string {
 }
 
 export function buildRobots(): string {
-  return `User-Agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api\nDisallow: /dashboard\nDisallow: /settings\nDisallow: /profile\nDisallow: /funds\nDisallow: /deposit\nDisallow: /quick-deposit\nDisallow: /funding-history\n\nSitemap: ${SITE}/sitemap.xml\n`;
+  return [
+    'User-agent: *',
+    'Allow: /',
+    '',
+    '# Private / account-only paths — never index these.',
+    'Disallow: /admin',
+    'Disallow: /api',
+    'Disallow: /reset-password',
+    'Disallow: /verify-email',
+    'Disallow: /dashboard',
+    'Disallow: /settings',
+    'Disallow: /profile',
+    'Disallow: /funds',
+    'Disallow: /deposit',
+    'Disallow: /quick-deposit',
+    'Disallow: /funding-history',
+    '',
+    `Sitemap: ${SITE}/sitemap.xml`,
+    '',
+  ].join('\n');
 }

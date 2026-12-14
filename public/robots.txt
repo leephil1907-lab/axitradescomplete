@@ -1,9 +1,0 @@
-User-agent: *
-Allow: /
-
-# Private / account-only SPA paths — never index these.
-Disallow: /admin
-Disallow: /reset-password
-Disallow: /verify-email
-
-Sitemap: https://www.axitrades.com/sitemap.xml

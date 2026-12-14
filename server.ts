@@ -3379,6 +3379,18 @@ const isVercel = Boolean(process.env.VERCEL);
 
 if (!isVercel && process.env.NODE_ENV !== 'test') {
   (async () => {
+    // Crawlable indexes — registered before both branches so they behave
+    // identically in dev and production (the static public/ copies were removed
+    // because they shadowed this route with a one-URL sitemap).
+    app.get('/sitemap.xml', (_req, res) => {
+      res.type('application/xml').setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(buildSitemap());
+    });
+    app.get('/robots.txt', (_req, res) => {
+      res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(buildRobots());
+    });
+
     if (!isProd) {
       // In development the admin console is served from its built output when
       // present, so /admin behaves the same as in production.
@@ -3439,15 +3451,6 @@ if (!isVercel && process.env.NODE_ENV !== 'test') {
       // 200 response and HTML MIME type. The client can then recover cleanly.
       app.get('/assets/*', (_req, res) => {
         res.status(404).type('text/plain').send('Application asset not found. Reload to fetch the current version.');
-      });
-      // Crawlable indexes: axi.com publishes both; this app served neither.
-      app.get('/sitemap.xml', (_req, res) => {
-        res.type('application/xml').setHeader('Cache-Control', 'public, max-age=3600');
-        res.send(buildSitemap());
-      });
-      app.get('/robots.txt', (_req, res) => {
-        res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600');
-        res.send(buildRobots());
       });
       app.get('*', (req, res) => {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
