@@ -22,6 +22,7 @@ async function ensureSchema() {
     await d.query(`
       CREATE TABLE IF NOT EXISTS axi_funding_records(id TEXT PRIMARY KEY,user_id TEXT,user_email TEXT NOT NULL DEFAULT '',amount NUMERIC(20,8) NOT NULL DEFAULT 0,currency TEXT NOT NULL DEFAULT 'USD',method TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'Awaiting Admin Credit',external_reference TEXT,credited_by TEXT,credited_at TIMESTAMPTZ,proof_details JSONB NOT NULL DEFAULT '{}'::jsonb,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
       ALTER TABLE axi_funding_records ADD COLUMN IF NOT EXISTS proof_details JSONB NOT NULL DEFAULT '{}'::jsonb;
+      CREATE UNIQUE INDEX IF NOT EXISTS axi_funding_reference_unique_idx ON axi_funding_records(user_id,external_reference) WHERE external_reference IS NOT NULL AND external_reference <> '';
       CREATE INDEX IF NOT EXISTS axi_funding_pending_idx ON axi_funding_records(status, created_at ASC);
       CREATE INDEX IF NOT EXISTS axi_audit_target_idx ON axi_audit_logs(target_user_id, created_at DESC);
     `);
@@ -69,6 +70,7 @@ export function registerFundingControlPlane(app: Express) {
     const id = 'DEP-' + crypto.randomUUID().toUpperCase();
     const externalReference = String(req.body?.externalReference || '').trim().slice(0, 200) || null;
     const proofDetails = req.body?.proofDetails && typeof req.body.proofDetails === 'object' ? req.body.proofDetails : {};
+    if (!externalReference && !String(proofDetails.senderName || '').trim()) return res.status(400).json({ success: false, error: 'A transfer reference or sender account name is required for manual verification.' });
     try {
       const inserted = await d.query(
         "INSERT INTO axi_funding_records(id,user_id,user_email,amount,currency,method,status,external_reference,proof_details) VALUES($1,$2,$3,$4,$5,$6,'Awaiting Admin Verification',$7,$8::jsonb) RETURNING id,status,created_at",
@@ -77,6 +79,7 @@ export function registerFundingControlPlane(app: Express) {
       if (!inserted.rows[0]) return res.status(503).json({ success: false, error: 'Funding request was not saved.' });
       return res.status(201).json({ success: true, funding: { id, status: inserted.rows[0].status, receivedAt: inserted.rows[0].created_at }, message: 'Deposit declaration submitted for manual administrator verification. Your balance has not changed.' });
     } catch (error) {
+      if ((error as any)?.code === '23505') return res.status(409).json({ success: false, error: 'This payment reference has already been submitted for this account.' });
       console.error('[Axi funding] customer deposit request failed:', error);
       return res.status(503).json({ success: false, error: 'Deposit request could not be saved. Your balance has not changed.' });
     }
