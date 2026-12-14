@@ -1,0 +1,43 @@
+name: One-off dependency security audit
+on:
+  push:
+    branches:
+      - audit/dependency-review-20261214
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Report npm advisories
+        shell: bash
+        run: |
+          npm audit --json > /tmp/npm-audit.json || true
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('/tmp/npm-audit.json', 'utf8'));
+          const rows = Object.entries(report.vulnerabilities || {}).map(([name, item]) => ({
+            package: name,
+            severity: item.severity,
+            direct: item.isDirect,
+            range: item.range,
+            fixAvailable: item.fixAvailable,
+            advisories: (item.via || []).filter(v => typeof v === 'object').map(v => ({
+              title: v.title, url: v.url, range: v.range
+            }))
+          }));
+          const summary = {
+            counts: report.metadata?.vulnerabilities || {},
+            packages: rows
+          };
+          const output = JSON.stringify(summary, null, 2);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '## npm audit report\n\n```json\n' + output + '\n```\n');
+          console.log(output);
+          NODE
