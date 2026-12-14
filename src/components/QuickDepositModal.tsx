@@ -908,7 +908,7 @@ export default function QuickDepositModal({
                 className="w-full bg-[#FDD758] hover:bg-[#F5CB3B] active:bg-[#F5CB3B] text-[#16161A] font-semibold py-4 rounded-xl flex items-center justify-center gap-2 text-sm transition cursor-pointer shadow-md"
               >
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span>I Have Completed The Crypto Transfer</span>
+                <span>Submit Transfer for Admin Verification</span>
               </button>
             </div>
           )}
