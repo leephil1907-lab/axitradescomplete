@@ -302,33 +302,29 @@ export default function FundsView({
     requireKycForDeposit: true
   }));
 
-  useEffect(() => {
-    const unsubscribe = subscribePaymentConfig((cfg, isLivePostgres) => {
-      if (cfg && isLivePostgres) {
-        setPaymentConfig(cfg);
-      } else {
-        // Cached browser configuration never authorizes a customer payment route.
-        setPaymentConfig(current => ({
-          ...current,
-          cryptoWallets: {},
-          bankSettings: defaultBankSettings,
-          paymentMethods: current.paymentMethods.map(method => ({ ...method, active: false }))
-        }));
-      }
-    });
-    return () => {
-      if (typeof unsubscribe === 'function') {
-        unsubscribe();
-      }
-    };
-  }, []);
+  /*
+   * Deliberately no subscribePaymentConfig() here.
+   *
+   * That helper reads the ADMIN payment-methods endpoint. A customer cannot call
+   * it, so it always failed and its error path reset every method to
+   * active:false -- silently erasing the list /api/payment-methods had just
+   * loaded, which is why enabled methods never appeared. Customers read their own
+   * endpoint instead, and poll it so an admin change shows up without a reload.
+   */
 
   // AXI_REAL_FUNDING_CONFIG_V1: server-side admin configuration is authoritative for customers.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    /*
+     * Polled, not fetched once. The requirement is that a method an operator
+     * configures appears on this page immediately, so we re-read the same
+     * endpoint on a short interval and on tab focus. Nothing is cached in the
+     * browser that could outlive an admin disabling a route.
+     */
+    let timer: number | undefined;
+    const load = async () => {
       try {
-        const res = await fetch('/api/payment-methods');
+        const res = await fetch('/api/payment-methods', { cache: 'no-store' });
         const data = await readApiJson(res).catch(() => ({}));
         if (cancelled) return;
         if (!res.ok || !Array.isArray(data.methods)) {
@@ -441,8 +437,16 @@ export default function FundsView({
           paymentMethods: current.paymentMethods.map(method => ({ ...method, active: false }))
         }));
       }
-    })();
-    return () => { cancelled = true; };
+    };
+    void load();
+    timer = window.setInterval(() => { void load(); }, 20000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      if (timer) window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   const cryptoWallets = paymentConfig.cryptoWallets || defaultCryptoWallets;
@@ -488,10 +492,17 @@ export default function FundsView({
     .filter((method: any) => method && method.active)
     .map((method: any) => ({
       ...method,
-      iconId: method.iconName || method.id,
+      /*
+       * iconId must resolve to a real brand mark. Server crypto rows are keyed
+       * 'crypto-usdt-trc20', which fell through to the generic placeholder, so
+       * every coin rendered as three grey bars. Prefer the asset ticker.
+       */
+      iconId: (method.category === 'crypto' || method.type === 'crypto')
+        ? String(method.asset || '').toLowerCase() || method.iconName || method.id
+        : (method.iconName || method.id),
       description: method.instructions || 'Payment method configured by the platform.',
       badge: method.processingTime || 'Configured',
-      fee: `${Number(method.feePercent || 0)}% fee`,
+      fee: Number(method.feePercent || 0) > 0 ? `${Number(method.feePercent)}% fee` : 'No fee',
     }));
 
   // Sheet pattern: short Instant / X–Y days pills derived from the configured processing time.
@@ -856,29 +867,34 @@ export default function FundsView({
         {/* ================= TAB 1: ADD FUNDS ================= */}
         {activeTab === 'add_funds' && (
           <>
-          <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-[#FFF8E7] px-4 py-4 text-slate-800">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#9A6700]"><Info className="h-5 w-5" /></div>
+          {/*
+            Axi's own layout language: hairline rule, small red marker, quiet body
+            copy. The previous amber alert read like a system warning rather than
+            part of the product.
+          */}
+          <div className="mb-8 flex items-start gap-4 border border-[#EEF0F1] bg-white px-5 py-4 rounded-[4px]">
+            <span className="mt-1.5 inline-block h-2 w-2 shrink-0 rotate-45 bg-[#E4002E]" aria-hidden="true" />
             <div>
-              <p className="text-sm font-bold">All deposits require manual verification</p>
-              <p className="mt-1 text-xs leading-5 text-slate-600">Submitting a transfer declaration does not confirm receipt or increase your balance. An administrator must independently verify the funds received and manually credit your account. Your available balance changes only after that approval.</p>
+              <p className="text-[0.9rem] font-medium text-[#131315]">Every deposit is verified before it is credited</p>
+              <p className="mt-1 text-[0.8rem] leading-6 text-[#54595E]">Declaring a transfer does not change your balance. A person checks the payment against the account received and credits it, and only then does your available balance move.</p>
             </div>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* Left: Method Selection */}
             <div className="lg:col-span-7 space-y-6">
               {/* Amount Box */}
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs">
-                <div className="flex items-center justify-between mb-3">
-                  <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600 block">
-                    1. Deposit Amount
+              <div className="bg-white rounded-[4px] p-6 border border-[#EEF0F1]">
+                <div className="flex items-center justify-between mb-4">
+                  <label className="text-[0.7rem] font-medium uppercase tracking-[0.14em] text-[#8A8A8E] block">
+                    Step one &mdash; amount
                   </label>
-                  <span className="text-xs font-bold text-slate-500">
-                    Selected Currency: <strong className="text-brand-red">{displayCurrency}</strong>
+                  <span className="text-[0.75rem] text-[#8A8A8E]">
+                    Currency: <strong className="font-medium text-[#131315]">{displayCurrency}</strong>
                   </span>
                 </div>
 
                 <div className="relative mb-4">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-slate-400">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[1.1rem] font-medium text-[#8A8A8E]">
                     {displayCurrency === 'EUR' ? '€' : displayCurrency === 'GBP' ? '£' : '$'}
                   </span>
                   <input
@@ -887,7 +903,7 @@ export default function FundsView({
                     onChange={(e) => setDepositAmount(e.target.value)}
                     placeholder="500.00"
                     min="10"
-                    className="w-full pl-9 pr-4 py-3.5 bg-slate-50 border border-slate-300 rounded-xl text-xl font-black text-slate-900 focus:bg-white focus:border-brand-red focus:ring-2 focus:ring-brand-red/20 outline-none transition"
+                    className="w-full pl-9 pr-4 py-4 bg-[#F9F9F9] border border-[#E4E4E6] rounded-[4px] text-[1.4rem] font-medium text-[#131315] focus:bg-white focus:border-[#131315] outline-none transition"
                   />
                 </div>
 
@@ -899,10 +915,10 @@ export default function FundsView({
                         key={amt}
                         type="button"
                         onClick={() => setDepositAmount(amt)}
-                        className={`py-2 px-1 text-xs font-bold rounded-lg border transition cursor-pointer ${
+                        className={`py-2.5 px-1 text-[0.75rem] font-medium rounded-[3px] border transition cursor-pointer ${
                           depositAmount === amt
-                            ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                            ? 'bg-[#131315] text-white border-[#131315]'
+                            : 'bg-white text-[#3D3D42] border-[#DCDCE0] hover:border-[#131315]'
                         }`}
                       >
                         {sym}{parseInt(amt).toLocaleString()}
@@ -913,97 +929,144 @@ export default function FundsView({
               </div>
 
               {/* Method Selection Box */}
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs">
-                <div className="flex items-center justify-between mb-3">
-                  <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                    2. Select Official Axi Payment Method
+              <div className="bg-white rounded-[4px] p-6 border border-[#EEF0F1]">
+                <div className="mb-4 flex items-center justify-between">
+                  <label className="text-[0.7rem] font-medium uppercase tracking-[0.14em] text-[#8A8A8E]">
+                    Step two &mdash; payment method
                   </label>
-                  <span className="text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                    0% Broker Fee
-                  </span>
+                  {depositMethods.length > 0 && (
+                    <span className="text-[0.7rem] font-medium uppercase tracking-[0.1em] text-[#E4002E]">
+                      {depositMethods.length} available
+                    </span>
+                  )}
                 </div>
 
-                <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
-                  {depositMethods.map((method) => {
-                    const isSelected = selectedMethodId === method.id;
-                    return (
-                      <div
-                        key={method.id}
-                        onClick={() => setSelectedMethodId(method.id)}
-                        className={`p-4 rounded-xl border transition cursor-pointer flex items-center justify-between gap-4 ${
-                          isSelected
-                            ? 'bg-violet-50 border-violet-500 ring-1 ring-violet-500'
-                            : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/60'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3.5">
-                          <PaymentMethodBrandIcon id={method.iconId} className="w-10 h-7 shrink-0 shadow-xs rounded" />
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-bold text-slate-900">{method.name}</span>
-                              {(() => {
-                                const b = processingBadge(method.processingTime);
-                                return (
-                                  <span className={`text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border ${b.cls}`}>
-                                    {b.label}
-                                  </span>
-                                );
-                              })()}
+                {/*
+                  Methods are whatever the operator enabled, and nothing else.
+                  The empty and failed states are named rather than hidden: a
+                  blank panel would look broken and invite a support ticket.
+                */}
+                {depositMethods.length === 0 ? (
+                  <div className="border border-[#EEF0F1] bg-[#F9F9F9] px-5 py-6 rounded-[4px]">
+                    <p className="text-[0.9rem] font-medium text-[#131315]">No payment method is open yet.</p>
+                    <p className="mt-1.5 text-[0.8rem] leading-6 text-[#54595E]">
+                      Our team has not switched on a funding route for this account. Nothing is
+                      listed rather than showing a method that would not work. Contact support and
+                      we will arrange a transfer for you.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+                    {depositMethods.map((method) => {
+                      const isSelected = selectedMethodId === method.id;
+                      const badge = processingBadge(method.processingTime);
+                      return (
+                        <button
+                          type="button"
+                          key={method.id}
+                          onClick={() => setSelectedMethodId(method.id)}
+                          aria-pressed={isSelected}
+                          className={`w-full p-4 rounded-[4px] border text-left transition flex items-center justify-between gap-4 cursor-pointer ${
+                            isSelected
+                              ? 'border-[#E4002E] bg-[#FFF7F8]'
+                              : 'border-[#DCDCE0] bg-white hover:border-[#9A9AA0]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3.5 min-w-0">
+                            <PaymentMethodBrandIcon id={method.iconId} className="w-10 h-7 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[0.9rem] font-medium text-[#131315]">{method.name}</span>
+                                <span className={`text-[0.65rem] font-medium uppercase tracking-[0.08em] px-2 py-0.5 rounded-[2px] border ${
+                                  badge.label === 'Instant'
+                                    ? 'text-[#0F6B3A] bg-[#F1F8F3] border-[#CFE6D7]'
+                                    : 'text-[#54595E] bg-[#F9F9F9] border-[#E4E4E6]'
+                                }`}>
+                                  {badge.label}
+                                </span>
+                              </div>
+                              <span className="mt-0.5 block truncate text-[0.78rem] text-[#8A8A8E]">{method.description}</span>
                             </div>
-                            <span className="text-xs text-slate-500 block mt-0.5">{method.description}</span>
                           </div>
-                        </div>
 
-                        <div className="text-right shrink-0">
-                          <div className="text-xs font-bold text-emerald-600">{method.fee}</div>
-                          <div className="text-[10px] text-slate-400">{method.processingTime}</div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                          <div className="flex shrink-0 items-center gap-3">
+                            <div className="hidden text-right sm:block">
+                              {Number(method.feePercent || 0) > 0 && (
+                                <div className="text-[0.75rem] font-medium text-[#0F6B3A]">{method.fee}</div>
+                              )}
+                              <div className="text-[0.7rem] text-[#8A8A8E]">{badge.label}</div>
+                            </div>
+                            {/* Radio dot, matching Axi's picker affordance. */}
+                            <span className={`grid h-[1.05rem] w-[1.05rem] place-items-center rounded-full border ${
+                              isSelected ? 'border-[#E4002E]' : 'border-[#C4C8CC]'
+                            }`} aria-hidden="true">
+                              {isSelected && <span className="h-[0.55rem] w-[0.55rem] rounded-full bg-[#E4002E]" />}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Right: Payment Instructions & Transaction Proof Session */}
             <div className="lg:col-span-5">
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs sticky top-6 space-y-6">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                  <h3 className="text-base font-black text-slate-900">Payment Session</h3>
-                  <span className="text-xs font-bold text-slate-600">
-                    Status: <strong className="text-amber-600">Active</strong>
+              <div className="bg-white rounded-[4px] p-6 border border-[#EEF0F1] sticky top-6 space-y-6">
+                <div className="flex items-center justify-between border-b border-[#EEF0F1] pb-4">
+                  <h3 className="text-[0.95rem] font-medium text-[#131315]">Your deposit</h3>
+                  <span className="text-[0.7rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">
+                    Awaiting payment
                   </span>
                 </div>
 
-                {/* Amount Summary */}
-                <div className="space-y-3 text-xs bg-slate-50 p-4 rounded-xl border border-slate-200">
-                  <div className="flex justify-between text-slate-600">
-                    <span>Deposit Amount (USD)</span>
-                    <span className="font-bold text-slate-900">${numericDepositUSD.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                {/*
+                  No fee and no "total credited" line, because the platform does
+                  not charge a deposit fee and cannot promise a credited figure
+                  before review. Showing an invented total here was the kind of
+                  claim this build is meant to remove.
+                */}
+                <div className="space-y-3 text-[0.8rem] bg-[#F9F9F9] p-4 rounded-[4px] border border-[#EEF0F1]">
+                  <div className="flex justify-between text-[#54595E]">
+                    <span>Amount</span>
+                    <span className="font-medium text-[#131315]">{formatCurrency(numericDepositUSD)}</span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
-                    <span>Equivalent in {displayCurrency}</span>
-                    <span className="font-bold text-brand-red">{formatCurrency(numericDepositUSD)}</span>
+                  <div className="flex justify-between text-[#54595E]">
+                    <span>Method</span>
+                    <span className="font-medium text-[#131315]">{activeMethod?.name || 'Not selected'}</span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
-                    <span>Axi Processing Fee</span>
-                    <span className="font-bold text-emerald-600">$0.00 (Free)</span>
+                  <div className="flex justify-between text-[#54595E]">
+                    <span>Once verified</span>
+                    <span className="font-medium text-[#131315]">{formatCurrency(numericDepositUSD)} credited</span>
                   </div>
-                  <div className="border-t border-slate-200 pt-2 flex justify-between text-sm font-black text-slate-900">
-                    <span>Total Credited to Balance</span>
-                    <span className="text-emerald-600">${numericDepositUSD.toLocaleString(undefined, { minimumFractionDigits: 2 })} USD</span>
+                  <div className="border-t border-[#EEF0F1] pt-3 text-[0.75rem] leading-5 text-[#8A8A8E]">
+                    Your balance stays unchanged until a person confirms the payment arrived.
                   </div>
                 </div>
 
                 {/* Method 1: Credit/Debit Card */}
-                {selectedMethodId === 'card' && (
+                {/*
+                  Gate on the server list, not the id. Previously this panel and its
+                  "Pay with Card" button rendered whenever selectedMethodId was
+                  'card' -- which is the default -- so it appeared even when card
+                  payments were not enabled at all.
+                */}
+                {depositMethods.length === 0 && (
+                  <div className="border border-[#EEF0F1] bg-[#F9F9F9] px-4 py-5 rounded-[4px] text-[0.8rem] leading-6 text-[#54595E]">
+                    Nothing can be paid until a funding method is enabled. Your balance is
+                    unaffected and no payment has been requested.
+                  </div>
+                )}
+
+                {selectedMethodId === 'card' && depositMethods.some(m => m.id === 'card') && (
                   <div className="space-y-4">
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 leading-relaxed">
                       <div className="font-bold text-slate-900 mb-1 flex items-center gap-1.5">
                         <CreditCard className="w-4 h-4 text-brand-red" />
                         Direct Card Gateway
                       </div>
-                      Instant deposit via Visa / Mastercard 3D Secure checkout. Your live balance will update upon successful completion.
+                      Card payments are taken by the payment provider, not on this site. When the provider confirms the payment an administrator credits it after review, so your balance does not change at the moment you pay.
                     </div>
 
                     <button

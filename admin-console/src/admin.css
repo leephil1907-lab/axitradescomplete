@@ -70,3 +70,18 @@
 .login-logo{display:block;width:78px;height:auto;margin-bottom:26px}
 .side-logo{display:block;width:54px;height:auto;flex:0 0 auto}
 @media(max-width:650px){ .side-brand{padding-bottom:10px} .side-logo{width:46px} }
+
+/* On-chain verification verdict in the funding queue.
+   Green = the chain proves the payment, red = it disproves it, amber = a human
+   must look. Colour is the whole point: a reviewer scans this column first. */
+.chain-ok, .chain-bad, .chain-warn {
+  display: block;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.chain-ok   { background: #f1f8f3; color: #0f6b3a; border: 1px solid #cfe6d7; }
+.chain-bad  { background: #fdf2f2; color: #a01b1b; border: 1px solid #f0d6d6; }
+.chain-warn { background: #fdf9ee; color: #7a6a3a; border: 1px solid #f0e4c8; }

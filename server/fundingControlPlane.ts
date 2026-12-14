@@ -2,6 +2,7 @@ import type { Express, Request, Response } from 'express';
 import { sendAxiBrandedEmail } from '../emailService';
 import { requireAdmin, requireAuth } from './adminAuth';
 import crypto from 'node:crypto';
+import { verifyCryptoTransfer } from './chainVerify';
 import pg from 'pg';
 
 const { Pool } = pg;
@@ -22,6 +23,7 @@ async function ensureSchema() {
     await d.query(`
       CREATE TABLE IF NOT EXISTS axi_funding_records(id TEXT PRIMARY KEY,user_id TEXT,user_email TEXT NOT NULL DEFAULT '',amount NUMERIC(20,8) NOT NULL DEFAULT 0,currency TEXT NOT NULL DEFAULT 'USD',method TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'Awaiting Admin Credit',external_reference TEXT,credited_by TEXT,credited_at TIMESTAMPTZ,proof_details JSONB NOT NULL DEFAULT '{}'::jsonb,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
       ALTER TABLE axi_funding_records ADD COLUMN IF NOT EXISTS proof_details JSONB NOT NULL DEFAULT '{}'::jsonb;
+      ALTER TABLE axi_funding_records ADD COLUMN IF NOT EXISTS chain_verification JSONB;
       CREATE UNIQUE INDEX IF NOT EXISTS axi_funding_reference_unique_idx ON axi_funding_records(user_id,external_reference) WHERE external_reference IS NOT NULL AND external_reference <> '';
       CREATE INDEX IF NOT EXISTS axi_funding_pending_idx ON axi_funding_records(status, created_at ASC);
       CREATE INDEX IF NOT EXISTS axi_audit_target_idx ON axi_audit_logs(target_user_id, created_at DESC);
@@ -45,6 +47,8 @@ function mapDeposit(row: any, user?: any) {
     receivedAt: row.created_at,
     creditedByAdmin: row.status === 'Credited',
     proofDetails: row.proof_details || {},
+    // The on-chain verdict, so the reviewer sees evidence rather than a claim.
+    chainVerification: row.chain_verification || null,
     user: user ? { id: user.id, email: user.email, name: user.name, balance: Number(user.balance || 0) } : undefined
   };
 }
@@ -71,10 +75,65 @@ export function registerFundingControlPlane(app: Express) {
     const externalReference = String(req.body?.externalReference || '').trim().slice(0, 200) || null;
     const proofDetails = req.body?.proofDetails && typeof req.body.proofDetails === 'object' ? req.body.proofDetails : {};
     if (!externalReference && !String(proofDetails.senderName || '').trim()) return res.status(400).json({ success: false, error: 'A transfer reference or sender account name is required for manual verification.' });
+    /*
+     * Crypto declarations are checked against the chain before they are stored.
+     *
+     * The receiving address is read from the operator's stored config, keyed by
+     * the method id the customer chose -- never from the request body. Otherwise
+     * a customer could point the check at their own wallet and "prove" a payment
+     * to themselves. The verdict is evidence for review: it does not credit
+     * anything, it just means an administrator opens a record that says whether
+     * the transfer exists, whether it paid us, and for how much.
+     */
+    let chainVerification: any = null;
+    const looksCrypto = /crypto|btc|eth|usdt|usdc|sol|xrp|bnb|tron/i.test(
+      `${method} ${String(req.body?.methodId || '')}`
+    );
+    if (looksCrypto && externalReference) {
+      try {
+        const requestedId = String(req.body?.methodId || '').trim();
+        let expectedAddress: string | null = null;
+        let expectedNetwork: string | null = null;
+        if (requestedId) {
+          const cfg = await d.query(
+            "SELECT details FROM axi_payment_methods WHERE id=$1 OR (method_type='crypto' AND id=$1) LIMIT 1",
+            [requestedId]
+          );
+          const details = cfg.rows[0]?.details || {};
+          expectedAddress = String(details.address || details.walletAddress || '').trim() || null;
+          expectedNetwork = String(details.network || '').trim() || null;
+        }
+        // Fall back to the row whose network the customer named, so a client that
+        // only knows the network still gets checked against our own address.
+        if (!expectedAddress) {
+          const all = await d.query("SELECT id,details FROM axi_payment_methods WHERE method_type='crypto'");
+          const wantNetwork = String(req.body?.proofDetails?.network || '').trim().toLowerCase();
+          const match = all.rows.find((row: any) => {
+            const det = row.details || {};
+            return wantNetwork && String(det.network || '').trim().toLowerCase() === wantNetwork;
+          });
+          if (match) {
+            expectedAddress = String(match.details?.address || match.details?.walletAddress || '').trim() || null;
+            expectedNetwork = String(match.details?.network || '').trim() || null;
+          }
+        }
+        chainVerification = await verifyCryptoTransfer({
+          txid: externalReference,
+          network: expectedNetwork || String(req.body?.proofDetails?.network || ''),
+          expectedAddress,
+        });
+      } catch (error: any) {
+        chainVerification = {
+          status: 'error',
+          detail: `Verification could not run: ${String(error?.message || 'unknown').slice(0, 160)}`,
+        };
+      }
+    }
+
     try {
       const inserted = await d.query(
-        "INSERT INTO axi_funding_records(id,user_id,user_email,amount,currency,method,status,external_reference,proof_details) VALUES($1,$2,$3,$4,$5,$6,'Awaiting Admin Verification',$7,$8::jsonb) RETURNING id,status,created_at",
-        [id, String(user.uid || ''), String(user.email || '').trim().toLowerCase(), amount, currency, method, externalReference, JSON.stringify(proofDetails)]
+        "INSERT INTO axi_funding_records(id,user_id,user_email,amount,currency,method,status,external_reference,proof_details,chain_verification) VALUES($1,$2,$3,$4,$5,$6,'Awaiting Admin Verification',$7,$8::jsonb,$9::jsonb) RETURNING id,status,created_at",
+        [id, String(user.uid || ''), String(user.email || '').trim().toLowerCase(), amount, currency, method, externalReference, JSON.stringify(proofDetails), chainVerification ? JSON.stringify(chainVerification) : null]
       );
       if (!inserted.rows[0]) return res.status(503).json({ success: false, error: 'Funding request was not saved.' });
       // Acknowledge receipt immediately. The customer otherwise gets no confirmation
