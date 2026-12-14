@@ -53,13 +53,12 @@ export default function CountrySelect({ value, onChange, className = '', placeho
 
   useEffect(() => {
     if (!isOpen) return;
-    const focusSearch = window.requestAnimationFrame(() => searchRef.current?.focus());
+    searchRef.current?.focus();
     const reposition = () => measurePopup();
     window.addEventListener('resize', reposition);
     window.visualViewport?.addEventListener('resize', reposition);
     window.visualViewport?.addEventListener('scroll', reposition);
     return () => {
-      window.cancelAnimationFrame(focusSearch);
       window.removeEventListener('resize', reposition);
       window.visualViewport?.removeEventListener('resize', reposition);
       window.visualViewport?.removeEventListener('scroll', reposition);
