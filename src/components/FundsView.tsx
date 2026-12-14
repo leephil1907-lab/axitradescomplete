@@ -49,7 +49,7 @@ import {
 import { ViewType, DisplayCurrency } from '../types';
 import CurrencySelector from './CurrencySelector';
 import { copyToClipboard } from '../utils/copy';
-import { defaultCryptoWallets, defaultBankSettings, subscribePaymentConfig, getLocalPaymentConfig, CentralPaymentConfig } from '../services/paymentConfigService';
+import { defaultCryptoWallets, defaultBankSettings, defaultPaymentMethods, subscribePaymentConfig, CentralPaymentConfig } from '../services/paymentConfigService';
 import { safeStorage } from '../utils/storage';
 
 export function PaymentMethodBrandIcon({ id, className = "w-6 h-6" }: { id: string; className?: string }) {
@@ -293,12 +293,27 @@ export default function FundsView({
   const [newMethodIdentifier, setNewMethodIdentifier] = useState<string>('');
   const [newMethodNetworkOrBank, setNewMethodNetworkOrBank] = useState<string>('');
 
-  const [paymentConfig, setPaymentConfig] = useState<CentralPaymentConfig>(() => getLocalPaymentConfig());
+  const [paymentConfig, setPaymentConfig] = useState<CentralPaymentConfig>(() => ({
+    updatedAt: Date.now(),
+    cryptoWallets: {},
+    bankSettings: defaultBankSettings,
+    paymentMethods: defaultPaymentMethods.map(method => ({ ...method, active: false })),
+    autoApproveLimit: 0,
+    requireKycForDeposit: true
+  }));
 
   useEffect(() => {
-    const unsubscribe = subscribePaymentConfig((cfg) => {
-      if (cfg) {
+    const unsubscribe = subscribePaymentConfig((cfg, isLivePostgres) => {
+      if (cfg && isLivePostgres) {
         setPaymentConfig(cfg);
+      } else {
+        // Cached browser configuration never authorizes a customer payment route.
+        setPaymentConfig(current => ({
+          ...current,
+          cryptoWallets: {},
+          bankSettings: defaultBankSettings,
+          paymentMethods: current.paymentMethods.map(method => ({ ...method, active: false }))
+        }));
       }
     });
     return () => {
@@ -315,7 +330,14 @@ export default function FundsView({
       try {
         const res = await fetch('/api/payment-methods');
         const data = await readApiJson(res).catch(() => ({}));
-        if (!res.ok || !Array.isArray(data.methods) || cancelled) return;
+        if (cancelled) return;
+        if (!res.ok || !Array.isArray(data.methods)) {
+          setPaymentConfig(current => ({
+            ...current, cryptoWallets: {}, bankSettings: defaultBankSettings,
+            paymentMethods: current.paymentMethods.map(method => ({ ...method, active: false }))
+          }));
+          return;
+        }
         const methods = data.methods;
         const cryptoMethods = methods.filter((m: any) => m.type === 'crypto' && m.active);
         const crypto = cryptoMethods[0];
@@ -384,7 +406,8 @@ export default function FundsView({
           };
         });
         const next = { ...paymentConfig, paymentMethods: normalizedMethods, updatedAt: Date.now() } as CentralPaymentConfig;
-        next.cryptoWallets = { ...(next.cryptoWallets || {}) };
+        // Rebuild wallets from the current server response; never carry forward a cached wallet.
+        next.cryptoWallets = {};
         if (cryptoMethods.length) {
           for (let index = 0; index < cryptoMethods.length; index++) {
             const method: any = cryptoMethods[index];
@@ -404,12 +427,20 @@ export default function FundsView({
             if (!next.cryptoWallets[asset]) next.cryptoWallets[asset] = entry;
           }
         }
-        if (bank || instant) {
+        if ((bank && bank.active) || (instant && instant.active)) {
           const d = (bank || instant).details || (bank || instant);
-          next.bankSettings = { ...next.bankSettings, bankName: String(d.bankName || ''), accountName: String(d.accountName || ''), accountNumber: String(d.accountNumber || ''), swiftBic: String(d.swiftBic || ''), routingNumber: String(d.routingNumber || ''), bankAddress: String(d.bankAddress || ''), instructions: String(d.instructions || ''), supportEmail: d.supportEmail || '', active: Boolean((bank?.active || instant?.active)) };
+          next.bankSettings = { ...defaultBankSettings, bankName: String(d.bankName || ''), accountName: String(d.accountName || ''), accountNumber: String(d.accountNumber || ''), swiftBic: String(d.swiftBic || ''), routingNumber: String(d.routingNumber || ''), bankAddress: String(d.bankAddress || ''), instructions: String(d.instructions || ''), supportEmail: d.supportEmail || 'support@axitrades.com', active: Boolean((bank?.active || instant?.active) && d.bankName && d.accountNumber) };
+        } else {
+          next.bankSettings = defaultBankSettings;
         }
         setPaymentConfig(next);
-      } catch (error) { console.warn('[FundsView] server payment configuration unavailable:', error); }
+      } catch (error) {
+        console.warn('[FundsView] server payment configuration unavailable:', error);
+        if (!cancelled) setPaymentConfig(current => ({
+          ...current, cryptoWallets: {}, bankSettings: defaultBankSettings,
+          paymentMethods: current.paymentMethods.map(method => ({ ...method, active: false }))
+        }));
+      }
     })();
     return () => { cancelled = true; };
   }, []);
