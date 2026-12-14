@@ -24,7 +24,7 @@ const HistorySpark = ({ history, positive }: { history: number[]; positive: bool
   }).join(' ');
   return (
     <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="w-16 h-7 shrink-0" aria-hidden="true">
-      <polyline points={path} fill="none" stroke={positive ? '#12B76A' : '#E3000F'} strokeWidth="2" strokeLinejoin="round" />
+      <polyline points={path} fill="none" stroke={positive ? '#12B76A' : '#E4002E'} strokeWidth="2" strokeLinejoin="round" />
     </svg>
   );
 };
@@ -227,7 +227,7 @@ const PreTradeRiskAlertModal = ({
       >
         {/* Banner Header */}
         <div className={`p-5 flex items-center gap-3 text-white ${
-          isExceeds ? 'bg-gradient-to-r from-red-600 via-[#E3000F] to-rose-700' : 'bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700'
+          isExceeds ? 'bg-gradient-to-r from-red-600 via-[#E4002E] to-rose-700' : 'bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700'
         }`}>
           <div className="p-2.5 bg-white/20 rounded-xl shrink-0">
             {isExceeds ? <ShieldAlert className="w-7 h-7 text-white animate-bounce" /> : <AlertTriangle className="w-7 h-7 text-white" />}
@@ -276,7 +276,7 @@ const PreTradeRiskAlertModal = ({
               </div>
               <div>
                 <span className="text-slate-400 block font-mono text-[10px] uppercase">Required Margin</span>
-                <span className="font-black text-[#E3000F] font-mono">${data.requiredMargin.toFixed(2)}</span>
+                <span className="font-black text-[#E4002E] font-mono">${data.requiredMargin.toFixed(2)}</span>
               </div>
               <div>
                 <span className="text-slate-400 block font-mono text-[10px] uppercase">Available Free Margin</span>
@@ -328,7 +328,7 @@ const PreTradeRiskAlertModal = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     onClick={onQuickDeposit}
-                    className="bg-[#E3000F] hover:bg-red-700 text-white font-bold py-2.5 px-3 rounded-xl transition cursor-pointer flex items-center justify-center gap-2 text-xs"
+                    className="bg-[#E4002E] hover:bg-red-700 text-white font-bold py-2.5 px-3 rounded-xl transition cursor-pointer flex items-center justify-center gap-2 text-xs"
                   >
                     <CreditCard className="w-4 h-4" /> Deposit Funds
                   </button>
@@ -745,7 +745,7 @@ const LiveDepositPromptModal = ({
         <div className="space-y-2.5 pt-2">
           <button
             onClick={onGoToDeposit}
-            className="w-full bg-[#E3000F] hover:bg-red-700 text-white font-black py-3.5 px-4 rounded-xl transition shadow-lg flex items-center justify-center gap-2 text-xs uppercase tracking-wider cursor-pointer"
+            className="w-full bg-[#E4002E] hover:bg-red-700 text-white font-black py-3.5 px-4 rounded-xl transition shadow-lg flex items-center justify-center gap-2 text-xs uppercase tracking-wider cursor-pointer"
           >
             <CreditCard className="w-4 h-4" /> Deposit Live Funds Now
           </button>
@@ -1004,7 +1004,7 @@ export default function MarketsView({
       {/* ===== Marketing overview (sheet pattern) — the live terminal stays directly below ===== */}
       <section className="bg-[#0B0D14] text-white border-b border-white/10">
         <div className="home-shell py-12 md:py-16">
-          <span className="inline-block text-[#E3000F] bg-[#E3000F]/15 border border-[#E3000F]/30 text-[11px] font-black tracking-[0.18em] uppercase px-3 py-1.5 rounded-full">Live markets</span>
+          <span className="inline-block text-[#E4002E] bg-[#E4002E]/15 border border-[#E4002E]/30 text-[11px] font-black tracking-[0.18em] uppercase px-3 py-1.5 rounded-full">Live markets</span>
           <h1 className="mt-4 text-3xl md:text-5xl font-medium tracking-tight">Trade Global Markets</h1>
           <p className="mt-4 max-w-2xl text-sm md:text-base text-white/70 leading-7">
             Explore available forex, indices, commodities, shares and crypto markets. Current quotes are indicative; order placement is currently unavailable.
@@ -1013,7 +1013,7 @@ export default function MarketsView({
             <button
               type="button"
               onClick={() => document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              className="bg-[#E3000F] hover:bg-red-600 text-white px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer"
+              className="bg-[#E4002E] hover:bg-red-600 text-white px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer"
             >
               Open trading terminal
             </button>
@@ -1061,14 +1061,14 @@ export default function MarketsView({
                   key={cat.key}
                   type="button"
                   onClick={() => { setMarketFilter(cat.key); document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
-                  className="group rounded-2xl bg-white/5 border border-white/10 p-5 text-left hover:border-[#E3000F]/60 hover:bg-white/[0.07] transition cursor-pointer"
+                  className="group rounded-2xl bg-white/5 border border-white/10 p-5 text-left hover:border-[#E4002E]/60 hover:bg-white/[0.07] transition cursor-pointer"
                 >
-                  <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-[#E3000F]/15 text-[#E3000F] group-hover:bg-[#E3000F] group-hover:text-white transition">
+                  <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-[#E4002E]/15 text-[#E4002E] group-hover:bg-[#E4002E] group-hover:text-white transition">
                     <CatIcon className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <p className="mt-3 text-sm font-black uppercase tracking-wide">{cat.label}</p>
                   <p className="mt-1 text-xs text-white/55 leading-5">{cat.note}</p>
-                  <p className="mt-2 text-[11px] font-black text-[#E3000F]">{count} instruments</p>
+                  <p className="mt-2 text-[11px] font-black text-[#E4002E]">{count} instruments</p>
                 </button>
               );
             })}
@@ -1114,7 +1114,7 @@ export default function MarketsView({
                         a dash with a stated reason, never "0" or a float artefact
                         presented as a quoted spread. */}
                     <p className={`term-num text-lg ${priced ? 'text-slate-950' : 'text-slate-400'}`}>{formatPrice(sym, q)}</p>
-                    <p className={`text-xs font-semibold term-num ${dir === 'up' ? 'text-[#12B76A]' : dir === 'down' ? 'text-[#E3000F]' : 'text-slate-400'}`}>
+                    <p className={`text-xs font-semibold term-num ${dir === 'up' ? 'text-[#12B76A]' : dir === 'down' ? 'text-[#E4002E]' : 'text-slate-400'}`}>
                       {formatChange(q)}
                       <span className="text-slate-400 font-medium">
                         {spread ? ` · spread ${spread}` : ` · ${quoteStatusLabel(q)}`}
@@ -1191,7 +1191,7 @@ export default function MarketsView({
         <div className="terminal-actions flex items-center gap-2 w-full md:w-auto justify-end overflow-x-auto pb-1 md:pb-0">
           <button
             onClick={() => setView('funds')}
-            className="flex items-center gap-1.5 bg-[#E3000F] hover:bg-red-700 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-md transition cursor-pointer whitespace-nowrap"
+            className="flex items-center gap-1.5 bg-[#E4002E] hover:bg-red-700 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-md transition cursor-pointer whitespace-nowrap"
           >
             <CreditCard className="w-3.5 h-3.5" /> Deposit
           </button>
