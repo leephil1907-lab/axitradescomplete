@@ -112,16 +112,36 @@ export function registerFundingControlPlane(app: Express) {
       const f = found.rows[0];
       if (['Credited', 'Rejected'].includes(String(f.status))) { await client.query('ROLLBACK'); return res.status(409).json({ success: false, error: `Funding record is already ${String(f.status).toLowerCase()}` }); }
       if (!f.account_id) { await client.query('ROLLBACK'); return res.status(409).json({ success: false, error: 'Funding record has no valid user account' }); }
+
+      // Require a verifiable payment reference/evidence at the API boundary. The
+      // admin console confirmation is not the only guard; direct API calls must
+      // not be able to credit an empty or unsupported declaration.
+      const proof = f.proof_details && typeof f.proof_details === 'object' ? f.proof_details : {};
+      const paymentReference = String(f.external_reference || proof.transactionReference || '').trim();
+      const senderName = String(proof.senderName || '').trim();
+      if (!paymentReference && !senderName) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ success: false, error: 'Payment evidence is missing. The deposit cannot be credited.' });
+      }
+
       const amount = Number(f.amount || 0);
       if (!Number.isFinite(amount) || amount <= 0) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, error: 'Funding record has an invalid amount' }); }
-      const before = Number(f.account_balance || 0);
+
+      // Lock the account row as well as the funding row. Different deposits for
+      // the same user can be approved concurrently; without this lock they could
+      // read the same old balance and overwrite one another (lost update).
+      const accountResult = await client.query('SELECT id,email,name,balance FROM axi_users WHERE id=$1 FOR UPDATE', [f.account_id]);
+      if (!accountResult.rows[0]) { await client.query('ROLLBACK'); return res.status(409).json({ success: false, error: 'Funding record has no valid user account' }); }
+      const account = accountResult.rows[0];
+      const before = Number(account.balance || 0);
       const after = before + amount;
-      const updated = await client.query(`UPDATE axi_users SET balance=$2,updated_at=NOW() WHERE id=$1 RETURNING id,email,balance`, [f.account_id, after]);
+      const updated = await client.query(`UPDATE axi_users SET balance=$2,updated_at=NOW() WHERE id=$1 RETURNING id,email,balance`, [account.id, after]);
+      if (!updated.rows[0]) throw new Error('Account balance update returned no row');
       await client.query(`UPDATE axi_funding_records SET status='Credited',credited_by=$2,credited_at=NOW(),updated_at=NOW() WHERE id=$1`, [id, admin]);
-      const ledger = await client.query(`INSERT INTO axi_balance_ledger(user_id,user_email,entry_type,amount,balance_before,balance_after,reason,reference_id,actor) VALUES($1,$2,'DEPOSIT',$3,$4,$5,$6,$7,$8) RETURNING *`, [f.account_id, updated.rows[0].email, amount, before, after, `Approved ${f.method || 'funding'} deposit`, id, admin]);
-      await client.query(`INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'ADMIN_FUNDING_CREDIT',$2,$3,$4)`, [admin, f.account_id, updated.rows[0].email, JSON.stringify({ fundingId: id, amount, currency: f.currency, method: f.method, balanceBefore: before, balanceAfter: after, ledgerId: ledger.rows[0].id })]);
+      const ledger = await client.query(`INSERT INTO axi_balance_ledger(user_id,user_email,entry_type,amount,balance_before,balance_after,reason,reference_id,actor) VALUES($1,$2,'DEPOSIT',$3,$4,$5,$6,$7,$8) RETURNING *`, [account.id, updated.rows[0].email, amount, before, after, `Approved ${f.method || 'funding'} deposit`, id, admin]);
+      await client.query(`INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'ADMIN_FUNDING_CREDIT',$2,$3,$4)`, [admin, account.id, updated.rows[0].email, JSON.stringify({ fundingId: id, amount, currency: f.currency, method: f.method, balanceBefore: before, balanceAfter: after, ledgerId: ledger.rows[0].id })]);
       await client.query('COMMIT');
-      void sendAxiBrandedEmail(String(f.account_email || f.user_email || ''),'Your AxiTrades deposit is confirmed',{
+      void sendAxiBrandedEmail(String(account.email || f.user_email || ''),'Your AxiTrades deposit is confirmed',{
         event:'deposit_confirmed',eyebrow:'Funding',title:'Your deposit is confirmed',
         preheader:'Your deposit was credited to your AxiTrades balance.',
         intro:'Your deposit was verified and the account balance was updated.',
