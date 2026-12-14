@@ -3429,6 +3429,11 @@ if (!isVercel && process.env.NODE_ENV !== 'test') {
       app.get('/admin/assets/*', (_req, res) => {
         res.status(404).type('text/plain').send('Admin asset not found. Reload to fetch the current version.');
       });
+      // Any other /admin path belongs to the console, not the public site.
+      app.get('/admin/*', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        res.sendFile(path.resolve(adminDistPath, 'index.html'));
+      });
       // Do not let a missing JS/CSS asset fall through to index.html with a
       // 200 response and HTML MIME type. The client can then recover cleanly.
       app.get('/assets/*', (_req, res) => {
