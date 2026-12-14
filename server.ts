@@ -7,7 +7,7 @@ import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 import Stripe from 'stripe';
 import nodemailer from 'nodemailer';
-import { sendAxiEmail } from './emailService';
+import { sendAxiEmail, sendAxiBrandedEmail } from './emailService';
 import { hasPostgres, checkPostgres, initPostgres, dbUsers, dbFindUser, dbUpsertUser, dbUpdateUser, dbAdjustBalance, dbBalanceLedger, audit, dbAuditLogs, dbPaymentMethods, dbSavePaymentMethods, dbCreateFunding } from './server/postgres';
 import YahooFinanceRaw from 'yahoo-finance2';
 import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured, verifyAdminSession } from './server/adminAuth';
@@ -349,7 +349,30 @@ app.post('/api/admin/email', requireAdmin, async (req, res) => {
     if (!email || !subject || !message) return res.status(400).json({ error: 'email, subject and message are required' });
     const safeName = String(name || 'Client').replace(/[<>]/g, '');
     const safeMessage = String(message).replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-    await sendAxiEmail(String(email).trim().toLowerCase(), String(subject), String(title || subject), `<p>Hello ${safeName},</p><p>${safeMessage}</p><p>Regards,<br>Axi Trades Support</p>`);
+    /*
+     * Send through the branded renderer, not the bare one.
+     *
+     * This endpoint previously used sendAxiEmail, whose template is a plain
+     * Arial card with a flat header and no logo. Mail composed from the admin
+     * console therefore arrived looking like a generic system message rather
+     * than coming from Axi — no wordmark, no brand red, none of the layout the
+     * transactional mail uses. Every message a customer receives from us should
+     * be recognisably the same sender, so this now goes through the same
+     * template as verification, funding and sign-in notices.
+     */
+    await sendAxiBrandedEmail(String(email).trim().toLowerCase(), String(subject), {
+      event: 'admin_notification',
+      eyebrow: 'Account notice',
+      title: String(title || subject),
+      preheader: String(subject),
+      // The branded template renders `intro` as its own heading, so the
+      // greeting lives there and the body carries only the message.
+      intro: `Hello ${safeName},`,
+      body: safeMessage.replace(/^\s*Hello[^,]*,\s*/i, ''),
+      firstName: safeName.split(/\s+/)[0] || null,
+      cta: { label: 'Review your account', path: '/profile' },
+      note: 'This message was sent by the AxiTrades client support team. If you were not expecting it, contact support.'
+    });
     res.json({ success: true });
   } catch (e: any) { res.status(503).json({ error: e?.message || 'Email service unavailable' }); }
 });
