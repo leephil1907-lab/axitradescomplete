@@ -131,7 +131,6 @@ function App() {
   const [signupCountry, setSignupCountry] = useState<string | undefined>(undefined);
   const [forgotOpen, setForgotOpen] = useState(false);
 
-  const openSignUp = useCallback(() => setSignupOpen(true), []);
 
   const setView = useCallback((view: string) => {
     setUnknownPath(null);
@@ -142,6 +141,13 @@ function App() {
     }
     window.scrollTo(0, 0);
   }, []);
+
+  const openSignUp = useCallback(() => {
+    setSignupCountry(undefined);
+    setSignUpStep(1);
+    setSignupOpen(false);
+    setView('accounts');
+  }, [setView]);
 
   useEffect(() => {
     const onCommandKey = (event: KeyboardEvent) => {
