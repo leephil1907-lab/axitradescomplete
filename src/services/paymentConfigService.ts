@@ -123,10 +123,11 @@ function fromServerMethods(raw: any): CentralPaymentConfig {
   const walletRows = Array.isArray(methods.crypto) ? methods.crypto : [];
   const wallets: Record<string,CryptoWalletConfig> = {};
   for (const row of walletRows) {
-    if (!row || typeof row !== 'object') continue;
+    // Disabled server rows are not customer payment destinations.
+    if (!row || typeof row !== 'object' || row.enabled === false) continue;
     const id = String(row.asset || row.id || '').toLowerCase().replace(/[^a-z0-9_-]/g,'');
     if (!id || !row.address || !row.network) continue;
-    wallets[id] = {id,asset:row.asset || id.toUpperCase(),address:String(row.address),network:String(row.network),memo:String(row.memo || ''),label:String(row.label || ''),active:row.enabled !== false};
+    wallets[id] = {id,asset:row.asset || id.toUpperCase(),address:String(row.address),network:String(row.network),memo:String(row.memo || ''),label:String(row.label || ''),active:true};
   }
   const bank = methods.bankTransfer || {};
   const bankSettings = sanitizeBank({...bank,active:Boolean(bank.enabled)});
