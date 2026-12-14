@@ -2188,8 +2188,8 @@ pre,
 }
 
 
-/* Funding and trading workspace parity: use the same self-hosted Axi Saans
-   variable face as the homepage, including form controls and embedded UI. */
+/* Funding and trading workspace parity: use the same bundled Inter Variable
+   face as the homepage, including form controls and embedded UI. */
 .funds-workspace,
 .funds-workspace *,
 .markets-terminal,
