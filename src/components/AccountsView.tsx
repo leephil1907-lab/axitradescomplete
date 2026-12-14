@@ -1,4 +1,3 @@
-import { COUNTRIES } from '../data';
 import AxiLogo from './AxiLogo';
 import React, { useRef, useState } from 'react';
 import { 
@@ -869,11 +868,13 @@ export default function AccountsView({
     <form onSubmit={event => { event.preventDefault(); validateAndNext(); }}>
       <h1>Sign up</h1>
       <p>Already an Axi trader? <button type="button" onClick={() => setView?.('login')}>Log in here</button></p>
-      <label htmlFor="signup-country-page">Country of Residence</label>
-      <select id="signup-country-page" required value={formData.country} onChange={event => setFormData(previous => ({ ...previous, country: event.target.value }))}>
-        <option value="" disabled>Please select</option>
-        {COUNTRIES.map(country => <option key={country} value={country}>{country}</option>)}
-      </select>
+      <label className="block mb-2" id="signup-country-page-label">Country of Residence</label>
+      <CountrySelect
+        value={formData.country}
+        onChange={country => setFormData(previous => ({ ...previous, country }))}
+        placeholder="Select your country"
+        className="mb-5"
+      />
       <button type="submit" className="reference-country-continue">Continue</button>
     </form>
   </section>;
