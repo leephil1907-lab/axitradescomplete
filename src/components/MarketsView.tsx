@@ -965,7 +965,7 @@ export default function MarketsView({
 
   if (isLoading) {
     return (
-      <div className="bg-white min-h-screen p-4 font-sans text-slate-900 w-full max-w-[1400px] mx-auto pb-20">
+      <div className="markets-terminal bg-white min-h-screen p-4 text-slate-900 w-full max-w-[1400px] mx-auto pb-20">
         <div className="flex justify-between items-center pb-4 border-b border-slate-200 mb-6">
           <motion.div animate={{ opacity: [0.4, 0.8, 0.4] }} transition={{ repeat: Infinity, duration: 1.2 }} className="h-9 w-44 bg-slate-200 rounded-lg" />
           <motion.div animate={{ opacity: [0.4, 0.8, 0.4] }} transition={{ repeat: Infinity, duration: 1.2 }} className="h-9 w-36 bg-slate-200 rounded-lg" />
@@ -999,7 +999,7 @@ export default function MarketsView({
   }
 
   return (
-    <div className="markets-terminal term bg-white min-h-screen pb-20 md:pb-10 font-sans text-slate-900 w-full">
+    <div className="markets-terminal term bg-white min-h-screen pb-20 md:pb-10 text-slate-900 w-full">
 
       {/* ===== Marketing overview (sheet pattern) — the live terminal stays directly below ===== */}
       <section className="bg-[#0B0D14] text-white border-b border-white/10">
