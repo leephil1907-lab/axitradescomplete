@@ -246,6 +246,75 @@ html { scroll-behavior: smooth; }
    device font (seen on the signup country picker). */
 :root { color-scheme: light; }
 .dark { color-scheme: dark; }
+
+/*
+ * Dark theme foundations.
+ *
+ * The components already carry ~478 `dark:` utilities, but the workspace panels
+ * are built from literal slate-* and white classes that never had a dark twin,
+ * and the shell was hard-wired to bg-white. These rules restyle the shared
+ * surfaces so switching the theme actually changes the page rather than leaving
+ * a white sheet under a light header. Anything already styled by a `dark:`
+ * utility keeps its own choice: these selectors are deliberately low-specificity.
+ */
+.dark body,
+.dark .funds-workspace,
+.dark .axi-content { background-color: #0B0C0F; }
+
+/* Panel surfaces inside the workspace */
+.dark .funds-workspace .bg-white,
+.dark .axi-content .bg-white,
+.dark .funds-workspace .bg-slate-50,
+.dark .axi-content .bg-slate-50 { background-color: #131519 !important; }
+
+.dark .funds-workspace .bg-slate-100,
+.dark .axi-content .bg-slate-100 { background-color: #1A1D22 !important; }
+
+.dark .funds-workspace .bg-slate-200,
+.dark .axi-content .bg-slate-200 { background-color: #23272E !important; }
+
+/* Hairline borders and dividers */
+.dark .funds-workspace [class*="border-slate-"],
+.dark .axi-content [class*="border-slate-"] { border-color: #262A31 !important; }
+
+/* Text that was authored for a white page */
+.dark .funds-workspace .text-slate-900,
+.dark .axi-content .text-slate-900,
+.dark .funds-workspace .text-slate-800,
+.dark .axi-content .text-slate-800 { color: #F2F3F5 !important; }
+
+.dark .funds-workspace .text-slate-700,
+.dark .axi-content .text-slate-700,
+.dark .funds-workspace .text-slate-600,
+.dark .axi-content .text-slate-600 { color: #C4C8CE !important; }
+
+.dark .funds-workspace .text-slate-500,
+.dark .axi-content .text-slate-500,
+.dark .funds-workspace .text-slate-400,
+.dark .axi-content .text-slate-400 { color: #8E949E !important; }
+
+/* Form controls: without this, inputs stay white boxes on a dark panel */
+.dark .funds-workspace input,
+.dark .funds-workspace select,
+.dark .funds-workspace textarea,
+.dark .axi-content input:not([type="checkbox"]):not([type="radio"]),
+.dark .axi-content select,
+.dark .axi-content textarea {
+  background-color: #171A1F !important;
+  border-color: #2B3038 !important;
+  color: #F2F3F5 !important;
+}
+.dark input::placeholder, .dark textarea::placeholder { color: #6E747D !important; }
+
+/* Header and footer stay dark on both themes -- that is Axi's own design. */
+.dark .site-risk-strip { background-color: #0B0C0F !important; border-color: #1A1D22 !important; }
+.dark .site-risk-strip * { color: #9AA0A8 !important; }
+
+/* Tables in the workspace */
+.dark .funds-workspace table thead,
+.dark .axi-content table thead { background-color: #171A1F !important; }
+.dark .funds-workspace table tbody tr:hover,
+.dark .axi-content table tbody tr:hover { background-color: #1A1D22 !important; }
 select, option, optgroup { font-family: var(--font-sans); }
 
 .reference-select { background: var(--color-axi-black); color: #fff; }

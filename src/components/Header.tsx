@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Menu, X, User, ChevronDown, ChevronRight, ChevronLeft, ArrowUpRight, Search } from 'lucide-react';
 import AxiLogo from './AxiLogo';
 
@@ -11,6 +11,8 @@ interface HeaderProps {
   logout?: () => void;
   isDarkMode?: boolean;
   toggleDarkMode?: () => void;
+  /** False until the first session check resolves, so we never flash "Log in". */
+  sessionChecked?: boolean;
   showToast?: (msg: string, type: 'success' | 'error' | 'info') => void;
   openQuickDeposit?: () => void;
   openCommand?: () => void;
@@ -91,8 +93,25 @@ const NAV_ITEMS: NavItem[] = [
     ]},
 ];
 
-export default function Header({ currentView, setView, openSignUp, user, openCommand }: HeaderProps) {
+export default function Header({ currentView, setView, openSignUp, user, sessionChecked = true, openCommand, logout, isDarkMode, toggleDarkMode }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountRef = useRef<HTMLDivElement | null>(null);
+
+  // Close the account menu on an outside click or Escape, the way a real menu behaves.
+  useEffect(() => {
+    if (!accountOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (accountRef.current && !accountRef.current.contains(event.target as Node)) setAccountOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setAccountOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [accountOpen]);
   const [mobileGroup, setMobileGroup] = useState<number | null>(null);
   const [openMenu, setOpenMenu] = useState<number | null>(null);
 
@@ -213,10 +232,81 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
                   <User className="w-4 h-4" />
                   <span className="hidden md:inline">Dashboard</span>
                 </button>
+                {/*
+                  One place for everything personal. Previously the only way to
+                  reach the profile was to find it inside the workspace, and the
+                  mobile menu offered nothing but "Dashboard" and "Deposit".
+                */}
+                <div className="relative hidden sm:block" ref={accountRef}>
+                  <button
+                    onClick={() => setAccountOpen(o => !o)}
+                    aria-expanded={accountOpen}
+                    aria-haspopup="menu"
+                    aria-label="Account menu"
+                    className="inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1.5 rounded-full text-sm font-semibold text-white hover:bg-white/10 transition-colors"
+                  >
+                    <span className="grid h-7 w-7 place-items-center rounded-full bg-[#E3000F] text-[0.7rem] font-bold uppercase">
+                      {String(user?.email || user?.name || 'A').slice(0, 1)}
+                    </span>
+                    <ChevronDown className={`h-3.5 w-3.5 transition-transform ${accountOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                  </button>
+                  {accountOpen && (
+                    <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-[4px] border border-[#E4E4E6] bg-white shadow-xl">
+                      <div className="border-b border-[#EEF0F1] px-4 py-3">
+                        <p className="truncate text-[0.8rem] font-medium text-[#131315]">{String(user?.displayName || user?.name || 'Your account')}</p>
+                        <p className="truncate text-[0.72rem] text-[#8A8A8E]">{String(user?.email || '')}</p>
+                      </div>
+                      {[
+                        { label: 'Profile and preferences', view: 'profile' },
+                        { label: 'Funding', view: 'funds' },
+                        { label: 'Trading accounts', view: 'accounts' },
+                        { label: 'Transaction history', view: 'history' },
+                        { label: 'Help and support', view: 'support' },
+                      ].map(item => (
+                        <button
+                          key={item.view}
+                          role="menuitem"
+                          onClick={() => { setView(item.view); setAccountOpen(false); }}
+                          className="block w-full px-4 py-2.5 text-left text-[0.82rem] text-[#3D3D42] hover:bg-[#F9F9F9]"
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                      {toggleDarkMode && (
+                        <button
+                          role="menuitem"
+                          onClick={() => { toggleDarkMode(); }}
+                          className="flex w-full items-center justify-between border-t border-[#EEF0F1] px-4 py-2.5 text-left text-[0.82rem] text-[#3D3D42] hover:bg-[#F9F9F9]"
+                        >
+                          Dark mode
+                          <span className={`h-4 w-7 rounded-full transition-colors ${isDarkMode ? 'bg-[#E3000F]' : 'bg-[#DCDCE0]'}`} aria-hidden="true" />
+                        </button>
+                      )}
+                      {logout && (
+                        <button
+                          role="menuitem"
+                          onClick={() => { setAccountOpen(false); void logout(); }}
+                          className="block w-full border-t border-[#EEF0F1] px-4 py-2.5 text-left text-[0.82rem] text-[#A01B1B] hover:bg-[#FDF2F2]"
+                        >
+                          Sign out
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <button onClick={() => setView('deposit')} className="hidden sm:inline-flex px-5 py-2.5 rounded-full text-sm font-semibold bg-[#E3000F] text-white hover:bg-[#B5000B] transition-colors">
                   Deposit
                 </button>
               </>
+            ) : sessionChecked === false ? (
+              /*
+               * The session check is still in flight. Rendering "Log in / Open
+               * account" here is what made a signed-in customer think they had
+               * been logged out. A quiet placeholder holds the space instead.
+               */
+              <div className="hidden items-center gap-2 sm:flex" aria-hidden="true">
+                <span className="h-9 w-24 animate-pulse rounded-full bg-white/10" />
+              </div>
             ) : (
               <>
                 <button onClick={() => setView('login')} className="hidden whitespace-nowrap px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 sm:inline-flex">
@@ -299,9 +389,33 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
             <div className="border-t border-white/10 pt-4 mt-6 space-y-2.5">
               {user ? (
                 <>
-                  <button onClick={() => { setView('dashboard'); setMobileOpen(false); }} className="w-full text-left px-4 py-3.5 rounded-xl text-sm font-semibold text-white/85 hover:text-white hover:bg-white/5">Dashboard</button>
-                  <button onClick={() => { setView('deposit'); setMobileOpen(false); }} className="w-full text-left px-4 py-3.5 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center">Deposit</button>
+                  <div className="mb-2 px-4 py-3 rounded-xl bg-white/5">
+                    <p className="truncate text-sm font-semibold text-white">{String(user?.displayName || user?.name || 'Your account')}</p>
+                    <p className="truncate text-xs text-white/50">{String(user?.email || '')}</p>
+                  </div>
+                  {[
+                    { label: 'Dashboard', view: 'dashboard' },
+                    { label: 'Profile and preferences', view: 'profile' },
+                    { label: 'Funding', view: 'funds' },
+                    { label: 'Trading accounts', view: 'accounts' },
+                    { label: 'Transaction history', view: 'history' },
+                    { label: 'Help and support', view: 'support' },
+                  ].map(item => (
+                    <button key={item.view} onClick={() => { setView(item.view); setMobileOpen(false); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-white/85 hover:text-white hover:bg-white/5">{item.label}</button>
+                  ))}
+                  {toggleDarkMode && (
+                    <button onClick={toggleDarkMode} className="flex w-full items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold text-white/85 hover:text-white hover:bg-white/5">
+                      Dark mode
+                      <span className={`h-4 w-7 rounded-full ${isDarkMode ? 'bg-[#E3000F]' : 'bg-white/25'}`} aria-hidden="true" />
+                    </button>
+                  )}
+                  {logout && (
+                    <button onClick={() => { setMobileOpen(false); void logout(); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-[#FF8A8A] hover:bg-white/5">Sign out</button>
+                  )}
+                  <button onClick={() => { setView('deposit'); setMobileOpen(false); }} className="mt-2 w-full text-left px-4 py-3.5 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center">Deposit</button>
                 </>
+              ) : sessionChecked === false ? (
+                <div className="px-4 py-6 text-center text-sm text-white/50">Checking your session…</div>
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-3">

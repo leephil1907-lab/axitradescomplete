@@ -642,6 +642,10 @@ const SUPPORTED_SYMBOLS = [
   'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY',
   'BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'DOGEUSD', 'ADAUSD', 'AVAXUSD', 'DOTUSD', 'LINKUSD', 'BNBUSD',
   'LTCUSD', 'TRXUSD', 'TONUSD', 'NEARUSD', 'SUIUSD', 'SHIBUSD', 'PEPEUSD', 'MATICUSD',
+  // Additional crypto coverage. Registering them here is what makes the Kraken
+  // pass able to write a price: an unlisted symbol is dropped silently.
+  'APTUSD', 'ARBUSD', 'OPUSD', 'INJUSD', 'ICPUSD', 'RENDERUSD', 'FILUSD', 'ATOMUSD',
+  'HBARUSD', 'STXUSD', 'GRTUSD', 'IMXUSD', 'LDOUSD', 'SEIUSD', 'ALGOUSD', 'AAVEUSD', 'UNIUSD',
   'XAUUSD', 'XAGUSD', 'USOUSD', 'BRENTUSD', 'NATGAS',
   'US30', 'SPX500', 'NAS100', 'UK100', 'GER40',
   'AAPL', 'TSLA', 'NVDA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'AMD', 'NFLX', 'COIN'
@@ -829,7 +833,7 @@ async function updateLiveMarkets() {
   //    for all major USD pairs in a single request.
   const cryptoUpdated = new Set<string>();
   try {
-    const krakenPairs = 'XBTUSD,ETHUSD,SOLUSD,XRPUSD,ADAUSD,DOGEUSD,LTCUSD,LINKUSD,DOTUSD,AVAXUSD,BNBUSD,TRXUSD,TONUSD,NEARUSD,SUIUSD,SHIBUSD,PEPEUSD';
+    const krakenPairs = 'XBTUSD,ETHUSD,SOLUSD,XRPUSD,ADAUSD,DOGEUSD,LTCUSD,LINKUSD,DOTUSD,AVAXUSD,BNBUSD,TRXUSD,TONUSD,NEARUSD,SUIUSD,SHIBUSD,PEPEUSD,APTUSD,ARBUSD,INJUSD,ICPUSD,RENDERUSD,FILUSD,ATOMUSD,OPUSD,HBARUSD,STXUSD,GRTUSD,IMXUSD,LDOUSD,SEIUSD,ALGOUSD,AAVEUSD,UNIUSD';
     const res = await fetch(`https://api.kraken.com/0/public/Ticker?pair=${krakenPairs}`, {
       headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
       signal: AbortSignal.timeout(4000)
@@ -846,7 +850,13 @@ async function updateLiveMarkets() {
         'XLTCZUSD': 'LTCUSD', 'LTCUSD': 'LTCUSD', 'LINKUSD': 'LINKUSD',
         'DOTUSD': 'DOTUSD', 'AVAXUSD': 'AVAXUSD', 'BNBUSD': 'BNBUSD',
         'TRXUSD': 'TRXUSD', 'TONUSD': 'TONUSD', 'NEARUSD': 'NEARUSD',
-        'SUIUSD': 'SUIUSD', 'SHIBUSD': 'SHIBUSD', 'PEPEUSD': 'PEPEUSD'
+        'SUIUSD': 'SUIUSD', 'SHIBUSD': 'SHIBUSD', 'PEPEUSD': 'PEPEUSD',
+        'APTUSD': 'APTUSD', 'ARBUSD': 'ARBUSD', 'INJUSD': 'INJUSD',
+        'ICPUSD': 'ICPUSD', 'RENDERUSD': 'RENDERUSD', 'FILUSD': 'FILUSD',
+        'ATOMUSD': 'ATOMUSD', 'OPUSD': 'OPUSD', 'HBARUSD': 'HBARUSD',
+        'STXUSD': 'STXUSD', 'GRTUSD': 'GRTUSD', 'IMXUSD': 'IMXUSD',
+        'LDOUSD': 'LDOUSD', 'SEIUSD': 'SEIUSD', 'ALGOUSD': 'ALGOUSD',
+        'AAVEUSD': 'AAVEUSD', 'UNIUSD': 'UNIUSD'
       };
       for (const [krakenSym, ticker] of Object.entries(result)) {
         const sym = krakenToInternal[krakenSym];

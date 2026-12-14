@@ -10,7 +10,26 @@ const apiFetch = (path: string, init: RequestInit = {}) => fetch(path, {
 });
 
 export function usePostgresData() {
-  const [user, setUser] = useState<PostgresUser | null>(null);
+  /*
+   * Begin life trusting a remembered session.
+   *
+   * /api/auth/me is asynchronous, so on a cold load every visitor was briefly
+   * `user = null` -- which renders the header's "Log in / Open account" pair. A
+   * returning customer saw a sign-up prompt for as long as that request took and
+   * concluded they had been logged out. `signedInHint` is set on any successful
+   * session and cleared only when the server says the session is gone, so the
+   * first paint matches reality. It grants nothing: every protected route and API
+   * call still checks the real session server-side.
+   */
+  const [user, setUser] = useState<PostgresUser | null>(() => {
+    try {
+      return localStorage.getItem('axi_signed_in') === '1'
+        ? ({ id: '', email: '', displayName: '', kycStatus: '', createdAt: '' } as PostgresUser)
+        : null;
+    } catch { return null; }
+  });
+  /** True until the first session check completes; guards "not signed in" copy. */
+  const [sessionChecked, setSessionChecked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [balance, setBalance] = useState<number>(0);
   const [liveBalance, setLiveBalance] = useState<number>(0);
@@ -59,13 +78,22 @@ export function usePostgresData() {
          * header is far better than pretending a signed-in user is a stranger.
          */
         if (res.status === 401 || res.status === 403 || res.status === 404) {
+          try { localStorage.removeItem('axi_signed_in'); } catch { /* ignore */ }
           setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED');
         }
+        setSessionChecked(true);
         return;
       }
       const data = await res.json();
-      if (!data.user) { setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED'); return; }
+      if (!data.user) {
+        try { localStorage.removeItem('axi_signed_in'); } catch { /* ignore */ }
+        setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED');
+        setSessionChecked(true);
+        return;
+      }
+      try { localStorage.setItem('axi_signed_in', '1'); } catch { /* ignore */ }
       retryRef.current = 0;
+      setSessionChecked(true);
       setUser(data.user);
       setBalance(Number(data.balance || 0));
       setLiveBalance(Number(data.liveBalance || 0));
@@ -195,7 +223,7 @@ export function usePostgresData() {
   const handleDeleteVoiceNote = useCallback((id: string) => setSavedVoiceNotes(prev => prev.filter(n => n.id !== id)), []);
 
   return {
-    user, loading, balance, setBalance, liveBalance, setLiveBalance, kycStatus, setKycStatus,
+    user, loading, sessionChecked, balance, setBalance, liveBalance, setLiveBalance, kycStatus, setKycStatus,
     openPositions, setOpenPositions, addOpenPosition, removeOpenPosition,
     closedPositions, setClosedPositions, addClosedPosition,
     transactions, setTransactions, addTransaction, updateTransactionStatus,

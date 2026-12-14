@@ -72,11 +72,43 @@ function UnknownRoute({ path }: { path: string }) {
   </main>;
 }
 
+/**
+ * Theme.
+ *
+ * The components already carry ~478 `dark:` variants and index.css declares the
+ * dark custom variant, but nothing ever put `dark` on <html>, so the switch in
+ * Profile did nothing at all. Buying the state here -- persisted, applied to the
+ * document element, and defaulting to the OS preference until the user chooses --
+ * is all that was missing.
+ */
+function useTheme() {
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    try {
+      const stored = localStorage.getItem('axi_theme');
+      if (stored === 'dark') return true;
+      if (stored === 'light') return false;
+      return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+    } catch { return false; }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', isDarkMode);
+    // Lets the browser chrome (form controls, scrollbars) follow the theme too.
+    root.style.colorScheme = isDarkMode ? 'dark' : 'light';
+    try { localStorage.setItem('axi_theme', isDarkMode ? 'dark' : 'light'); } catch { /* private mode */ }
+  }, [isDarkMode]);
+
+  const toggleDarkMode = useCallback(() => setIsDarkMode(v => !v), []);
+  return { isDarkMode, toggleDarkMode };
+}
+
 function App() {
+  const { isDarkMode, toggleDarkMode } = useTheme();
   const [unknownPath, setUnknownPath] = useState<string | null>(() => (isKnownPath(window.location.pathname) ? null : window.location.pathname));
   const [activeTab, setActiveTab] = useState<string>(() => viewFromPath(window.location.pathname));
   const {
-    user, balance, setBalance, liveBalance, setLiveBalance,
+    user, balance, setBalance, liveBalance, setLiveBalance, sessionChecked,
     openPositions, setOpenPositions, addOpenPosition,
     closedPositions, setClosedPositions,
     transactions, setTransactions, addTransaction, updateTransactionStatus,
@@ -233,7 +265,7 @@ function App() {
       case 'economic_calendar':
         return <EconomicCalendar setView={setView} showToast={showToast} standalone />;
       case 'settings':
-        return <SettingsView user={user} showToast={showToast} setView={setView} />;
+        return <SettingsView user={user} showToast={showToast} setView={setView} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />;
       case 'dashboard':
         return <DashboardView balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} closedPositions={closedPositions} transactions={transactions} user={user} quotes={quotes} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
       case 'login':
@@ -244,7 +276,7 @@ function App() {
         // verified workflow. The legacy DepositPage exposed hard-coded methods.
         return <FundsView user={user} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} transactions={transactions} setTransactions={setTransactions} addTransaction={addTransaction} updateTransactionStatus={updateTransactionStatus} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
       case 'profile':
-        return <ProfileSettings showToast={showToast} setView={setView} user={user} logout={logout} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} />;
+        return <ProfileSettings showToast={showToast} setView={setView} user={user} logout={logout} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />;
       case 'funding_history':
       case 'history':
         return <FundingHistory showToast={showToast} formatCurrency={formatCurrency} transactions={transactions} account={accountSeed} />;
@@ -328,11 +360,11 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-white dark:bg-[#0B0C0F] flex flex-col transition-colors">
       <div className="site-risk-strip" role="note">
         <div className="home-shell" id="global-risk-banner">{RISK_NOTICE}</div>
       </div>
-      <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} openCommand={() => setCommandOpen(true)} />
+      <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} sessionChecked={sessionChecked} openCommand={() => setCommandOpen(true)} logout={logout} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />
 
       <main className="axi-content flex-grow">
         <AnimatePresence mode="wait">
