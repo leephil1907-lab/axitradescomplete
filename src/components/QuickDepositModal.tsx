@@ -254,71 +254,78 @@ export default function QuickDepositModal({
   };
 
   // Handler for Direct Crypto Transfer confirmation (Completely independent from Stripe)
-  const handleConfirmCryptoPayment = () => {
+  const handleConfirmCryptoPayment = async () => {
+    const numAmount = Number(amount);
+    if (!Number.isFinite(numAmount) || numAmount < 10 || !currentCrypto?.address) {
+      if (showToast) showToast('A valid amount and configured receiving wallet are required.', 'error');
+      return;
+    }
     setIsProcessing(true);
-    const numAmount = Number(amount) || 1000;
     const selectedItem = cryptoList.find(c => c.key === cryptoAsset);
     const assetTitle = selectedItem?.name || currentCrypto.network;
-    const txId = `DEP-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-    const newTx = {
-      id: txId,
-      type: 'Deposit',
-      amount: numAmount,
-      method: `Crypto (${assetTitle})`,
-      date: new Date().toISOString().replace('T', ' ').substring(0, 19),
-      status: 'Pending Verification',
-      account: 'Live ECN Account',
-      refCode: txHashInput ? `TXID: ${txHashInput.trim()}` : `ONCHAIN-${Date.now().toString(36).toUpperCase()}`,
-      proofNote: `Direct Blockchain Transfer • ${currentCrypto.network} • Target: ${currentCrypto.address.substring(0, 10)}...`
-    };
-
-    if (addTransaction) {
-      addTransaction(newTx);
-    }
-    authenticatedFetch('/api/transactions/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newTx)
-    }).catch(e => console.info('Transaction sync:', e));
-
-    setTxReceipt(newTx);
-    setIsProcessing(false);
-    setStep('receipt');
-    if (showToast) showToast(`Deposit Recorded: $${numAmount.toLocaleString()} USD transfer pending blockchain confirmation.`, 'info');
+    const reference = txHashInput.trim();
+    try {
+      const response = await authenticatedFetch('/api/funding/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: numAmount,
+          currency: 'USD',
+          method: `Crypto (${assetTitle})`,
+          externalReference: reference,
+          proofDetails: { transactionReference: reference, network: currentCrypto.network, recipient: currentCrypto.address }
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success || !data.funding?.id) throw new Error(data.error || 'Deposit declaration could not be submitted.');
+      const newTx = {
+        id: data.funding.id, type: 'Deposit', amount: numAmount,
+        method: `Crypto (${assetTitle})`, date: new Date().toISOString(),
+        status: 'Awaiting Admin Verification', account: 'Live Account',
+        refCode: reference, proofNote: `Transfer declaration submitted • ${currentCrypto.network}`
+      };
+      if (addTransaction) addTransaction(newTx);
+      setTxReceipt(newTx);
+      setStep('receipt');
+      if (showToast) showToast('Transfer declaration submitted. Your balance will change only after an administrator verifies the payment and credits it.', 'info');
+    } catch (error: any) {
+      if (showToast) showToast(error.message || 'Deposit declaration could not be saved. Your balance has not changed.', 'error');
+    } finally { setIsProcessing(false); }
   };
 
-  // Handler for Direct Bank Wire Transfer confirmation
-  const handleConfirmBankWire = () => {
-    setIsProcessing(true);
-    const numAmount = Number(amount) || 1000;
-    const txId = `DEP-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-    const newTx = {
-      id: txId,
-      type: 'Deposit',
-      amount: numAmount,
-      method: `Bank Wire (${bankSettings.bankName})`,
-      date: new Date().toISOString().replace('T', ' ').substring(0, 19),
-      status: 'Pending Verification',
-      account: 'Live ECN Account',
-      refCode: `WIRE-${Date.now().toString(36).toUpperCase()}`,
-      proofNote: `Beneficiary: ${bankSettings.accountName} • SWIFT: ${bankSettings.swiftBic}`
-    };
-
-    if (addTransaction) {
-      addTransaction(newTx);
+  const handleConfirmBankWire = async () => {
+    const numAmount = Number(amount);
+    if (!Number.isFinite(numAmount) || numAmount < 10 || !bankSettings.active || !bankSettings.accountNumber || !bankSettings.bankName) {
+      if (showToast) showToast('A valid amount and configured receiving bank account are required.', 'error');
+      return;
     }
-    authenticatedFetch('/api/transactions/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newTx)
-    }).catch(e => console.info('Transaction sync:', e));
-
-    setTxReceipt(newTx);
-    setIsProcessing(false);
-    setStep('receipt');
-    if (showToast) showToast(`Wire Transfer Recorded: $${numAmount.toLocaleString()} USD pending bank receipt.`, 'info');
+    setIsProcessing(true);
+    try {
+      const response = await authenticatedFetch('/api/funding/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: numAmount,
+          currency: 'USD',
+          method: `Bank Wire (${bankSettings.bankName})`,
+          proofDetails: { bankName: bankSettings.bankName, beneficiary: bankSettings.accountName, accountNumber: bankSettings.accountNumber, swiftBic: bankSettings.swiftBic }
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success || !data.funding?.id) throw new Error(data.error || 'Deposit declaration could not be submitted.');
+      const newTx = {
+        id: data.funding.id, type: 'Deposit', amount: numAmount,
+        method: `Bank Wire (${bankSettings.bankName})`, date: new Date().toISOString(),
+        status: 'Awaiting Admin Verification', account: 'Live Account',
+        proofNote: 'Transfer declaration submitted for manual bank receipt verification.'
+      };
+      if (addTransaction) addTransaction(newTx);
+      setTxReceipt(newTx);
+      setStep('receipt');
+      if (showToast) showToast('Transfer declaration submitted. Your balance will change only after an administrator verifies the payment and credits it.', 'info');
+    } catch (error: any) {
+      if (showToast) showToast(error.message || 'Deposit declaration could not be saved. Your balance has not changed.', 'error');
+    } finally { setIsProcessing(false); }
   };
 
   // Stripe inline card success (PaymentElement confirmPayment returned a terminal state).
