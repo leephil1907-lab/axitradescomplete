@@ -24,15 +24,15 @@
   --font-sans: 'Axi Saans', 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, monospace;
   --font-display: 'Axi Saans', 'Inter Variable', system-ui, sans-serif;
-  --color-axi-red: #E3000F;
-  --color-axi-red-hover: #B5000B;
+  --color-axi-red: #E4002E;
+  --color-axi-red-hover: #B51632;
   --color-axi-ink: #131316;
   --color-axi-black: #0C0C0D;
   --color-axi-cream: #FAF6EE;
   --color-axi-line: #ECE9E1;
   --color-axi-grey: #55555C;
-  --color-brand-red: #E3000F;
-  --color-brand-red-dark: #B5000B;
+  --color-brand-red: #E4002E;
+  --color-brand-red-dark: #B51632;
   --color-brand-navy: #0F172A;
   --color-brand-slate: #64748B;
   --spacing-xs: 0.25rem;
@@ -85,10 +85,10 @@ html { scroll-behavior: smooth; }
 .axi-card { background: white; border: 1px solid #e2e8f0; border-radius: var(--radius-2xl); box-shadow: var(--shadow-md); padding: var(--spacing-lg); }
 .axi-card-hover { transition: all 0.2s ease; }
 .axi-card-hover:hover { box-shadow: var(--shadow-lg); transform: translateY(-1px); }
-.axi-btn-primary { background: var(--color-brand-red); color: white; font-weight: 700; font-size: 0.875rem; padding: 0.625rem 1.25rem; border-radius: var(--radius-xl); transition: all 0.2s ease; box-shadow: 0 4px 12px rgba(227, 0, 15, 0.2); }
-.axi-btn-primary:hover { background: var(--color-brand-red-dark); box-shadow: 0 6px 16px rgba(227, 0, 15, 0.3); }
+.axi-btn-primary { background: var(--color-brand-red); color: white; font-weight: 700; font-size: 0.875rem; padding: 0.625rem 1.25rem; border-radius: var(--radius-xl); transition: all 0.2s ease; box-shadow: 0 4px 12px rgba(228, 0, 46, 0.2); }
+.axi-btn-primary:hover { background: var(--color-brand-red-dark); box-shadow: 0 6px 16px rgba(228, 0, 46, 0.3); }
 .axi-input { width: 100%; padding: 0.75rem 1rem; font-size: 0.875rem; font-weight: 500; background: white; border: 2px solid #e2e8f0; border-radius: var(--radius-xl); outline: none; transition: all 0.2s ease; }
-.axi-input:focus { border-color: var(--color-brand-red); box-shadow: 0 0 0 3px rgba(227, 0, 15, 0.1); }
+.axi-input:focus { border-color: var(--color-brand-red); box-shadow: 0 0 0 3px rgba(228, 0, 46, 0.1); }
 .axi-badge { display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0.625rem; font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-radius: var(--radius-full); }
 
 .hide-scrollbar { scrollbar-width: none; }
@@ -173,7 +173,7 @@ html { scroll-behavior: smooth; }
 .home-button-primary {
   background: var(--color-axi-red);
   color: #fff;
-  box-shadow: 0 10px 24px -12px rgba(227, 0, 15, 0.65);
+  box-shadow: 0 10px 24px -12px rgba(228, 0, 46, 0.65);
 }
 .home-button-primary:hover { background: var(--color-axi-red-hover); }
 
@@ -1476,7 +1476,7 @@ dialog.reference-signup::backdrop { background: rgba(8, 8, 9, 0.72); backdrop-fi
   background: #60a5fa;
 }
 .axi-toast-success .axi-toast-dot { background: #34d399; }
-.axi-toast-error .axi-toast-dot { background: #E3000F; }
+.axi-toast-error .axi-toast-dot { background: #E4002E; }
 .axi-toast-message { flex: 1; word-break: break-word; }
 .axi-toast button {
   flex-shrink: 0;
@@ -1665,7 +1665,7 @@ pre,
   border-color: #e9e6df;
   box-shadow: 0 2px 10px rgba(19, 19, 22, .045);
 }
-.axi-content > div > :not(.axi-home) :is(button, a).bg-\[\#E3000F\],
+.axi-content > div > :not(.axi-home) :is(button, a).bg-\[\#E4002E\],
 .axi-content > div > :not(.axi-home) :is(button, a).bg-brand-red {
   border-radius: 999px;
   font-family: var(--font-sans);
