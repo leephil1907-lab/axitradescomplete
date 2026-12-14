@@ -1412,10 +1412,6 @@ export default function MarketsView({
             </div>
 
             <div className="p-4">
-              <p className="term-notice" role="status" style={{ margin: '0 0 1rem' }}>
-                Order placement is not enabled for this account. Nothing on this ticket creates an order or a position.
-              </p>
-
               {entryType !== 'Market' && (
                 <div>
                   <label htmlFor="entry-price" className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
