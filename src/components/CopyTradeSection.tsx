@@ -53,7 +53,7 @@ interface CopyTradeSectionProps {
   activeBalance: number;
   accountMode: 'demo' | 'live';
   openPositions: TradeOrder[];
-  addOpenPosition?: (position: TradeOrder) => void;
+  addOpenPosition?: (position: TradeOrder) => Promise<{ ok: boolean; message: string }>;
   setOpenPositions?: React.Dispatch<React.SetStateAction<TradeOrder[]>>;
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
   quotes?: Record<string, any>;
