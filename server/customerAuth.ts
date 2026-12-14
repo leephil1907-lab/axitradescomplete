@@ -345,6 +345,40 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     return res.redirect(302,url.toString());
   });
 
+  /**
+   * Google sign-in preflight.
+   *
+   * "redirect_uri_mismatch" is by far the most common failure, and it cannot be
+   * detected from inside the app: Google rejects the request before any callback
+   * arrives, so the user sees an Access blocked page and our client never gets
+   * an error to display. This endpoint reports exactly which redirect URI this
+   * deployment sends, so it can be compared against the Google Cloud console.
+   * It never returns or derives any secret.
+   */
+  app.get('/api/auth/google/diagnostic', (_req, res) => {
+    const clientId = String(process.env.GOOGLE_CLIENT_ID || '');
+    const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || '');
+    const appUrl = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/, '');
+    const override = String(process.env.GOOGLE_REDIRECT_URI || '').trim();
+    const redirectUri = override || `${appUrl}/api/auth/google/callback`;
+    let clientIdHost: string | null = null;
+    try { clientIdHost = clientId.endsWith('.apps.googleusercontent.com') ? 'google' : 'unrecognised'; } catch { clientIdHost = null; }
+    res.json({
+      configured: Boolean(clientId && clientSecret),
+      clientIdSuffix: clientId ? clientId.slice(-40) : null,
+      clientIdLooksValid: Boolean(clientId) && clientIdHost === 'google',
+      secretConfigured: Boolean(clientSecret),
+      appUrl,
+      redirectUriOverride: override || null,
+      redirectUri,
+      // The exact string that must appear in the OAuth client's
+      // "Authorized redirect URIs". Byte-for-byte: scheme, host, path, and no
+      // trailing slash after /callback.
+      mustBeRegisteredInGoogleCloud: redirectUri,
+      hint: 'Google Cloud Console -> APIs & Services -> Credentials -> your OAuth 2.0 Client ID -> Authorized redirect URIs. Add the exact URI above. Changes can take a few minutes to apply.',
+    });
+  });
+
   app.get('/api/auth/google/callback', async (req, res) => {
     const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
     const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${base}/api/auth/google/callback`;

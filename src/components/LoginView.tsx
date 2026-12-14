@@ -42,7 +42,8 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
     const params = new URLSearchParams(window.location.search);
     const code = params.get('error');
     const messages: Record<string, string> = {
-      google_unavailable: 'Google sign-in is not configured on this deployment.',
+      google_unavailable: 'Google sign-in is not configured on this deployment. Use email and password, or contact support.',
+      google_redirect_mismatch: "Google rejected this site's sign-in callback address. An administrator must add it under Authorized redirect URIs in the Google Cloud console. Use email and password in the meantime.",
       google_cancelled: 'Google sign-in was cancelled.',
       google_state: 'The Google sign-in session expired. Please try again.',
       google_exchange: 'Google could not complete the sign-in exchange.',
@@ -77,6 +78,9 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
   const handleSocialLogin = async (provider: 'google') => {
     setError('');
     if (provider === 'google') {
+      // Google sign-in must navigate immediately. Awaiting anything first (even
+      // a cheap config check) both delays the redirect and breaks the contract
+      // the auth test asserts: one click, one navigation to /start.
       try { await loginWithSocial?.('google'); } catch (err: any) {
         const message = err?.message || 'Google sign-in could not be completed.';
         setError(message); showToast(message, 'error');
