@@ -79,6 +79,8 @@ export default function QuickDepositModal({
   const [copiedCryptoAddr, setCopiedCryptoAddr] = useState(false);
   const [copiedCryptoMemo, setCopiedCryptoMemo] = useState(false);
   const [txHashInput, setTxHashInput] = useState('');
+  const [bankTransferReference, setBankTransferReference] = useState('');
+  const [bankSenderName, setBankSenderName] = useState('');
 
   const [cryptoAddresses, setCryptoAddresses] = useState<Record<string, { address: string; memo?: string; network: string }>>(() => {
     const saved = safeStorage.getItem('axi_admin_wallet_settings');
@@ -254,8 +256,8 @@ export default function QuickDepositModal({
   // Handler for Direct Crypto Transfer confirmation (Completely independent from Stripe)
   const handleConfirmCryptoPayment = async () => {
     const numAmount = Number(amount);
-    if (!Number.isFinite(numAmount) || numAmount < 10 || !currentCrypto?.address) {
-      if (showToast) showToast('A valid amount and configured receiving wallet are required.', 'error');
+    if (!Number.isFinite(numAmount) || numAmount < 10 || !currentCrypto?.address || !txHashInput.trim()) {
+      if (showToast) showToast('A valid amount, configured receiving wallet and blockchain transaction hash are required.', 'error');
       return;
     }
     setIsProcessing(true);
@@ -293,8 +295,8 @@ export default function QuickDepositModal({
 
   const handleConfirmBankWire = async () => {
     const numAmount = Number(amount);
-    if (!Number.isFinite(numAmount) || numAmount < 10 || !bankSettings.active || !bankSettings.accountNumber || !bankSettings.bankName) {
-      if (showToast) showToast('A valid amount and configured receiving bank account are required.', 'error');
+    if (!Number.isFinite(numAmount) || numAmount < 10 || !bankSettings.active || !bankSettings.accountNumber || !bankSettings.bankName || (!bankTransferReference.trim() && !bankSenderName.trim())) {
+      if (showToast) showToast('Enter a valid amount, configured bank account, and your bank transfer reference or sender account name.', 'error');
       return;
     }
     setIsProcessing(true);
@@ -306,7 +308,8 @@ export default function QuickDepositModal({
           amount: numAmount,
           currency: 'USD',
           method: `Bank Wire (${bankSettings.bankName})`,
-          proofDetails: { bankName: bankSettings.bankName, beneficiary: bankSettings.accountName, accountNumber: bankSettings.accountNumber, swiftBic: bankSettings.swiftBic }
+          externalReference: bankTransferReference.trim(),
+          proofDetails: { bankName: bankSettings.bankName, beneficiary: bankSettings.accountName, accountNumber: bankSettings.accountNumber, swiftBic: bankSettings.swiftBic, senderName: bankSenderName.trim() }
         })
       });
       const data = await response.json().catch(() => ({}));
@@ -885,7 +888,7 @@ export default function QuickDepositModal({
                 {/* Optional TXID Input */}
                 <div>
                   <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">
-                    Your Blockchain TxID / Hash (Optional for expedited clearance)
+                    Your Blockchain TxID / Hash (Required for manual verification)
                   </label>
                   <input
                     type="text"
@@ -957,6 +960,15 @@ export default function QuickDepositModal({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">Bank transfer reference
+                  <input value={bankTransferReference} onChange={e => setBankTransferReference(e.target.value)} placeholder="Enter transaction reference" className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm font-normal" />
+                </label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">Sender account name
+                  <input value={bankSenderName} onChange={e => setBankSenderName(e.target.value)} placeholder="Name on sending account" className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm font-normal" />
+                </label>
+              </div>
+              <p className="text-xs leading-5 text-slate-500">Submitting this declaration does not confirm receipt or credit your balance. An administrator will verify the transfer against the receiving bank account.</p>
               <button
                 type="button"
                 onClick={handleConfirmBankWire}
