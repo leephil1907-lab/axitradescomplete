@@ -1029,46 +1029,55 @@ export default function AccountsView({
                 className="flex flex-col gap-5 text-left"
               >
                 <div>
-                  <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
+                  <h2 className="text-[1.5rem] font-normal text-[#16161A] tracking-tight">
                     Sign up
                   </h2>
-                  <p className="text-slate-400 text-[11px] font-semibold mt-1">
-                    Enter your email credentials to establish your master onboarding access.
+                  <p className="text-[#3D3D42] text-[0.9rem] mt-1 leading-[1.5]">
+                    Log in or create your new account by switching to &lsquo;Sign up&rsquo; below.
                   </p>
                 </div>
 
-                <div className="flex flex-col gap-4 font-bold text-xs">
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Email address *</label>
+                <div className="flex flex-col gap-4 text-xs">
+                  {/* Notched fieldset language, matching the login page and the
+                      Axi auth reference: the label rides on the border. */}
+                  <fieldset className="axi-field">
+                    <legend className="axi-legend">Email address <span aria-hidden="true">*</span></legend>
                     <input
                       type="email"
                       name="email"
                       value={formData.email}
                       onChange={handleInput}
-                      placeholder="e.g. name@example.com"
-                      className="bg-slate-50 border border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner font-semibold"
+                      placeholder=" "
+                      autoComplete="email"
+                      aria-label="Email address"
+                      className="axi-field-input"
                     />
-                  </div>
+                  </fieldset>
 
                   <div className="flex flex-col gap-1.5 relative">
-                    <label className="text-[10px] font-semibold text-slate-400 tracking-wider">Password *</label>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        name="password"
-                        value={formData.password}
-                        onChange={handleInput}
-                        placeholder="Create password"
-                        className="w-full bg-slate-50 border border-slate-200 focus:border-[#E3000F] focus:bg-white rounded-xl px-4 py-3 text-slate-800 focus:outline-none transition shadow-inner pr-12 font-mono font-bold"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
+                    <fieldset className="axi-field">
+                      <legend className="axi-legend">Password <span aria-hidden="true">*</span></legend>
+                      <div className="relative">
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          name="password"
+                          value={formData.password}
+                          onChange={handleInput}
+                          placeholder=" "
+                          autoComplete="new-password"
+                          aria-label="Password"
+                          className="axi-field-input pr-12"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#8A8A8E] hover:text-[#16161A] transition"
+                        >
+                          {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                        </button>
+                      </div>
+                    </fieldset>
 
                     {/* Live Password Safety Rules */}
                     {formData.password.length > 0 && (
