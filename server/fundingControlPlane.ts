@@ -20,6 +20,7 @@ async function ensureSchema() {
     const d = db();
     if (!d) return;
     await d.query(`
+      CREATE TABLE IF NOT EXISTS axi_funding_records(id TEXT PRIMARY KEY,user_id TEXT,user_email TEXT NOT NULL DEFAULT '',amount NUMERIC(20,8) NOT NULL DEFAULT 0,currency TEXT NOT NULL DEFAULT 'USD',method TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'Awaiting Admin Credit',external_reference TEXT,credited_by TEXT,credited_at TIMESTAMPTZ,proof_details JSONB NOT NULL DEFAULT '{}'::jsonb,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
       ALTER TABLE axi_funding_records ADD COLUMN IF NOT EXISTS proof_details JSONB NOT NULL DEFAULT '{}'::jsonb;
       CREATE INDEX IF NOT EXISTS axi_funding_pending_idx ON axi_funding_records(status, created_at ASC);
       CREATE INDEX IF NOT EXISTS axi_audit_target_idx ON axi_audit_logs(target_user_id, created_at DESC);
