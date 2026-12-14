@@ -3,14 +3,26 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Homepage typography uses the bundled Inter Variable face across public and account pages. */
+/*
+ * Axi Saans — the variable face the reference site and the sibling Axi-Trader
+ * build both use. This is the same woff2 the Axi site serves, so headings and
+ * body text carry the real Axi letterforms rather than an approximation.
+ * Inter Variable remains in the stack purely as a fallback while the font loads.
+ */
+@font-face {
+  font-family: 'Axi Saans';
+  src: url('/fonts/AxiSaansVF.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 :root {
   /* Axi's own variable text face, self-hosted, matching the reference site and
      the sibling Axi-Trader build. Numbers stay monospaced so prices, balances
      and spreads keep their column alignment. */
-  --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Axi Saans', 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, monospace;
-  --font-display: 'Inter Variable', system-ui, sans-serif;
+  --font-display: 'Axi Saans', 'Inter Variable', system-ui, sans-serif;
   --color-axi-red: #E4002E;
   --color-axi-red-hover: #B51632;
   --color-axi-ink: #131316;
