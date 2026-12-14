@@ -225,9 +225,7 @@ type TabType = 'add_funds' | 'withdraw' | 'history' | 'my_methods';
 
 export default function FundsView({
   balance,
-  setBalance,
   liveBalance,
-  setLiveBalance,
   showToast,
   transactions,
   setTransactions,
@@ -815,6 +813,14 @@ export default function FundsView({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* ================= TAB 1: ADD FUNDS ================= */}
         {activeTab === 'add_funds' && (
+          <>
+          <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-[#FFF8E7] px-4 py-4 text-slate-800">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#9A6700]"><Info className="h-5 w-5" /></div>
+            <div>
+              <p className="text-sm font-bold">All deposits require manual verification</p>
+              <p className="mt-1 text-xs leading-5 text-slate-600">Submitting a transfer declaration does not confirm receipt or increase your balance. An administrator must independently verify the funds received and manually credit your account. Your available balance changes only after that approval.</p>
+            </div>
+          </div>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* Left: Method Selection */}
             <div className="lg:col-span-7 space-y-6">
@@ -1323,6 +1329,7 @@ export default function FundsView({
               </div>
             </div>
           </div>
+          </>
         )}
 
         {/* ================= TAB 2: WITHDRAW ================= */}
