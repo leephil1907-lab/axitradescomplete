@@ -567,7 +567,7 @@ interface MarketState {
   spread: number;
   lastUpdated: number;
   stale: boolean;
-  status: 'live' | 'stale' | 'unavailable';
+  status: 'live' | 'stale' | 'unavailable' | 'closed' | 'delayed';
   source?: string;
 }
 
