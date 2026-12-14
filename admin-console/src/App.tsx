@@ -274,6 +274,22 @@ export default function App() {
     { label: 'Audit events', value: activity.data.length, icon: Activity }
   ];
 
+  /* Command palette: jump to any workspace, or to the next item needing work. */
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState('');
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen(open => !open);
+      }
+      if (e.key === 'Escape') setPaletteOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   if (!token) return (
     <main className="login-shell">
       <form className="login-card" onSubmit={login}>
@@ -290,6 +306,38 @@ export default function App() {
     </main>
   );
 
+  /*
+   * Pending-work counts, computed once.
+   *
+   * These were previously recalculated inline inside the sidebar markup for
+   * every render, and the same numbers were computed again for the overview
+   * cards. One derivation keeps badges and alerts from ever disagreeing, and
+   * gives the command bar something to point at.
+   */
+  const isPending = (v: unknown) => ['pending', 'under review', 'under_review'].includes(String(v || '').toLowerCase());
+  const pending = {
+    kyc: kyc.data.filter(r => isPending(r.status)).length,
+    funding: funding.data.length,
+    withdrawals: withdrawals.data.length,
+    chat: conversations.data.reduce((sum, r) => sum + Number(r.unread_admin || 0), 0)
+  };
+  const badgeFor = (key: string): number =>
+    key === 'kyc' ? pending.kyc
+    : key === 'funding' ? pending.funding
+    : key === 'withdrawals' ? pending.withdrawals
+    : key === 'chat' ? pending.chat
+    : 0;
+
+  /* Everything needing a human, in the order it should be worked. Drives both
+     the overview alert strip and the command palette. */
+  const attention = [
+    { key: 'kyc', label: 'identity verification', count: pending.kyc, verb: 'Review' },
+    { key: 'funding', label: 'deposit', count: pending.funding, verb: 'Process' },
+    { key: 'withdrawals', label: 'withdrawal', count: pending.withdrawals, verb: 'Approve' },
+    { key: 'chat', label: 'support message', count: pending.chat, verb: 'Reply to' }
+  ].filter(a => a.count > 0);
+
+
   const nav = [
     ['overview', 'Overview', LayoutDashboard],
     ['accounts', 'Accounts', Users],
@@ -302,6 +350,11 @@ export default function App() {
     ['payments', 'Payment setup', CreditCard]
   ] as const;
 
+  const paletteItems = [
+    ...nav.map(([key, label]) => ({ id: key, label, hint: badgeFor(key) ? `${badgeFor(key)} waiting` : 'Workspace' })),
+    ...attention.map(a => ({ id: a.key, label: `${a.verb} ${a.count} ${a.label}${a.count === 1 ? '' : 's'}`, hint: 'Needs action' }))
+  ].filter(item => item.label.toLowerCase().includes(paletteQuery.toLowerCase()));
+
   const sourceNotice = (s: LoadState) => s.source === 'fallback'
     ? <div className="error-box compact"><CircleAlert size={15} />Fallback storage detected. Financial and account-changing actions are disabled for this dataset.</div>
     : s.error ? <div className="error-box compact"><CircleAlert size={15} />{s.error}</div> : null;
@@ -311,17 +364,45 @@ export default function App() {
       <aside className="sidebar">
         <div className="side-brand"><span className="brand-mark small"><ShieldCheck size={18} /></span><div><b>AXI CONTROL</b><small>Independent admin console</small></div></div>
         <div className="side-label">WORKSPACE</div>
-        <nav>{nav.map(([key, label, Icon]) => <button key={key} className={active === key ? 'nav-item active' : 'nav-item'} onClick={() => setActive(key)}><Icon size={17}/><span>{label}</span>{key === 'funding' && funding.data.length > 0 && <i>{funding.data.length}</i>}{key === 'kyc' && kyc.data.filter(r => String(r.status || '').toLowerCase() === 'pending').length > 0 && <i>{kyc.data.filter(r => String(r.status || '').toLowerCase() === 'pending').length}</i>}{key === 'chat' && conversations.data.reduce((sum, r) => sum + Number(r.unread_admin || 0), 0) > 0 && <i>{conversations.data.reduce((sum, r) => sum + Number(r.unread_admin || 0), 0)}</i>}</button>)}</nav>
+        <nav>{nav.map(([key, label, Icon]) => {
+          const count = badgeFor(key);
+          return <button key={key} className={active === key ? 'nav-item active' : 'nav-item'} onClick={() => setActive(key)} aria-current={active === key ? 'page' : undefined}>
+            <Icon size={17}/><span>{label}</span>
+            {count > 0 && <i aria-label={`${count} waiting`}>{count > 99 ? '99+' : count}</i>}
+          </button>;
+        })}</nav>
         <div className="sidebar-bottom"><div className="secure-line"><span className="pulse-dot"/><span>Authenticated session</span></div><small>{adminEmail}</small><button className="logout" onClick={logout}><LogOut size={16}/> Sign out</button></div>
       </aside>
 
       <main className="main-area">
         <header className="topbar">
           <div><p className="eyebrow">AXI INTERNATIONAL / ADMINISTRATION</p><h1>{nav.find(n => n[0] === active)?.[1]}</h1></div>
-          <div className="top-actions"><span className="admin-chip"><span className="pulse-dot"/>{adminEmail}</span><button className="icon-button" onClick={() => void load()} disabled={loading} aria-label="Refresh"><RefreshCw size={17} className={loading ? 'spin' : ''}/></button></div>
+          <div className="top-actions">
+            <button className="command-trigger" onClick={() => setPaletteOpen(true)} aria-label="Search workspaces and pending work">
+              <Search size={14} /><span>Search or jump to…</span><kbd>⌘K</kbd>
+            </button>
+            <span className="admin-chip"><span className="pulse-dot"/>{adminEmail}</span><button className="icon-button" onClick={() => void load()} disabled={loading} aria-label="Refresh"><RefreshCw size={17} className={loading ? 'spin' : ''}/></button></div>
         </header>
 
         {notice && <div className="notice"><CheckCircle2 size={16}/>{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}
+
+        {/*
+          Attention strip: what actually needs doing, with a one-click jump.
+          This is the difference between a console you read and one you operate —
+          instead of hunting through nine workspaces to find the work, the work
+          announces itself and takes you there.
+        */}
+        {attention.length > 0 && (
+          <div className="attention-strip" role="status">
+            <span className="attention-lead"><CircleAlert size={15}/>Needs attention</span>
+            {attention.map(a => (
+              <button key={a.key} className="attention-chip" onClick={() => setActive(a.key)}>
+                <b>{a.count}</b> {a.label}{a.count === 1 ? '' : 's'}
+                <ChevronRight size={13}/>
+              </button>
+            ))}
+          </div>
+        )}
 
         {active === 'overview' && <section className="content">
           <div className="page-intro"><div><h2>Operations overview</h2><p>Live records returned by the AXI backend. No sample records are inserted.</p></div><span className="data-source"><span className="pulse-dot"/>Server data</span></div>
@@ -449,6 +530,29 @@ export default function App() {
         <div className="control-list">{[['allow_login','Login access'],['allow_trading','Trading access'],['allow_deposits','Deposits'],['allow_withdrawals','Withdrawals']].map(([key,label])=><button key={key} className="control-row" onClick={() => void action(key,`/api/admin/users/${encodeURIComponent(selectedUser.id)}/controls`,{[key]:!Boolean(selectedUser[key])},`${Boolean(selectedUser[key])?'Disable':'Enable'} ${label.toLowerCase()} for ${selectedUser.email}?`)}><span>{label}</span><span className={selectedUser[key]?'toggle on':'toggle'}>{selectedUser[key]?'Enabled':'Disabled'}</span></button>)}</div>
         <div className="adjust-box"><h3>Balance adjustment</h3><p>Only use for a verified accounting correction. This writes to the balance ledger.</p><div className="adjust-fields"><input type="number" step="0.01" placeholder="Amount (+ or −)" value={adjustment.amount} onChange={e=>setAdjustment(v=>({...v,amount:e.target.value}))}/><input placeholder="Reason / reference" value={adjustment.reason} onChange={e=>setAdjustment(v=>({...v,reason:e.target.value}))}/></div><button className="primary" disabled={!adjustment.amount||!adjustment.reason.trim()||users.source!=='postgres'} onClick={() => {const amount=Number(adjustment.amount);if(!Number.isFinite(amount)||amount===0)return;void action('balance',`/api/admin/users/${encodeURIComponent(selectedUser.id)}/balance-adjustment`,{amount,reason:adjustment.reason},`Apply ${money(amount)} balance adjustment to ${selectedUser.email}? This will be permanently recorded in the ledger.`).then(()=>setAdjustment({amount:'',reason:''}));}}>Submit adjustment</button></div>
       </section></div>}
+
+      {paletteOpen && (
+        <div className="command-backdrop" onClick={() => setPaletteOpen(false)}>
+          <div className="command-panel" role="dialog" aria-modal="true" aria-label="Command palette" onClick={e => e.stopPropagation()}>
+            <div className="command-input">
+              <Search size={16} />
+              <input autoFocus value={paletteQuery} onChange={e => setPaletteQuery(e.target.value)}
+                placeholder="Go to a workspace, or jump to pending work…"
+                aria-label="Search workspaces and pending work" />
+              <kbd>esc</kbd>
+            </div>
+            <div className="command-list">
+              {paletteItems.length === 0 && <p className="empty-inline">Nothing matches “{paletteQuery}”.</p>}
+              {paletteItems.map(item => (
+                <button key={item.label} className="command-item" onClick={() => { setActive(item.id); setPaletteOpen(false); setPaletteQuery(''); }}>
+                  <span>{item.label}</span>
+                  <small>{item.hint}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

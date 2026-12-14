@@ -26,3 +26,40 @@
 .chat-bubble small{display:block;color:#84909f;font-size:9px;margin-top:5px}
 .chat-bubble.admin small{color:#5d6878}
 @media(max-width:650px){.form-grid,.control-fields{grid-template-columns:1fr}.form-field.full-span{grid-column:auto}}
+
+/* ---------------------------------------------------------------------------
+   Command bar, attention strip and palette
+
+   The console already had all nine workflows; what it lacked was a way to move
+   between them quickly and to see what needed doing without opening each one.
+   These three additions are that layer. Nothing here changes what the backend
+   permits — every action still goes through the same audited endpoints.
+   --------------------------------------------------------------------------- */
+
+.command-trigger{display:flex;align-items:center;gap:9px;border:1px solid #2c3440;background:#11161e;color:#8b96a5;border-radius:10px;padding:9px 12px;font-size:11px;min-width:210px}
+.command-trigger:hover{border-color:#3a4553;color:#c3cbd6}
+.command-trigger span{flex:1;text-align:left}
+.command-trigger kbd{font:10px 'DM Mono',monospace;background:#1b222c;border:1px solid #313a47;border-radius:5px;padding:2px 5px;color:#8b96a5}
+
+.attention-strip{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:16px 34px 0;padding:12px 15px;border:1px solid #5c3620;background:linear-gradient(90deg,#2b1c12,#1a1410);border-radius:12px}
+.attention-lead{display:flex;align-items:center;gap:7px;color:#f0b878;font-size:10px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}
+.attention-chip{display:inline-flex;align-items:center;gap:7px;border:1px solid #6d4227;background:#3a2415;color:#f4c894;border-radius:20px;padding:6px 11px;font-size:11px}
+.attention-chip:hover{background:#4a2e1a;border-color:#8a5330}
+.attention-chip b{color:#fff;font-weight:800}
+
+.command-backdrop{position:fixed;inset:0;z-index:40;background:#0009;backdrop-filter:blur(2px);display:grid;place-items:start center;padding-top:14vh}
+.command-panel{width:min(100%,580px);background:#11161e;border:1px solid #333c49;border-radius:14px;box-shadow:0 30px 90px #000c;overflow:hidden}
+.command-input{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #262d38;color:#7f8998}
+.command-input input{flex:1;border:0;outline:0;background:transparent;color:#f0f3f7;font-size:13px}
+.command-input kbd{font:10px 'DM Mono',monospace;background:#1b222c;border:1px solid #313a47;border-radius:5px;padding:2px 6px;color:#8b96a5}
+.command-list{max-height:52vh;overflow:auto;padding:6px}
+.command-item{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;border:0;background:transparent;color:#dbe2ea;text-align:left;padding:11px 12px;border-radius:9px;font-size:12px}
+.command-item:hover,.command-item:focus-visible{background:#1c232e;outline:none}
+.command-item small{color:#7c8798;font-size:10px}
+
+@media(max-width:650px){
+  .command-trigger{min-width:0;padding:9px}
+  .command-trigger span,.command-trigger kbd{display:none}
+  .attention-strip{margin:12px 12px 0;padding:10px 12px}
+  .command-backdrop{padding-top:8vh}
+}
