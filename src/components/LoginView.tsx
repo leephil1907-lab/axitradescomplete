@@ -8,7 +8,7 @@ interface LoginViewProps {
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
   openSignUp: () => void;
   openForgotPassword: () => void;
-  loginWithEmail: (email: string, password: string) => Promise<any>;
+  loginWithEmail: (email: string, password: string, mfaCode?: string) => Promise<any>;
   loginWithSocial?: (provider: 'google') => Promise<any>;
 }
 
