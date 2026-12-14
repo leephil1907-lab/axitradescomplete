@@ -4,10 +4,9 @@ const authenticatedFetch = async (input: RequestInfo | URL, init: RequestInit = 
   const headers = await authHeaders(init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : {});
   return fetch(input, { ...init, headers });
 };
-import { safeStorage } from '../utils/storage';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { subscribePaymentConfig, subscribeSystemConfigWallets, defaultCryptoWallets, defaultBankSettings } from '../services/paymentConfigService';
+import { subscribePaymentConfig, defaultBankSettings } from '../services/paymentConfigService';
 import { 
   X, CreditCard, ArrowRight, ShieldCheck, CheckCircle2, Lock, Smartphone, 
   Landmark, RefreshCw, AlertCircle, Copy, Check, Zap, ArrowLeft,
@@ -82,20 +81,10 @@ export default function QuickDepositModal({
   const [bankTransferReference, setBankTransferReference] = useState('');
   const [bankSenderName, setBankSenderName] = useState('');
 
-  const [cryptoAddresses, setCryptoAddresses] = useState<Record<string, { address: string; memo?: string; network: string }>>(() => {
-    const saved = safeStorage.getItem('axi_admin_wallet_settings');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed.btc) return parsed;
-      } catch (e) {}
-    }
-    return defaultCryptoWallets;
-  });
-
-  // Server (Admin -> Payment Settings) is authoritative when it has loaded:
-  // wallet rows disabled/removed by an admin must not resurface through defaults.
-  const [cryptoConfigAuthoritative, setCryptoConfigAuthoritative] = useState(false);
+  // Receiving addresses are server-authoritative. No local/default wallet is ever
+  // displayed when PostgreSQL has no active administrator-configured destination.
+  const [cryptoAddresses, setCryptoAddresses] = useState<Record<string, { address: string; memo?: string; network: string }>>({});
+  const [cryptoConfigAuthoritative, setCryptoConfigAuthoritative] = useState(true);
   const [bankSettings, setBankSettings] = useState(defaultBankSettings);
   const [maintenanceMode, setMaintenanceMode] = useState<any>(null);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
@@ -114,7 +103,13 @@ export default function QuickDepositModal({
       try {
         const res = await fetch('/api/payment-methods');
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !Array.isArray(data.methods) || cancelled) return;
+        if (cancelled) return;
+        if (!res.ok || !Array.isArray(data.methods)) {
+          setCryptoAddresses({});
+          setCryptoConfigAuthoritative(true);
+          setBankSettings(defaultBankSettings);
+          return;
+        }
         const merged: Record<string, { address: string; memo?: string; network: string }> = {};
         for (const m of data.methods) {
           if (m.type !== 'crypto' || !m.active) continue;
@@ -131,12 +126,10 @@ export default function QuickDepositModal({
           else if (asset === 'usdt') key = 'usdt';
           merged[key] = { ...entry, network: String(d.network || m.network || '') };
         }
-        if (Object.keys(merged).length) {
-          // Authoritative: replaced entirely with server rows so admin-disabled or
-          // removed wallets disappear here too (no default resurrection).
-          setCryptoAddresses(merged);
-          setCryptoConfigAuthoritative(true);
-        }
+        // An empty server list is authoritative too: disabled/removed wallets
+        // must not be replaced by stale browser storage or built-in addresses.
+        setCryptoAddresses(merged);
+        setCryptoConfigAuthoritative(true);
         // Bank Wire coordinates are the same server-side source the full deposit
         // page uses (Admin -> Payment Settings -> Bank Transfer).
         const bankRow = data.methods.find((m: any) => m.id === 'bankTransfer' && m.active);
@@ -144,7 +137,7 @@ export default function QuickDepositModal({
           const bd = (bankRow.details && typeof bankRow.details === 'object') ? bankRow.details : {};
           const bName = String(bd.bankName || bankRow.bankName || '');
           const bAcct = String(bd.accountNumber || bankRow.accountNumber || '');
-          if (bName || bAcct) {
+          if (bName && bAcct) {
             setBankSettings({
               ...defaultBankSettings,
               bankName: bName,
@@ -154,12 +147,22 @@ export default function QuickDepositModal({
               swiftBic: String(bd.swiftBic || bankRow.swiftBic || ''),
               bankAddress: String(bd.bankAddress || bankRow.bankAddress || ''),
               instructions: String(bd.instructions || bankRow.instructions || ''),
-              supportEmail: String(bd.supportEmail || bankRow.supportEmail || 'axicustomersupport@gmail.com'),
+              supportEmail: String(bd.supportEmail || bankRow.supportEmail || 'support@axitrades.com'),
               active: true
             });
+          } else {
+            setBankSettings(defaultBankSettings);
           }
+        } else {
+          setBankSettings(defaultBankSettings);
         }
-      } catch (e) { /* server config unavailable; keep local/default */ }
+      } catch (e) {
+        if (!cancelled) {
+          setCryptoAddresses({});
+          setCryptoConfigAuthoritative(true);
+          setBankSettings(defaultBankSettings);
+        }
+      }
     })();
     return () => { cancelled = true; };
   }, []);
@@ -176,52 +179,21 @@ export default function QuickDepositModal({
   }, [cryptoConfigAuthoritative, cryptoAddresses, cryptoAsset]);
 
   React.useEffect(() => {
-    const unsubscribeConfig = subscribePaymentConfig((centralConfig) => {
-      if (centralConfig.maintenanceMode) {
-        setMaintenanceMode(centralConfig.maintenanceMode);
-      }
-      if (centralConfig.cryptoWallets) {
-        setCryptoAddresses(centralConfig.cryptoWallets as any);
-      }
-      if (centralConfig.bankSettings) {
-        setBankSettings(centralConfig.bankSettings);
-      }
+    const unsubscribeConfig = subscribePaymentConfig((centralConfig, isLivePostgres) => {
+      if (centralConfig.maintenanceMode) setMaintenanceMode(centralConfig.maintenanceMode);
+      // Local cache is useful for admin editing, but never authorizes a customer
+      // payment destination. If the server is unavailable, fail closed.
+      setCryptoAddresses(isLivePostgres ? (centralConfig.cryptoWallets || {}) as any : {});
+      setBankSettings(isLivePostgres ? (centralConfig.bankSettings || defaultBankSettings) : defaultBankSettings);
+      setCryptoConfigAuthoritative(true);
     });
-
-    const unsubscribeSysWallets = subscribeSystemConfigWallets((wallets) => {
-      if (wallets) {
-        setCryptoAddresses(wallets as any);
-      }
-    });
-
-    const handleWalletUpdate = () => {
-      const saved = safeStorage.getItem('axi_admin_wallet_settings');
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          setCryptoAddresses(parsed);
-        } catch (e) {}
-      }
-    };
-    window.addEventListener('axi_admin_wallet_settings_updated', handleWalletUpdate);
-    window.addEventListener('axi_payment_methods_updated', handleWalletUpdate);
-    return () => {
-      unsubscribeConfig();
-      unsubscribeSysWallets();
-      window.removeEventListener('axi_admin_wallet_settings_updated', handleWalletUpdate);
-      window.removeEventListener('axi_payment_methods_updated', handleWalletUpdate);
-    };
+    return () => unsubscribeConfig();
   }, []);
 
   if (!isOpen) return null;
 
-  const cryptoList = cryptoConfigAuthoritative
-    ? CRYPTO_ASSET_OPTIONS.filter(c => Boolean(cryptoAddresses[c.key]?.address))
-    : CRYPTO_ASSET_OPTIONS;
-  const currentCrypto = cryptoAddresses[cryptoAsset]
-    || (!cryptoConfigAuthoritative
-        ? (defaultCryptoWallets[cryptoAsset as keyof typeof defaultCryptoWallets] || defaultCryptoWallets.usdt)
-        : null);
+  const cryptoList = CRYPTO_ASSET_OPTIONS.filter(c => Boolean(cryptoAddresses[c.key]?.address));
+  const currentCrypto = cryptoAddresses[cryptoAsset] || null;
 
   const handleCopyAddress = async (text: string) => {
     const ok = await copyToClipboard(text);
