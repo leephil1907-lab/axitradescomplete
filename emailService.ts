@@ -66,7 +66,7 @@ ${bodyHtml}
 }
 
 async function deliverEmail(to: string, subject: string, html: string, textBody: string) {
-  if (!to || !/^\\S+@\\S+\\.\\S+$/.test(to)) throw new Error('A valid recipient email is required');
+  if (!to || !/^\S+@\S+\.\S+$/.test(to)) throw new Error('A valid recipient email is required');
   const resendKey = String(process.env.RESEND_API_KEY || '').trim();
   const resendFrom = String(process.env.RESEND_FROM_EMAIL || '').trim();
   if (resendKey && resendFrom) {
@@ -87,9 +87,9 @@ async function deliverEmail(to: string, subject: string, html: string, textBody:
 
 export async function sendAxiEmail(to: string, subject: string, title: string, bodyHtml: string, preheader?: string) {
   const html = renderAxiEmail(title, bodyHtml, preheader);
-  await deliverEmail(to, subject, html, title + '\\n\\n' + bodyHtml.replace(/<[^>]+>/g, ' '));
+  await deliverEmail(to, subject, html, title + '\n\n' + bodyHtml.replace(/<[^>]+>/g, ' '));
 }
 
 export async function sendAxiBrandedEmail(to: string, subject: string, spec: EmailSpec) {
-  await deliverEmail(to, subject, renderEmail(spec), [spec.title, spec.intro, spec.body || '', spec.code || ''].filter(Boolean).join('\\n\\n'));
+  await deliverEmail(to, subject, renderEmail(spec), [spec.title, spec.intro, spec.body || '', spec.code || ''].filter(Boolean).join('\n\n'));
 }
