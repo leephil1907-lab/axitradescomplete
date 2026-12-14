@@ -126,7 +126,7 @@ export default function App() {
     const [u, f, w, a, k, chats, emails, tr, p, dr] = await Promise.all([
       read('/api/users', 'users'),
       read('/api/admin/funding/pending', 'deposits'),
-      read('/api/admin/withdrawals/pending', 'withdrawals'),
+      read('/api/admin/withdrawals/pending?includeApproved=1', 'withdrawals'),
       read('/api/admin/activity?limit=200', 'logs'),
       read('/api/kyc/list', 'submissions'),
       read('/api/admin/support/conversations', 'conversations'),
@@ -302,7 +302,7 @@ export default function App() {
   const stats = [
     { label: 'Registered accounts', value: users.data.length, icon: Users },
     { label: 'Pending funding', value: funding.data.length, icon: Wallet },
-    { label: 'Withdrawal reviews', value: withdrawals.data.length, icon: ArrowUpFromLine },
+    { label: 'Withdrawal reviews', value: withdrawals.data.filter(r => String(r.status).toUpperCase() === 'PENDING_REVIEW').length, icon: ArrowUpFromLine },
     { label: 'Pending KYC', value: kyc.data.filter(r => ['pending','under review','under_review'].includes(String(r.status || '').toLowerCase())).length, icon: FileCheck },
     { label: 'Unread support chats', value: conversations.data.reduce((sum, r) => sum + Number(r.unread_admin || 0), 0), icon: MessageCircle },
     { label: 'Audit events', value: activity.data.length, icon: Activity }
@@ -327,7 +327,7 @@ export default function App() {
   if (!token) return (
     <main className="login-shell">
       <form className="login-card" onSubmit={login}>
-        <img src="/axi-logo-red.svg" alt="Axi" width={78} height={42} className="login-logo" />
+        <img src="/axi-email-logo-red.svg" alt="Axi" width={78} height={42} className="login-logo" />
         <p className="eyebrow">AXI / PRIVATE ACCESS</p>
         <h1>Administrator sign in</h1>
         <p className="muted">This console is separate from the public trading website.</p>
@@ -352,7 +352,7 @@ export default function App() {
   const pending = {
     kyc: kyc.data.filter(r => isPending(r.status)).length,
     funding: funding.data.length,
-    withdrawals: withdrawals.data.length,
+    withdrawals: withdrawals.data.filter(r => String(r.status).toUpperCase() === 'PENDING_REVIEW').length,
     chat: conversations.data.reduce((sum, r) => sum + Number(r.unread_admin || 0), 0)
   };
   const badgeFor = (key: string): number =>
@@ -399,7 +399,7 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="side-brand"><img src="/axi-logo-white.svg" alt="Axi" width={54} height={29} className="side-logo" /><div><b>CONTROL</b><small>Independent admin console</small></div></div>
+        <div className="side-brand"><img src="/axi-email-logo-white.svg" alt="Axi" width={54} height={29} className="side-logo" /><div><b>CONTROL</b><small>Independent admin console</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <nav>{nav.map(([key, label, Icon]) => {
           const count = badgeFor(key);
@@ -446,7 +446,7 @@ export default function App() {
           <div className="stat-grid">{stats.map(({label,value,icon:Icon}) => <article className="stat-card" key={label}><div className="stat-icon"><Icon size={18}/></div><p>{label}</p><strong>{value}</strong></article>)}</div>
           <div className="two-col">
             <article className="panel"><div className="panel-head"><div><h3>Funding awaiting review</h3><p>Server-side payment records only</p></div><button className="text-button" onClick={() => setActive('funding')}>Open queue <ChevronRight size={15}/></button></div>{sourceNotice(funding)}<RecordList rows={funding.data.slice(0,5)} primary={r => r.userEmail} secondary={r => `${r.method || 'Funding'} · ${date(r.receivedAt || r.created_at)}`} trailing={r => money(r.amount,r.currency)} empty="No pending funding records." /></article>
-            <article className="panel"><div className="panel-head"><div><h3>Withdrawal reviews</h3><p>Requests awaiting administrator review</p></div><button className="text-button" onClick={() => setActive('withdrawals')}>Open queue <ChevronRight size={15}/></button></div>{sourceNotice(withdrawals)}<RecordList rows={withdrawals.data.slice(0,5)} primary={r => r.user_email} secondary={r => `${r.method || 'Withdrawal'} · ${date(r.created_at)}`} trailing={r => money(r.amount,r.currency)} empty="No withdrawal reviews." /></article>
+            <article className="panel"><div className="panel-head"><div><h3>Withdrawal reviews</h3><p>Requests awaiting administrator review</p></div><button className="text-button" onClick={() => setActive('withdrawals')}>Open queue <ChevronRight size={15}/></button></div>{sourceNotice(withdrawals)}<RecordList rows={withdrawals.data.filter(r => String(r.status).toUpperCase() === 'PENDING_REVIEW').slice(0,5)} primary={r => r.user_email} secondary={r => `${r.method || 'Withdrawal'} · ${date(r.created_at)}`} trailing={r => money(r.amount,r.currency)} empty="No withdrawal reviews." /></article>
           </div>
           <article className="panel"><div className="panel-head"><div><h3>Recent registrations</h3><p>New customer accounts from the PostgreSQL register</p></div><button className="text-button" onClick={() => setActive('accounts')}>All accounts <ChevronRight size={15}/></button></div>
             <div className="record-list">{users.data.slice(0,8).map(u=><div className="record-row" key={u.id}><div><b>{u.name || 'New customer'}</b><small>{u.email} · {date(u.registered_at)}</small></div><button className="row-button" onClick={()=>void openUser(String(u.id))}>Manage</button></div>)}{users.data.length===0&&<p className="empty-inline">{users.error || 'No registered accounts returned.'}</p>}</div></article>
@@ -509,7 +509,7 @@ export default function App() {
         </section>}
 
         {active === 'withdrawals' && <section className="content">
-          <div className="page-intro"><div><h2>Withdrawal requests</h2><p>Customers who asked to withdraw from their balance. Approving or declining records the decision and notifies the client; paying out is still done by you with your bank or wallet and marked here with the reference.</p></div><span className="source-good">{withdrawals.source}</span></div>
+          <div className="page-intro"><div><h2>Withdrawal requests</h2><p>Review requests, then send approved payouts through your bank or wallet. Once sent, mark each payout as paid with its payment reference.</p></div><span className="source-good">{withdrawals.source}</span></div>
           {sourceNotice(withdrawals)}
           <div className="table-wrap"><table><thead><tr><th>Request</th><th>Client</th><th>Method</th><th>Amount</th><th>Destination details</th><th>Status</th><th>Decision</th></tr></thead><tbody>
             {withdrawals.data.map(r => {

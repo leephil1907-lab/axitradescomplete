@@ -245,7 +245,18 @@ export function registerControlPlane(app: Express) {
     catch(e:any){ return res.status(400).json({success:false,error:e?.message||'Balance adjustment failed'}); }
   });
 
-  app.get('/api/admin/withdrawals/pending', adminMiddleware, async (_req,res)=>{ try{await ensureSchema();const d=db();if(!d)return res.status(503).json({success:false,error:'PostgreSQL is not configured'});const {rows}=await d.query("SELECT * FROM axi_withdrawal_records WHERE status='PENDING_REVIEW' ORDER BY created_at ASC");return res.json({success:true,withdrawals:rows});}catch(e){return res.status(503).json({success:false,error:'Withdrawal queue unavailable'});} });
+  app.get('/api/admin/withdrawals/pending', adminMiddleware, async (req,res)=>{
+    try {
+      await ensureSchema();
+      const d=db();
+      if(!d) return res.status(503).json({success:false,error:'PostgreSQL is not configured'});
+      // The default remains the pending-review queue. The admin console also
+      // needs approved requests until a real payout reference is recorded.
+      const statuses = req.query.includeApproved === '1' ? ['PENDING_REVIEW','APPROVED'] : ['PENDING_REVIEW'];
+      const {rows}=await d.query("SELECT * FROM axi_withdrawal_records WHERE status = ANY($1::text[]) ORDER BY CASE WHEN status='PENDING_REVIEW' THEN 0 ELSE 1 END, created_at ASC", [statuses]);
+      return res.json({success:true,source:'postgres',withdrawals:rows});
+    } catch(e) { return res.status(503).json({success:false,error:'Withdrawal queue unavailable'}); }
+  });
 
   // Approval only authorises the payout; it does not mean the money left. This
   // separate step is what moves a request from APPROVED to PAID so the customer

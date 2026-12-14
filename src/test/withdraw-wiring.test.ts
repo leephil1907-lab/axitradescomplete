@@ -90,3 +90,28 @@ describe('server withdrawal gates remain in place', () => {
     expect(src).toContain("'WITHDRAWAL_RELEASE'");
   });
 });
+
+describe('admin withdrawal queue stays actionable through payout', () => {
+  const server = read('server/controlPlane.ts');
+  const admin = read('admin-console/src/App.tsx');
+
+  it('identifies the actual database source and includes approved payouts on request', () => {
+    expect(server).toContain("req.query.includeApproved === '1'");
+    expect(server).toContain("['PENDING_REVIEW','APPROVED'] : ['PENDING_REVIEW']");
+    expect(server).toContain("source:'postgres',withdrawals:rows");
+    expect(admin).toContain('/api/admin/withdrawals/pending?includeApproved=1');
+  });
+
+  it('counts reviews separately from approved payouts and offers mark paid', () => {
+    expect(admin).toContain("withdrawals: withdrawals.data.filter(r => String(r.status).toUpperCase() === 'PENDING_REVIEW').length");
+    expect(admin).toContain('/paid`');
+    expect(admin).toContain('Mark paid');
+  });
+
+  it('uses admin logo files that exist in the public build', () => {
+    for (const name of ['axi-email-logo-red.svg', 'axi-email-logo-white.svg']) {
+      expect(admin).toContain('/' + name);
+      expect(fs.existsSync(path.join(root, 'public', name))).toBe(true);
+    }
+  });
+});
