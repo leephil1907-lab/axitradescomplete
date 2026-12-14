@@ -475,15 +475,20 @@ app.get('/api/payment-methods', async (_req, res) => {
       let legacyState: any = {};
       if (entry.id === 'bank-transfer') {
         const b = legacy('bankTransfer');
-        if (b) legacyState = { enabled: Boolean(b.enabled), ...(b.details || {}) };
+        if (b) legacyState = { ...(b.details || {}), enabled: Boolean(b.enabled) };
       } else if (entry.category === 'crypto') {
         const wallets = rows.filter((row:any) => row.method_type === 'crypto');
         const match = wallets.find((row:any) => row.enabled) || wallets[0];
-        if (match) legacyState = { enabled: Boolean(match.enabled), ...(match.details || {}) };
+        if (match) legacyState = { ...(match.details || {}), enabled: Boolean(match.enabled) };
       } else {
         const l = legacy(entry.id);
-        if (l) legacyState = { enabled: Boolean(l.enabled), ...(l.details || {}) };
+        if (l) legacyState = { ...(l.details || {}), enabled: Boolean(l.enabled) };
       }
+      /*
+       * The `enabled` column is authoritative. The details blob carries its own
+       * stale copy from older saves; spreading details first and setting enabled
+       * last keeps a row that is on in the column from reading as off.
+       */
       const hasSaved = Object.keys(savedState).length > 0;
       const st = { ...legacyState, ...savedState };
       const enabled = hasSaved ? Boolean(savedState.enabled) : Boolean(legacyState.enabled);
