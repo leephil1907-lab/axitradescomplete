@@ -35,12 +35,14 @@ async function ensureSchema() {
         method TEXT NOT NULL DEFAULT '',
         destination JSONB NOT NULL DEFAULT '{}'::jsonb,
         status TEXT NOT NULL DEFAULT 'PENDING_REVIEW',
+        kyc_status TEXT NOT NULL DEFAULT 'NOT_STARTED',
         reviewed_by TEXT,
         reviewed_at TIMESTAMPTZ,
         rejection_reason TEXT,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE axi_withdrawal_records ADD COLUMN IF NOT EXISTS kyc_status TEXT NOT NULL DEFAULT 'NOT_STARTED';
       CREATE INDEX IF NOT EXISTS axi_withdrawal_status_idx ON axi_withdrawal_records(status,created_at DESC);
       CREATE INDEX IF NOT EXISTS axi_withdrawal_user_idx ON axi_withdrawal_records(user_id,created_at DESC);
     `);
@@ -86,7 +88,16 @@ export function registerControlPlane(app: Express) {
       const user = await findUser(me.id, me.email);
       if (!user) return res.status(404).json({ success: false, error: 'Trading account not found' });
       if (!user.allow_login || String(user.status || '').toLowerCase() === 'suspended' || String(user.status || '').toLowerCase() === 'frozen') return res.status(403).json({ success: false, code: 'ACCOUNT_RESTRICTED', error: 'Account access is restricted' });
-      if (String(user.kyc_status || '').toUpperCase() !== 'APPROVED') return res.status(403).json({ success: false, code: 'KYC_REQUIRED', error: 'Verified KYC is required before withdrawals' });
+      /*
+       * A withdrawal request is a request, not a payout. Any customer with a
+       * balance can ask for one; the request lands in the administrator's queue
+       * with the customer's KYC status attached, and the administrator decides
+       * whether to approve or decline. Blocking unverified accounts at this
+       * endpoint meant they could never even ask, and the applicant had no way
+       * to start verification. The account-restriction and allow_withdrawals
+       * gates above still apply.
+       */
+      const kycVerified = ['APPROVED', 'VERIFIED'].includes(String(user.kyc_status || '').toUpperCase());
       if (!user.allow_withdrawals) return res.status(403).json({ success: false, code: 'WITHDRAWALS_DISABLED', error: 'Withdrawals are currently disabled for this account' });
       if (String(user.risk_status || '').toUpperCase() === 'RESTRICTED') return res.status(403).json({ success: false, code: 'RISK_RESTRICTED', error: 'Withdrawals are restricted pending account review' });
       const amount = Number(req.body?.amount);
@@ -105,9 +116,9 @@ export function registerControlPlane(app: Express) {
         if (amount > balance) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, code: 'INSUFFICIENT_BALANCE', error: 'Insufficient available balance' }); }
         const nextBalance = balance - amount;
         await client.query('UPDATE axi_users SET balance=$2,updated_at=NOW() WHERE id=$1', [user.id, nextBalance]);
-        await client.query(`INSERT INTO axi_withdrawal_records(id,user_id,user_email,amount,currency,method,destination,status) VALUES($1,$2,$3,$4,$5,$6,$7,'PENDING_REVIEW')`, [id, user.id, user.email, amount, currency, method, JSON.stringify(destination)]);
+        await client.query(`INSERT INTO axi_withdrawal_records(id,user_id,user_email,amount,currency,method,destination,status,kyc_status) VALUES($1,$2,$3,$4,$5,$6,$7,'PENDING_REVIEW',$8)`, [id, user.id, user.email, amount, currency, method, JSON.stringify({ ...destination, kycStatus: String(user.kyc_status || 'NOT_STARTED') }), kycVerified ? 'APPROVED' : String(user.kyc_status || 'NOT_STARTED')]);
         await client.query(`INSERT INTO axi_balance_ledger(user_id,user_email,entry_type,amount,balance_before,balance_after,reason,reference_id,actor) VALUES($1,$2,'WITHDRAWAL_HOLD',$3,$4,$5,$6,$7,'system')`, [user.id, user.email, -amount, balance, nextBalance, 'Withdrawal request placed on administrative review hold', id]);
-        await client.query(`INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES('system','WITHDRAWAL_REQUESTED',$1,$2,$3)`, [user.id, user.email, JSON.stringify({ withdrawalId: id, amount, currency, method })]);
+        await client.query(`INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES('system','WITHDRAWAL_REQUESTED',$1,$2,$3)`, [user.id, user.email, JSON.stringify({ withdrawalId: id, amount, currency, method, kycVerified })]);
         await client.query('COMMIT');
         void sendAxiBrandedEmail(user.email,'Your AxiTrades withdrawal request was received',{
           event:'withdrawal_pending',eyebrow:'Withdrawals',title:'Withdrawal request received',

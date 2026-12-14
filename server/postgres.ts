@@ -77,6 +77,14 @@ export async function dbSavePaymentMethods(methods:any,actor='admin'){
       requireKycForDeposit:Object.prototype.hasOwnProperty.call(methods || {},'requireKycForDeposit') ? Boolean(methods.requireKycForDeposit) : (previousPlatform.requireKycForDeposit ?? true)
     };
     await client.query(`INSERT INTO axi_payment_methods(id,method_type,enabled,details,updated_by,updated_at) VALUES('platformConfig','platformConfig',TRUE,$1,$2,NOW()) ON CONFLICT(id) DO UPDATE SET enabled=TRUE,details=EXCLUDED.details,updated_by=EXCLUDED.updated_by,updated_at=NOW()`,[JSON.stringify(platformDetails),actor]);
+    // The global catalogue editor saves one blob keyed by catalogue id (card,
+    // bank-transfer, mobile-money, pix, ...). Stored under its own method_type
+    // so the older per-provider rows are untouched and either screen can save
+    // without clobbering the other.
+    const catalog = (methods?.paymentCatalog && typeof methods.paymentCatalog === 'object' && !Array.isArray(methods.paymentCatalog)) ? methods.paymentCatalog : null;
+    if (catalog) {
+      await client.query(`INSERT INTO axi_payment_methods(id,method_type,enabled,details,updated_by,updated_at) VALUES('paymentCatalog','paymentCatalog',TRUE,$1,$2,NOW()) ON CONFLICT(id) DO UPDATE SET enabled=TRUE,details=EXCLUDED.details,updated_by=EXCLUDED.updated_by,updated_at=NOW()`,[JSON.stringify(catalog),actor]);
+    }
     // Idempotent crypto upsert: match existing wallets by (asset|network|address)
     // so saved ids are stable across saves (no delete + re-insert with new ids).
     const existing=await client.query("SELECT id,details FROM axi_payment_methods WHERE method_type='crypto'");

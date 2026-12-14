@@ -50,9 +50,24 @@ import { ViewType, DisplayCurrency } from '../types';
 import CurrencySelector from './CurrencySelector';
 import { copyToClipboard } from '../utils/copy';
 import { defaultCryptoWallets, defaultBankSettings, defaultPaymentMethods, subscribePaymentConfig, CentralPaymentConfig } from '../services/paymentConfigService';
+import { catalogEntry } from '../data/paymentCatalog';
 import { safeStorage } from '../utils/storage';
 
 export function PaymentMethodBrandIcon({ id, className = "w-6 h-6" }: { id: string; className?: string }) {
+  /*
+   * A catalogue method carries the actual brand asset Axi serves for that
+   * method (an SVG/PNG under /payment-methods). Those are the marks customers
+   * see on axi.com, so they win over the hand-drawn fallbacks below whenever a
+   * path is supplied. The switch stays for legacy ids and for the coin marks
+   * that are not in the catalogue.
+   */
+  if (typeof id === 'string' && id.startsWith('/payment-methods/')) {
+    return (
+      <span className={`inline-flex items-center justify-center ${className}`} aria-hidden="true">
+        <img src={id} alt="" className="h-full w-full object-contain" loading="lazy" decoding="async" />
+      </span>
+    );
+  }
   switch (id) {
     case 'visa':
     case 'card':
@@ -305,9 +320,13 @@ export default function FundsView({
         if (cancelled || !cap) return;
         const kyc = String(cap.kycStatus || '');
         const risk = String(cap.riskStatus || '');
+        // A customer with a balance may always *request* a withdrawal — the
+        // request waits for an administrator to approve or decline. The only
+        // hard blocks are an account-level withdrawal disable or a risk hold.
+        // A missing KYC is advisory: it is shown next to the form and passed to
+        // the administrator with the request.
         let reason = '';
         if (!cap.withdrawals) reason = 'Withdrawals are disabled for this account. Contact support.';
-        else if (kyc.toUpperCase() !== 'APPROVED') reason = 'Identity verification (KYC) must be approved before you can withdraw.';
         else if (risk.toUpperCase() === 'RESTRICTED') reason = 'Withdrawals are paused pending an account review.';
         setWithdrawCapability({
           known: true,
@@ -442,7 +461,10 @@ export default function FundsView({
             type: m.type, category: normalizeCategory(m.type), currency: m.currency || 'USD', active: true,
             asset: isCrypto ? String(det.asset || m.asset || '').toLowerCase() : undefined,
             minDeposit: Number(m.minDeposit || 0), maxDeposit: Number(m.maxDeposit || 0), feePercent: Number(m.feePercent || 0),
-            processingTime: m.processingTime || (isCrypto ? 'Blockchain confirmation' : isEwallet ? 'Provider confirmation' : 'Manual verification'),
+            processingTime: m.processingTime || m.timeToAccount || (isCrypto ? 'Blockchain confirmation' : isEwallet ? 'Provider confirmation' : 'Manual verification'),
+            // Brand mark and published limits assigned by the admin catalogue.
+            catalogIcon: typeof m.icon === 'string' ? m.icon : undefined,
+            timeToAccount: m.timeToAccount, fees: m.fees, currencies: Array.isArray(m.currencies) ? m.currencies : undefined,
             walletAddress: m.walletAddress || det.walletAddress || det.address || m.address,
             walletIdentifier: m.account || m.walletIdentifier || ewalletAccount,
             account: m.account || ewalletAccount,
@@ -559,10 +581,12 @@ export default function FundsView({
        * 'crypto-usdt-trc20', which fell through to the generic placeholder, so
        * every coin rendered as three grey bars. Prefer the asset ticker.
        */
-      iconId: (method.category === 'crypto' || method.type === 'crypto')
-        ? String(method.asset || '').toLowerCase() || method.iconName || method.id
-        : (method.iconName || method.id),
-      description: method.instructions || 'Payment method configured by the platform.',
+      iconId: method.catalogIcon
+        ? String(method.catalogIcon)
+        : (method.category === 'crypto' || method.type === 'crypto')
+          ? String(method.asset || '').toLowerCase() || method.iconName || method.id
+          : (method.iconName || method.id),
+      description: method.instructions || catalogEntry(String(method.id))?.blurb || 'Payment method configured by the platform.',
       badge: method.processingTime || 'Configured',
       fee: Number(method.feePercent || 0) > 0 ? `${Number(method.feePercent)}% fee` : 'No fee',
     }));
@@ -1243,7 +1267,7 @@ export default function FundsView({
                 )}
 
                 {/* Method 2: Skrill / Neteller / Perfect Money */}
-                {['skrill', 'neteller', 'perfectmoney', 'paypal'].includes(selectedMethodId) && (() => {
+                {([ 'skrill', 'neteller', 'perfectmoney', 'paypal' ].includes(selectedMethodId) || Boolean(activeMethod && activeMethod.category === 'wallet')) && (() => {
                   const customMethodConfig = paymentConfig.paymentMethods?.find(m => m.id === selectedMethodId);
                   // Only ever show a destination the platform configured server-side.
                   // If none is configured the merchant block is hidden below, never a fabricated account.
@@ -1403,9 +1427,35 @@ export default function FundsView({
                 })()}
 
                 {/* Method 3: Bank Wire & Instant Bank */}
-                {['bank_wire', 'bank_instant', 'bankTransfer'].includes(selectedMethodId) && (
+                {([ 'bank_wire', 'bank_instant', 'bankTransfer', 'bank-transfer' ].includes(selectedMethodId) || Boolean(activeMethod && ['bank','local','cash'].includes(String(activeMethod.category || '')))) && (
                   <div className="space-y-4">
-                    {(!bankSettings.active || !bankSettings.accountNumber || !bankSettings.bankName) ? (
+                    {(() => {
+                      // A catalogue bank/local/cash method (PIX, local bank transfer,
+                      // mobile money, ...) carries its own receiving details; the
+                      // legacy bankSettings block only describes the international
+                      // bank transfer. Prefer the selected method's own destination
+                      // and fall back to the international account for ''
+                      const m: any = activeMethod || {};
+                      const dest = {
+                        bankName: m.bankName || m.name || '',
+                        accountName: m.accountName || '',
+                        accountNumber: m.accountNumber || m.account || m.walletAddress || m.accountIdentifier || '',
+                        swiftBic: m.swiftBic || '',
+                        routingNumber: m.routingNumber || '',
+                        bankAddress: m.bankAddress || '',
+                      };
+                      const legacyMatch = ['bank_wire', 'bank_instant', 'bankTransfer', 'bank-transfer'].includes(selectedMethodId);
+                      const effective = (!legacyMatch && (dest.accountNumber || dest.bankName)) ? dest : bankSettings;
+                      const ready = Boolean(effective.accountNumber && effective.bankName);
+                      const rows: [string, string][] = [
+                        ['Beneficiary bank', effective.bankName],
+                        ['Account name', effective.accountName],
+                        ['Account number / IBAN', effective.accountNumber],
+                        ['SWIFT / BIC', effective.swiftBic || ''],
+                        ['Routing / sort code', effective.routingNumber || ''],
+                        ['Bank address', effective.bankAddress || ''],
+                      ];
+                      return (!ready) ? (
                       <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-5 text-xs space-y-3">
                         <div className="font-extrabold text-amber-900 flex items-center gap-2 text-sm">
                           <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
@@ -1436,14 +1486,7 @@ export default function FundsView({
                           </div>
 
                           <dl className="space-y-2 text-[0.78rem]">
-                            {([
-                              ['Beneficiary bank', bankSettings.bankName],
-                              ['Account name', bankSettings.accountName],
-                              ['Account number / IBAN', bankSettings.accountNumber],
-                              ['SWIFT / BIC', bankSettings.swiftBic],
-                              ['Routing / sort code', bankSettings.routingNumber],
-                              ['Bank address', bankSettings.bankAddress],
-                            ] as const).filter(([, v]) => Boolean(v)).map(([label, value]) => (
+                            {rows.filter(([, v]) => Boolean(v)).map(([label, value]) => (
                               <div
                                 key={label}
                                 onClick={() => handleCopy(String(value), label)}
@@ -1513,7 +1556,8 @@ export default function FundsView({
                           </button>
                         </form>
                       </>
-                    )}
+                    );
+                    })()}
                   </div>
                 )}
 
@@ -1664,15 +1708,21 @@ export default function FundsView({
                 <div className="rounded-[4px] border border-[#F0E4C8] bg-[#FDF9EE] p-4">
                   <p className="text-[0.78rem] font-medium text-[#5C4700]">Withdrawals are not available on this account yet</p>
                   <p className="mt-1.5 text-[0.82rem] leading-6 text-[#5C4700]">{withdrawCapability.reason}</p>
-                  {withdrawCapability.kycStatus && String(withdrawCapability.kycStatus).toUpperCase() !== 'APPROVED' && (
-                    <button
-                      type="button"
-                      onClick={() => setView('settings')}
-                      className="mt-3 rounded-[4px] bg-[#131315] px-4 py-2 text-[0.78rem] font-medium text-white"
-                    >
-                      Complete verification
-                    </button>
-                  )}
+                </div>
+              )}
+              {withdrawCapability.known && withdrawCapability.allowed && withdrawCapability.kycStatus && !['APPROVED', 'VERIFIED'].includes(String(withdrawCapability.kycStatus).toUpperCase()) && (
+                <div className="rounded-[4px] border border-[#F0E4C8] bg-[#FDF9EE] p-4">
+                  <p className="text-[0.78rem] font-medium text-[#5C4700]">Verification is not complete yet</p>
+                  <p className="mt-1.5 text-[0.82rem] leading-6 text-[#5C4700]">
+                    You can still request a withdrawal. It will be sent to our team for review, and verification may be requested before it is paid out.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setView('settings')}
+                    className="mt-3 rounded-[4px] bg-[#131315] px-4 py-2 text-[0.78rem] font-medium text-white"
+                  >
+                    Complete verification
+                  </button>
                 </div>
               )}
 

@@ -53,7 +53,9 @@ describe('the withdraw tab is honest about eligibility', () => {
   it('reads the server capability rather than assuming enabled', () => {
     expect(funds).toContain("fetch('/api/me/capabilities'");
     expect(funds).toContain('withdrawCapability');
-    expect(funds).toContain('Identity verification (KYC) must be approved before you can withdraw.');
+    // KYC is no longer a hard block on asking: it is advisory on the form and
+    // carried to the administrator with the request.
+    expect(funds).toContain('Verification is not complete yet');
   });
 
   it('disables submit until the account is actually eligible', () => {
@@ -64,8 +66,7 @@ describe('the withdraw tab is honest about eligibility', () => {
 describe('server withdrawal gates remain in place', () => {
   const src = read('server/controlPlane.ts');
 
-  it('checks KYC, account flags, risk and balance before debiting', () => {
-    expect(src).toContain('KYC_REQUIRED');
+  it('checks account flags, risk and balance before debiting', () => {
     expect(src).toContain('WITHDRAWALS_DISABLED');
     expect(src).toContain('RISK_RESTRICTED');
     expect(src).toContain('INSUFFICIENT_BALANCE');
@@ -74,8 +75,17 @@ describe('server withdrawal gates remain in place', () => {
     expect(src).toContain("'WITHDRAWAL_HOLD'");
   });
 
+  it('lets any account with a balance request a withdrawal without a KYC block', () => {
+    // The request is a request: an unverified customer may still ask, and the
+    // administrator sees their KYC status on the queue row before deciding.
+    // A hard KYC gate here meant unverified customers could never apply at all.
+    expect(src).not.toMatch(/code: 'KYC_REQUIRED'/);
+    expect(src).toContain('kycVerified');
+    expect(src).toContain('kyc_status');
+  });
+
   it('holds funds in PENDING_REVIEW rather than paying out', () => {
-    expect(src).toContain("VALUES($1,$2,$3,$4,$5,$6,$7,'PENDING_REVIEW')");
+    expect(src).toContain("'PENDING_REVIEW'");
     expect(src).toContain("status='APPROVED'");
     expect(src).toContain("'WITHDRAWAL_RELEASE'");
   });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import PaymentSettingsPanel from './PaymentSettingsPanel';
+import GlobalPaymentCatalogPanel from './GlobalPaymentCatalogPanel';
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronRight,
   CircleAlert, ClipboardList, CreditCard, LayoutDashboard, LockKeyhole,
@@ -508,11 +509,39 @@ export default function App() {
         </section>}
 
         {active === 'withdrawals' && <section className="content">
-          <div className="page-intro"><div><h2>Withdrawal requests</h2><p>Approval records a review decision. It does not send funds to a payment provider.</p></div><span className="source-good">{withdrawals.source}</span></div>
+          <div className="page-intro"><div><h2>Withdrawal requests</h2><p>Customers who asked to withdraw from their balance. Approving or declining records the decision and notifies the client; paying out is still done by you with your bank or wallet and marked here with the reference.</p></div><span className="source-good">{withdrawals.source}</span></div>
           {sourceNotice(withdrawals)}
-          <div className="table-wrap"><table><thead><tr><th>Request</th><th>Client</th><th>Method</th><th>Amount</th><th>Destination</th><th>Actions</th></tr></thead><tbody>
-            {withdrawals.data.map(r => <tr key={r.id}><td className="mono">{r.id}<small>{date(r.created_at)}</small></td><td>{r.user_email}</td><td>{r.method}</td><td>{money(r.amount,r.currency)}</td><td className="mono">{r.destination?.address || r.destination?.accountNumber || r.destination?.walletEmail || 'Restricted details'}</td><td className="actions"><button className="approve" disabled={withdrawals.source!=='postgres'||busyAction===r.id} onClick={() => void action(r.id,`/api/admin/withdrawals/${encodeURIComponent(r.id)}/approve`,{},`Approve review status for withdrawal ${r.id}? This does not initiate a payout.`)}>Approve review</button><button className="reject" disabled={withdrawals.source!=='postgres'||busyAction===r.id} onClick={() => {const reason=window.prompt('Reason for rejecting this withdrawal:');if(reason?.trim())void action(r.id,`/api/admin/withdrawals/${encodeURIComponent(r.id)}/reject`,{reason},`Reject withdrawal ${r.id} and release its held balance?`)}}>Reject</button><button className="row-button" disabled={withdrawals.source!=='postgres'||busyAction===r.id} onClick={() => {const ref=window.prompt('Payment reference for this payout (bank/chain reference):');if(ref?.trim())void action(r.id,`/api/admin/withdrawals/${encodeURIComponent(r.id)}/paid`,{paymentReference:ref.trim()},`Confirm the payout of withdrawal ${r.id} has left the account?`)}}>Mark paid</button></td></tr>)}
-            {withdrawals.data.length===0 && <tr><td colSpan={6} className="empty-cell">{withdrawals.error || 'No pending withdrawal requests.'}</td></tr>}
+          <div className="table-wrap"><table><thead><tr><th>Request</th><th>Client</th><th>Method</th><th>Amount</th><th>Destination details</th><th>Status</th><th>Decision</th></tr></thead><tbody>
+            {withdrawals.data.map(r => {
+              const d = r.destination && typeof r.destination === 'object' ? r.destination : {};
+              const destLines = [
+                d.address, d.memo ? `Memo/tag: ${d.memo}` : '',
+                d.bankName, d.accountName, d.accountNumber, d.swift ? `SWIFT: ${d.swift}` : '',
+                d.walletEmail,
+              ].filter(Boolean);
+              const pending = String(r.status || 'PENDING_REVIEW').toUpperCase() === 'PENDING_REVIEW';
+              return <tr key={r.id}>
+                <td className="mono">{r.id}<small>{date(r.created_at)}</small></td>
+                <td>{r.user_email}</td>
+                <td>{r.method}</td>
+                <td>{money(r.amount,r.currency)}</td>
+                <td className="mono">{destLines.length ? destLines.map((line, i) => <div key={i}>{line}</div>) : 'No destination given'}</td>
+                <td>
+                  <span className={`status ${stateClass(r.status)}`}>{String(r.status || 'PENDING_REVIEW').replace(/_/g,' ')}</span>
+                  {r.kyc_status && <small>KYC: {String(r.kyc_status).replace(/_/g,' ')}</small>}
+                  {r.rejection_reason && <small>{r.rejection_reason}</small>}
+                </td>
+                <td className="actions">
+                  {pending ? <>
+                    <button className="approve" disabled={withdrawals.source!=='postgres'||busyAction===r.id} onClick={() => void action(r.id,`/api/admin/withdrawals/${encodeURIComponent(r.id)}/approve`,{},`Approve withdrawal ${r.id} for ${money(r.amount,r.currency)} to ${r.user_email}? The amount is already on hold; approving tells the client to expect the payout but does not send funds.`)}>Approve</button>
+                    <button className="reject" disabled={withdrawals.source!=='postgres'||busyAction===r.id} onClick={() => {const reason=window.prompt('Reason for declining this withdrawal (shown to the client and returned to their balance):');if(reason?.trim())void action(r.id,`/api/admin/withdrawals/${encodeURIComponent(r.id)}/reject`,{reason},`Decline withdrawal ${r.id} and return ${money(r.amount,r.currency)} to ${r.user_email}'s balance?`)}}>Decline</button>
+                  </> : String(r.status || '').toUpperCase() === 'APPROVED' ? <>
+                    <button className="row-button" disabled={withdrawals.source!=='postgres'||busyAction===r.id} onClick={() => {const ref=window.prompt('Payment reference for this payout (bank/chain reference):');if(ref?.trim())void action(r.id,`/api/admin/withdrawals/${encodeURIComponent(r.id)}/paid`,{paymentReference:ref.trim()},`Confirm the payout of withdrawal ${r.id} has left the account?`)}}>Mark paid</button>
+                  </> : <span className="muted">Closed</span>}
+                </td>
+              </tr>;
+            })}
+            {withdrawals.data.length===0 && <tr><td colSpan={7} className="empty-cell">{withdrawals.error || 'No pending withdrawal requests.'}</td></tr>}
           </tbody></table></div>
         </section>}
 
@@ -615,7 +644,10 @@ export default function App() {
           <div className="page-intro"><div><h2>Payment and platform settings</h2><p>Manage deposit destinations, crypto networks, payment availability, KYC requirements and payment maintenance mode.</p></div><span className={methodSource==='postgres'?'source-good':'source-warn'}>{methodSource}</span></div>
           {methodSource!=='postgres' && <div className="error-box compact">PostgreSQL settings are unavailable. Editing is disabled to prevent unsaved or fallback configuration.</div>}
           {methods
-            ? <PaymentSettingsPanel methods={methods} source={methodSource} busy={busyAction==='payment-settings'} onSave={savePaymentSettings} />
+            ? <>
+                <GlobalPaymentCatalogPanel methods={methods} source={methodSource} busy={busyAction==='payment-settings'} onSave={savePaymentSettings} />
+                <PaymentSettingsPanel methods={methods} source={methodSource} busy={busyAction==='payment-settings'} onSave={savePaymentSettings} />
+              </>
             : <div className="empty-panel">Payment configuration is unavailable from the backend.</div>}
         </section>}
 

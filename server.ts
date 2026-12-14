@@ -1,4 +1,5 @@
 import { initOperationalPostgres, isOperationalPostgresReady, postgresOperationalRoutes } from './server/postgresOperational';
+import { PAYMENT_CATALOG, GLOBAL_FIRST_ORDER, type PaymentMethodCatalogEntry } from './src/data/paymentCatalog';
 import { buildSitemap, buildRobots } from './server/seoRoutes';
 import express from 'express';
 import path from 'path';
@@ -435,18 +436,106 @@ app.get('/api/payment-methods', async (_req, res) => {
     const names: Record<string,string> = { bankTransfer:'Bank Transfer',instantTransfer:'Instant Transfer',paypal:'PayPal',skrill:'Skrill',neteller:'Neteller',crypto:'Crypto' };
     const types: Record<string,string> = { bankTransfer:'bank',instantTransfer:'bank',paypal:'wallet',skrill:'wallet',neteller:'wallet',crypto:'crypto' };
     const icons: Record<string,string> = { bankTransfer:'bank',instantTransfer:'bank',paypal:'paypal',skrill:'skrill',neteller:'neteller',crypto:'crypto' };
-    const methods = rows.filter((row:any)=>row.method_type !== 'platformConfig').map((row:any)=>({
-      id:row.method_type === 'crypto' ? row.id : row.method_type,
-      name:names[row.method_type] || row.method_type,
-      type:types[row.method_type] || 'other',
-      active:Boolean(row.enabled),
-      details:row.details || {},
-      iconName:icons[row.method_type] || row.method_type,
-      ...(row.details && typeof row.details === 'object' ? row.details : {})
-    }));
-    if (process.env.STRIPE_SECRET_KEY && process.env.VITE_STRIPE_PUBLISHABLE_KEY) {
-      methods.unshift({id:'card',name:'Card',type:'card',active:true,details:{},iconName:'card'});
+    /*
+     * The customer list is the global catalogue joined with what the
+     * administrator has configured.
+     *
+     * The catalogue (src/data/paymentCatalog.ts) is the set of methods Axi
+     * publishes across its six regional "Deposits and Withdrawals" pages —
+     * names, currencies, limits, timing and brand marks all come from there.
+     * The administrator controls only what Axi cannot publish: whether the
+     * method is switched on, and the receiving details.
+     *
+     * A method is offered to a customer only when it is switched on AND has a
+     * usable destination. That rule is the whole point: an enabled tile with no
+     * account behind it would send someone to pay nobody.
+     */
+    const catalogRows = rows.filter((row:any) => row.method_type === 'paymentCatalog');
+    const catalogSaved: Record<string, any> = {};
+    for (const row of catalogRows) {
+      const d = row.details && typeof row.details === 'object' ? row.details : {};
+      for (const [id, value] of Object.entries(d)) {
+        if (id && value && typeof value === 'object') catalogSaved[id] = value;
+      }
     }
+    const legacy = (type: string) => rows.find((row:any) => row.method_type === type && row.id === type);
+    const hasDestination = (entry: PaymentMethodCatalogEntry, st: any): boolean => {
+      if (entry.category === 'card') return Boolean(process.env.STRIPE_SECRET_KEY && process.env.VITE_STRIPE_PUBLISHABLE_KEY);
+      if (entry.category === 'crypto') return Boolean(String(st.address || '').trim() && String(st.network || '').trim());
+      if (entry.category === 'wallet') return Boolean(String(st.account || '').trim());
+      // bank / local / cash all need a named receiving account
+      return Boolean(String(st.accountNumber || st.account || '').trim());
+    };
+
+    const methods: any[] = [];
+    for (const entry of PAYMENT_CATALOG) {
+      const savedState = catalogSaved[entry.id] || {};
+      // Fall back to the older top-level rows so a configuration saved before
+      // this catalogue existed keeps working without a migration.
+      let legacyState: any = {};
+      if (entry.id === 'bank-transfer') {
+        const b = legacy('bankTransfer');
+        if (b) legacyState = { enabled: Boolean(b.enabled), ...(b.details || {}) };
+      } else if (entry.category === 'crypto') {
+        const wallets = rows.filter((row:any) => row.method_type === 'crypto');
+        const match = wallets.find((row:any) => row.enabled) || wallets[0];
+        if (match) legacyState = { enabled: Boolean(match.enabled), ...(match.details || {}) };
+      } else {
+        const l = legacy(entry.id);
+        if (l) legacyState = { enabled: Boolean(l.enabled), ...(l.details || {}) };
+      }
+      const hasSaved = Object.keys(savedState).length > 0;
+      const st = { ...legacyState, ...savedState };
+      const enabled = hasSaved ? Boolean(savedState.enabled) : Boolean(legacyState.enabled);
+      if (!enabled || !hasDestination(entry, st)) continue;
+      methods.push({
+        id: entry.id,
+        name: entry.name,
+        type: entry.category === 'local' || entry.category === 'cash' ? 'bank' : entry.category,
+        category: entry.category,
+        active: true,
+        currencies: entry.currencies,
+        // A crypto row is one coin on one network; its trading currency is that
+        // asset, not the first string in the catalogue list (which was BTC).
+        currency: entry.category === 'crypto'
+          ? String(st.asset || String(st.label || '').replace(/\(.*\)/, '').trim() || entry.currencies[0] || 'USD').toUpperCase()
+          : entry.currencies[0] || 'USD',
+        minDeposit: entry.minDeposit,
+        maxDeposit: entry.maxDeposit,
+        timeToAccount: entry.timeToAccount,
+        fees: entry.fees,
+        icon: entry.icon,
+        iconName: entry.id,
+        regions: entry.regions,
+        details: st,
+        // flattened for the existing FundsView reader
+        ...st,
+      });
+    }
+
+    // Instant-transfer sub-accounts (Skrill / Neteller / PayPal) still expand
+    // into their own rows when an administrator has enabled that route.
+    const instant = legacy('instantTransfer');
+    if (instant && instant.enabled && Array.isArray((instant.details || {}).methods)) {
+      for (const sub of (instant.details as any).methods) {
+        if (!sub || sub.enabled === false || !String(sub.account || sub.email || '').trim()) continue;
+        const provider = String(sub.provider || '').trim().toLowerCase();
+        if (!['skrill','neteller','paypal'].includes(provider)) continue;
+        if (methods.some(m => m.id === provider)) continue;
+        const catalogEntry = PAYMENT_CATALOG.find(e => e.id === provider);
+        methods.push({
+          id: provider, name: catalogEntry?.name || provider, type: 'wallet', category: 'wallet',
+          active: true, details: sub, ...sub,
+          icon: catalogEntry?.icon, iconName: provider,
+          minDeposit: (instant.details as any).minDeposit, maxDeposit: (instant.details as any).maxDeposit,
+        });
+      }
+    }
+
+    // Sort: the global "works everywhere first" order so a customer anywhere
+    // sees their usable methods at the top.
+    methods.sort((a, b) => GLOBAL_FIRST_ORDER.indexOf(a.id) - GLOBAL_FIRST_ORDER.indexOf(b.id));
+
     return res.set('Cache-Control','no-store').json({success:true,source:'postgres',methods});
   } catch (error:any) {
     console.error('Customer payment-method read failed:',error?.message || error);
@@ -523,9 +612,18 @@ app.get('/api/admin/payment-methods', requireAdmin, async (_req, res) => {
       id:item.id,...(item.details || {}),enabled:Boolean(item.enabled),iconName:'crypto'
     }));
     const platform = details('platformConfig');
+    // Everything the global catalogue editor has saved, keyed by catalogue id.
+    const catalogSaved: Record<string, any> = {};
+    for (const item of persisted.filter((entry:any) => entry.method_type === 'paymentCatalog')) {
+      const d = item.details && typeof item.details === 'object' ? item.details : {};
+      for (const [id, value] of Object.entries(d)) {
+        if (id && value && typeof value === 'object') catalogSaved[id] = value;
+      }
+    }
     return res.set('Cache-Control','no-store').json({
       success:true,source:'postgres',
       methods:{
+        paymentCatalog: catalogSaved,
         bankTransfer:{...details('bankTransfer'),enabled:enabled('bankTransfer'),iconName:'bank'},
         instantTransfer:{...details('instantTransfer'),enabled:enabled('instantTransfer'),iconName:'bank'},
         paypal:{...details('paypal'),enabled:enabled('paypal'),iconName:'paypal'},
