@@ -240,16 +240,16 @@ describe('login + password recovery', () => {
   it('login form validates, toggles password visibility, surfaces auth errors', async () => {
     go('/login');
     render(<App />);
-    const email = screen.getByPlaceholderText('Email address *');
-    const password = screen.getByPlaceholderText('Password *');
+    const email = screen.getByLabelText('Email address');
+    const password = screen.getByLabelText('Password');
     fireEvent.change(email, { target: { value: 'trader@example.com' } });
     fireEvent.change(password, { target: { value: 'secret123' } });
 
     expect(password.getAttribute('type')).toBe('password');
     fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
-    expect(screen.getByPlaceholderText('Password *').getAttribute('type')).toBe('text');
+    expect(screen.getByLabelText('Password').getAttribute('type')).toBe('text');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Login' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log In' }));
     // Shown in the inline error banner AND the new toast stack.
     await waitFor(() => {
       expect(screen.getAllByText('Invalid email or password.').length).toBeGreaterThan(0);
@@ -260,9 +260,9 @@ describe('login + password recovery', () => {
   it('login blocks short passwords before any request', () => {
     go('/login');
     render(<App />);
-    fireEvent.change(screen.getByPlaceholderText('Email address *'), { target: { value: 'a@b.com' } });
-    fireEvent.change(screen.getByPlaceholderText('Password *'), { target: { value: '123' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Login' }));
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'a@b.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: '123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Log In' }));
     expect(screen.getByText('Password must be at least 8 characters.')).toBeTruthy();
   });
 

@@ -88,7 +88,7 @@ export default function ForgotPasswordModal({ isOpen, onClose, showToast }: Prop
               </div>
             ) : !sent ? (
               <form onSubmit={requestCode} className="space-y-5">
-                <div><h3 className="text-lg font-bold">Forgot your password?</h3><p className="mt-1 text-sm text-slate-500">Enter your registered email. If an account exists, a one-time six-digit code will be sent to it.</p></div>
+                <div><h3 id="forgot-password-title" className="text-lg font-bold">Forgot your password?</h3><p className="mt-1 text-sm text-slate-500">Enter your registered email. If an account exists, a one-time six-digit code will be sent to it.</p></div>
                 {error && <div className="bg-red-50 text-red-700 p-3 rounded-xl text-xs flex gap-2"><AlertTriangle className="w-4 h-4" />{error}</div>}
                 <div className="relative"><Mail className="absolute left-3 top-3 w-4 h-4 text-slate-400" /><input value={email} onChange={event => setEmail(event.target.value)} type="email" autoComplete="email" className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-10 p-3" placeholder="you@example.com" required /></div>
                 <button disabled={busy} className="w-full rounded-xl bg-[#E3000F] text-white py-3 font-bold flex items-center justify-center gap-2 disabled:opacity-60">{busy ? <RefreshCw className="w-4 h-4 animate-spin" /> : <><ShieldCheck className="w-4 h-4" />Send reset code<ArrowRight className="w-4 h-4" /></>}</button>

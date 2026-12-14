@@ -22,9 +22,9 @@ describe('Toast notifications', () => {
     render(<App />);
     // A failed login routes through App-level showToast (previously a no-op
     // console.log) — it renders in the toast stack AND the inline banner.
-    fireEvent.change(await screen.findByPlaceholderText('Email address *'), { target: { value: 'trader@example.com' } });
-    fireEvent.change(screen.getByPlaceholderText('Password *'), { target: { value: 'secret123' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Login' }));
+    fireEvent.change(await screen.findByLabelText('Email address'), { target: { value: 'trader@example.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Log In' }));
 
     await waitFor(() => {
       expect(screen.getAllByText('Invalid email or password.').length).toBeGreaterThan(1);
@@ -122,7 +122,7 @@ describe('Social sign-in', () => {
   it('starts the server-side Google OAuth redirect without Firebase popups', async () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Log In with Google' }));
     expect(open).toHaveBeenCalledWith('/api/auth/google/start', '_self');
     expect(screen.queryByText(/temporarily unavailable/)).toBeNull();
     open.mockRestore();

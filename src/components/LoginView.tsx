@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, AlertCircle, ArrowRight, Check } from 'lucide-react';
 import AxiLogo from './AxiLogo';
+import campaignGroup from '../assets/axi-official/campaign-copy.jpg';
 
 interface LoginViewProps {
   setView: (view: string) => void;
@@ -99,42 +100,58 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
   };
 
   return (
-    <div className="min-h-screen bg-white flex">
-      {/* Left marketing panel — desktop split, per the design sheet */}
-      <aside className="hidden lg:flex lg:w-[46%] flex-col justify-between bg-[#0B0D14] text-white p-10 xl:p-14 relative overflow-hidden">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-[#E3000F]/25 blur-3xl" />
-        <div aria-hidden="true" className="pointer-events-none absolute -left-24 bottom-10 h-72 w-72 rounded-full bg-[#E3000F]/10 blur-3xl" />
-        <button onClick={() => setView('home')} className="relative inline-flex self-start" aria-label="Axi home">
-          <span className="inline-flex items-center bg-[#0C0C0D] rounded-xl px-4 py-3"><AxiLogo variant="white" size="lg" /></span>
-        </button>
-        <div className="relative">
-          <span className="text-[11px] font-black uppercase tracking-[0.2em] text-[#E3000F]">Client login</span>
-          <h2 className="mt-4 text-4xl xl:text-5xl font-medium tracking-tight leading-[1.08]">Trade Smarter.<br />Grow Faster.</h2>
-          <ul className="mt-8 space-y-4 max-w-md">
-            {[
-              'Trade forex, indices, commodities, shares and crypto from one account',
-              'Fund with cards, bank wire, e-wallets or crypto — 0% broker fees',
-              'Track balances, positions and funding history in one dashboard',
-            ].map(point => (
-              <li key={point} className="flex items-start gap-3 text-sm text-white/75 leading-6">
-                <span className="mt-0.5 inline-grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#E3000F]/20 text-[#E3000F]"><Check className="h-3.5 w-3.5" aria-hidden="true" /></span>
-                {point}
-              </li>
-            ))}
-          </ul>
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F5F2EC]">
+      {/*
+        Left panel: matches the Axi auth reference — cream ground, the red
+        diagonal wedge anchored off the top-right corner, and the campaign
+        portrait sitting in the photo channel at the bottom. Decorative only,
+        so it is absent below lg where the form takes the full width.
+      */}
+      <aside className="relative hidden lg:block lg:w-[46%] shrink-0 overflow-hidden bg-[#F5F2EC]">
+        {/*
+          Layering copied from the reference: the portrait fills the lower part
+          of the panel, and the red wedge is drawn OVER its top edge so the
+          photo appears to tuck underneath the diagonal. A cream ground shows in
+          the gap above the wedge, exactly as on the reference.
+        */}
+        {/*
+          The wedge is the LEFT triangle: its hypotenuse runs from the top edge
+          down to the bottom-left corner, leaving cream visible above the photo
+          on the right — the composition the reference uses.
+        */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{ background: '#D51F38', clipPath: 'polygon(0 0, 58% 0, 0 100%)' }}
+        />
+        {/* The photo sits OVER the wedge, as on the reference, with a clean
+            horizontal top edge — no fade, which read as a grey haze. */}
+        <img
+          src={campaignGroup}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-[52%] w-full object-cover object-[50%_28%]"
+        />
+        <div className="relative z-10 p-10 xl:p-14">
+          <button onClick={() => setView('home')} className="inline-flex" aria-label="Axi home">
+            <AxiLogo variant="white" size="xl" />
+          </button>
         </div>
-        <p className="relative text-xs text-white/45 leading-6">Demo and live accounts are available. Live trading and withdrawals require a verified, funded account.</p>
       </aside>
 
       {/* Right: form column — the login contract itself is unchanged */}
-      <main className="flex-1 flex items-center justify-center py-10 px-4">
-      <div className="w-full max-w-[27rem]">
-        <div className="text-center mb-7">
-          <button onClick={() => setView('home')} className="inline-block lg:hidden" aria-label="Axi home">
-            <span className="inline-flex items-center bg-[#0C0C0D] rounded-xl px-4 py-3"><AxiLogo variant="white" size="lg" /></span>
-          </button>
-          <h1 className="mt-6 text-[1.75rem] font-medium text-[#16161A] tracking-tight">Log in</h1>
-        </div>
+      <main className="flex-1 flex items-start lg:items-center justify-center px-4 py-8 sm:py-12">
+        <div className="w-full max-w-[25.5rem] bg-white rounded-[1.25rem] shadow-[0_18px_50px_-24px_rgba(20,20,25,0.28)] px-6 sm:px-10 py-9 sm:py-12">
+
+          <div className="text-center">
+            <button onClick={() => setView('home')} className="inline-flex" aria-label="Axi home">
+              <AxiLogo variant="red" size="xl" />
+            </button>
+            <h1 className="mt-5 text-[1.5rem] font-normal text-[#16161A] tracking-tight">Welcome</h1>
+            <p className="mt-2 text-[0.95rem] leading-[1.5] text-[#3D3D42]">
+              Log in or create your new account by switching to &lsquo;Sign up&rsquo; below.
+            </p>
+          </div>
 
         {error && (
           <div className="mb-4 flex gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
@@ -143,40 +160,55 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
           </div>
         )}
 
-        <form onSubmit={handleLogin} className="space-y-3.5">
-          <input
-            type="email"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            placeholder="Email address *"
-            required
-            aria-label="Email address"
-            className="w-full h-[3.25rem] px-4 text-[1rem] text-[#16161A] placeholder:text-[#8A8A8E] bg-white border border-[#E2E2E2] rounded-lg outline-none focus:border-[#16161A] transition-colors"
-          />
-          <div className="relative">
+        <form onSubmit={handleLogin} className="mt-8 space-y-4">
+          {/*
+            The reference uses a Material-style fieldset: the label sits ON the
+            top border in violet, and the border itself turns violet on focus.
+            Reproduced with fieldset/legend rather than faking it with padding,
+            so the notch stays correct at every font size.
+          */}
+          <fieldset className="axi-field">
+            <legend className="axi-legend">Email address <span aria-hidden="true">*</span></legend>
             <input
-              type={showPassword ? 'text' : 'password'}
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder="Password *"
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder=" "
               required
-              aria-label="Password"
-              className="w-full h-[3.25rem] pl-4 pr-12 text-[1rem] text-[#16161A] placeholder:text-[#8A8A8E] bg-white border border-[#E2E2E2] rounded-lg outline-none focus:border-[#16161A] transition-colors"
+              autoComplete="email"
+              aria-label="Email address"
+              className="axi-field-input"
             />
-            <button
-              type="button"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-[#8A8A8E] hover:text-[#16161A]"
-            >
-              {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-            </button>
-          </div>
+          </fieldset>
+
+          <fieldset className="axi-field">
+            <legend className="axi-legend">Password <span aria-hidden="true">*</span></legend>
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                placeholder=" "
+                required
+                autoComplete="current-password"
+                aria-label="Password"
+                className="axi-field-input pr-12"
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#8A8A8E] hover:text-[#16161A]"
+              >
+                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              </button>
+            </div>
+          </fieldset>
 
           <button
             type="button"
             onClick={openForgotPassword}
-            className="text-[0.95rem] font-bold text-[#5C5FEE] hover:underline"
+            className="block text-[0.95rem] font-medium text-[#635DFF] hover:underline underline-offset-4"
           >
             Forgot password?
           </button>
@@ -184,58 +216,57 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
           <button
             type="submit"
             disabled={busy}
-            className="w-full h-[3.4rem] rounded-lg text-[1.05rem] font-semibold text-[#16161A] bg-[#FDD758] hover:bg-[#F5CB3B] transition-colors disabled:opacity-60"
+            className="w-full h-[3.25rem] rounded-md text-[1rem] font-medium text-[#16161A] bg-[#FCD758] hover:bg-[#F6CB3C] transition-colors disabled:opacity-60"
           >
-            {busy ? 'Logging in…' : 'Login'}
+            {busy ? 'Logging in…' : 'Log In'}
           </button>
         </form>
 
-        <p className="text-center text-[1rem] text-[#16161A] mt-6">
+        <p className="text-center text-[0.95rem] text-[#16161A] mt-5">
           No Axi account yet?{' '}
-          <button onClick={openSignUp} className="font-bold text-[#5C5FEE] hover:underline">
+          <button onClick={openSignUp} className="font-semibold text-[#635DFF] hover:underline underline-offset-4">
             Sign up
           </button>
         </p>
 
-        <p className="text-center mt-6">
+        <p className="text-center mt-5">
           <button
-            onClick={() => showToast('The old client portal is no longer available — use Log in above.', 'info')}
-            className="text-[0.95rem] text-[#16161A] underline underline-offset-4 hover:text-[#5C5FEE]"
+            onClick={() => showToast('The old client portal is no longer available — use Log In above.', 'info')}
+            className="text-[0.9rem] text-[#16161A] underline underline-offset-4 hover:text-[#635DFF]"
           >
             Looking for the old Client Portal?
           </button>
         </p>
 
         <div className="flex items-center gap-4 my-6">
-          <div className="flex-1 border-t border-[#E2E2E2]" />
-          <span className="text-xs font-semibold text-[#8A8A8E] tracking-wider">OR</span>
-          <div className="flex-1 border-t border-[#E2E2E2]" />
+          <div className="flex-1 border-t border-[#DCDCE0]" />
+          <span className="text-[0.7rem] font-medium text-[#8A8A8E] tracking-[0.14em]">OR</span>
+          <div className="flex-1 border-t border-[#DCDCE0]" />
         </div>
 
         <div className="space-y-3">
           <button
             onClick={() => handleSocialLogin('google')}
-            className="relative w-full h-[3.25rem] rounded-lg border border-[#E2E2E2] bg-white text-[1rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"
+            className="relative w-full h-[3.25rem] rounded-md border border-[#DCDCE0] bg-white text-[0.95rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"
           >
             <span className="absolute left-4 top-1/2 -translate-y-1/2"><GoogleGlyph /></span>
-            Continue with Google
+            Log In with Google
           </button>
           <button
             onClick={() => showToast('Apple sign-in is not available yet.', 'info')}
-            className="relative w-full h-[3.25rem] rounded-lg border border-[#E2E2E2] bg-white text-[1rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"
+            className="relative w-full h-[3.25rem] rounded-md border border-[#DCDCE0] bg-white text-[0.95rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"
           >
             <span className="absolute left-4 top-1/2 -translate-y-1/2"><AppleGlyph /></span>
             Log In with Apple
           </button>
-          
         </div>
 
-        <p className="text-center mt-8 text-sm text-slate-500">
-          <button onClick={() => setView('home')} className="inline-flex items-center gap-1 hover:text-slate-700">
+        <p className="text-center mt-8 text-sm text-[#8A8A8E]">
+          <button onClick={() => setView('home')} className="inline-flex items-center gap-1 hover:text-[#16161A]">
             Back to home <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </p>
-      </div>
+        </div>
       </main>
     </div>
   );

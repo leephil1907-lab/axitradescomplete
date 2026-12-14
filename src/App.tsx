@@ -256,6 +256,67 @@ function App() {
 
   if (emailAction) return <EmailActionPage />;
 
+  /**
+   * The login page is a standalone surface, matching Axi's own auth pages: no
+   * site header, no footer callout, no floating support bubble. Keeping the
+   * global chrome off it also stops the support bubble from sitting on top of
+   * the Google button, which is a sign-in path customers need to reach.
+   */
+  if (activeTab === 'login') {
+    return (
+      <>
+        <LoginView
+          setView={setView}
+          showToast={showToast}
+          openSignUp={openSignUp}
+          openForgotPassword={() => setForgotOpen(true)}
+          loginWithEmail={loginWithEmail}
+          loginWithSocial={loginWithSocial}
+        />
+        {/* These dialogs belong to the login surface, not to the site chrome.
+            They must be mounted here too, or "Sign up" and "Forgot password?"
+            would become dead buttons on the standalone page. */}
+        {signupOpen && (
+          <OpenAccountDialog
+            onClose={() => setSignupOpen(false)}
+            onContinue={country => {
+              setSignupCountry(country);
+              setSignUpStep(1);
+              setSignupOpen(false);
+              setView('accounts');
+            }}
+            onLogin={() => { setSignupOpen(false); setView('login'); }}
+          />
+        )}
+        <ForgotPasswordModal
+          isOpen={forgotOpen}
+          onClose={() => setForgotOpen(false)}
+          showToast={showToast}
+          onSuccessLogin={() => { setForgotOpen(false); setView('dashboard'); }}
+        />
+        <div className="axi-toasts" role="status" aria-live="polite">
+          <AnimatePresence>
+            {toasts.map(toast => (
+              <motion.div
+                key={toast.id}
+                layout
+                initial={{ opacity: 0, y: -14, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.97 }}
+                transition={{ duration: 0.2 }}
+                className={`axi-toast axi-toast-${toast.type}`}
+              >
+                <span className="axi-toast-dot" aria-hidden="true" />
+                <span className="axi-toast-message">{toast.msg}</span>
+                <button type="button" aria-label="Dismiss notification" onClick={() => setToasts(prev => prev.filter(item => item.id !== toast.id))}>×</button>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-white flex flex-col">
       <div className="site-risk-strip" role="note">

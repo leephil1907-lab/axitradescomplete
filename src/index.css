@@ -1080,17 +1080,20 @@ dialog.reference-signup::backdrop { background: rgba(8, 8, 9, 0.72); backdrop-fi
 .reference-signup-submit {
   width: 100%;
   font: inherit;
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: #fff;
-  background: var(--color-axi-red);
+  font-size: 1rem;
+  font-weight: 500;
+  color: #16161A;
+  /* Yellow, matching the reference's primary auth action. Red stays reserved
+     for brand marks and the header's Open Account button. */
+  background: #FCD758;
   border: 0;
-  border-radius: 999px;
+  border-radius: 0.25rem;
   padding: 1rem;
   cursor: pointer;
   transition: background-color 0.2s ease;
 }
-.reference-signup-submit:hover { background: var(--color-axi-red-hover); }
+.reference-signup-submit:hover:not(:disabled) { background: #F6CB3C; }
+.reference-signup-submit:disabled { opacity: 0.55; cursor: not-allowed; }
 .reference-signup-risk {
   text-align: center;
   font-size: 0.74rem;
@@ -1975,4 +1978,53 @@ pre,
   text-overflow: ellipsis;
   white-space: nowrap;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+/* ------------------------------------------------------------------ *
+ * Axi auth fields (login / signup)
+ * The reference login uses a Material-style notched outline: the label
+ * rides ON the top border and both label and border turn violet while
+ * the field is focused. Built with fieldset/legend so the notch is real
+ * rather than simulated with padding hacks.
+ * ------------------------------------------------------------------ */
+.axi-field {
+  position: relative;
+  border: 1px solid #DCDCE0;
+  border-radius: 0.25rem;
+  padding: 0;
+  margin: 0;
+  background: #fff;
+  min-width: 0;
+  transition: border-color 140ms ease;
+}
+.axi-field:focus-within { border-color: #635DFF; }
+
+.axi-legend {
+  margin-left: 0.75rem;
+  padding: 0 0.35rem;
+  font-size: 0.8rem;
+  line-height: 1;
+  color: #6C6C72;
+  transition: color 140ms ease;
+}
+.axi-field:focus-within .axi-legend { color: #635DFF; }
+
+.axi-field-input {
+  width: 100%;
+  height: 3.25rem;
+  border: 0;
+  outline: none;
+  background: transparent;
+  padding: 0 0.9rem;
+  font-size: 1rem;
+  color: #16161A;
+  border-radius: 0.25rem;
+}
+.axi-field-input::placeholder { color: transparent; }
+/* Keep the browser's autofill from painting a yellow slab over the field. */
+.axi-field-input:-webkit-autofill,
+.axi-field-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #16161A;
+  -webkit-box-shadow: 0 0 0 1000px #fff inset;
+  transition: background-color 9999s ease-out 0s;
 }
