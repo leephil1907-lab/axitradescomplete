@@ -531,56 +531,71 @@ export default function FundsView({
   };
 
   // Real-world Transfer Confirmation Handler with Mandatory Validation
-  const handleTransferCompletionSubmit = (e: React.FormEvent) => {
+  const handleTransferCompletionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
       showToast('Your secure account session has expired. Sign in again to continue.', 'error');
       return;
     }
-    const amountNum = parseFloat(depositAmount);
-    if (!amountNum || amountNum <= 0) {
-      showToast('Please specify a valid deposit amount', 'error');
+    const amountNum = Number(depositAmount);
+    if (!Number.isFinite(amountNum) || amountNum < 1) {
+      showToast('Please specify a valid deposit amount.', 'error');
       return;
     }
-
-    // Strict validation: Require actual reference, hash or sender name
     if (!txHashOrRef.trim() && !senderAccountName.trim() && !proofFile) {
-      showToast('Please provide your Transaction ID / Hash, Sender Account Name, or upload a payment receipt to confirm payment.', 'error');
+      showToast('Provide a payment reference, sender name, or receipt filename for administrator review.', 'error');
       return;
     }
 
-    const txId = `DEP-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newTx = {
-      id: txId,
+    setIsProcessingDeposit(true);
+    const methodName = activeMethod?.name || selectedMethodId;
+    const newTx: any = {
       type: 'Deposit',
       amount: amountNum,
-      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-      status: 'Pending Verification',
-      method: activeMethod?.name || selectedMethodId,
+      date: new Date().toISOString(),
+      status: 'Awaiting Admin Verification',
+      method: methodName,
       network: activeCryptoWallet?.network || activeMethod?.name || selectedMethodId,
       recipient: activeCryptoWallet?.address || bankSettings.accountNumber,
-      txHash: txHashOrRef.trim() || 'Provided via receipt',
-      senderName: senderAccountName.trim() || 'Authorized Client Account',
+      txHash: txHashOrRef.trim(),
+      senderName: senderAccountName.trim(),
       notes: proofNotes.trim() || undefined
     };
-
-    addTransaction(newTx);
-    authenticatedFetch('/api/transactions/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newTx)
-    }).catch(e => console.info('Transaction sync:', e));
-
-    showToast(`Payment reference ${txId} submitted. Under review by Axi Compliance.`, 'success');
-    
-    // Reset confirmation inputs
-    setTxHashOrRef('');
-    setSenderAccountName('');
-    setProofFile(null);
-    setProofFileName('');
-    setProofNotes('');
-
-    setActiveTab('history');
+    try {
+      const response = await authenticatedFetch('/api/funding/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: amountNum,
+          currency: 'USD',
+          method: methodName,
+          externalReference: txHashOrRef.trim(),
+          proofDetails: {
+            transactionReference: txHashOrRef.trim(),
+            senderName: senderAccountName.trim(),
+            notes: proofNotes.trim(),
+            receiptFileName: proofFileName,
+            network: activeCryptoWallet?.network || '',
+            recipient: activeCryptoWallet?.address || bankSettings.accountNumber || ''
+          }
+        })
+      });
+      const data = await readApiJson(response);
+      if (!response.ok || !data.success || !data.funding?.id) throw new Error(data.error || 'Deposit request could not be submitted.');
+      newTx.id = data.funding.id;
+      addTransaction(newTx);
+      showToast('Deposit declaration submitted for manual administrator verification. Your balance has not changed.', 'success');
+      setTxHashOrRef('');
+      setSenderAccountName('');
+      setProofFile(null);
+      setProofFileName('');
+      setProofNotes('');
+      setActiveTab('history');
+    } catch (error: any) {
+      showToast(error.message || 'Deposit request could not be saved. Your balance has not changed.', 'error');
+    } finally {
+      setIsProcessingDeposit(false);
+    }
   };
 
   // Real-world Stripe Deposit Submission
