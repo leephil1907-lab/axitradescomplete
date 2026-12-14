@@ -347,7 +347,7 @@ export default function DashboardView({
             <div className="bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0">
               <div className="text-[10px] uppercase font-bold text-slate-500">Floating P/L</div>
               <div className={`font-mono font-black text-sm flex items-center gap-1 ${
-                currentFloatingProfit >= 0 ? 'text-emerald-400' : 'text-[#E3000F]'
+                currentFloatingProfit >= 0 ? 'text-emerald-400' : 'text-[#E4002E]'
               }`}>
                 {currentFloatingProfit >= 0 ? '+' : ''}${currentFloatingProfit.toFixed(2)}
               </div>
@@ -372,7 +372,7 @@ export default function DashboardView({
               <button
                 type="button"
                 onClick={() => setView('funds')}
-                className="bg-[#E3000F] hover:bg-red-700 active:bg-red-800 text-white font-black text-xs uppercase tracking-wider px-3.5 py-2 rounded-lg flex items-center gap-1.5 shadow-md cursor-pointer transition"
+                className="bg-[#E4002E] hover:bg-red-700 active:bg-red-800 text-white font-black text-xs uppercase tracking-wider px-3.5 py-2 rounded-lg flex items-center gap-1.5 shadow-md cursor-pointer transition"
               >
                 <ArrowDownRight className="w-3.5 h-3.5" />
                 <span>Deposit</span>
@@ -423,13 +423,13 @@ export default function DashboardView({
       <div className="flex-1 max-w-[1920px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
         
         {/* ================= COLUMN 1: MARKET WATCH (3 Cols) ================= */}
-        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[520px] lg:h-[580px] overflow-hidden shadow-lg">
+        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[520px] lg:h-[580px] overflow-hidden shadow-sm">
           
           {/* Search & Header */}
           <div className="p-3 border-b border-slate-200 space-y-2 shrink-0">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Compass className="w-4 h-4 text-[#E3000F]" />
+                <Compass className="w-4 h-4 text-[#E4002E]" />
                 <span className="text-xs font-black uppercase tracking-wider text-slate-700">Market Watch</span>
               </div>
               <span className="text-[10px] font-mono text-slate-500">{filteredInstruments.length} Pairs</span>
@@ -443,7 +443,7 @@ export default function DashboardView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search symbol (e.g. EUR, BTC, Gold)..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder-slate-500 outline-none focus:border-[#E3000F]"
+                className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder-slate-500 outline-none focus:border-[#E4002E]"
               />
               {searchQuery && (
                 <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700">
@@ -460,7 +460,7 @@ export default function DashboardView({
                   onClick={() => setCategoryFilter(cat)}
                   className={`px-2.5 py-1 rounded-md font-bold uppercase tracking-wider shrink-0 transition cursor-pointer ${
                     categoryFilter === cat
-                      ? 'bg-[#E3000F] text-white'
+                      ? 'bg-[#E4002E] text-white'
                       : 'bg-slate-50 text-slate-500 hover:text-slate-700 border border-slate-200'
                   }`}
                 >
@@ -495,7 +495,7 @@ export default function DashboardView({
                   onClick={() => setSelectedSymbol(inst.symbol)}
                   className={`grid grid-cols-12 px-3 py-2.5 items-center text-xs transition cursor-pointer select-none ${
                     isSelected
-                      ? 'bg-[#E3000F]/10 border-l-2 border-[#E3000F]'
+                      ? 'bg-[#E4002E]/10 border-l-2 border-[#E4002E]'
                       : 'hover:bg-slate-100'
                   }`}
                 >
@@ -528,7 +528,7 @@ export default function DashboardView({
         </div>
 
         {/* ================= COLUMN 2: CHARTING STATION (6 Cols) ================= */}
-        <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 flex flex-col h-[520px] lg:h-[580px] overflow-hidden shadow-lg">
+        <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 flex flex-col h-[520px] lg:h-[580px] overflow-hidden shadow-sm">
           
           {/* Chart Top Header Toolbar */}
           <div className="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-slate-50">
@@ -543,7 +543,7 @@ export default function DashboardView({
                     {activeInstrument.cat}
                   </span>
                   <span className={`text-xs font-mono font-black ${
-                    activeQuote.change >= 0 ? 'text-emerald-400' : 'text-[#E3000F]'
+                    activeQuote.change >= 0 ? 'text-emerald-400' : 'text-[#E4002E]'
                   }`}>
                     {activeQuote.change >= 0 ? '+' : ''}{activeQuote.change.toFixed(2)}%
                   </span>
@@ -563,7 +563,7 @@ export default function DashboardView({
                     onClick={() => setTimeframe(tf)}
                     className={`px-2 py-1 rounded transition cursor-pointer ${
                       timeframe === tf
-                        ? 'bg-[#E3000F] text-white font-black'
+                        ? 'bg-[#E4002E] text-white font-black'
                         : 'text-slate-500 hover:text-slate-700'
                     }`}
                   >
@@ -616,7 +616,7 @@ export default function DashboardView({
 
             {/* Active Floating Position Pill on Chart */}
             {openPositions.filter(p => p.symbol === selectedSymbol).length > 0 && (
-              <div className="absolute top-3 left-3 bg-[#141B26]/90 border border-slate-700 rounded-lg px-3 py-1.5 backdrop-blur-md text-[11px] shadow-lg flex items-center gap-2">
+              <div className="absolute top-3 left-3 bg-[#141B26]/90 border border-slate-700 rounded-lg px-3 py-1.5 backdrop-blur-md text-[11px] shadow-sm flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                 <span className="font-bold text-slate-200">Active Trade Open:</span>
                 <span className="font-mono text-emerald-400 font-black">
@@ -629,14 +629,14 @@ export default function DashboardView({
         </div>
 
         {/* ================= COLUMN 3: ORDER EXECUTION TICKET (3 Cols) ================= */}
-        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[520px] lg:h-[580px] overflow-hidden shadow-lg p-3.5 justify-between">
+        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[520px] lg:h-[580px] overflow-hidden shadow-sm p-3.5 justify-between">
           
           <div className="space-y-3">
             
             {/* Header with 1-Click Toggle */}
             <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
               <div className="flex items-center gap-2">
-                <Terminal className="w-4 h-4 text-[#E3000F]" />
+                <Terminal className="w-4 h-4 text-[#E4002E]" />
                 <span className="text-xs font-black uppercase tracking-wider text-slate-700">Order Ticket</span>
               </div>
 
@@ -688,13 +688,13 @@ export default function DashboardView({
                     type="button"
                     disabled={isExecutingTrade}
                     onClick={() => handleExecuteMarketOrder('SELL')}
-                    className="bg-[#E3000F]/15 hover:bg-[#E3000F]/25 border-2 border-[#E3000F] active:scale-98 rounded-xl p-3 text-left transition cursor-pointer group"
+                    className="bg-[#E4002E]/15 hover:bg-[#E4002E]/25 border-2 border-[#E4002E] active:scale-98 rounded-xl p-3 text-left transition cursor-pointer group"
                   >
-                    <div className="flex items-center justify-between text-[10px] font-black uppercase text-[#E3000F]">
+                    <div className="flex items-center justify-between text-[10px] font-black uppercase text-[#E4002E]">
                       <span>SELL</span>
                       <TrendingDown className="w-3.5 h-3.5" />
                     </div>
-                    <div className="font-mono font-black text-lg text-slate-900 mt-1 group-hover:text-[#E3000F] transition">
+                    <div className="font-mono font-black text-lg text-slate-900 mt-1 group-hover:text-[#E4002E] transition">
                       {activeQuote.bid.toFixed(activeInstrument.digits)}
                     </div>
                     <div className="text-[9px] text-slate-500 font-medium">Bid Execution</div>
@@ -736,7 +736,7 @@ export default function DashboardView({
                       type="button"
                       onClick={() => setPendingType(t)}
                       className={`py-1 rounded font-bold uppercase transition cursor-pointer ${
-                        pendingType === t ? 'bg-[#E3000F] text-white' : 'bg-slate-100 text-slate-500 hover:text-slate-700'
+                        pendingType === t ? 'bg-[#E4002E] text-white' : 'bg-slate-100 text-slate-500 hover:text-slate-700'
                       }`}
                     >
                       {t.replace('_', ' ')}
@@ -752,7 +752,7 @@ export default function DashboardView({
                     value={pendingPrice}
                     onChange={(e) => setPendingPrice(e.target.value)}
                     placeholder={`Current: ${activeQuote.price}`}
-                    className="w-full bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-mono outline-none focus:border-[#E3000F]"
+                    className="w-full bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-mono outline-none focus:border-[#E4002E]"
                   />
                 </div>
               </div>
@@ -780,7 +780,7 @@ export default function DashboardView({
                   max="50"
                   value={tradeVolume}
                   onChange={(e) => setTradeVolume(Math.max(0.01, parseFloat(e.target.value) || 0.01))}
-                  className="flex-1 bg-slate-50 border border-slate-200 rounded-lg py-1.5 text-center font-mono font-black text-sm text-slate-900 outline-none focus:border-[#E3000F]"
+                  className="flex-1 bg-slate-50 border border-slate-200 rounded-lg py-1.5 text-center font-mono font-black text-sm text-slate-900 outline-none focus:border-[#E4002E]"
                 />
                 <button
                   type="button"
@@ -799,7 +799,7 @@ export default function DashboardView({
                     type="button"
                     onClick={() => setTradeVolume(v)}
                     className={`flex-1 py-1 rounded bg-slate-50 hover:bg-slate-100 border transition cursor-pointer ${
-                      tradeVolume === v ? 'border-[#E3000F] text-[#E3000F] font-black' : 'border-slate-200 text-slate-500'
+                      tradeVolume === v ? 'border-[#E4002E] text-[#E4002E] font-black' : 'border-slate-200 text-slate-500'
                     }`}
                   >
                     {v.toFixed(2)}
@@ -818,7 +818,7 @@ export default function DashboardView({
                     type="checkbox"
                     checked={enableStopLoss}
                     onChange={(e) => setEnableStopLoss(e.target.checked)}
-                    className="accent-[#E3000F]"
+                    className="accent-[#E4002E]"
                   />
                   <span>Stop Loss (SL)</span>
                 </label>
@@ -878,7 +878,7 @@ export default function DashboardView({
               <button
                 type="button"
                 onClick={handlePlacePendingOrder}
-                className="w-full bg-[#E3000F] hover:bg-red-700 active:bg-red-800 text-white font-black py-2.5 rounded-lg text-xs uppercase tracking-wider transition cursor-pointer shadow-md"
+                className="w-full bg-[#E4002E] hover:bg-red-700 active:bg-red-800 text-white font-black py-2.5 rounded-lg text-xs uppercase tracking-wider transition cursor-pointer shadow-md"
               >
                 Place Pending Order
               </button>
@@ -891,7 +891,7 @@ export default function DashboardView({
 
       {/* 3. BOTTOM FULL-WIDTH TERMINAL WORKSPACE (LEDGER & ANALYTICS) */}
       <div className="max-w-[1920px] w-full mx-auto p-2 sm:p-3 flex-1 flex flex-col">
-        <div className="bg-white rounded-xl border border-slate-200 flex-1 flex flex-col overflow-hidden shadow-lg min-h-[340px]">
+        <div className="bg-white rounded-xl border border-slate-200 flex-1 flex flex-col overflow-hidden shadow-sm min-h-[340px]">
           
           {/* Terminal Tabs Bar */}
           <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 pt-2 overflow-x-auto gap-2">
@@ -902,7 +902,7 @@ export default function DashboardView({
                 onClick={() => setActiveTab('positions')}
                 className={`pb-2.5 px-3 text-xs font-black uppercase tracking-wider border-b-2 transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
                   activeTab === 'positions'
-                    ? 'border-[#E3000F] text-[#E3000F]'
+                    ? 'border-[#E4002E] text-[#E4002E]'
                     : 'border-transparent text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -915,7 +915,7 @@ export default function DashboardView({
                 onClick={() => setActiveTab('pending')}
                 className={`pb-2.5 px-3 text-xs font-black uppercase tracking-wider border-b-2 transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
                   activeTab === 'pending'
-                    ? 'border-[#E3000F] text-[#E3000F]'
+                    ? 'border-[#E4002E] text-[#E4002E]'
                     : 'border-transparent text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -928,7 +928,7 @@ export default function DashboardView({
                 onClick={() => setActiveTab('history')}
                 className={`pb-2.5 px-3 text-xs font-black uppercase tracking-wider border-b-2 transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
                   activeTab === 'history'
-                    ? 'border-[#E3000F] text-[#E3000F]'
+                    ? 'border-[#E4002E] text-[#E4002E]'
                     : 'border-transparent text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -941,7 +941,7 @@ export default function DashboardView({
                 onClick={() => setActiveTab('alerts')}
                 className={`pb-2.5 px-3 text-xs font-black uppercase tracking-wider border-b-2 transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
                   activeTab === 'alerts'
-                    ? 'border-[#E3000F] text-[#E3000F]'
+                    ? 'border-[#E4002E] text-[#E4002E]'
                     : 'border-transparent text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -954,7 +954,7 @@ export default function DashboardView({
                 onClick={() => setActiveTab('copy_trade')}
                 className={`pb-2.5 px-3 text-xs font-black uppercase tracking-wider border-b-2 transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
                   activeTab === 'copy_trade'
-                    ? 'border-[#E3000F] text-[#E3000F]'
+                    ? 'border-[#E4002E] text-[#E4002E]'
                     : 'border-transparent text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -967,7 +967,7 @@ export default function DashboardView({
                 onClick={() => setActiveTab('equity_chart')}
                 className={`pb-2.5 px-3 text-xs font-black uppercase tracking-wider border-b-2 transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
                   activeTab === 'equity_chart'
-                    ? 'border-[#E3000F] text-[#E3000F]'
+                    ? 'border-[#E4002E] text-[#E4002E]'
                     : 'border-transparent text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -982,7 +982,7 @@ export default function DashboardView({
               <button
                 type="button"
                 onClick={handleCloseAllPositions}
-                className="mb-2 bg-[#E3000F]/20 hover:bg-[#E3000F]/30 text-[#E3000F] border border-[#E3000F]/40 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-lg transition cursor-pointer"
+                className="mb-2 bg-[#E4002E]/20 hover:bg-[#E4002E]/30 text-[#E4002E] border border-[#E4002E]/40 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-lg transition cursor-pointer"
               >
                 Close All ({openPositions.length})
               </button>
@@ -1034,7 +1034,7 @@ export default function DashboardView({
                           </td>
                           <td className="py-2.5 px-3">
                             <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                              pos.type === 'BUY' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-[#E3000F]/15 text-[#E3000F]'
+                              pos.type === 'BUY' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-[#E4002E]/15 text-[#E4002E]'
                             }`}>
                               {pos.type}
                             </span>
@@ -1046,7 +1046,7 @@ export default function DashboardView({
                           <td className="py-2.5 px-3 font-mono text-slate-500">{pos.tp ? pos.tp.toFixed(4) : '-'}</td>
                           <td className="py-2.5 px-3 font-mono text-slate-500">$0.00</td>
                           <td className={`py-2.5 px-3 font-mono font-black text-sm ${
-                            pnl >= 0 ? 'text-emerald-400' : 'text-[#E3000F]'
+                            pnl >= 0 ? 'text-emerald-400' : 'text-[#E4002E]'
                           }`}>
                             {pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}
                           </td>
@@ -1065,7 +1065,7 @@ export default function DashboardView({
                             <button
                               type="button"
                               onClick={() => handleClosePosition(pos.id)}
-                              className="bg-[#E3000F]/20 hover:bg-[#E3000F]/30 text-[#E3000F] px-2.5 py-1 rounded text-[10px] font-black uppercase transition cursor-pointer"
+                              className="bg-[#E4002E]/20 hover:bg-[#E4002E]/30 text-[#E4002E] px-2.5 py-1 rounded text-[10px] font-black uppercase transition cursor-pointer"
                             >
                               Close
                             </button>
@@ -1116,7 +1116,7 @@ export default function DashboardView({
                           <button
                             type="button"
                             onClick={() => handleCancelPendingOrder(ord.id)}
-                            className="bg-slate-100 hover:bg-[#E3000F]/20 hover:text-[#E3000F] text-slate-600 px-2.5 py-1 rounded text-[10px] font-bold transition cursor-pointer"
+                            className="bg-slate-100 hover:bg-[#E4002E]/20 hover:text-[#E4002E] text-slate-600 px-2.5 py-1 rounded text-[10px] font-bold transition cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -1163,7 +1163,7 @@ export default function DashboardView({
                           <td className="py-2.5 px-3 font-bold text-slate-900">{item.symbol}</td>
                           <td className="py-2.5 px-3">
                             <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                              item.type === 'BUY' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-[#E3000F]/15 text-[#E3000F]'
+                              item.type === 'BUY' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-[#E4002E]/15 text-[#E4002E]'
                             }`}>
                               {item.type}
                             </span>
@@ -1173,7 +1173,7 @@ export default function DashboardView({
                           <td className="py-2.5 px-3 font-mono text-slate-700">{closeP ? closeP.toFixed(4) : '-'}</td>
                           <td className="py-2.5 px-3 text-slate-500">{closedAt}</td>
                           <td className={`py-2.5 px-3 font-mono font-black text-right ${
-                            item.profit >= 0 ? 'text-emerald-400' : 'text-[#E3000F]'
+                            item.profit >= 0 ? 'text-emerald-400' : 'text-[#E4002E]'
                           }`}>
                             {item.profit >= 0 ? '+' : ''}${item.profit.toFixed(2)}
                           </td>
@@ -1201,7 +1201,7 @@ export default function DashboardView({
                 />
                 <button
                   type="submit"
-                  className="bg-[#E3000F] hover:bg-red-700 text-white text-xs font-black uppercase px-4 py-1.5 rounded-lg cursor-pointer transition"
+                  className="bg-[#E4002E] hover:bg-red-700 text-white text-xs font-black uppercase px-4 py-1.5 rounded-lg cursor-pointer transition"
                 >
                   Add Alert
                 </button>
@@ -1220,7 +1220,7 @@ export default function DashboardView({
                       </div>
                       <button
                         onClick={() => setPriceAlerts(prev => prev.filter(a => a.id !== alt.id))}
-                        className="text-slate-500 hover:text-[#E3000F] text-[10px] uppercase font-bold"
+                        className="text-slate-500 hover:text-[#E4002E] text-[10px] uppercase font-bold"
                       >
                         Remove
                       </button>
@@ -1315,7 +1315,7 @@ export default function DashboardView({
                     value={editSl}
                     onChange={(e) => setEditSl(e.target.value)}
                     placeholder="e.g. 1.0800"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 outline-none focus:border-[#E3000F]"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 outline-none focus:border-[#E4002E]"
                   />
                 </div>
 
@@ -1341,7 +1341,7 @@ export default function DashboardView({
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 bg-[#E3000F] hover:bg-red-700 text-white font-black py-2 rounded-xl text-xs uppercase cursor-pointer"
+                    className="flex-1 bg-[#E4002E] hover:bg-red-700 text-white font-black py-2 rounded-xl text-xs uppercase cursor-pointer"
                   >
                     Save Changes
                   </button>
