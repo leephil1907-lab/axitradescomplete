@@ -2262,3 +2262,5 @@ pre,
 .markets-terminal select {
   font-family: 'Axi Saans', 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
+
+.funds-workspace .font-mono { font-family: var(--font-mono); }
