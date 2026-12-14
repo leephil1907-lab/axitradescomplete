@@ -66,7 +66,7 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="mb-10">
-          <AxiLogo variant="white" size="md" aria-label="Axi" />
+          <AxiLogo variant="red" size="md" aria-label="Axi" />
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-x-8 gap-y-10">

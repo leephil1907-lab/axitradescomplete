@@ -125,7 +125,7 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
       <div className="home-shell">
         <div className="flex items-center justify-between h-16 sm:h-[72px]">
           <button onClick={() => setView('home')} className="flex items-center shrink-0" aria-label="Axi home">
-            <AxiLogo variant="white" size="md" />
+            <AxiLogo variant="red" size="md" />
           </button>
 
           <nav className="hidden lg:flex items-center gap-1" aria-label="Primary">
