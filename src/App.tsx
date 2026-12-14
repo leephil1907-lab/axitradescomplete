@@ -30,6 +30,8 @@ import EconomicCalendar from './components/EconomicCalendar';
 import SettingsView from './components/SettingsView';
 import DashboardView from './components/DashboardView';
 import ProductLanding from './components/axi/ProductLanding';
+import { MarketCategoryPage, MarketInstrumentPage, MarketDirectory } from './components/axi/MarketPages';
+import InsightArticle from './components/axi/InsightArticle';
 import OpenAccountDialog from './components/axi/OpenAccountDialog';
 import ForgotPasswordModal from './components/ForgotPasswordModal';
 import FloatingLiveSupportWidget from './components/FloatingLiveSupportWidget';
@@ -42,7 +44,7 @@ import { usePostgresData } from './hooks/usePostgresData';
 import { useScrollReveal } from './hooks/useScrollReveal';
 import { liveMarketFeed } from './services/liveMarketFeed';
 import { DEFAULT_MARKET_QUOTES } from './data';
-import { viewFromPath, pathForView, isKnownPath, type ProductView } from './config/publicRoutes';
+import { viewFromPath, pathForView, isKnownPath, marketFromPath, insightFromPath, type ProductView } from './config/publicRoutes';
 import type { ViewType, MarketQuote, DisplayCurrency } from './types';
 
 const RISK_NOTICE = 'Over-the-counter derivatives are leveraged products that carry a high level of risk to your capital. Trading is not suitable for everyone and may result in you losing substantially more than your initial investment. You do not own, or have any rights to, the underlying assets. You should only trade with money you can afford to lose.';
@@ -106,6 +108,19 @@ function App() {
   const { isDarkMode, toggleDarkMode } = useTheme();
   const [unknownPath, setUnknownPath] = useState<string | null>(() => (isKnownPath(window.location.pathname) ? null : window.location.pathname));
   const [activeTab, setActiveTab] = useState<string>(() => viewFromPath(window.location.pathname));
+  /*
+   * Market detail pages (/markets/forex, /markets/forex/eurusd) are not entries
+   * in ViewType — there are 113 of them, generated from the quote table. The
+   * parsed path lives in state so popstate and in-app navigation stay in sync.
+   */
+  const [marketPath, setMarketPath] = useState<{ category: 'forex' | 'crypto' | 'commodities' | 'indices' | 'shares'; symbol?: string } | null>(
+    () => marketFromPath(window.location.pathname) ?? null
+  );
+  /* /insights/<slug> and /insights/category/<cat> — articles used to live in a
+     modal with no URL. Same state pattern as marketPath. */
+  const [insightPathState, setInsightPathState] = useState<{ slug?: string; category?: string } | null>(
+    () => insightFromPath(window.location.pathname) ?? null
+  );
   const {
     user, balance, setBalance, liveBalance, setLiveBalance, sessionChecked,
     openPositions, setOpenPositions, addOpenPosition,
@@ -174,11 +189,33 @@ function App() {
 
   const setView = useCallback((view: string) => {
     setUnknownPath(null);
+    setMarketPath(null);
+    setInsightPathState(null);
     setActiveTab(view);
     const path = pathForView(view as ViewType);
     if (path && window.location.pathname !== path) {
       window.history.pushState({}, '', path);
     }
+    window.scrollTo(0, 0);
+  }, []);
+
+  /** Navigate to a market detail URL (/markets/<category>[/<symbol>]). */
+  const navigateMarket = useCallback((path: string) => {
+    setUnknownPath(null);
+    setInsightPathState(null);
+    setMarketPath(marketFromPath(path) ?? null);
+    window.history.pushState({}, '', path);
+    window.scrollTo(0, 0);
+  }, []);
+
+  /** Navigate to an insight URL (/insights/<slug> or /insights/category/<cat>). */
+  const navigateInsight = useCallback((path: string) => {
+    setUnknownPath(null);
+    setMarketPath(null);
+    const parsed = insightFromPath(path) ?? null;
+    setInsightPathState(parsed);
+    setActiveTab(parsed ? 'blog' : viewFromPath(path));
+    window.history.pushState({}, '', path);
     window.scrollTo(0, 0);
   }, []);
 
@@ -225,6 +262,8 @@ function App() {
     const syncFromLocation = () => {
       const path = window.location.pathname;
       setUnknownPath(isKnownPath(path) ? null : path);
+      setMarketPath(marketFromPath(path) ?? null);
+      setInsightPathState(insightFromPath(path) ?? null);
       setActiveTab(viewFromPath(path));
       setEmailAction(path === '/verify-email' || path === '/reset-password');
     };
@@ -265,10 +304,20 @@ function App() {
     if (SIGNED_OUT_ONLY.has(activeTab) && user) {
       return <DashboardView balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} closedPositions={closedPositions} transactions={transactions} user={user} quotes={quotes} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
     }
+    if (insightPathState?.slug) {
+      return <InsightArticle slug={insightPathState.slug} showToast={showToast} navigate={navigateInsight} />;
+    }
+
+    if (marketPath) {
+      return marketPath.symbol
+        ? <MarketInstrumentPage category={marketPath.category} symbol={marketPath.symbol} quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} navigate={navigateMarket} />
+        : <MarketCategoryPage category={marketPath.category} quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} navigate={navigateMarket} />;
+    }
+
     switch (activeTab) {
       case 'markets':
       case 'trading':
-        return <MarketsView quotes={quotes} setQuotes={setQuotes} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} showToast={showToast} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} closedPositions={closedPositions} setClosedPositions={setClosedPositions} priceAlerts={priceAlerts} setPriceAlerts={setPriceAlerts} setView={setView} user={user} />;
+        return <MarketsView quotes={quotes} setQuotes={setQuotes} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} showToast={showToast} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} closedPositions={closedPositions} setClosedPositions={setClosedPositions} priceAlerts={priceAlerts} setPriceAlerts={setPriceAlerts} setView={setView} user={user} navigateMarket={navigateMarket} />;
       case 'platforms':
         return <PlatformsView onViewMarkets={() => setView('markets')} setView={setView} />;
       case 'accounts':
@@ -285,7 +334,7 @@ function App() {
       case 'support':
         return <SupportView showToast={showToast} />;
       case 'blog':
-        return <BlogView showToast={showToast} />;
+        return <BlogView showToast={showToast} navigate={navigateInsight} initialCategory={insightPathState?.category} />;
       case 'about':
         return <AboutView showToast={showToast} />;
       case 'legal':

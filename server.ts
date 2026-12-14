@@ -1,4 +1,5 @@
 import { initOperationalPostgres, isOperationalPostgresReady, postgresOperationalRoutes } from './server/postgresOperational';
+import { buildSitemap, buildRobots } from './server/seoRoutes';
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
@@ -3438,6 +3439,15 @@ if (!isVercel && process.env.NODE_ENV !== 'test') {
       // 200 response and HTML MIME type. The client can then recover cleanly.
       app.get('/assets/*', (_req, res) => {
         res.status(404).type('text/plain').send('Application asset not found. Reload to fetch the current version.');
+      });
+      // Crawlable indexes: axi.com publishes both; this app served neither.
+      app.get('/sitemap.xml', (_req, res) => {
+        res.type('application/xml').setHeader('Cache-Control', 'public, max-age=3600');
+        res.send(buildSitemap());
+      });
+      app.get('/robots.txt', (_req, res) => {
+        res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600');
+        res.send(buildRobots());
       });
       app.get('*', (req, res) => {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');

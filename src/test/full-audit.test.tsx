@@ -134,12 +134,26 @@ describe('navigation (desktop + URL integrity)', () => {
     const ALLOWED = new Set([
       '/int/trade/cfds', '/int/trade/perpetual-futures', '/int/trade/cryptocurrencies/spot',
     ]);
+    // Generated detail routes (/markets/<category>[/<symbol>], /insights/<slug>,
+    // /insights/category/<cat>) are anchors too — but each carries an onClick
+    // handler that calls preventDefault and routes in-app, the same contract as
+    // the three product landings above. A reload would only happen if the
+    // handler were missing, so assert the handler is present rather than
+    // listing hundreds of generated URLs.
+    const GENERATED = /^\/(markets\/[a-z]+(\/[a-z0-9]+)?|insights\/.+)$/;
     for (const path of ['/', '/signup', '/funds', '/insights', '/support', '/select', '/academy']) {
       go(path);
       const { unmount } = render(<App />);
       const bare = Array.from(document.querySelectorAll('a[href^="/"]'));
       for (const anchor of bare) {
         const href = anchor.getAttribute('href')!;
+        if (GENERATED.test(href)) {
+          expect(
+            anchor.getAttribute('data-spa'),
+            `generated route anchor ${href} on ${path} is missing its in-app handler marker`
+          ).toBe('true');
+          continue;
+        }
         expect(ALLOWED.has(href), `bare internal anchor href="${href}" on ${path}`).toBe(true);
       }
       unmount();
