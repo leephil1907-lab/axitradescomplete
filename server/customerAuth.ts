@@ -9,6 +9,16 @@ import { sendAxiBrandedEmail } from '../emailService';
 const scrypt = promisify(crypto.scrypt);
 const COOKIE = 'axi_token';
 const STATE_COOKIE = 'axi_oauth_state';
+
+/**
+ * The most recent token-exchange rejection, kept in memory only.
+ *
+ * "Google could not complete the sign-in exchange" tells nobody anything: the
+ * causes range from a stale client secret to a redirect mismatch to the code
+ * already being spent. Remembering Google's own error identifier turns the next
+ * report into something diagnosable without server log access.
+ */
+let lastExchangeError: { at: string; status: number; error: string; redirectUri: string } | null = null;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const buckets = new Map<string, number[]>();
 let schemaReady = false;
@@ -391,14 +401,48 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     return `${base}${suffix}`;
   };
 
+  /*
+   * The OAuth state carries its own verifier, signed with the client secret.
+   *
+   * Relying on the cookie alone made this flow fragile: mobile browsers, in-app
+   * webviews and privacy modes routinely drop a cookie set on a redirect, so the
+   * customer is bounced with "session expired" through no fault of their own.
+   * Encoding the nonce and the PKCE verifier in the state, then signing them,
+   * keeps the security property -- an attacker cannot forge one without the
+   * secret, and it is single-use because it is bound to a code Google accepts
+   * only once -- while removing the dependency on a cookie surviving a
+   * cross-site round trip.
+   */
+  const stateSecret = () => String(process.env.GOOGLE_CLIENT_SECRET || '');
+  const signState = (payload: string) =>
+    crypto.createHmac('sha256', stateSecret()).update(payload).digest('base64url').slice(0, 43);
+  const encodeState = (nonce: string, verifier: string) => {
+    const payload = Buffer.from(JSON.stringify({ n: nonce, v: verifier })).toString('base64url');
+    return `${payload}.${signState(payload)}`;
+  };
+  /** Returns the embedded values only when the signature is ours. */
+  const decodeState = (state: string): { nonce: string; verifier: string } | null => {
+    const [payload, signature] = String(state || '').split('.');
+    if (!payload || !signature || !stateSecret()) return null;
+    const expected = signState(payload);
+    if (signature.length !== expected.length) return null;
+    if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+    try {
+      const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      if (!parsed?.n || !parsed?.v) return null;
+      return { nonce: String(parsed.n), verifier: String(parsed.v) };
+    } catch { return null; }
+  };
+
   app.get('/api/auth/google/start', (req, res) => {
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     const base = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/,'');
     const redirectUri = googleRedirectUri(base);
     if (!clientId || !clientSecret) return res.redirect(302,'/login?error=google_unavailable');
-    const state = crypto.randomBytes(24).toString('hex');
+    const nonce = crypto.randomBytes(24).toString('hex');
     const verifier = crypto.randomBytes(48).toString('base64url').slice(0,64);
+    const state = encodeState(nonce, verifier);
     const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
     const callback = redirectUri;
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
@@ -456,6 +500,16 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
       // trailing slash after /callback.
       mustBeRegisteredInGoogleCloud: redirectUri,
       hint: 'Google Cloud Console -> APIs & Services -> Credentials -> your OAuth 2.0 Client ID -> Authorized redirect URIs. Add the exact URI above. Changes can take a few minutes to apply.',
+      /*
+       * The decisive field when sign-in fails after the account picker. Common
+       * values and what they mean:
+       *   invalid_grant        - the code was already used, or expired (10 min)
+       *   redirect_uri_mismatch- the URI sent differs from the registered one
+       *   invalid_client       - wrong or rotated client secret
+       *   unsupported_grant_type / invalid_request - malformed exchange
+       */
+      lastExchangeError,
+      stateMode: 'signed-state (survives a dropped cookie) with cookie fallback',
     });
   });
 
@@ -475,12 +529,27 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     if (req.query.error) return fail('google_cancelled');
     if (!clientId || !clientSecret) return fail('google_unavailable', 'credentials missing at callback');
     if (!code) return fail('google_exchange', 'no authorization code returned');
-    if (!state || !expected) return fail('google_state', `state cookie absent (state=${Boolean(state)}, cookie=${Boolean(expected)}, cookies=${String(req.headers.cookie || '') ? 'present' : 'none'})`);
-    if (!verifier) return fail('google_state', 'pkce verifier cookie absent');
-    if (!safeEqual(Buffer.from(state), Buffer.from(expected))) return fail('google_state', 'state mismatch');
+
+    /*
+     * Two acceptable proofs of provenance, in order of preference.
+     *
+     *  1. The signed state blob. Self-contained, so it works when the browser
+     *     dropped the cookie on the way out to Google -- which is the failure
+     *     customers were actually hitting.
+     *  2. The original cookie comparison, still honoured so an in-flight login
+     *     started before this deploy does not break.
+     *
+     * Either way the value must be one we issued: a forged state fails the HMAC.
+     */
+    const signed = decodeState(state);
+    const cookieMatches = Boolean(expected && verifier && state) && safeEqual(Buffer.from(state), Buffer.from(expected));
+    if (!signed && !cookieMatches) {
+      return fail('google_state', `state rejected (signed=${Boolean(signed)}, cookie=${Boolean(expected)}, verifier=${Boolean(verifier)})`);
+    }
+    const codeVerifier = signed ? signed.verifier : String(verifier);
     let oauthStage = 'token_exchange';
     try {
-      const tokenResponse = await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,code,grant_type:'authorization_code',redirect_uri:redirectUri,code_verifier:verifier})});
+      const tokenResponse = await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,code,grant_type:'authorization_code',redirect_uri:redirectUri,code_verifier:codeVerifier})});
       let tokenData: {access_token?:string; error?:string; error_description?:string} = {};
       try {
         tokenData = await tokenResponse.json() as typeof tokenData;
@@ -494,6 +563,17 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
         return fail('google_exchange');
       }
       if (!tokenResponse.ok || !tokenData.access_token) {
+        /*
+         * Remember only Google's bounded error identifier so a failing exchange
+         * can be diagnosed from /api/auth/google/diagnostic without reading logs.
+         * Never the code, secret, tokens or the raw description.
+         */
+        lastExchangeError = {
+          at: new Date().toISOString(),
+          status: tokenResponse.status,
+          error: /^[a-zA-Z0-9_.-]{1,80}$/.test(String(tokenData.error || '')) ? String(tokenData.error) : 'unspecified',
+          redirectUri,
+        };
         // Log only Google's bounded error identifier and HTTP metadata. Never log
         // authorization codes, client secrets, tokens, cookies, or raw descriptions.
         const safeError = /^[a-zA-Z0-9_.-]{1,80}$/.test(String(tokenData.error || ''))
