@@ -16,6 +16,7 @@ import { registerMfaRoutes } from './server/mfa';
 import { initControlPlane, registerControlPlane } from './server/controlPlane';
 import { initFundingControlPlane, registerFundingControlPlane } from './server/fundingControlPlane';
 import { registerSupportControlPlane } from './server/supportControlPlane';
+import { initTradeControlPlane, registerTradeControlPlane } from './server/tradeControlPlane';
 
 function createYahooFinanceClient() {
   try {
@@ -104,7 +105,8 @@ initPostgres()
     await Promise.all([
       hydrateAppUsersStoreFromPostgres(),
       initControlPlane().catch((error: any) => console.error('Control plane initialization failed:', error?.message || error)),
-      initFundingControlPlane().catch((error: any) => console.error('Funding control plane initialization failed:', error?.message || error))
+      initFundingControlPlane().catch((error: any) => console.error('Funding control plane initialization failed:', error?.message || error)),
+      initTradeControlPlane().catch((error: any) => console.error('Trading control plane initialization failed:', error?.message || error))
     ]);
   })
   .catch((error) => {
@@ -396,6 +398,9 @@ registerMfaRoutes(app, requireAuth);
 registerControlPlane(app);
 registerFundingControlPlane(app);
 registerSupportControlPlane(app);
+// Orders are matched against the same LIVE_MARKETS feed the terminal displays, so a
+// client can never nominate its own fill price.
+registerTradeControlPlane(app, (symbol) => LIVE_MARKETS[String(symbol || '').toUpperCase()]);
 // The control-plane schema helpers run lazily inside every route, so registering
 // routes above is safe immediately. Deferring the eager init until after the base
 // tables exist avoids noisy startup failures on the first boot with a fresh DB.

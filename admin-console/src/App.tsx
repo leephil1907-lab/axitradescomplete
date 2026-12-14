@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronRight,
   CircleAlert, ClipboardList, CreditCard, LayoutDashboard, LockKeyhole,
-  LogOut, RefreshCw, Search, ShieldCheck, Users, Wallet, XCircle, FileCheck, MessageCircle, Mail, Send
+  LogOut, RefreshCw, Search, ShieldCheck, Users, Wallet, XCircle, FileCheck, MessageCircle, Mail, Send, TrendingUp
 } from 'lucide-react';
 
 const API = String(import.meta.env.VITE_ADMIN_API_BASE_URL || '').replace(/\/$/, '');
@@ -63,6 +63,7 @@ export default function App() {
   const [kyc, setKyc] = useState<LoadState>(emptyState());
   const [conversations, setConversations] = useState<LoadState>(emptyState());
   const [emailHistory, setEmailHistory] = useState<LoadState>(emptyState());
+  const [trades, setTrades] = useState<LoadState>(emptyState());
   const [selectedConversation, setSelectedConversation] = useState<Row | null>(null);
   const [chatMessages, setChatMessages] = useState<Row[]>([]);
   const [chatReply, setChatReply] = useState('');
@@ -97,7 +98,7 @@ export default function App() {
         return { data: [], source: 'unavailable', error: error.message || 'Unable to load records' };
       }
     };
-    const [u, f, w, a, k, chats, emails, p] = await Promise.all([
+    const [u, f, w, a, k, chats, emails, tr, p] = await Promise.all([
       read('/api/users', 'users'),
       read('/api/admin/funding/pending', 'deposits'),
       read('/api/admin/withdrawals/pending', 'withdrawals'),
@@ -105,9 +106,10 @@ export default function App() {
       read('/api/kyc/list', 'submissions'),
       read('/api/admin/support/conversations', 'conversations'),
       read('/api/admin/email-history', 'emails'),
+      read('/api/admin/trades', 'trades'),
       api('/api/admin/payment-methods', authToken).catch((error: any) => ({ success: false, error: error.message }))
     ]);
-    setUsers(u); setFunding(f); setWithdrawals(w); setActivity(a); setKyc(k); setConversations(chats); setEmailHistory(emails);
+    setUsers(u); setFunding(f); setWithdrawals(w); setActivity(a); setKyc(k); setConversations(chats); setEmailHistory(emails); setTrades(tr);
     if (p.success) { setMethods(p.methods || {}); if (!quiet || !methodsDraftDirty) setMethodsDraft(JSON.stringify(p.methods || {}, null, 2)); setMethodSource(p.source || 'api'); }
     else { setMethods(null); setMethodSource('unavailable'); }
     if (!quiet) setLoading(false);
@@ -344,6 +346,7 @@ export default function App() {
     ['kyc', 'KYC review', FileCheck],
     ['funding', 'Funding queue', ArrowDownToLine],
     ['withdrawals', 'Withdrawals', ArrowUpFromLine],
+    ['trades', 'Trading book', TrendingUp],
     ['chat', 'Live chat', MessageCircle],
     ['email', 'Email centre', Mail],
     ['activity', 'Audit activity', ClipboardList],
@@ -439,9 +442,31 @@ export default function App() {
           <div className="page-intro"><div><h2>Withdrawal requests</h2><p>Approval records a review decision. It does not send funds to a payment provider.</p></div><span className="source-good">{withdrawals.source}</span></div>
           {sourceNotice(withdrawals)}
           <div className="table-wrap"><table><thead><tr><th>Request</th><th>Client</th><th>Method</th><th>Amount</th><th>Destination</th><th>Actions</th></tr></thead><tbody>
-            {withdrawals.data.map(r => <tr key={r.id}><td className="mono">{r.id}<small>{date(r.created_at)}</small></td><td>{r.user_email}</td><td>{r.method}</td><td>{money(r.amount,r.currency)}</td><td className="mono">{r.destination?.address || r.destination?.accountNumber || r.destination?.walletEmail || 'Restricted details'}</td><td className="actions"><button className="approve" disabled={withdrawals.source!=='postgres'||busyAction===r.id} onClick={() => void action(r.id,`/api/admin/withdrawals/${encodeURIComponent(r.id)}/approve`,{},`Approve review status for withdrawal ${r.id}? This does not initiate a payout.`)}>Approve review</button><button className="reject" disabled={withdrawals.source!=='postgres'||busyAction===r.id} onClick={() => {const reason=window.prompt('Reason for rejecting this withdrawal:');if(reason?.trim())void action(r.id,`/api/admin/withdrawals/${encodeURIComponent(r.id)}/reject`,{reason},`Reject withdrawal ${r.id} and release its held balance?`)}}>Reject</button></td></tr>)}
+            {withdrawals.data.map(r => <tr key={r.id}><td className="mono">{r.id}<small>{date(r.created_at)}</small></td><td>{r.user_email}</td><td>{r.method}</td><td>{money(r.amount,r.currency)}</td><td className="mono">{r.destination?.address || r.destination?.accountNumber || r.destination?.walletEmail || 'Restricted details'}</td><td className="actions"><button className="approve" disabled={withdrawals.source!=='postgres'||busyAction===r.id} onClick={() => void action(r.id,`/api/admin/withdrawals/${encodeURIComponent(r.id)}/approve`,{},`Approve review status for withdrawal ${r.id}? This does not initiate a payout.`)}>Approve review</button><button className="reject" disabled={withdrawals.source!=='postgres'||busyAction===r.id} onClick={() => {const reason=window.prompt('Reason for rejecting this withdrawal:');if(reason?.trim())void action(r.id,`/api/admin/withdrawals/${encodeURIComponent(r.id)}/reject`,{reason},`Reject withdrawal ${r.id} and release its held balance?`)}}>Reject</button><button className="row-button" disabled={withdrawals.source!=='postgres'||busyAction===r.id} onClick={() => {const ref=window.prompt('Payment reference for this payout (bank/chain reference):');if(ref?.trim())void action(r.id,`/api/admin/withdrawals/${encodeURIComponent(r.id)}/paid`,{paymentReference:ref.trim()},`Confirm the payout of withdrawal ${r.id} has left the account?`)}}>Mark paid</button></td></tr>)}
             {withdrawals.data.length===0 && <tr><td colSpan={6} className="empty-cell">{withdrawals.error || 'No pending withdrawal requests.'}</td></tr>}
           </tbody></table></div>
+        </section>}
+
+        {active === 'trades' && <section className="content">
+          <div className="page-intro"><div><h2>Trading book</h2><p>Every position opened against the live market feed, newest first.</p></div><span className={trades.source==='postgres'?'source-good':'source-warn'}>{trades.source}</span></div>
+          {sourceNotice(trades)}
+          <div className="table-wrap"><table>
+            <thead><tr><th>Position</th><th>Customer</th><th>Instrument</th><th>Direction</th><th>Volume</th><th>Open</th><th>Close</th><th>P&amp;L</th><th>Status</th></tr></thead>
+            <tbody>
+              {trades.data.map(r => <tr key={r.id}>
+                <td className="mono">{r.id}<small>{date(r.opened_at)}</small></td>
+                <td>{r.user_name || r.userEmail}<small>{r.user_email}</small></td>
+                <td><b>{r.symbol}</b><small>1:{r.leverage}</small></td>
+                <td><span className={r.side==='BUY'?'status success':'status danger'}>{r.side}</span></td>
+                <td>{Number(r.volume)} lots</td>
+                <td>{Number(r.open_price).toFixed(5)}</td>
+                <td>{r.close_price===null||r.close_price===undefined?'—':Number(r.close_price).toFixed(5)}</td>
+                <td>{r.realized_pnl===null||r.realized_pnl===undefined?<span className="muted">Open</span>:<b style={{color:Number(r.realized_pnl)>=0?'#7fe0a8':'#ff929d'}}>{money(r.realized_pnl)}</b>}</td>
+                <td><span className="status">{r.status}</span></td>
+              </tr>)}
+              {trades.data.length===0 && <tr><td colSpan={9} className="empty-cell">{trades.error || 'No positions have been traded yet.'}</td></tr>}
+            </tbody>
+          </table></div>
         </section>}
 
         {active === 'kyc' && <section className="content">

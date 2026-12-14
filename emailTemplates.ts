@@ -29,6 +29,9 @@ export type EmailEvent =
   | "kyc_rejected"
   | "deposit_details_issued"
   | "account_restricted"
+  | "trade_opened"
+  | "trade_closed"
+  | "deposit_received"
   | "admin_notification";
 
 export type EmailSpec = {

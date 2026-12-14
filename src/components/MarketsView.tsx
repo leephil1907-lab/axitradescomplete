@@ -871,6 +871,38 @@ export default function MarketsView({
       })
     );
   }, [quotes, openPositions.length, setOpenPositions]);
+
+  // Re-load open positions from the server so a refresh, a new device or a
+  // position opened elsewhere all show the same live book. The response is
+  // authoritative; nothing is reconstructed from local storage.
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/trades', { credentials: 'include', cache: 'no-store' });
+        if (!res.ok) return;
+        const payload = await res.json().catch(() => ({}));
+        if (cancelled || !Array.isArray(payload?.positions)) return;
+        const mapped: TradeOrder[] = payload.positions.map((p: any) => ({
+          id: p.id,
+          symbol: p.symbol,
+          type: p.side,
+          entryPrice: p.openPrice,
+          currentPrice: p.markPrice ?? p.openPrice,
+          volume: p.volume,
+          profit: p.unrealizedPnl ?? 0,
+          timestamp: p.openedAt,
+          sl: p.stopLoss ?? undefined,
+          tp: p.takeProfit ?? undefined
+        }));
+        setOpenPositions(mapped);
+      } catch {
+        // A failed refresh leaves whatever the server last confirmed in place.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.id, setOpenPositions]);
   
   // SL/TP start empty and are only ever derived from the live quote.
   //
@@ -932,16 +964,70 @@ export default function MarketsView({
 
   // Pending orders are not stored or filled in the browser. A broker must acknowledge and manage them.
 
-  // No demo fills or locally-created positions are permitted. Until an authenticated
-  // broker execution adapter is configured and verified, every order is declined.
-  const handleTrade = (type: 'BUY' | 'SELL', _forceBypassWarning: boolean = false) => {
+  // Orders are placed against the server. The server re-reads the live quote, checks
+  // margin against the stored balance and applies the fill itself, so nothing here
+  // decides the price or whether a position exists. The demo toggle is deliberately
+  // not wired to this call: only the real account can hold a real position.
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  const handleTrade = async (type: 'BUY' | 'SELL', _forceBypassWarning: boolean = false) => {
     if (!user) {
       if (showToast) showToast('Log in to access your trading account.', 'error');
       setView('login');
       return;
     }
-    if (showToast) {
-      showToast('Order submission is currently unavailable. No order was placed and no account balance was changed.', 'error');
+    if (accountType === 'demo') {
+      if (showToast) showToast('Demo orders are not simulated here. Switch to the live account to place a real order.', 'info');
+      return;
+    }
+    if (isPlacingOrder) return;
+    if (!currentQuote || !Number.isFinite(currentQuote.price) || currentQuote.price <= 0) {
+      if (showToast) showToast('No live price is available for this instrument. No order was placed.', 'error');
+      return;
+    }
+    setIsPlacingOrder(true);
+    try {
+      const response = await fetch('/api/trades/open', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          symbol: selectedSymbol,
+          side: type,
+          volume: lotSize,
+          leverage,
+          stopLoss: stopLoss === '' ? null : Number(stopLoss),
+          takeProfit: takeProfit === '' ? null : Number(takeProfit)
+        })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.success) {
+        if (showToast) showToast(String(payload?.error || 'The order was rejected. No position was opened.'), 'error');
+        return;
+      }
+      const position = payload.position;
+      const mapped: TradeOrder = {
+        id: position.id,
+        symbol: position.symbol,
+        type: position.side,
+        entryPrice: position.openPrice,
+        currentPrice: position.openPrice,
+        volume: position.volume,
+        profit: 0,
+        timestamp: position.openedAt,
+        sl: position.stopLoss ?? undefined,
+        tp: position.takeProfit ?? undefined
+      };
+      // The server already persisted this position, so push the authoritative
+      // row straight into state. Going through addOpenPosition here would hit the
+      // legacy /api/orders route, which answers 503 by design.
+      setOpenPositions(prev => prev.some(p => p.id === mapped.id) ? prev : [mapped, ...prev]);
+      setTradeSuccess(type);
+      setTimeout(() => setTradeSuccess(null), 1400);
+      if (showToast) showToast(`${type} ${lotSize} lots ${selectedSymbol} opened at ${Number(position.openPrice).toFixed(5)}.`, 'success');
+    } catch {
+      if (showToast) showToast('The order could not be sent. Check your connection and try again.', 'error');
+    } finally {
+      setIsPlacingOrder(false);
     }
   };
 

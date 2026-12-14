@@ -77,6 +77,24 @@ export function registerFundingControlPlane(app: Express) {
         [id, String(user.uid || ''), String(user.email || '').trim().toLowerCase(), amount, currency, method, externalReference, JSON.stringify(proofDetails)]
       );
       if (!inserted.rows[0]) return res.status(503).json({ success: false, error: 'Funding request was not saved.' });
+      // Acknowledge receipt immediately. The customer otherwise gets no confirmation
+      // that a transfer declaration was logged until an administrator reviews it,
+      // which is exactly when they are most likely to email support asking if it
+      // arrived. The wording is explicit that no balance has moved yet.
+      void sendAxiBrandedEmail(String(user.email || ''), 'We received your AxiTrades deposit request', {
+        event: 'deposit_received', eyebrow: 'Funding', title: 'Deposit request received',
+        preheader: `We have logged your ${amount.toFixed(2)} ${currency} deposit for verification.`,
+        intro: 'Your deposit declaration has been received and queued for manual verification. Your balance has not changed yet.',
+        firstName: String((user as any).name || '').trim().split(/\s+/)[0] || null,
+        rows: [
+          ['Amount', `${amount.toFixed(2)} ${currency}`],
+          ['Method', method],
+          ['Status', 'Awaiting verification'],
+          ['Reference', id]
+        ],
+        cta: { label: 'Track your funding', path: '/funding_history' },
+        note: 'A deposit is only credited to your balance after an administrator verifies the transfer. You will receive a second email the moment it is confirmed.'
+      }).catch(error => console.error('[Axi funding] deposit acknowledgement email failed:', error));
       return res.status(201).json({ success: true, funding: { id, status: inserted.rows[0].status, receivedAt: inserted.rows[0].created_at }, message: 'Deposit declaration submitted for manual administrator verification. Your balance has not changed.' });
     } catch (error) {
       if ((error as any)?.code === '23505') return res.status(409).json({ success: false, error: 'This payment reference has already been submitted for this account.' });

@@ -44,3 +44,34 @@ describe('branded transactional email templates', () => {
     expect(html).toContain('&lt;ref&gt;');
   });
 });
+
+describe('trading and funding lifecycle emails', () => {
+  // Each of these events is sent on a real customer action, so they must render
+  // with the Axi mark and the risk footer rather than a bare notification.
+  const events = [
+    { event: 'trade_opened', eyebrow: 'Trading', title: 'Your position is open' },
+    { event: 'trade_closed', eyebrow: 'Trading', title: 'Position closed in profit' },
+    { event: 'deposit_received', eyebrow: 'Funding', title: 'Deposit request received' },
+    { event: 'withdrawal_paid', eyebrow: 'Withdrawals', title: 'Withdrawal completed' },
+    { event: 'account_restricted', eyebrow: 'Account', title: 'Your account access has changed' }
+  ] as const;
+
+  for (const item of events) {
+    it(`renders ${item.event} with the Axi logo and risk footer`, () => {
+      process.env.APP_URL = 'https://axitrades.com';
+      const html = renderEmail({
+        event: item.event,
+        eyebrow: item.eyebrow,
+        title: item.title,
+        preheader: 'Preheader text.',
+        intro: 'Intro text.',
+        rows: [['Reference', 'REF-1']]
+      });
+      expect(html).toContain('/axi-email-logo-red.svg');
+      expect(html).toContain('/axi-email-logo-white.svg');
+      expect(html).toContain('Trading leveraged products');
+      expect(html).toContain('REF-1');
+      expect(html).toContain(item.title);
+    });
+  }
+});

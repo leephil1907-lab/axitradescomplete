@@ -195,6 +195,34 @@ export function registerControlPlane(app: Express) {
         },
         sessionsRevoked: Boolean(revokeSessions)
       });
+
+      // Tell the customer only when something actually limits what they can do.
+      // Routine edits (a note, a risk bump to REVIEW) stay silent so the mailbox
+      // is not trained to ignore these messages.
+      const restrictedBecause: string[] = [];
+      if (before.allow_login !== false && patch.allow_login === false) restrictedBecause.push('sign-in');
+      if (before.allow_trading !== false && patch.allow_trading === false) restrictedBecause.push('trading');
+      if (before.allow_deposits !== false && patch.allow_deposits === false) restrictedBecause.push('deposits');
+      if (before.allow_withdrawals !== false && patch.allow_withdrawals === false) restrictedBecause.push('withdrawals');
+      if (String(before.status || '') !== String(patch.status || before.status || '') && ['Suspended', 'Frozen', 'Closed'].includes(String(patch.status || ''))) restrictedBecause.push(`account ${String(patch.status).toLowerCase()}`);
+      if (String(before.risk_status || '') !== 'RESTRICTED' && String(patch.risk_status || '') === 'RESTRICTED') restrictedBecause.push('a risk review');
+      if (restrictedBecause.length) {
+        void sendAxiBrandedEmail(String(after.email || ''), 'Important: changes to your AxiTrades account', {
+          event: 'account_restricted', eyebrow: 'Account', title: 'Your account access has changed',
+          preheader: 'Some account features have been limited following an administrative review.',
+          intro: 'Following a review of your account, some features have been limited. The details are below.',
+          firstName: String(after.name || '').trim().split(/\s+/)[0] || null,
+          rows: [
+            ['Account', String(after.email || '')],
+            ['Limited', restrictedBecause.join(', ')],
+            ['Effective', 'Immediately'],
+            ['Review status', String(patch.risk_status || before.risk_status || 'NORMAL')]
+          ],
+          cta: { label: 'Contact support', path: '/support' },
+          note: 'If you believe this was applied in error, contact support and quote the email address on this account. Any open positions are unaffected by a deposit or withdrawal limit.'
+        }).catch(error => console.error('[Axi account] restriction email failed:', error));
+      }
+
       return res.json({ success: true, user: after, sessionsRevoked: Boolean(revokeSessions) });
     } catch (e: any) {
       return res.status(400).json({ success: false, error: e?.message || 'Account controls could not be updated' });
@@ -207,6 +235,42 @@ export function registerControlPlane(app: Express) {
   });
 
   app.get('/api/admin/withdrawals/pending', adminMiddleware, async (_req,res)=>{ try{await ensureSchema();const d=db();if(!d)return res.status(503).json({success:false,error:'PostgreSQL is not configured'});const {rows}=await d.query("SELECT * FROM axi_withdrawal_records WHERE status='PENDING_REVIEW' ORDER BY created_at ASC");return res.json({success:true,withdrawals:rows});}catch(e){return res.status(503).json({success:false,error:'Withdrawal queue unavailable'});} });
+
+  // Approval only authorises the payout; it does not mean the money left. This
+  // separate step is what moves a request from APPROVED to PAID so the customer
+  // learns when the transfer actually went out, and an administrator cannot
+  // record a completed payout without supplying the bank/chain reference.
+  app.post('/api/admin/withdrawals/:id/paid', adminMiddleware, async (req,res)=>{
+    try{
+      await ensureSchema();
+      const d=db();
+      if(!d)return res.status(503).json({success:false,error:'PostgreSQL is not configured'});
+      const id=String(req.params.id);
+      const actor=String((req as any).adminEmail||'admin');
+      const paymentReference=String(req.body?.paymentReference||'').trim().slice(0,200);
+      if(!paymentReference) return res.status(400).json({success:false,error:'A payment reference is required to mark a withdrawal as paid.'});
+      const c=await d.connect();
+      try{
+        await c.query('BEGIN');
+        const q=await c.query("SELECT * FROM axi_withdrawal_records WHERE id=$1 AND status='APPROVED' FOR UPDATE",[id]);
+        if(!q.rows[0]){await c.query('ROLLBACK');return res.status(404).json({success:false,error:'Approved withdrawal not found'});}
+        const w=q.rows[0];
+        await c.query("UPDATE axi_withdrawal_records SET status='PAID',updated_at=NOW() WHERE id=$1",[id]);
+        await c.query("INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'WITHDRAWAL_PAID',$2,$3,$4)",[actor,w.user_id,w.user_email,JSON.stringify({withdrawalId:id,amount:Number(w.amount),currency:w.currency,paymentReference})]);
+        await c.query('COMMIT');
+        void sendAxiBrandedEmail(String(w.user_email || ''),'Your AxiTrades withdrawal has been paid',{
+          event:'withdrawal_paid',eyebrow:'Withdrawals',title:'Withdrawal completed',
+          preheader:'The funds have been sent to your nominated destination.',
+          intro:'Your withdrawal has been paid and the funds have left your AxiTrades account.',
+          rows:[['Amount',`${Number(w.amount||0).toFixed(2)} ${w.currency||'USD'}`],['Method',String(w.method||'—')],['Status','Paid'],['Payment reference',paymentReference],['Withdrawal ID',id]],
+          cta:{label:'View funding history',path:'/funding_history'},
+          note:'Depending on your bank or network, the funds can take additional time to appear. Quote the payment reference above if you need to trace the transfer.'
+        }).catch(error=>console.error('[Axi withdrawals] paid email failed:',error));
+        return res.json({success:true,status:'PAID',withdrawalId:id});
+      }catch(e:any){ await c.query('ROLLBACK').catch(()=>undefined); throw e; }
+      finally{ c.release(); }
+    }catch(e:any){ return res.status(500).json({success:false,error:e?.message||'Could not mark withdrawal as paid'}); }
+  });
 
   app.post('/api/admin/withdrawals/:id/approve', adminMiddleware, async (req,res)=>{ try{await ensureSchema();const d=db();if(!d)return res.status(503).json({success:false,error:'PostgreSQL is not configured'});const id=String(req.params.id);const actor=String((req as any).adminEmail||'admin');const c=await d.connect();try{await c.query('BEGIN');const q=await c.query("SELECT * FROM axi_withdrawal_records WHERE id=$1 AND status='PENDING_REVIEW' FOR UPDATE",[id]);if(!q.rows[0]){await c.query('ROLLBACK');return res.status(404).json({success:false,error:'Pending withdrawal not found'});}const w=q.rows[0];await c.query("UPDATE axi_withdrawal_records SET status='APPROVED',reviewed_by=$2,reviewed_at=NOW(),updated_at=NOW() WHERE id=$1",[id,actor]);await c.query("INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'WITHDRAWAL_APPROVED',$2,$3,$4)",[actor,w.user_id,w.user_email,JSON.stringify({withdrawalId:id,amount:Number(w.amount),currency:w.currency})]);await c.query('COMMIT');void sendAxiBrandedEmail(String(w.user_email || ''),'Your AxiTrades withdrawal was approved for processing',{
           event:'withdrawal_approved',eyebrow:'Withdrawals',title:'Withdrawal approved for processing',
