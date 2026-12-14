@@ -92,7 +92,7 @@ export default function TradingViewWidget({
         chartTheme === 'dark' ? 'bg-[#141B26] border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
       }`}>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <BarChart2 className="w-4 h-4 text-[#E3000F]" />
+          <BarChart2 className="w-4 h-4 text-[#E4002E]" />
           <span className="font-extrabold uppercase tracking-wider">TradingView Advanced Chart</span>
           <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 uppercase">
             {tvSymbol}
@@ -153,7 +153,7 @@ export default function TradingViewWidget({
       >
         {isLoading && (
           <div className="absolute inset-0 bg-[#0B0F17] flex flex-col items-center justify-center gap-3 z-10">
-            <RefreshCw className="w-6 h-6 text-[#E3000F] animate-spin" />
+            <RefreshCw className="w-6 h-6 text-[#E4002E] animate-spin" />
             <span className="text-xs text-slate-400 font-mono">Loading TradingView feed for {symbol}...</span>
           </div>
         )}
