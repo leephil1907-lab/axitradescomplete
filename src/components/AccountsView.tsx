@@ -544,7 +544,7 @@ export default function AccountsView({
   // Synchronize master application triggers (e.g. Header Open Account click)
   React.useEffect(() => {
     if (signUpStep === 1) {
-      if (signupCountry) setFormData(previous => ({ ...previous, country: signupCountry }));
+      setFormData(previous => ({ ...previous, country: signupCountry || '' }));
       setWizardStep(2); // Start with residence country, before collecting credentials.
       setSignUpStep(0); // Reset master trigger so it can fire again
     }
