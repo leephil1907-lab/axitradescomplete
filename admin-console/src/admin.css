@@ -85,3 +85,17 @@
 .chain-ok   { background: #f1f8f3; color: #0f6b3a; border: 1px solid #cfe6d7; }
 .chain-bad  { background: #fdf2f2; color: #a01b1b; border: 1px solid #f0d6d6; }
 .chain-warn { background: #fdf9ee; color: #7a6a3a; border: 1px solid #f0e4c8; }
+
+/* Detail issuance form: small stacked inputs inside a table cell, sized so an
+   operator can key a receiving account without opening a drawer. */
+.detail-form { display: grid; gap: 6px; min-width: 220px; }
+.detail-form input {
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid #dcdce0;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: inherit;
+  background: #fff;
+}
+.detail-form input:focus { outline: none; border-color: #131315; }

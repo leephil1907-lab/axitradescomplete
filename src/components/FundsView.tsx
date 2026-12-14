@@ -251,6 +251,13 @@ export default function FundsView({
   const [senderAccountName, setSenderAccountName] = useState<string>('');
   const [proofFile, setProofFile] = useState<string | null>(null);
   const [proofFileName, setProofFileName] = useState<string>('');
+  /*
+   * Instant-transfer details are issued per customer, so the page has to hold
+   * the request state and refresh it while the customer waits. `issued` is set
+   * only from the server response, and the server blanks details once expired.
+   */
+  const [detailRequest, setDetailRequest] = useState<any>(null);
+  const [detailBusy, setDetailBusy] = useState(false);
   const [proofNotes, setProofNotes] = useState<string>('');
 
   // E-Wallet Specific Form States (Skrill, Neteller, PerfectMoney)
@@ -544,6 +551,55 @@ export default function FundsView({
 
   // Diagnostic logging: payment configuration can legitimately load asynchronously.
   if (import.meta.env.DEV) console.debug('[FundsView] activeMethod:', activeMethod);
+
+  /** Asks an administrator to issue receiving details for an instant-transfer rail. */
+  const requestDepositDetails = async () => {
+    if (!selectedMethodId) return;
+    setDetailBusy(true);
+    try {
+      const res = await authenticatedFetch('/api/user/deposit-details/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ method: selectedMethodId, methodLabel: activeMethod?.name || selectedMethodId }),
+      });
+      const data = await readApiJson(res).catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'The request could not be sent.');
+      setDetailRequest(data.request);
+      showToast(
+        data.request?.status === 'issued'
+          ? 'Your details are ready below.'
+          : 'Request sent. An administrator will issue your transfer details shortly.',
+        'success',
+      );
+    } catch (error: any) {
+      showToast(error?.message || 'The request could not be sent.', 'error');
+    } finally {
+      setDetailBusy(false);
+    }
+  };
+
+  /*
+   * While a request is open, poll it. This is why the customer sees details the
+   * moment an administrator issues them, without reloading the page.
+   */
+  useEffect(() => {
+    if (!selectedMethodId) return;
+    const isInstant = ['skrill', 'neteller', 'paypal'].includes(String(selectedMethodId))
+      || activeMethod?.category === 'wallet';
+    if (!isInstant) { setDetailRequest(null); return; }
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await authenticatedFetch(`/api/user/deposit-details?method=${encodeURIComponent(String(selectedMethodId))}`);
+        if (!res.ok) return;
+        const data = await readApiJson(res).catch(() => ({}));
+        if (!cancelled && data?.success) setDetailRequest(data.request);
+      } catch { /* transient; the interval retries */ }
+    };
+    void load();
+    const timer = window.setInterval(() => { void load(); }, 10000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [selectedMethodId, activeMethod?.category]);
 
   const handleCopy = (text: string, key: string) => {
     copyToClipboard(text);
@@ -1103,12 +1159,12 @@ export default function FundsView({
 
                   return (
                     <div className="space-y-4">
-                      <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-700 space-y-2">
-                        <div className="font-bold text-slate-900 flex items-center gap-2">
+                      <div className="bg-white border border-[#EEF0F1] rounded-[4px] p-4 text-[0.8rem] text-[#54595E] space-y-2">
+                        <div className="flex items-center gap-2 text-[0.85rem] font-medium text-[#131315]">
                           <PaymentMethodBrandIcon id={selectedMethodId} className="w-6 h-4" />
-                          {activeMethod?.name || selectedMethodId} Instructions
+                          {activeMethod?.name || selectedMethodId} transfer details
                         </div>
-                        <p>{methodInstructions}</p>
+                        <p className="leading-6">{methodInstructions}</p>
                         {merchantAccount ? (
                         <div className="bg-white p-3 rounded-lg border border-slate-200 space-y-1">
                           <div className="flex items-center justify-between text-[10px] text-slate-500 uppercase font-bold">
@@ -1126,9 +1182,68 @@ export default function FundsView({
                             </span>
                           </div>
                         </div>
+                        ) : detailRequest?.status === 'issued' && detailRequest.details ? (
+                          /* ---- administrator has issued a live reference ---- */
+                          <div className="bg-white p-3 rounded-[4px] border border-[#EEF0F1] space-y-2">
+                            <div className="flex items-center justify-between text-[0.65rem] uppercase tracking-[0.1em] text-[#8A8A8E]">
+                              <span>Transfer to</span>
+                              <span className="text-[#E4002E]">Click to copy</span>
+                            </div>
+                            {[
+                              ['Account name', detailRequest.details.accountName],
+                              ['Account / handle', detailRequest.details.accountOrHandle],
+                              ['Bank', detailRequest.details.bankName],
+                              ['Reference', detailRequest.details.reference],
+                            ].filter(([, v]) => Boolean(v)).map(([label, value]) => (
+                              <div
+                                key={String(label)}
+                                onClick={() => handleCopy(String(value), String(label))}
+                                className="flex items-center justify-between gap-3 border border-transparent hover:border-[#EEF0F1] rounded-[3px] px-2 py-1.5 cursor-pointer"
+                                title={`Copy ${label}`}
+                              >
+                                <span className="text-[0.7rem] text-[#8A8A8E]">{label}</span>
+                                <span className="font-mono text-[0.78rem] font-medium text-[#131315] break-all text-right">
+                                  {String(value)}
+                                </span>
+                              </div>
+                            ))}
+                            {detailRequest.details.note && (
+                              <p className="text-[0.72rem] leading-5 text-[#54595E]">{detailRequest.details.note}</p>
+                            )}
+                            {detailRequest.expiresAt && (
+                              <p className="text-[0.7rem] text-[#7A6A3A] bg-[#FDF9EE] border border-[#F0E4C8] rounded-[3px] px-2 py-1.5">
+                                These details expire {new Date(detailRequest.expiresAt).toLocaleString()}. Request
+                                again if that passes before you send.
+                              </p>
+                            )}
+                          </div>
+                        ) : detailRequest?.status === 'requested' ? (
+                          /* ---- waiting on an operator ---- */
+                          <div className="bg-[#F9F9F9] border border-[#EEF0F1] rounded-[4px] p-3 text-[0.75rem] leading-5 text-[#54595E]">
+                            <span className="font-medium text-[#131315]">Details requested.</span> An administrator
+                            will issue the account to transfer to. This page updates by itself, so you can leave it
+                            open and come back.
+                          </div>
+                        ) : detailRequest?.status === 'declined' ? (
+                          <div className="bg-[#FDF2F2] border border-[#F0D6D6] rounded-[4px] p-3 text-[0.75rem] leading-5 text-[#8A1C1C]">
+                            This route is not available for your account
+                            {detailRequest.declineReason ? `: ${detailRequest.declineReason}` : '.'}
+                          </div>
                         ) : (
-                          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-[11px] text-amber-900 font-semibold">
-                            No receiving account is configured for this method yet. Contact support before transferring funds.
+                          /* ---- nothing requested yet ---- */
+                          <div className="space-y-2">
+                            <p className="text-[0.75rem] leading-5 text-[#54595E]">
+                              This method has no standing account. Ask us and an administrator will issue the
+                              details for your transfer.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => void requestDepositDetails()}
+                              disabled={detailBusy}
+                              className="w-full rounded-[4px] border border-[#131315] px-4 py-2.5 text-[0.8rem] font-medium text-[#131315] hover:bg-[#131315] hover:text-white transition disabled:opacity-50"
+                            >
+                              {detailBusy ? 'Sending request…' : 'Request payment details'}
+                            </button>
                           </div>
                         )}
                       </div>

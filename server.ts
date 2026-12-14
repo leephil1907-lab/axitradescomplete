@@ -15,6 +15,7 @@ import { registerCustomerAuthRoutes, initCustomerAuth, isCustomerAuthReady, reso
 import { registerMfaRoutes } from './server/mfa';
 import { initControlPlane, registerControlPlane } from './server/controlPlane';
 import { initFundingControlPlane, registerFundingControlPlane } from './server/fundingControlPlane';
+import { registerDepositDetails } from './server/depositDetails';
 import { registerSupportControlPlane } from './server/supportControlPlane';
 import { initTradeControlPlane, registerTradeControlPlane } from './server/tradeControlPlane';
 
@@ -397,6 +398,7 @@ registerMfaRoutes(app, requireAuth);
 // AUTHORITATIVE_CONTROL_PLANE_WIRED
 registerControlPlane(app);
 registerFundingControlPlane(app);
+registerDepositDetails(app);
 registerSupportControlPlane(app);
 // Orders are matched against the same LIVE_MARKETS feed the terminal displays, so a
 // client can never nominate its own fill price.

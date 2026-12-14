@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronRight,
   CircleAlert, ClipboardList, CreditCard, LayoutDashboard, LockKeyhole,
-  LogOut, RefreshCw, Search, ShieldCheck, Users, Wallet, XCircle, FileCheck, MessageCircle, Mail, Send, TrendingUp
+  LogOut, RefreshCw, Search, ShieldCheck, Users, Wallet, XCircle, FileCheck, MessageCircle, Mail, Send, TrendingUp, KeyRound
 } from 'lucide-react';
 
 const API = String(import.meta.env.VITE_ADMIN_API_BASE_URL || '').replace(/\/$/, '');
@@ -58,6 +58,9 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<LoadState>(emptyState());
   const [funding, setFunding] = useState<LoadState>(emptyState());
+  /* Instant-transfer detail requests waiting for an operator to issue an account. */
+  const [detailRequests, setDetailRequests] = useState<LoadState>(emptyState());
+  const [detailDrafts, setDetailDrafts] = useState<Record<string, Row>>({});
   const [withdrawals, setWithdrawals] = useState<LoadState>(emptyState());
   const [activity, setActivity] = useState<LoadState>(emptyState());
   const [kyc, setKyc] = useState<LoadState>(emptyState());
@@ -98,7 +101,7 @@ export default function App() {
         return { data: [], source: 'unavailable', error: error.message || 'Unable to load records' };
       }
     };
-    const [u, f, w, a, k, chats, emails, tr, p] = await Promise.all([
+    const [u, f, w, a, k, chats, emails, tr, p, dr] = await Promise.all([
       read('/api/users', 'users'),
       read('/api/admin/funding/pending', 'deposits'),
       read('/api/admin/withdrawals/pending', 'withdrawals'),
@@ -107,9 +110,11 @@ export default function App() {
       read('/api/admin/support/conversations', 'conversations'),
       read('/api/admin/email-history', 'emails'),
       read('/api/admin/trades', 'trades'),
-      api('/api/admin/payment-methods', authToken).catch((error: any) => ({ success: false, error: error.message }))
+      api('/api/admin/payment-methods', authToken).catch((error: any) => ({ success: false, error: error.message })),
+      read('/api/admin/deposit-details/pending', 'requests')
     ]);
     setUsers(u); setFunding(f); setWithdrawals(w); setActivity(a); setKyc(k); setConversations(chats); setEmailHistory(emails); setTrades(tr);
+    setDetailRequests(dr);
     if (p.success) { setMethods(p.methods || {}); if (!quiet || !methodsDraftDirty) setMethodsDraft(JSON.stringify(p.methods || {}, null, 2)); setMethodSource(p.source || 'api'); }
     else { setMethods(null); setMethodSource('unavailable'); }
     if (!quiet) setLoading(false);
@@ -327,6 +332,7 @@ export default function App() {
     key === 'kyc' ? pending.kyc
     : key === 'funding' ? pending.funding
     : key === 'withdrawals' ? pending.withdrawals
+    : key === 'details' ? detailRequests.data.length
     : key === 'chat' ? pending.chat
     : 0;
 
@@ -345,6 +351,7 @@ export default function App() {
     ['accounts', 'Accounts', Users],
     ['kyc', 'KYC review', FileCheck],
     ['funding', 'Funding queue', ArrowDownToLine],
+    ['details', 'Transfer details', KeyRound],
     ['withdrawals', 'Withdrawals', ArrowUpFromLine],
     ['trades', 'Trading book', TrendingUp],
     ['chat', 'Live chat', MessageCircle],
@@ -435,6 +442,42 @@ export default function App() {
           <div className="table-wrap"><table><thead><tr><th>Reference</th><th>Client</th><th>Method</th><th>Amount</th><th>Payment evidence</th><th>Received</th><th>Actions</th></tr></thead><tbody>
             {funding.data.map(r => <tr key={r.id}><td className="mono">{r.id}</td><td>{r.userEmail || 'Unmatched account'}</td><td>{r.method || '—'}</td><td>{money(r.amount,r.currency)}</td><td>{r.proofDetails?.transactionReference || r.stripeRef || 'No transfer reference supplied'}<small>{[r.proofDetails?.senderName, r.proofDetails?.network, r.proofDetails?.receiptFileName].filter(Boolean).join(' · ') || 'Check the receiving account/provider independently before crediting.'}</small>{r.chainVerification && <small className={r.chainVerification.status === 'verified' ? 'chain-ok' : r.chainVerification.status === 'failed' ? 'chain-bad' : 'chain-warn'}><b>Chain: {r.chainVerification.status}</b> — {r.chainVerification.detail}{r.chainVerification.amount ? ` · ${r.chainVerification.amount}` : ''}{r.chainVerification.to ? ` · paid ${String(r.chainVerification.to).slice(0,10)}…` : ''}</small>}{r.proofDetails?.notes && <small>{r.proofDetails.notes}</small>}{r.proofDetails?.receiptDataUrl && <small><button type="button" className="text-link" onClick={() => window.open(String(r.proofDetails.receiptDataUrl), '_blank', 'noopener,noreferrer')}>Open uploaded receipt</button></small>}</td><td>{date(r.receivedAt || r.created_at)}</td><td className="actions"><button className="approve" disabled={funding.source!=='postgres'||busyAction===r.id} onClick={() => void action(r.id,`/api/admin/funding/${encodeURIComponent(r.id)}/credit`,{},`Have you independently verified that ${money(r.amount,r.currency)} was received for ${r.userEmail} via ${r.method}? Reference: ${r.proofDetails?.transactionReference || r.stripeRef || 'none supplied'}. This action will credit the account balance and create a ledger entry.`)}>Credit after verification</button><button className="reject" disabled={funding.source!=='postgres'||busyAction===r.id} onClick={() => {const reason=window.prompt('Reason for rejecting this funding record:');if(reason?.trim())void action(r.id,`/api/admin/funding/${encodeURIComponent(r.id)}/reject`,{reason},`Reject funding record ${r.id}?`)}}>Reject</button></td></tr>)}
             {funding.data.length===0 && <tr><td colSpan={7} className="empty-cell">{funding.error || 'No pending funding records.'}</td></tr>}
+          </tbody></table></div>
+        </section>}
+
+        {/*
+          Instant-transfer details. The customer asks, an operator issues a real
+          receiving account with an expiry, and the customer's page picks it up on
+          its next poll. Details are never invented here: an operator types what
+          the rail actually gave them.
+        */}
+        {active === 'details' && <section className="content">
+          <div className="page-intro"><div><h2>Transfer details</h2><p>Issue the receiving account for a customer's instant-transfer deposit. Details expire, so an old account is never shown as current.</p></div><span className={detailRequests.source === 'postgres' ? 'source-good' : 'source-warn'}>{detailRequests.source}</span></div>
+          {sourceNotice(detailRequests)}
+          <div className="table-wrap"><table><thead><tr><th>Request</th><th>Client</th><th>Method</th><th>Receiving account</th><th>Requested</th><th>Actions</th></tr></thead><tbody>
+            {detailRequests.data.map(r => {
+              const draft = detailDrafts[r.id] || {};
+              const set = (k: string, v: string) => setDetailDrafts(d => ({ ...d, [r.id]: { ...d[r.id], [k]: v } }));
+              return <tr key={r.id}>
+                <td className="mono">{r.id}</td>
+                <td>{r.userEmail || '—'}</td>
+                <td>{r.methodLabel || r.methodKey}</td>
+                <td>
+                  <div className="detail-form">
+                    <input placeholder="Account name" value={draft.accountName || ''} onChange={e => set('accountName', e.target.value)} />
+                    <input placeholder="Account / handle (required)" value={draft.accountOrHandle || ''} onChange={e => set('accountOrHandle', e.target.value)} />
+                    <input placeholder="Bank or provider" value={draft.bankName || ''} onChange={e => set('bankName', e.target.value)} />
+                    <input placeholder="Transfer reference" value={draft.reference || ''} onChange={e => set('reference', e.target.value)} />
+                  </div>
+                </td>
+                <td>{date(r.requestedAt)}</td>
+                <td className="actions">
+                  <button className="approve" disabled={busyAction === r.id} onClick={() => void action(r.id, `/api/admin/deposit-details/${encodeURIComponent(r.id)}/issue`, { details: detailDrafts[r.id] || {}, ttlMinutes: 120 }, `Issue these details to ${r.userEmail}? They will expire in 120 minutes.`)}>Issue details</button>
+                  <button className="reject" disabled={busyAction === r.id} onClick={() => { const reason = window.prompt('Reason for declining this request:'); if (reason?.trim()) void action(r.id, `/api/admin/deposit-details/${encodeURIComponent(r.id)}/decline`, { reason }, `Decline the request from ${r.userEmail}?`); }}>Decline</button>
+                </td>
+              </tr>;
+            })}
+            {detailRequests.data.length === 0 && <tr><td colSpan={6} className="empty-cell">{detailRequests.error || 'No customer is waiting for transfer details.'}</td></tr>}
           </tbody></table></div>
         </section>}
 
