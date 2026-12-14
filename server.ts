@@ -7,7 +7,7 @@ import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 import Stripe from 'stripe';
 import nodemailer from 'nodemailer';
-import { sendAxiEmail, sendAxiBrandedEmail } from './emailService';
+import { sendAxiEmail, sendAxiBrandedEmail, emailDeliveryConfigError } from './emailService';
 import { hasPostgres, checkPostgres, initPostgres, dbUsers, dbFindUser, dbUpsertUser, dbUpdateUser, dbAdjustBalance, dbBalanceLedger, audit, dbAuditLogs, dbPaymentMethods, dbSavePaymentMethods, dbCreateFunding } from './server/postgres';
 import YahooFinanceRaw from 'yahoo-finance2';
 import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured, verifyAdminSession } from './server/adminAuth';
@@ -2889,6 +2889,29 @@ function buildAxiEmailHtml({
 }
 
 // SMTP Status & Config Management Endpoint
+/*
+ * Email health, in one place.
+ *
+ * "Emails are not arriving" had no single endpoint to answer why: the admin
+ * panel showed the legacy smtpRuntimeConfig while the actual senders read
+ * RESEND_API_KEY / EMAIL_FROM / SMTP_*. This reports what the senders really
+ * see, so a misconfigured deployment is one request away from being obvious.
+ */
+app.get('/api/email/health', requireAdmin, (req, res) => {
+  const hasResend = Boolean(String(process.env.RESEND_API_KEY || '').trim());
+  const hasSmtp = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+  const configured = emailDeliveryConfigError() === null;
+  res.json({
+    success: true,
+    configured,
+    transport: hasResend ? 'resend' : hasSmtp ? 'smtp' : 'none',
+    error: emailDeliveryConfigError(),
+    from: String(process.env.RESEND_FROM_EMAIL || process.env.EMAIL_FROM || process.env.SMTP_FROM_EMAIL || '') || null,
+    smtpHost: process.env.SMTP_HOST || null,
+    smtpPort: process.env.SMTP_PORT || null,
+  });
+});
+
 app.get('/api/email/config', requireAdmin, (req, res) => {
   res.json({
     success: true,

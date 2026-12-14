@@ -46,6 +46,8 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
   const [mfaCode, setMfaCode] = useState('');
   const [mfaNeeded, setMfaNeeded] = useState(false);
   const [googleFailed, setGoogleFailed] = useState(false);
+  /** Set when Google sign-in was held for a second factor. */
+  const [mfaTicket, setMfaTicket] = useState('');
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -71,11 +73,41 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
       setGoogleFailed(true);
       window.history.replaceState({}, '', window.location.pathname);
     }
+    if (params.get('mfa') === 'google') {
+      /*
+       * Google proved the identity but the account has a second factor. Show the
+       * code prompt; the ticket is the credential until the code is accepted.
+       */
+      setMfaTicket(params.get('ticket') || '');
+      setMfaNeeded(true);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
   }, []);
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    /* Google held this sign-in for a second factor: complete it with the code. */
+    if (mfaTicket) {
+      if (!/^\d{6}$/.test(mfaCode) && mfaCode.replace(/[\s-]/g, '').length < 6) { setError('Enter the 6-digit code from your authenticator app.'); return; }
+      setBusy(true);
+      try {
+        const res = await fetch('/api/auth/mfa/google-complete', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ticket: mfaTicket, code: mfaCode }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw Object.assign(new Error(data.error || 'That code is not valid.'), { code: data.code });
+        setMfaTicket('');
+        setMfaNeeded(false);
+        setView('dashboard');
+      } catch (err: any) {
+        setError(err?.message || 'That code is not valid.');
+      } finally { setBusy(false); }
+      return;
+    }
     if (password.length < 8) { setError('Password must be at least 8 characters.'); return; }
     setBusy(true);
     try {
@@ -185,7 +217,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
             Reproduced with fieldset/legend rather than faking it with padding,
             so the notch stays correct at every font size.
           */}
-          <fieldset className="axi-field">
+          {!mfaTicket && (<fieldset className="axi-field">
             <legend className="axi-legend">Email address <span aria-hidden="true">*</span></legend>
             <input
               type="email"
@@ -197,9 +229,9 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
               aria-label="Email address"
               className="axi-field-input"
             />
-          </fieldset>
+          </fieldset>)}
 
-          <fieldset className="axi-field">
+          {!mfaTicket && (<fieldset className="axi-field">
             <legend className="axi-legend">Password <span aria-hidden="true">*</span></legend>
             <div className="relative">
               <input
@@ -221,7 +253,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
             </div>
-          </fieldset>
+          </fieldset>)}
 
           {/*
             Second factor. Only rendered once the server has confirmed the
@@ -238,6 +270,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 autoFocus
+                required={Boolean(mfaTicket)}
                 aria-label="Six digit authentication code"
                 aria-describedby="mfa-help"
                 className="axi-field-input tracking-[0.35em] font-mono"
@@ -261,7 +294,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
             disabled={busy}
             className="w-full h-[3.25rem] rounded-md text-[1rem] font-medium text-[#16161A] bg-[#FCD758] hover:bg-[#F6CB3C] transition-colors disabled:opacity-60"
           >
-            {busy ? 'Logging in…' : 'Log In'}
+            {busy ? 'Logging in…' : mfaTicket ? 'Verify and continue' : 'Log In'}
           </button>
         </form>
 

@@ -5,6 +5,12 @@ interface FooterProps {
   setView: (view: any) => void;
   openSignUp: () => void;
   showCallout?: boolean;
+  /**
+   * Whether a customer is signed in. "Open Account" is an acquisition CTA: it
+   * has no meaning for someone who already has one, and showing it inside their
+   * session is how the site tells a logged-in customer they are not logged in.
+   */
+  signedIn?: boolean;
 }
 
 // Reference structure (axi.com/int): six categories, all links visible —
@@ -12,7 +18,7 @@ interface FooterProps {
 const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; action?: 'signup'; hash?: string }[] }[] = [
   { title: 'Essentials', links: [
     { label: 'Open Account', action: 'signup' },
-    { label: 'Payment Methods', view: 'deposit' },
+    { label: 'Payment Methods', view: 'funds' },
     { label: 'Download MT4', view: 'mt4' },
     { label: 'Download MT5', view: 'mt5' },
     { label: 'Download Axi App', view: 'platforms' },
@@ -47,10 +53,10 @@ const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; a
   ]},
 ];
 
-export default function Footer({ setView, openSignUp, showCallout }: FooterProps) {
+export default function Footer({ setView, openSignUp, showCallout, signedIn = false }: FooterProps) {
   return (
     <footer className="bg-[#0C0C0D] text-slate-300">
-      {showCallout && (
+      {showCallout && !signedIn && (
         <div className="bg-[#E3000F] py-6 px-4">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
@@ -72,7 +78,7 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-x-8 gap-y-10">
-          {FOOTER_SECTIONS.map(section => (
+          {FOOTER_SECTIONS.map(section => ({ ...section, links: section.links.filter(l => !(signedIn && l.action === 'signup')) })).map(section => (
             <div key={section.title}>
               <h4 className="text-white font-bold text-[1.05rem] mb-3.5">{section.title}</h4>
               <ul className="space-y-2.5">

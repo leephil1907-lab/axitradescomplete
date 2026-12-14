@@ -167,8 +167,6 @@ function App() {
   const [signupCountry, setSignupCountry] = useState<string | undefined>(undefined);
   const [forgotOpen, setForgotOpen] = useState(false);
 
-  const openSignUp = useCallback(() => setSignupOpen(true), []);
-
   const setView = useCallback((view: string) => {
     setUnknownPath(null);
     setActiveTab(view);
@@ -178,6 +176,20 @@ function App() {
     }
     window.scrollTo(0, 0);
   }, []);
+
+  /*
+   * "Open Account" is an acquisition CTA. For a signed-in customer it is not
+   * merely redundant, it is confusing -- the footer band, the hero buttons and
+   * the marketing pages all offered it inside a live session, which reads as
+   * "you are not logged in". Guarding it here covers every caller at once
+   * instead of patching a dozen pages: a signed-in user goes to their account
+   * instead of a sign-up wizard.
+   */
+  const openSignUp = useCallback(() => {
+    if (user) { setView('dashboard'); return; }
+    setSignupOpen(true);
+  }, [user, setView]);
+
 
   useEffect(() => {
     const onCommandKey = (event: KeyboardEvent) => {
@@ -374,7 +386,7 @@ function App() {
         </AnimatePresence>
       </main>
 
-      <Footer setView={setView} openSignUp={openSignUp} showCallout={true} />
+      <Footer setView={setView} openSignUp={openSignUp} showCallout={true} signedIn={Boolean(user)} />
       <WhatsAppChatButton />
       <FloatingLiveSupportWidget setView={setView} showToast={showToast} />
 

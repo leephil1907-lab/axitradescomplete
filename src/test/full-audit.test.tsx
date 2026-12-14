@@ -123,7 +123,9 @@ describe('navigation (desktop + URL integrity)', () => {
     expect(window.location.pathname).toBe('/mt4');
     expect(mainText()).toContain('MetaTrader 4');
     clickFooter('Payment Methods');
-    expect(window.location.pathname).toBe('/deposit');
+    // /funds is the canonical funding path; /deposit is a legacy alias that
+    // renders the same screen. The footer links to the canonical one.
+    expect(window.location.pathname).toBe('/funds');
     clickFooter('Tools');
     expect(window.location.pathname).toBe('/tools');
   });

@@ -7,7 +7,16 @@ function getTransporter() {
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
   if (!host || !user || !pass) return null;
-  return nodemailer.createTransport({ host, port, secure: process.env.SMTP_SECURE === 'true', auth: { user, pass } });
+  /*
+   * Port 465 is implicit TLS and 587 is STARTTLS. Deriving `secure` from the
+   * port (with SMTP_SECURE able to override) is what Gmail, and every other
+   * provider, actually expects. Reading SMTP_SECURE alone meant a deployment
+   * with SMTP_PORT=465 and no SMTP_SECURE opened a plaintext connection to a
+   * TLS-only port and every send failed with a cryptic handshake error.
+   */
+  const explicit = String(process.env.SMTP_SECURE || '').toLowerCase();
+  const secure = explicit === 'true' ? true : explicit === 'false' ? false : port === 465;
+  return nodemailer.createTransport({ host, port, secure, auth: { user, pass } });
 }
 
 const escapeHtml = (value: string) => value.replace(/[&<>'"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[c] as string));

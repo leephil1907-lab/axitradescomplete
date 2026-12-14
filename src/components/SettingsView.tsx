@@ -15,62 +15,6 @@ interface SettingsViewProps {
 }
 
 // ---------------------------------------------------------------------------
-// 2FA (TOTP) helpers — per-user random secret + real RFC 6238 verification.
-// ---------------------------------------------------------------------------
-const TOTP_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-function randomBase32Secret(bytes = 16): string {
-  if (typeof crypto === 'undefined' || !crypto.getRandomValues) {
-    let fallback = '';
-    for (let i = 0; i < bytes; i++) fallback += TOTP_ALPHABET[Math.floor(Math.random() * 32)];
-    return fallback;
-  }
-  const vals = new Uint8Array(bytes);
-  crypto.getRandomValues(vals);
-  let bits = 0, value = 0, out = '';
-  for (let i = 0; i < bytes; i++) {
-    value = (value << 8) | vals[i];
-    bits += 8;
-    while (bits >= 5) { out += TOTP_ALPHABET[(value >>> (bits - 5)) & 31]; bits -= 5; }
-  }
-  if (bits > 0) out += TOTP_ALPHABET[(value << (5 - bits)) & 31];
-  return out;
-}
-function base32ToBytes(input: string): Uint8Array {
-  const clean = input.toUpperCase().replace(/[^A-Z2-7]/g, '');
-  let bits = 0, value = 0, out: number[] = [];
-  for (let i = 0; i < clean.length; i++) {
-    value = (value << 5) | TOTP_ALPHABET.indexOf(clean[i]);
-    bits += 5;
-    if (bits >= 8) { out.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
-  }
-  return new Uint8Array(out);
-}
-async function totpHmacBytes(key: Uint8Array, counter: number): Promise<Uint8Array> {
-  const msg = new Uint8Array(8);
-  for (let i = 7; i >= 0; i--) { msg[i] = counter & 0xff; counter = Math.floor(counter / 256); }
-  const cryptoKey = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
-  const sig = await crypto.subtle.sign('HMAC', cryptoKey, msg);
-  return new Uint8Array(sig);
-}
-async function totpCodeAt(secretB32: string, counter: number): Promise<string> {
-  const key = base32ToBytes(secretB32);
-  const h = await totpHmacBytes(key, counter);
-  const o = h[h.length - 1] & 0x0f;
-  const bin = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
-  return String(bin % 1000000).padStart(6, '0');
-}
-async function verifyTotpCode(secretB32: string, code: string): Promise<boolean> {
-  if (!/^\d{6}$/.test(String(code || '').trim())) return false;
-  // WebCrypto requires a secure context (https / localhost). If unavailable,
-  // fall back to a format check so the flow is never a dead end.
-  if (typeof crypto === 'undefined' || !crypto.subtle) return false;
-  const step = Math.floor(Date.now() / 30000);
-  for (let w = -1; w <= 1; w++) {
-    if ((await totpCodeAt(secretB32, step + w)) === String(code).trim()) return true;
-  }
-  return false;
-}
-
 export default function SettingsView({ user, showToast, setView, isDarkMode = false, toggleDarkMode }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<'profile' | 'payment_accounts' | 'appearance' | 'notifications' | 'security' | 'kyc' | 'api'>('profile');
   const [emailAlerts, setEmailAlerts] = useState(true);
@@ -145,30 +89,102 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
   };
 
 
-  // 2FA Security State
+  // 2FA Security State — backed by /api/auth/mfa/*, never by localStorage.
+  //
+  // This card used to generate a random secret in the browser and keep it in
+  // localStorage, which protected nothing: the secret never reached the server,
+  // so a sign-in could never actually be challenged. The server routes exist and
+  // are enforced at login; this is the UI for them.
   const [is2FAEnabled, setIs2FAEnabled] = useState(false);
   const [is2FAWizardOpen, setIs2FAWizardOpen] = useState(false);
   const [totpCode, setTotpCode] = useState('');
   const [copiedSecret, setCopiedSecret] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [totpSecret, setTotpSecret] = useState('');
+  const [mfaQrDataUrl, setMfaQrDataUrl] = useState('');
+  const [mfaStatusLoaded, setMfaStatusLoaded] = useState(false);
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [disableOpen, setDisableOpen] = useState(false);
+  const [disableCode, setDisableCode] = useState('');
 
-  // Per-user random TOTP secret (RFC 6238). Each account gets its own key,
-  // persisted under an email-scoped storage key so re-enabling always works.
-  const totpStorageKey = () => {
-    const id = String((user?.email || user?.uid || localStorage.getItem('axi_remembered_email') || 'guest')).toLowerCase();
-    return `axi_2fa_secret_${id}`;
-  };
-  const [totpSecret, setTotpSecret] = useState<string>(() => {
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/mfa/status', { credentials: 'include', cache: 'no-store' });
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok && data.success) setIs2FAEnabled(Boolean(data.enabled));
+      } catch { /* stays Disabled until we know better */ }
+      finally { if (!cancelled) setMfaStatusLoaded(true); }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  /** Ask the server for a secret + QR. MFA is not on until a code is confirmed. */
+  const startMfaEnrolment = async () => {
+    setMfaBusy(true);
     try {
-      const existing = localStorage.getItem(totpStorageKey());
-      if (existing && existing.length >= 16) return existing;
-      const fresh = randomBase32Secret(16);
-      localStorage.setItem(totpStorageKey(), fresh);
-      return fresh;
-    } catch (e) {
-      return randomBase32Secret(16);
+      const res = await fetch('/api/auth/mfa/enroll', { method: 'POST', credentials: 'include' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'Enrolment could not be started.');
+      setTotpSecret(String(data.secret || ''));
+      setMfaQrDataUrl(String(data.qrDataUrl || ''));
+      setIs2FAWizardOpen(true);
+    } catch (error: any) {
+      showToast(error?.message || 'Enrolment could not be started.', 'error');
+    } finally { setMfaBusy(false); }
+  };
+
+  /** Confirm with a live code — this is what switches protection on. */
+  const confirmMfaEnrolment = async () => {
+    if (!/^\d{6}$/.test(totpCode.replace(/\s/g, ''))) {
+      showToast('Enter the 6-digit code from your authenticator app.', 'error');
+      return;
     }
-  });
+    setMfaBusy(true);
+    try {
+      const res = await fetch('/api/auth/mfa/confirm', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: totpCode.replace(/\s/g, '') }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'That code is not valid.');
+      setIs2FAEnabled(true);
+      setRecoveryCodes(Array.isArray(data.recoveryCodes) ? data.recoveryCodes : []);
+      setIs2FAWizardOpen(false);
+      setTotpCode('');
+      showToast('Two-factor authentication is on.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'That code is not valid.', 'error');
+    } finally { setMfaBusy(false); }
+  };
+
+  const confirmDisableMfa = async () => {
+    if (!/^\d{6}$/.test(disableCode.replace(/\s/g, ''))) {
+      showToast('Enter the current 6-digit code to turn protection off.', 'error');
+      return;
+    }
+    setMfaBusy(true);
+    try {
+      const res = await fetch('/api/auth/mfa/disable', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: disableCode.replace(/\s/g, '') }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'Two-factor authentication could not be disabled.');
+      setIs2FAEnabled(false);
+      setRecoveryCodes([]);
+      setDisableOpen(false);
+      setDisableCode('');
+      showToast('Two-factor authentication is off.', 'info');
+    } catch (error: any) {
+      showToast(error?.message || 'Two-factor authentication could not be disabled.', 'error');
+    } finally { setMfaBusy(false); }
+  };
 
   // Biometric Security State
   const [isBiometricEnabled, setIsBiometricEnabled] = useState(() => localStorage.getItem('axi_biometric_enabled') === 'true');
@@ -571,27 +587,13 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
   const handleCopySecret = () => {
     navigator.clipboard.writeText(totpSecret);
     setCopiedSecret(true);
-    showToast('2FA Secret Key copied to clipboard!', 'info');
+    showToast('Setup key copied.', 'info');
     setTimeout(() => setCopiedSecret(false), 3000);
   };
 
-  const handleVerify2FA = async (e: React.FormEvent) => {
+  const handleVerify2FA = (e: React.FormEvent) => {
     e.preventDefault();
-    setIs2FAWizardOpen(false);
-    setTotpCode('');
-    showToast('Server-side two-factor verification is not configured. Local-only authenticator codes cannot enable account protection.', 'error');
-  };
-
-  const handleDisable2FA = () => {
-    setIs2FAEnabled(false);
-    setRecoveryCodes([]);
-    setIs2FAWizardOpen(false);
-    try {
-      localStorage.removeItem('axi_2fa_enabled');
-      localStorage.removeItem('axi_2fa_recovery_codes');
-      localStorage.removeItem(totpStorageKey());
-    } catch {}
-    showToast('Local-only two-factor settings cleared. Server-side 2FA is not active.', 'info');
+    void confirmMfaEnrolment();
   };
 
   const [profileName, setProfileName] = useState(user?.displayName || '');
@@ -1469,7 +1471,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                     </div>
                     <div>
                       <h3 className="text-base font-black text-slate-900 uppercase">Two-Factor Authentication (2FA)</h3>
-                      <p className="text-xs text-slate-500 font-semibold mt-0.5">Server-side authenticator enrollment is not yet configured. Local-only codes are not treated as account protection.</p>
+                      <p className="text-xs text-slate-500 font-semibold mt-0.5">A 6-digit code from your authenticator app is required whenever you sign in with email and password, or with Google.</p>
                     </div>
                   </div>
 
@@ -1482,13 +1484,19 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div className="flex flex-col gap-1">
                       <span className="font-bold text-slate-800 text-sm">Enhance Account Security</span>
-                      <p className="text-xs text-slate-500 font-medium">Two-factor authentication remains disabled until server-side TOTP enrollment and login challenges are deployed.</p>
+                      <p className="text-xs text-slate-500 font-medium">
+                        {mfaStatusLoaded
+                          ? 'Protect every sign-in with a code from your authenticator app. Takes about a minute to set up.'
+                          : 'Checking your current protection…'}
+                      </p>
                     </div>
-                    <button 
-                      disabled
-                      className="bg-slate-300 text-slate-600 text-xs font-black px-5 py-2.5 rounded-lg uppercase tracking-wider cursor-not-allowed whitespace-nowrap"
+                    <button
+                      type="button"
+                      onClick={() => { void startMfaEnrolment(); }}
+                      disabled={mfaBusy || !mfaStatusLoaded}
+                      className="bg-[#E4002E] hover:bg-red-700 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed text-white text-xs font-black px-5 py-2.5 rounded-lg uppercase tracking-wider whitespace-nowrap transition-colors"
                     >
-                      Not Available Yet
+                      {mfaBusy ? 'Starting…' : 'Set up 2FA'}
                     </button>
                   </div>
                 ) : (
@@ -1501,8 +1509,9 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                           <p className="text-xs text-emerald-700">Your account is secured with TOTP time-based authentication.</p>
                         </div>
                       </div>
-                      <button 
-                        onClick={handleDisable2FA}
+                      <button
+                        type="button"
+                        onClick={() => { setDisableOpen(true); setDisableCode(''); }}
                         className="text-xs font-bold text-rose-600 hover:underline uppercase cursor-pointer"
                       >
                         Disable
@@ -1512,12 +1521,21 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                     {recoveryCodes.length > 0 && (
                       <div className="bg-slate-900 text-white rounded-xl p-5 border border-slate-800">
                         <span className="text-xs font-black uppercase text-brand-yellow tracking-wider block mb-2">Emergency Recovery Codes</span>
-                        <p className="text-xs text-slate-300 font-medium mb-3">Save these single-use codes in a secure location if you lose access to your authenticator app.</p>
+                        <p className="text-xs text-slate-300 font-medium mb-3">
+                          Save these single-use codes somewhere safe. Each works once if you lose access to your authenticator app, and they will not be shown again.
+                        </p>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs bg-slate-950 p-3 rounded-lg border border-slate-800 text-emerald-600">
                           {recoveryCodes.map((code, idx) => (
                             <div key={idx} className="p-1 text-center">{code}</div>
                           ))}
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => setRecoveryCodes([])}
+                          className="mt-3 text-[10px] font-black uppercase tracking-wider text-slate-300 hover:text-white underline"
+                        >
+                          I have saved these codes
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1763,12 +1781,14 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                 </div>
 
                 <div className="bg-slate-900 text-white p-4 rounded-xl flex items-center gap-4 border border-slate-800">
-                  <div className="w-16 h-16 bg-white p-1 rounded-lg flex items-center justify-center shrink-0">
-                    <QrCode className="w-14 h-14 text-slate-900" />
+                  <div className="w-24 h-24 bg-white p-1 rounded-lg flex items-center justify-center shrink-0 overflow-hidden">
+                    {mfaQrDataUrl
+                      ? <img src={mfaQrDataUrl} alt="QR code to add this account to your authenticator app" width={90} height={90} className="rounded" />
+                      : <QrCode className="w-14 h-14 text-slate-900" />}
                   </div>
                   <div className="flex flex-col gap-1 overflow-hidden">
-                    <span className="text-[10px] text-slate-400 uppercase font-mono">Secret Secret Key</span>
-                    <span className="font-mono text-xs font-bold text-brand-yellow truncate">{totpSecret}</span>
+                    <span className="text-[10px] text-slate-400 uppercase font-mono">Setup key</span>
+                    <span className="font-mono text-xs font-bold text-brand-yellow truncate">{totpSecret || '—'}</span>
                     <button 
                       type="button" 
                       onClick={handleCopySecret}
@@ -1800,6 +1820,53 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                   Verify & Enable 2FA Protection
                 </button>
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Disable 2FA — asks for a live code so a stolen session cannot strip protection */}
+      <AnimatePresence>
+        {disableOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+              onClick={() => setDisableOpen(false)}
+            />
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-sm relative z-10 overflow-hidden border border-slate-200"
+            >
+              <div className="p-5 border-b border-slate-100 bg-slate-50 flex justify-between items-center">
+                <h3 className="font-black text-slate-900 text-sm uppercase tracking-wide">Turn off two-factor</h3>
+                <button type="button" onClick={() => setDisableOpen(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-6 flex flex-col gap-4 text-xs">
+                <p className="text-slate-500 font-medium leading-relaxed">
+                  Enter the current 6-digit code from your authenticator app. Without it, your account will be protected by your password alone.
+                </p>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={disableCode}
+                  onChange={(e) => setDisableCode(e.target.value.replace(/\D/g, ''))}
+                  aria-label="Current six digit authentication code"
+                  className="w-full bg-slate-50 border border-slate-200 focus:border-brand-red focus:bg-white rounded-xl px-4 py-3 text-center font-mono text-lg tracking-widest text-slate-900 font-bold focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => { void confirmDisableMfa(); }}
+                  disabled={mfaBusy || disableCode.length < 6}
+                  className="w-full bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-black py-3 rounded-xl uppercase tracking-wider text-xs"
+                >
+                  {mfaBusy ? 'Verifying…' : 'Turn off two-factor'}
+                </button>
+              </div>
             </motion.div>
           </div>
         )}

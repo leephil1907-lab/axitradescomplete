@@ -9,6 +9,8 @@ import { sendAxiBrandedEmail } from '../emailService';
 const scrypt = promisify(crypto.scrypt);
 const COOKIE = 'axi_token';
 const STATE_COOKIE = 'axi_oauth_state';
+const MFA_TICKET_COOKIE = 'axi_mfa_ticket';
+const MFA_TICKET_MS = 5 * 60 * 1000;
 
 /**
  * The most recent token-exchange rejection, kept in memory only.
@@ -81,6 +83,24 @@ function signToken(userId: string, role: string, sessionId: string) {
   const unsigned = header + '.' + payload;
   const signature = crypto.createHmac('sha256', secret()).update(unsigned).digest('base64url');
   return unsigned + '.' + signature;
+}
+/** A five-minute, single-purpose ticket proving Google verified the password-less
+ *  first factor. Signed so it survives a dropped cookie and cannot be forged. */
+function signMfaTicket(userId: string): string {
+  const payload = b64(JSON.stringify({ uid: userId, kind: 'mfa', exp: Math.floor((Date.now() + MFA_TICKET_MS) / 1000) }));
+  const sig = crypto.createHmac('sha256', secret()).update('mfa:' + payload).digest('base64url');
+  return payload + '.' + sig;
+}
+function decodeMfaTicket(ticket: string): string | null {
+  try {
+    const [payload, sig] = String(ticket || '').split('.');
+    if (!payload || !sig) return null;
+    const expected = crypto.createHmac('sha256', secret()).update('mfa:' + payload).digest();
+    if (!safeEqual(expected, Buffer.from(sig, 'base64url'))) return null;
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (data?.kind !== 'mfa' || !data.uid || !Number.isFinite(data.exp) || data.exp <= Date.now() / 1000) return null;
+    return String(data.uid);
+  } catch { return null; }
 }
 function decodeToken(token: string) {
   try {
@@ -357,6 +377,53 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     return res.set('Cache-Control','no-store').json({user:publicUser(user),balance,liveBalance:balance,kycStatus:user.kyc_status || 'NOT_STARTED'});
   });
 
+  /*
+   * Completes a Google sign-in that was held for a second factor.
+   *
+   * The Google callback has already proved the identity; this route proves the
+   * second factor and only then creates the session. It must sit outside
+   * requireAuth, because no session exists yet -- the signed ticket is the
+   * credential, and it expires in five minutes.
+   */
+  app.post('/api/auth/mfa/google-complete', async (req, res) => {
+    const ip = clientIp(req);
+    if (!rateLimit('mfa-google:' + ip, 10, 15 * 60_000)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+    if (!schemaReady) return res.status(503).json({ error: 'Account service is starting. Please retry shortly.' });
+    const ticket = String(req.body?.ticket || '') || cookieValue(req, MFA_TICKET_COOKIE);
+    const userId = decodeMfaTicket(ticket);
+    if (!userId) return res.status(401).json({ code: 'mfa_ticket_invalid', error: 'This sign-in attempt has expired. Please continue with Google again.' });
+    const db = getPool();
+    if (!db) return res.status(503).json({ error: 'Account service is unavailable.' });
+    const code = typeof req.body?.code === 'string' ? req.body.code : '';
+    if (!code) return res.status(401).json({ code: 'mfa_required', error: 'Enter the 6-digit code from your authenticator app.' });
+    const verdict = await verifyMfaForUser(userId, code);
+    if (!verdict.ok) {
+      await audit('MFA_FAILED', { actor: 'google', metadata: { reason: verdict.error, stage: 'google' } }).catch(() => {});
+      return res.status(401).json({ code: 'mfa_invalid', error: verdict.error || 'That code is not valid.' });
+    }
+    const result = await db.query('SELECT * FROM axi_users WHERE id=$1 LIMIT 1', [userId]);
+    const user = result.rows[0];
+    if (!user) return res.status(404).json({ error: 'Account not found.' });
+    if (accountDisabled(user.status) || user.allow_login === false || String(user.session_status || 'ACTIVE').toUpperCase() !== 'ACTIVE') {
+      return res.status(403).json({ error: 'This account is not active. Contact support.' });
+    }
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('UPDATE axi_users SET last_active=NOW(),updated_at=NOW() WHERE id=$1', [userId]);
+      await createSession(client, userId, user.role || 'user', req, res);
+      await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)', [user.email, 'USER_GOOGLE_LOGIN', userId, user.email, JSON.stringify({ provider: 'Google OAuth + MFA' })]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      clearCookie(res, COOKIE);
+      console.error('[Axi auth] Google MFA session failed:', error);
+      return res.status(503).json({ error: 'A secure session could not be created. Please retry.' });
+    } finally { client.release(); }
+    clearCookie(res, MFA_TICKET_COOKIE);
+    return res.json({ success: true, user: publicUser(user) });
+  });
+
   app.post('/api/auth/logout', async (req, res) => {
     const token = cookieValue(req,COOKIE);
     const db = getPool();
@@ -618,6 +685,20 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
         } else {
           const linked = await client.query(`UPDATE axi_users SET google_subject=$1,email_verified=TRUE,provider=CASE WHEN password_hash IS NOT NULL THEN 'Google OAuth + Password' ELSE 'Google OAuth' END,last_active=NOW(),updated_at=NOW() WHERE id=$2 RETURNING *`,[profile.sub,user.id]);
           user = linked.rows[0];
+        }
+        /*
+         * Google sign-in must honour the account's second factor exactly as
+         * password sign-in does. Previously a user with MFA enabled could be
+         * signed in by Google alone, which nullified the protection entirely.
+         */
+        if (user.mfa_enabled) {
+          await client.query('ROLLBACK');
+          const ticket = signMfaTicket(user.id);
+          res.cookie(MFA_TICKET_COOKIE, ticket, {
+            httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax',
+            maxAge: MFA_TICKET_MS, path: '/',
+          });
+          return res.redirect(302, `${base}/login?mfa=google&ticket=${encodeURIComponent(ticket)}`);
         }
         await createSession(client,user.id,user.role || 'user',req,res);
         await client.query('INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,$2,$3,$4,$5::jsonb)',[email,linkDecision === 'link' ? 'USER_GOOGLE_LINKED' : 'USER_GOOGLE_LOGIN',user.id,email,JSON.stringify({provider:'Google OAuth',emailVerified:true,linkDecision})]);

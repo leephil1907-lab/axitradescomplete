@@ -871,9 +871,18 @@ export default function AccountsView({
     setWizardStep(0);
   };
 
+  /*
+   * The wizard's step numbers are sparse (0,1,3,4,6..16) because a couple of
+   * screens were retired, so the raw index must not be shown to the customer.
+   * Progress is computed against the real sequence instead: "Step 4 of 14" was
+   * wrong in both directions before.
+   */
+  const WIZARD_STEPS = [1, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] as const;
+  const stepOrdinal = WIZARD_STEPS.indexOf(wizardStep as any) + 1;
+  const totalSteps = WIZARD_STEPS.length;
   const getProgressPercentage = () => {
-    // Calculate progress as wizardStep goes from 0 to 15
-    return Math.floor((wizardStep / 15) * 100);
+    if (stepOrdinal <= 0) return 0;
+    return Math.min(100, Math.round((stepOrdinal / totalSteps) * 100));
   };
 
   if (wizardStep === 2) return <section className="reference-country-page">
@@ -924,7 +933,7 @@ export default function AccountsView({
           </div>
           {wizardStep > 0 && wizardStep < 16 && (
             <span className="text-[11px] font-medium text-slate-500">
-              Step {wizardStep} of 14
+              {stepOrdinal > 0 ? `Step ${stepOrdinal} of ${totalSteps}` : `Step ${totalSteps} of ${totalSteps}`}
             </span>
           )}
         </div>
@@ -1171,15 +1180,15 @@ export default function AccountsView({
                   <Lock className="w-12 h-12 text-[#E3000F] mb-2" />
                   <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">Account security</h2>
                   <p className="text-slate-500 text-xs font-semibold mt-2 leading-relaxed">
-                    Your account will use server-managed sign-in sessions and email verification. Authenticator-based two-factor enrollment is not activated during this registration.
+                    Your account uses server-managed sign-in sessions and email verification. You can add an authenticator app as a second factor when you finish signing up — we will offer it on the next step.
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-                  No authenticator code or SMS verification is being registered at this stage. Do not treat two-factor authentication as enabled.
+                  Two-factor authentication is not switched on yet. You can enable it in one minute at the end of this application, or later from Settings → Security.
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex justify-between">
                   <button type="button" onClick={() => setWizardStep(3)} className="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs px-5 py-3 rounded-xl uppercase transition">Back</button>
-                  <button type="button" onClick={() => { setFormData(prev => ({...prev,authMethod:'Not enabled during registration'})); setWizardStep(6); }} className="auth-primary font-black text-xs px-6 py-3 rounded-xl uppercase">Continue <ArrowRight className="inline w-4 h-4 ml-1"/></button>
+                  <button type="button" onClick={() => { setFormData(prev => ({...prev,authMethod:'Authenticator app available after registration'})); setWizardStep(6); }} className="auth-primary font-black text-xs px-6 py-3 rounded-xl uppercase">Continue <ArrowRight className="inline w-4 h-4 ml-1"/></button>
                 </div>
               </motion.div>
             )}
