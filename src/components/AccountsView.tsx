@@ -864,10 +864,10 @@ export default function AccountsView({
   };
 
   if (wizardStep === 2) return <section className="reference-country-page">
-    <div className="reference-country-banner"><AxiLogo variant="white" size="md" /></div>
+    <div className="reference-country-banner"><AxiLogo variant="red" size="md" /></div>
     <form onSubmit={event => { event.preventDefault(); validateAndNext(); }}>
-      <h1>Sign up</h1>
-      <p>Already an Axi trader? <button type="button" onClick={() => setView?.('login')}>Log in here</button></p>
+      <h1>Create your account in minutes.</h1>
+      <p>Start by selecting your country of residence. Already have an account? <button type="button" onClick={() => setView?.('login')}>Log in</button></p>
       <label className="block mb-2" id="signup-country-page-label">Country of Residence</label>
       <CountrySelect
         value={formData.country}
@@ -876,6 +876,7 @@ export default function AccountsView({
         className="mb-5"
       />
       <button type="submit" className="reference-country-continue">Continue</button>
+      <p className="reference-country-risk">Your capital is at risk.</p>
     </form>
   </section>;
 
