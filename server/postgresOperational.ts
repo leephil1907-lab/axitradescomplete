@@ -162,8 +162,25 @@ export function postgresOperationalRoutes(app: Express) {
     if (!db) return res.status(503).json({ success: false, error: 'PostgreSQL is not configured' });
     try {
       const { userId } = recordUser(req, {});
-      const { rows } = await db.query("SELECT id, record_type AS type, user_id, user_email, status, amount, currency, payload, created_at, updated_at FROM axi_operational_records WHERE record_type='transaction' AND user_id=$1 ORDER BY created_at DESC", [userId]);
-      return res.json({ success: true, transactions: rows.map((r) => ({ ...r.payload, id: r.id, status: r.status, amount: r.amount === null ? r.payload?.amount : Number(r.amount), currency: r.currency, createdAt: r.created_at })), source: 'postgres' });
+      if (!userId) return res.status(401).json({ success: false, error: 'Authenticated user is required' });
+      const [operational, funding] = await Promise.all([
+        db.query("SELECT id, record_type AS type, user_id, user_email, status, amount, currency, payload, created_at, updated_at FROM axi_operational_records WHERE record_type='transaction' AND user_id=$1 ORDER BY created_at DESC", [userId]),
+        db.query("SELECT id,user_id,user_email,status,amount,currency,method,external_reference,created_at,updated_at FROM axi_funding_records WHERE user_id=$1 ORDER BY created_at DESC", [userId])
+      ]);
+      const operationalTransactions = operational.rows.map((r) => ({
+        ...r.payload, id: r.id, type: r.payload?.type || 'Transaction', status: r.status,
+        amount: r.amount === null ? r.payload?.amount : Number(r.amount), currency: r.currency,
+        createdAt: r.created_at, date: r.payload?.date || r.created_at
+      }));
+      const fundingTransactions = funding.rows.map((r) => ({
+        id: r.id, type: 'Deposit', userId: r.user_id, userEmail: r.user_email,
+        status: r.status, amount: Number(r.amount || 0), currency: r.currency,
+        method: r.method, refCode: r.external_reference || undefined,
+        createdAt: r.created_at, date: r.created_at, source: 'funding'
+      }));
+      const transactions = [...operationalTransactions, ...fundingTransactions]
+        .sort((a, b) => new Date(b.createdAt || b.date || 0).getTime() - new Date(a.createdAt || a.date || 0).getTime());
+      return res.set('Cache-Control', 'no-store').json({ success: true, transactions, source: 'postgres' });
     } catch (error) {
       console.error('Postgres transaction read failed:', error);
       return res.status(503).json({ success: false, error: 'Transaction storage is unavailable' });
