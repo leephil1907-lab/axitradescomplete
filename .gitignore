@@ -28,8 +28,9 @@ fix_*.cjs
 # Scratch reference material (screenshots used during visual QA)
 image-search/
 
-# Runtime file-fallback store (PostgreSQL is the source of truth)
-data/
+# Runtime file-fallback store (PostgreSQL is the source of truth). Root-anchored so
+# it does not also swallow source modules under src/data/.
+/data/
 
 # Standalone administrator console build output
 dist-admin/
