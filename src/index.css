@@ -3,27 +3,14 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/*
- * Axi Saans — Axi's own variable text face, self-hosted from the reference
- * site's woff2 (the same file the sibling Axi-Trader build uses). Variable
- * weight 100–900 means every heading, label and control picks up the reference
- * letterforms instead of the Inter/Manrope approximation.
- */
-@font-face {
-  font-family: 'Axi Saans';
-  src: url('/fonts/AxiSaansVF.woff2') format('woff2-variations');
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
+/* Homepage typography uses the bundled Inter Variable face across public and account pages. */
 :root {
   /* Axi's own variable text face, self-hosted, matching the reference site and
      the sibling Axi-Trader build. Numbers stay monospaced so prices, balances
      and spreads keep their column alignment. */
-  --font-sans: 'Axi Saans', 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, monospace;
-  --font-display: 'Axi Saans', 'Inter Variable', system-ui, sans-serif;
+  --font-display: 'Inter Variable', system-ui, sans-serif;
   --color-axi-red: #E4002E;
   --color-axi-red-hover: #B51632;
   --color-axi-ink: #131316;
@@ -2211,7 +2198,7 @@ pre,
 .markets-terminal button,
 .markets-terminal select,
 .markets-terminal textarea {
-  font-family: 'Axi Saans', 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 .funds-workspace {
   background: #F7F6F2;
@@ -2260,7 +2247,7 @@ pre,
 .markets-terminal button,
 .markets-terminal input,
 .markets-terminal select {
-  font-family: 'Axi Saans', 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 .funds-workspace .font-mono { font-family: var(--font-mono); }
