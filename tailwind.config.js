@@ -10,8 +10,8 @@ export default {
       },
       colors: {
         brand: {
-          red: '#E3000F',
-          'red-dark': '#B5000B',
+          red: '#E4002E',
+          'red-dark': '#B51632',
           navy: '#0F172A',
           slate: '#64748B',
         },
