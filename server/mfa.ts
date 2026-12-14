@@ -44,7 +44,7 @@ function verifyToken(secret: string, token: string): boolean {
   if (!/^\d{6}$/.test(clean)) return false;
   try {
     // window: 1 accepts the previous and next 30-second step as well.
-    const result: any = verifySync({ secret, token: clean, window: 1 });
+    const result: any = verifySync({ secret, token: clean, epochTolerance: 30 });
     return result === true || result?.valid === true;
   } catch {
     return false;
