@@ -1587,3 +1587,88 @@ pre,
   }
 }
 
+
+
+/* Axi reference-aligned authentication and registration surfaces */
+.axi-auth-page {
+  background: var(--color-axi-cream);
+  color: var(--color-axi-ink);
+  font-family: var(--font-sans);
+}
+.axi-auth-page aside h2,
+.axi-auth-page main h1 {
+  font-family: var(--font-display);
+  letter-spacing: -0.035em;
+}
+.axi-auth-page main {
+  background: var(--color-axi-cream);
+}
+.axi-auth-page main input {
+  border-radius: 0.85rem;
+  border-color: #D9D7D0;
+  background: #fff;
+}
+.axi-auth-page main input:focus {
+  border-color: var(--color-axi-red);
+  box-shadow: 0 0 0 3px rgba(227, 0, 15, 0.09);
+}
+.axi-auth-page main button[type="submit"] {
+  background: var(--color-axi-red);
+  color: #fff;
+  border-radius: 999px;
+  font-weight: 650;
+}
+.axi-auth-page main button[type="submit"]:hover:not(:disabled) {
+  background: var(--color-axi-red-hover);
+}
+.reference-country-page {
+  background: var(--color-axi-cream);
+  color: var(--color-axi-ink);
+}
+.reference-country-page form {
+  max-width: 620px;
+}
+.reference-country-page form > h1 {
+  font-family: var(--font-display);
+  color: var(--color-axi-ink);
+  font-size: clamp(2rem, 5vw, 3rem);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+.reference-country-page form > p {
+  color: var(--color-axi-grey);
+  margin: 0.75rem 0 2rem;
+}
+.reference-country-page form > p button {
+  color: var(--color-axi-red);
+  font-weight: 650;
+}
+.reference-country-page .reference-country-banner {
+  background: var(--color-axi-black);
+  border-bottom: 1px solid rgba(255,255,255,.1);
+}
+.reference-country-page [data-country-select] button,
+.reference-country-page form > div button[aria-haspopup="listbox"] {
+  width: 100%;
+  min-height: 3.25rem;
+  background: #fff;
+  color: var(--color-axi-ink);
+  border: 1px solid #D9D7D0;
+  border-radius: 0.85rem;
+}
+.reference-country-page .reference-country-continue {
+  margin-top: 0.75rem;
+}
+@media (max-width: 640px) {
+  .reference-country-page form {
+    padding: 2rem 1.25rem;
+  }
+  .axi-auth-page {
+    min-height: 100svh;
+  }
+  .axi-auth-page main {
+    align-items: flex-start;
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+  }
+}

@@ -95,9 +95,9 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
   };
 
   return (
-    <div className="min-h-screen bg-white flex">
+    <div className="axi-auth-page min-h-screen bg-[#FAF6EE] flex">
       {/* Left marketing panel — desktop split, per the design sheet */}
-      <aside className="hidden lg:flex lg:w-[46%] flex-col justify-between bg-[#0B0D14] text-white p-10 xl:p-14 relative overflow-hidden">
+      <aside className="hidden lg:flex lg:w-[46%] flex-col justify-between bg-[#0C0C0D] text-white p-10 xl:p-14 relative overflow-hidden">
         <div aria-hidden="true" className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-[#E3000F]/25 blur-3xl" />
         <div aria-hidden="true" className="pointer-events-none absolute -left-24 bottom-10 h-72 w-72 rounded-full bg-[#E3000F]/10 blur-3xl" />
         <button onClick={() => setView('home')} className="relative inline-flex self-start" aria-label="Axi home">
@@ -147,7 +147,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
             placeholder="Email address *"
             required
             aria-label="Email address"
-            className="w-full h-[3.25rem] px-4 text-[1rem] text-[#16161A] placeholder:text-[#8A8A8E] bg-white border border-[#E2E2E2] rounded-lg outline-none focus:border-[#16161A] transition-colors"
+            className="w-full h-[3.25rem] px-4 text-[1rem] text-[#16161A] placeholder:text-[#8A8A8E] bg-white border border-[#E2E2E2] rounded-xl outline-none focus:border-[#E3000F] focus:ring-2 focus:ring-[#E3000F]/10 transition-colors"
           />
           <div className="relative">
             <input
@@ -172,7 +172,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
           <button
             type="button"
             onClick={openForgotPassword}
-            className="text-[0.95rem] font-bold text-[#5C5FEE] hover:underline"
+            className="text-[0.95rem] font-bold text-[#E3000F] hover:underline"
           >
             Forgot password?
           </button>
@@ -180,7 +180,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
           <button
             type="submit"
             disabled={busy}
-            className="w-full h-[3.4rem] rounded-lg text-[1.05rem] font-semibold text-[#16161A] bg-[#FDD758] hover:bg-[#F5CB3B] transition-colors disabled:opacity-60"
+            className="w-full h-[3.4rem] rounded-full text-[1.05rem] font-semibold text-[#16161A] bg-[#E3000F] hover:bg-[#B5000B] transition-colors disabled:opacity-60"
           >
             {busy ? 'Logging in…' : 'Login'}
           </button>
@@ -196,7 +196,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
         <p className="text-center mt-6">
           <button
             onClick={() => showToast('The old client portal is no longer available — use Log in above.', 'info')}
-            className="text-[0.95rem] text-[#16161A] underline underline-offset-4 hover:text-[#5C5FEE]"
+            className="text-[0.95rem] text-[#16161A] underline underline-offset-4 hover:text-[#B5000B]"
           >
             Looking for the old Client Portal?
           </button>
@@ -211,7 +211,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
         <div className="space-y-3">
           <button
             onClick={() => handleSocialLogin('google')}
-            className="relative w-full h-[3.25rem] rounded-lg border border-[#E2E2E2] bg-white text-[1rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"
+            className="relative w-full h-[3.25rem] rounded-xl border border-[#E2E2E2] bg-white text-[1rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"
           >
             <span className="absolute left-4 top-1/2 -translate-y-1/2"><GoogleGlyph /></span>
             Continue with Google
