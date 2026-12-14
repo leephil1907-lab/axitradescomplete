@@ -26,7 +26,7 @@ interface DashboardViewProps {
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
   openPositions: TradeOrder[];
   setOpenPositions?: React.Dispatch<React.SetStateAction<TradeOrder[]>>;
-  addOpenPosition?: (position: TradeOrder) => void;
+  addOpenPosition?: (position: TradeOrder) => Promise<{ ok: boolean; message: string }>;
   closedPositions: ClosedPosition[];
   transactions?: any[];
   user?: any;
