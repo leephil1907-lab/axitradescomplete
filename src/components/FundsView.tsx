@@ -540,8 +540,8 @@ export default function FundsView({
       showToast('Please specify a valid deposit amount.', 'error');
       return;
     }
-    if (!txHashOrRef.trim() && !senderAccountName.trim() && !proofFile) {
-      showToast('Provide a payment reference, sender name, or receipt filename for administrator review.', 'error');
+    if (!txHashOrRef.trim() && !senderAccountName.trim()) {
+      showToast('Enter the bank transfer reference or sender account name. A receipt filename alone is not sufficient for verification.', 'error');
       return;
     }
 
