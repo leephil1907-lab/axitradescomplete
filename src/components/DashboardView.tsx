@@ -148,8 +148,25 @@ export default function DashboardView({
   const activeQuote = useMemo(() => {
     const raw = quotes[selectedSymbol];
     if (raw && Number.isFinite(Number(raw.price)) && Number(raw.price) > 0) {
-      const bid = Number.isFinite(Number(raw.bid)) ? Number(raw.bid) : 0;
-      const ask = Number.isFinite(Number(raw.ask)) ? Number(raw.ask) : 0;
+      /*
+       * The market feed sends `price` plus `bidDiff`/`askDiff`/`spread`, not
+       * ready-made bid and ask. Reading raw.bid here produced undefined -> 0, so
+       * the order ticket quoted 0.00000 while the watchlist beside it showed the
+       * real price. Derive them exactly the way the watchlist does, and only fall
+       * back to a stored bid/ask when the feed actually supplies one.
+       */
+      const spreadDiff = Number.isFinite(Number(raw.askDiff)) && Number(raw.askDiff) > 0
+        ? Number(raw.askDiff)
+        : Number.isFinite(Number(raw.spread)) && Number(raw.spread) > 0
+          ? Number(raw.spread) / 2
+          : 0;
+      const price = Number(raw.price);
+      const bid = Number.isFinite(Number(raw.bid)) && Number(raw.bid) > 0
+        ? Number(raw.bid)
+        : Number((price - spreadDiff).toFixed(6));
+      const ask = Number.isFinite(Number(raw.ask)) && Number(raw.ask) > 0
+        ? Number(raw.ask)
+        : Number((price + spreadDiff).toFixed(6));
       return {
         price: Number(raw.price),
         bid,

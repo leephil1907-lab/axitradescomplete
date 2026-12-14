@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 
 export interface PostgresUser { id: string; email: string; displayName: string; kycStatus: string; createdAt: string; }
 
@@ -26,10 +26,38 @@ export function usePostgresData() {
 
   const authHeaders = useCallback((): Record<string, string> => ({}), []);
 
+  /*
+   * Retries a failed session refresh with backoff. Without this a single dropped
+   * request left the page believing the visitor was logged out until a reload.
+   */
+  const retryRef = useRef(0);
+  const retryTimer = useRef<number | null>(null);
+  const scheduleRetry = useCallback(() => {
+    if (retryTimer.current) return;
+    const attempt = Math.min(retryRef.current + 1, 5);
+    retryRef.current = attempt;
+    const delay = Math.min(2000 * attempt, 15000);
+    retryTimer.current = window.setTimeout(() => {
+      retryTimer.current = null;
+      void syncSessionFromServerRef.current();
+    }, delay);
+  }, []);
+
+  const syncSessionFromServerRef = useRef<() => Promise<void>>(async () => {});
+
   const syncSessionFromServer = useCallback(async () => {
     try {
       const res = await apiFetch(`${API_BASE}/auth/me`);
       if (!res.ok) {
+        /*
+         * Only the server saying "you are not signed in" may sign somebody out.
+         *
+         * A 5xx (or a 503 while a deploy restarts the process) used to fall
+         * through to the catch below and clear the user, so a customer who had
+         * just signed in was thrown back to "Log in / Open account" by a
+         * transient blip. Keep the existing session in that case: showing a stale
+         * header is far better than pretending a signed-in user is a stranger.
+         */
         if (res.status === 401 || res.status === 403 || res.status === 404) {
           setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED');
         }
@@ -37,6 +65,7 @@ export function usePostgresData() {
       }
       const data = await res.json();
       if (!data.user) { setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED'); return; }
+      retryRef.current = 0;
       setUser(data.user);
       setBalance(Number(data.balance || 0));
       setLiveBalance(Number(data.liveBalance || 0));
@@ -44,16 +73,28 @@ export function usePostgresData() {
       const history = await apiFetch(`${API_BASE}/transactions`);
       if (history.ok) { const historyData = await history.json(); setTransactions(Array.isArray(historyData.transactions) ? historyData.transactions : []); }
     } catch (error) {
-      console.error('Persistent account session could not be restored:', error);
-      setUser(null); setBalance(0); setLiveBalance(0); setKycStatus('NOT_STARTED');
+      // Network failure, not an authentication failure. Keep whatever we have,
+      // and retry shortly instead of logging the customer out.
+      console.warn('Session refresh failed; keeping the current session:', error);
+      scheduleRetry();
     } finally { setLoading(false); }
   }, []);
+
+  useEffect(() => { syncSessionFromServerRef.current = syncSessionFromServer; }, [syncSessionFromServer]);
 
   useEffect(() => {
     void syncSessionFromServer();
     const onSessionChanged = () => { void syncSessionFromServer(); };
     window.addEventListener('axi_session_changed', onSessionChanged);
-    return () => window.removeEventListener('axi_session_changed', onSessionChanged);
+    // Coming back to the tab re-checks the session, which recovers a login that
+    // expired while the device was asleep without forcing a manual reload.
+    const onVisible = () => { if (document.visibilityState === 'visible') void syncSessionFromServer(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('axi_session_changed', onSessionChanged);
+      document.removeEventListener('visibilitychange', onVisible);
+      if (retryTimer.current) { window.clearTimeout(retryTimer.current); retryTimer.current = null; }
+    };
   }, [syncSessionFromServer]);
 
   const refreshAccount = useCallback(async () => {
