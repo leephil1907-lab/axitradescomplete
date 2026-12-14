@@ -127,7 +127,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
       <div className="w-full max-w-[27rem]">
         <div className="text-center mb-7">
           <button onClick={() => setView('home')} className="inline-block lg:hidden" aria-label="Axi home">
-            <span className="inline-flex items-center bg-[#0C0C0D] rounded-xl px-4 py-3"><AxiLogo variant="white" size="lg" /></span>
+            <AxiLogo variant="red" size="lg" />
           </button>
           <h1 className="mt-6 text-[1.75rem] font-semibold text-[#16161A] tracking-tight">Log in to your account.</h1>
           <p className="mt-2 text-sm leading-6 text-[#77777E]">Access your account, manage your details and continue to your trading workspace.</p>
