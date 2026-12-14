@@ -71,12 +71,14 @@ class LiveMarketFeedService {
       for (const symbol of Object.keys(this.currentQuotes)) {
         const item = payload?.[symbol];
         const timestamp = Number(item?.lastUpdated || 0);
-        const valid = item && item.status === 'live' && item.stale !== true
-          && Number.isFinite(item.price) && item.price > 0
-          && Number.isFinite(timestamp) && timestamp > 0
-          && receivedAt - timestamp >= -1000 && receivedAt - timestamp <= this.maxQuoteAgeMs;
+        // The upstream feed can publish a price that it itself flags as stale
+        // (market closed, upstream hiccup). That price is still real and was
+        // really published — dropping it left the board showing the initialised
+        // 0, which reads as a price of zero. Accept any positive price and carry
+        // the staleness through to the UI so it can be labelled instead.
+        const hasRealPrice = item && Number.isFinite(item.price) && item.price > 0;
 
-        if (!valid) {
+        if (!hasRealPrice) {
           const existing = this.currentQuotes[symbol];
           if (existing.status === 'live' && (!timestamp || receivedAt - timestamp > this.maxQuoteAgeMs)) {
             this.currentQuotes[symbol] = { ...existing, stale: true, status: 'stale' };
@@ -84,6 +86,10 @@ class LiveMarketFeedService {
           }
           continue;
         }
+
+        const upstreamStale = item.stale === true || item.status === 'stale'
+          || !Number.isFinite(timestamp) || timestamp <= 0
+          || receivedAt - timestamp > this.maxQuoteAgeMs;
 
         const existing = this.currentQuotes[symbol];
         const history = [...(existing.history || [])];
@@ -100,7 +106,8 @@ class LiveMarketFeedService {
           bidDiff: Number.isFinite(item.bidDiff) ? item.bidDiff : 0,
           askDiff: Number.isFinite(item.askDiff) ? item.askDiff : 0,
           spread: Number.isFinite(item.spread) ? item.spread : 0,
-          history, lastUpdated: timestamp, stale: false, status: 'live',
+          history, lastUpdated: timestamp || existing.lastUpdated,
+          stale: upstreamStale, status: upstreamStale ? 'stale' : 'live',
           source: item.source || 'Verified upstream feed'
         } as MarketQuote;
         changed = true;

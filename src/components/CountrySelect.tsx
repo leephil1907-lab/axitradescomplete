@@ -82,17 +82,20 @@ export default function CountrySelect({ value, onChange, className = '', placeho
       <button
         ref={triggerRef}
         type="button"
-        className="w-full bg-slate-50 border-2 border-slate-200 hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E3000F] rounded-xl px-4 py-3.5 flex items-center justify-between cursor-pointer transition text-left"
+        /* Styled to the reference dialog's field, not to generic Tailwind
+           defaults: the same 14px radius, hairline border and paper fill as the
+           rest of the reference signup form. */
+        className="country-field"
         aria-label="Country of residence"
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls="country-select-options"
         onClick={() => (isOpen ? setIsOpen(false) : openDropdown())}
       >
-        <span className={`text-sm font-extrabold ${value ? 'text-slate-800' : 'text-slate-400'}`}>
+        <span className={value ? 'country-field-value' : 'country-field-placeholder'}>
           {value || placeholder}
         </span>
-        <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        <ChevronDown size={16} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} style={{ color: '#9A9AA0', flex: 'none' }} />
       </button>
 
       {createPortal(

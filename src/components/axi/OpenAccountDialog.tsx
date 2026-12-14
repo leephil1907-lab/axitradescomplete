@@ -31,7 +31,7 @@ export default function OpenAccountDialog({ onClose, onContinue, onLogin }: { on
           className="mb-[0.9rem]"
         />
         <input id="reference-country" type="hidden" name="country" value={country} />
-        <button type="submit" disabled={!country} className="reference-signup-submit disabled:opacity-50">Continue</button>
+        <button type="submit" disabled={!country} className="reference-signup-submit">Continue</button>
         <p className="reference-signup-risk">Your capital is at risk.</p>
         <p className="reference-signup-login">Already an Axi client? <button type="button" onClick={onLogin}>Log in here</button></p>
       </form>

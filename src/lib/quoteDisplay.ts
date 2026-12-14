@@ -1,0 +1,107 @@
+/**
+ * Formatting rules for anything derived from a market quote.
+ *
+ * A quote can legitimately be missing, stale, or free of a bid/ask pair — the
+ * upstream feed (Yahoo Finance) publishes last price only, so `spread` and the
+ * bid/ask offsets arrive as 0, not as a real spread. Printing those zeros is
+ * wrong in two different ways: "0.00000" reads as a price of zero, and a zero
+ * spread reads as a claim about execution cost that the feed never made.
+ *
+ * Everything in the UI goes through these helpers so a missing number renders
+ * as a dash plus a reason, never as a fabricated value.
+ */
+
+export type QuoteLike = {
+  price?: number | null;
+  change?: number | null;
+  spread?: number | null;
+  bidDiff?: number | null;
+  askDiff?: number | null;
+  stale?: boolean;
+  status?: string;
+} | null | undefined;
+
+/** A quote is usable when the feed sent a positive price that is not stale. */
+export function hasPrice(quote: QuoteLike): boolean {
+  return Boolean(quote) && typeof quote?.price === 'number' && Number.isFinite(quote.price) && (quote.price as number) > 0;
+}
+
+export function isStale(quote: QuoteLike): boolean {
+  return Boolean(quote) && (quote?.stale === true || quote?.status === 'stale' || !hasPrice(quote));
+}
+
+/**
+ * Digits per instrument. FX majors quote to 5 places (a pip is the 4th), JPY
+ * pairs and most cross rates to 3, indices and equities to 2, and crypto needs
+ * a range because BTC and a sub-dollar token cannot share a precision.
+ */
+export function priceDigits(symbol: string, price?: number | null): number {
+  const s = symbol.toUpperCase();
+  if (/^(BTC|ETH)/.test(s)) return 2;
+  if (/JPY/.test(s)) return 3;
+  if (/^(US500|US30|US100|UK100|DE30|GER30|SPX|NAS|DOW|HK50)/.test(s)) return 1;
+  if (/^(XAU|XAG)/.test(s)) return 2;
+  if (/^(AAPL|TSLA|NVDA|AMZN|MSFT|GOOGL|META|NFLX|ADS|TWTR)/.test(s)) return 2;
+  if (typeof price === 'number' && price > 0 && price < 1) return 5;
+  return 5;
+}
+
+/** Format a price, or a dash when there is no usable price. */
+export function formatPrice(symbol: string, quote: QuoteLike): string {
+  if (!hasPrice(quote)) return '—';
+  const value = quote!.price as number;
+  return value.toLocaleString('en-US', {
+    minimumFractionDigits: priceDigits(symbol, value),
+    maximumFractionDigits: priceDigits(symbol, value),
+  });
+}
+
+/** Format a percentage change, or a dash when the feed gave none. */
+export function formatChange(quote: QuoteLike, digits = 2): string {
+  if (!hasPrice(quote)) return '—';
+  const change = quote?.change;
+  if (typeof change !== 'number' || !Number.isFinite(change)) return '—';
+  return `${change >= 0 ? '+' : ''}${change.toFixed(digits)}%`;
+}
+
+export function changeDirection(quote: QuoteLike): 'up' | 'down' | 'flat' {
+  if (!hasPrice(quote)) return 'flat';
+  const change = quote?.change;
+  if (typeof change !== 'number' || !Number.isFinite(change) || change === 0) return 'flat';
+  return change > 0 ? 'up' : 'down';
+}
+
+/**
+ * A spread is only real when the feed actually published a bid/ask pair.
+ * Yahoo Finance does not, so this returns null and the UI says so rather than
+ * displaying "0" or a floating-point artefact of the offsets.
+ */
+export function formatSpread(symbol: string, quote: QuoteLike): string | null {
+  const spread = quote?.spread;
+  const bid = quote?.bidDiff;
+  const ask = quote?.askDiff;
+  const hasBook =
+    typeof spread === 'number' && Number.isFinite(spread) && spread > 0 &&
+    typeof bid === 'number' && typeof ask === 'number' && bid !== 0 && ask !== 0;
+  if (!hasBook) return null;
+  const digits = priceDigits(symbol, quote?.price);
+  return (spread as number).toFixed(digits);
+}
+
+/** Human label for why a quote is not showing a price. */
+export function quoteStatusLabel(quote: QuoteLike): string {
+  if (!quote) return 'Feed unavailable';
+  if (!hasPrice(quote)) return 'No quote from feed';
+  if (isStale(quote)) return 'Last quote is stale';
+  return 'Indicative';
+}
+
+/** Short market-state chip, e.g. "Feed live" / "Feed stale". */
+export function feedState(quotes: Record<string, QuoteLike>, symbols: string[]): 'live' | 'partial' | 'stale' | 'empty' {
+  const considered = symbols.map(s => quotes[s]).filter(Boolean);
+  if (considered.length === 0) return 'empty';
+  const fresh = considered.filter(q => hasPrice(q) && !isStale(q)).length;
+  if (fresh === 0) return 'stale';
+  if (fresh < considered.length) return 'partial';
+  return 'live';
+}

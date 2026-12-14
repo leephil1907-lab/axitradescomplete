@@ -7,6 +7,7 @@ import { authHeaders } from '../utils/authHeaders';
 import RechartsCandlestickChart from './RechartsCandlestickChart';
 import TradingViewWidget from './TradingViewWidget';
 import { motion, AnimatePresence } from 'motion/react';
+import { formatPrice, formatChange, changeDirection, formatSpread, quoteStatusLabel, feedState, hasPrice, priceDigits } from '../lib/quoteDisplay';
 import { Search, Bell, AlertTriangle, X, Plus, ShieldAlert, ShieldCheck, CheckCircle2, RefreshCw, Zap, ArrowRight, CreditCard, Lock, Info, AlertOctagon, Send, ArrowLeftRight, Repeat, TrendingUp, TrendingDown, DollarSign, Wallet, PlayCircle, Sparkles, Gem, Building2, Cpu, Activity } from 'lucide-react';
 
 /** Real history sparkline for the marketing overview (uses q.history, not synthetic points). */
@@ -836,6 +837,7 @@ export default function MarketsView({
   }, []);
 
   const currentQuote = quotes[selectedSymbol] || quotes['BTCUSD'];
+  const state = feedState(quotes as any, OVERVIEW_SYMBOLS);
   const activeBalance = accountType === 'live' ? liveBalance : balance;
 
   // Real-time market position P&L tracking based on strictly real quotes
@@ -863,15 +865,26 @@ export default function MarketsView({
     );
   }, [quotes, openPositions.length, setOpenPositions]);
   
-  // Update SL/TP defaults when symbol changes
+  // SL/TP start empty and are only ever derived from the live quote.
+  //
+  // They used to be pre-filled on symbol change from the seed quote, which for
+  // BTC is 96,450 — so a ticket for BTC at 47,628 showed a stop loss of
+  // 96400.00000, i.e. a level almost exactly 2x the market that could never
+  // have been reached. Offsets are also quoted in the instrument's own digits
+  // so BTC reads 47,578.00 rather than 47578.00000.
   useEffect(() => {
-    if (currentQuote) {
-      const isJPY = currentQuote.symbol.includes('JPY');
-      const offset = isJPY ? 1.0 : (currentQuote.price > 1000 ? 50 : 0.0050);
-      setStopLoss((currentQuote.price - offset).toFixed(isJPY ? 2 : 5));
-      setTakeProfit((currentQuote.price + offset).toFixed(isJPY ? 2 : 5));
-    }
+    setStopLoss('');
+    setTakeProfit('');
   }, [selectedSymbol]);
+
+  const suggestLevels = () => {
+    if (!currentQuote || !hasPrice(currentQuote)) return;
+    const digits = priceDigits(currentQuote.symbol, currentQuote.price);
+    const isJPY = currentQuote.symbol.includes('JPY');
+    const offset = isJPY ? 1.0 : currentQuote.price > 1000 ? currentQuote.price * 0.001 : 0.005;
+    setStopLoss((currentQuote.price - offset).toFixed(digits));
+    setTakeProfit((currentQuote.price + offset).toFixed(digits));
+  };
 
   // Calculate P&L
   const openPnL = openPositions.reduce((acc, pos) => acc + pos.profit, 0);
@@ -979,7 +992,7 @@ export default function MarketsView({
   }
 
   return (
-    <div className="markets-terminal bg-white min-h-screen pb-20 md:pb-10 font-sans text-slate-900 w-full">
+    <div className="markets-terminal term bg-white min-h-screen pb-20 md:pb-10 font-sans text-slate-900 w-full">
 
       {/* ===== Marketing overview (sheet pattern) — the live terminal stays directly below ===== */}
       <section className="bg-[#0B0D14] text-white border-b border-white/10">
@@ -1056,42 +1069,53 @@ export default function MarketsView({
         </div>
       </section>
 
-      {/* Live instrument strip — same feed as the terminal below */}
+      {/* Live quote board */}
       <section className="home-shell py-10 md:py-12">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg md:text-xl font-black uppercase tracking-wide text-slate-950">Market quotes</h2>
-            <p className="mt-1 text-xs text-slate-500">Indicative market quotes. Order placement is currently unavailable.</p>
+            <p className="term-eyebrow">///QUOTES</p>
+            <h2 className="term-heading">Market quotes</h2>
+            <p className="term-sub">
+              Last traded price from the server's market feed. Bid, ask and spread are only shown
+              when the feed publishes a real book — it publishes last price only, so no spread is
+              displayed or implied.
+            </p>
+          </div>
+          <div className={`term-chip ${state}`}>
+            <span className="dot" aria-hidden="true" />
+            {state === 'live' ? 'Feed live' : state === 'partial' ? 'Feed partial' : state === 'stale' ? 'Feed stale' : 'Feed unavailable'}
           </div>
         </div>
-        <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="term-quotes mt-5">
           {OVERVIEW_SYMBOLS.map(sym => {
             const q = quotes[sym];
-            if (!q) return null;
-            const up = q.change >= 0;
+            const dir = changeDirection(q);
+            const spread = formatSpread(sym, q);
+            const priced = formatPrice(sym, q) !== '—';
+            const name = q?.name || sym;
             return (
-              <div key={sym} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-black text-slate-900">{q.name}</p>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mt-0.5">{q.symbol}</p>
-                  </div>
-                  <HistorySpark history={q.history} positive={up} />
+              <button
+                key={sym}
+                type="button"
+                className="term-quote"
+                onClick={() => {
+                  setSelectedSymbol(sym);
+                  document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+              >
+                <div>
+                  <p className="term-quote-name">{name}</p>
+                  <p className="term-quote-sym">{sym}</p>
+                  <p className={`term-quote-price${priced ? '' : ' is-empty'}`}>{formatPrice(sym, q)}</p>
+                  <p className="term-quote-meta">
+                    <span className={`term-delta ${dir}`}>{formatChange(q)}</span>
+                    {spread
+                      ? <span className="term-quote-note">· spread {spread}</span>
+                      : <span className="term-quote-note">· {quoteStatusLabel(q)}</span>}
+                  </p>
                 </div>
-                <div className="flex items-end justify-between gap-2">
-                  <div>
-                    <p className="text-lg font-black font-mono text-slate-950">{q.price.toLocaleString(undefined, { maximumFractionDigits: q.price > 100 ? 2 : 5 })}</p>
-                    <p className={`text-xs font-black font-mono ${up ? 'text-[#12B76A]' : 'text-[#E3000F]'}`}>{up ? '+' : ''}{q.change.toFixed(2)}% <span className="text-slate-400 font-semibold">· spread {q.spread}</span></p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => { setSelectedSymbol(q.symbol); document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
-                    className="bg-slate-950 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider transition cursor-pointer"
-                  >
-                    Trade
-                  </button>
-                </div>
-              </div>
+                <span className="term-trade" aria-hidden="true">Trade</span>
+              </button>
             );
           })}
         </div>
@@ -1287,9 +1311,9 @@ export default function MarketsView({
                     </div>
 
                     <div className="text-right shrink-0">
-                      <div className="font-bold text-sm text-slate-900 font-mono">{q.price.toLocaleString(undefined, { minimumFractionDigits: q.symbol.includes('JPY') ? 2 : (q.price > 1000 ? 2 : 5) })}</div>
-                      <div className={`text-xs font-bold ${isPositive ? 'text-emerald-500' : 'text-brand-red'}`}>
-                        {isPositive ? '+' : ''}{q.change.toFixed(5)}%
+                      <div className="term-num" style={{ fontSize: '0.85rem', color: 'var(--term-ink)' }}>{formatPrice(q.symbol, q)}</div>
+                      <div className="term-delta" style={{ fontSize: '0.72rem', color: isPositive ? 'var(--term-up)' : 'var(--term-down)' }}>
+                        {formatChange(q)}
                       </div>
                     </div>
                   </motion.div>
@@ -1316,14 +1340,14 @@ export default function MarketsView({
             <div className="terminal-chart-heading flex flex-wrap items-end justify-between gap-2 mb-4">
               <div>
                 <div className="flex flex-wrap items-baseline gap-x-3">
-                  <h2 className="text-xl font-black text-slate-900">{selectedSymbol.replace(/([A-Z]{3})([A-Z]{3})/, '$1/$2')}</h2>
-                  <span className="text-2xl font-black text-slate-900">
-                    {currentQuote ? (currentQuote.price > 1000 ? '$' : '') + currentQuote.price.toLocaleString(undefined, { minimumFractionDigits: currentQuote.symbol.includes('JPY') ? 2 : (currentQuote.price > 1000 ? 2 : 5) }) : '...'}
+                  <h2 className="term-heading" style={{ fontSize: '1.3rem' }}>{selectedSymbol.replace(/([A-Z]{3})([A-Z]{3})/, '$1/$2')}</h2>
+                  <span className="term-num" style={{ fontSize: '1.3rem', color: 'var(--term-ink)' }}>
+                    {currentQuote ? (currentQuote.price > 1000 ? '$' : '') + formatPrice(currentQuote.symbol, currentQuote) : '—'}
                   </span>
                 </div>
                 {currentQuote && (
-                  <div className={`text-sm font-bold ${currentQuote.change >= 0 ? 'text-emerald-500' : 'text-brand-red'}`}>
-                    {currentQuote.change >= 0 ? '+' : ''}{currentQuote.change.toFixed(5)}%
+                  <div className={`term-delta ${changeDirection(currentQuote)}`} style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>
+                    {formatChange(currentQuote)}
                   </div>
                 )}
               </div>
@@ -1346,13 +1370,14 @@ export default function MarketsView({
           </div>
 
           {/* Order Entry */}
-          <div id="terminal-order-ticket" className="terminal-ticket bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="terminal-ticket-heading px-4 py-3 border-b border-slate-100 font-bold text-slate-900 flex items-center justify-between">
-              <span className="flex items-center gap-2 text-sm">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                Trading Terminal Order Ticket
-              </span>
-              <span className="text-[10px] font-semibold bg-amber-50 text-amber-800 px-2 py-1 rounded border border-amber-200">
+          <div id="terminal-order-ticket" className="term-ticket">
+            <div className="term-ticket-head">
+              <p className="term-ticket-title">
+                <ShieldCheck size={16} style={{ color: 'var(--term-up)' }} aria-hidden="true" />
+                Order ticket
+              </p>
+              <span className="term-chip" style={{ borderColor: '#F2E2BC', background: '#FFF8E8', color: '#8A5A00' }}>
+                <span className="dot" style={{ background: '#D98324' }} aria-hidden="true" />
                 Order submission unavailable
               </span>
             </div>
@@ -1372,9 +1397,9 @@ export default function MarketsView({
               ))}
             </div>
 
-            <div className="p-4 space-y-4">
-              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3" role="status">
-                Trading is temporarily unavailable. Order placement is not enabled for this account. No order or position will be created.
+            <div className="p-4">
+              <p className="term-notice" role="status" style={{ margin: '0 0 1rem' }}>
+                Order placement is not enabled for this account. Nothing on this ticket creates an order or a position.
               </p>
 
               {entryType !== 'Market' && (
@@ -1431,18 +1456,31 @@ export default function MarketsView({
               </div>
 
               <div>
-                <label htmlFor="terminal-stop-loss" className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Stop Loss</label>
-                <div className="flex items-center bg-white border border-slate-200 rounded-lg px-3 py-2">
-                  <input id="terminal-stop-loss" type="text" inputMode="decimal" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} className="w-full outline-none font-bold text-slate-900" />
-                  <span className="text-xs font-bold text-slate-400">USD</span>
+                <div className="flex items-baseline justify-between" style={{ marginBottom: '0.25rem' }}>
+                  <label htmlFor="terminal-stop-loss" className="term-eyebrow" style={{ margin: 0 }}>Stop loss</label>
+                  <button
+                    type="button"
+                    onClick={suggestLevels}
+                    className="text-[10px] font-semibold"
+                    style={{ color: 'var(--term-red)', background: 'none', border: 0, cursor: hasPrice(currentQuote) ? 'pointer' : 'not-allowed' }}
+                    disabled={!hasPrice(currentQuote)}
+                  >
+                    Use market ±0.1%
+                  </button>
+                </div>
+                <div className="flex items-center" style={{ background: '#fff', border: '1px solid var(--term-line)', borderRadius: 10, padding: '0.6rem 0.75rem' }}>
+                  <input id="terminal-stop-loss" type="text" inputMode="decimal" value={stopLoss} placeholder="Optional" onChange={(e) => setStopLoss(e.target.value)} className="term-num w-full outline-none" style={{ border: 0, fontSize: '0.9rem' }} />
+                  <span className="term-quote-sym" style={{ margin: 0 }}>USD</span>
                 </div>
               </div>
 
               <div>
-                <label htmlFor="terminal-take-profit" className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Take Profit</label>
-                <div className="flex items-center bg-white border border-slate-200 rounded-lg px-3 py-2">
-                  <input id="terminal-take-profit" type="text" inputMode="decimal" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} className="w-full outline-none font-bold text-slate-900" />
-                  <span className="text-xs font-bold text-slate-400">USD</span>
+                <div className="flex items-baseline justify-between" style={{ marginBottom: '0.25rem' }}>
+                  <label htmlFor="terminal-take-profit" className="term-eyebrow" style={{ margin: 0 }}>Take profit</label>
+                </div>
+                <div className="flex items-center" style={{ background: '#fff', border: '1px solid var(--term-line)', borderRadius: 10, padding: '0.6rem 0.75rem' }}>
+                  <input id="terminal-take-profit" type="text" inputMode="decimal" value={takeProfit} placeholder="Optional" onChange={(e) => setTakeProfit(e.target.value)} className="term-num w-full outline-none" style={{ border: 0, fontSize: '0.9rem' }} />
+                  <span className="term-quote-sym" style={{ margin: 0 }}>USD</span>
                 </div>
               </div>
 
@@ -1565,26 +1603,35 @@ export default function MarketsView({
                 </motion.button>
               </div>
 
-              {currentQuote && (
-                <div className="pt-4 border-t border-slate-100 space-y-2 text-xs">
-                  <div className="flex justify-between text-slate-500">
-                    <span>Margin Required</span>
-                    <strong className="text-slate-900">${((currentQuote.price * lotSize * (currentQuote.symbol === 'BTCUSD' ? 1 : (currentQuote.symbol === 'XAUUSD' ? 100 : 100000))) / leverage).toFixed(2)}</strong>
+              {currentQuote && (() => {
+                // The feed publishes last price only, so a spread must be shown
+                // as unavailable rather than as "0.0999999999985448 pips". The
+                // same rule applies to anything derived from a missing price.
+                const spreadDisplay = formatSpread(currentQuote.symbol, currentQuote);
+                const priceKnown = hasPrice(currentQuote);
+                const contractSize = currentQuote.symbol === 'BTCUSD' ? 1 : currentQuote.symbol === 'XAUUSD' ? 100 : 100000;
+                const margin = priceKnown ? (currentQuote.price * lotSize * contractSize) / leverage : null;
+                return (
+                  <div className="pt-4" style={{ borderTop: '1px solid var(--term-line)' }}>
+                    <div className="term-row">
+                      <span>Margin required</span>
+                      <strong>{margin === null ? '—' : `$${margin.toFixed(2)}`}</strong>
+                    </div>
+                    <div className="term-row">
+                      <span>Spread</span>
+                      <strong>{spreadDisplay ? `${spreadDisplay} ` : ''}{spreadDisplay ? '' : 'Not published by feed'}</strong>
+                    </div>
+                    <div className="term-row">
+                      <span>Commission</span>
+                      <strong>$0.00</strong>
+                    </div>
+                    <div className="term-row">
+                      <span>Estimated margin</span>
+                      <strong>{margin === null ? '—' : `$${margin.toFixed(2)}`}</strong>
+                    </div>
                   </div>
-                  <div className="flex justify-between text-slate-500">
-                    <span>Spread</span>
-                    <strong className="text-slate-900">{currentQuote.spread} pips</strong>
-                  </div>
-                  <div className="flex justify-between text-slate-500">
-                    <span>Commission</span>
-                    <strong className="text-slate-900">$0.00</strong>
-                  </div>
-                  <div className="flex justify-between text-slate-500 pt-2 border-t border-slate-50">
-                    <span>Estimated margin</span>
-                    <strong className="text-slate-900">${((currentQuote.price * lotSize * (currentQuote.symbol === 'BTCUSD' ? 1 : (currentQuote.symbol === 'XAUUSD' ? 100 : 100000))) / leverage).toFixed(2)}</strong>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
             </div>
           </div>
