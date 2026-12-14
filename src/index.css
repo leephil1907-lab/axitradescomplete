@@ -1587,3 +1587,72 @@ pre,
   }
 }
 
+
+
+/* Auth surfaces: align login and registration with the live Axi design system. */
+.auth-primary { background: #E3000F; color: #fff; border-radius: 8px; }
+.auth-primary:hover { background: #B5000B; }
+.reference-country-page {
+  background: #fff;
+  color: #131316;
+  font-family: var(--font-sans);
+}
+.reference-country-banner {
+  background: #fff;
+  border-bottom: 1px solid #ECE9E1;
+  min-height: 76px;
+  padding-inline: clamp(1.25rem, 5vw, 4rem);
+}
+.reference-country-page form {
+  max-width: 560px;
+  padding-top: clamp(3rem, 8vh, 6rem);
+}
+.reference-country-page h1 {
+  color: #131316;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 600;
+  letter-spacing: -.04em;
+}
+.reference-country-page form > p {
+  color: #68686f;
+  font-size: .9rem;
+  margin: .65rem 0 2.5rem;
+}
+.reference-country-page form > p button {
+  color: #E3000F;
+  font-weight: 700;
+}
+.reference-country-page form > label {
+  color: #333339;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+.reference-country-page .reference-country-continue {
+  background: #E3000F;
+  border-radius: 8px;
+  min-height: 54px;
+  font-family: var(--font-sans);
+  font-weight: 700;
+}
+.reference-country-page .reference-country-continue:hover { background: #B5000B; }
+.account-application {
+  background: #FAF6EE;
+  color: #131316;
+  font-family: var(--font-sans);
+}
+.account-application > .relative.max-w-xl,
+.account-application .max-w-xl {
+  border-radius: 8px;
+  border-color: #ECE9E1;
+  box-shadow: 0 16px 48px rgba(19,19,22,.07);
+}
+.account-application .auth-primary {
+  border-radius: 8px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+@media (max-width: 720px) {
+  .reference-country-page form { padding-top: 2.5rem; }
+}
