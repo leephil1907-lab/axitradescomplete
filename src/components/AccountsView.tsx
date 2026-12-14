@@ -70,7 +70,7 @@ export default function AccountsView({
   const handleCreateSubAccount = (e: React.FormEvent) => {
     e.preventDefault();
     setIsCreatingSubAccount(false);
-    showToast('Sub-account request recorded. A broker-side account must be provisioned before credentials are issued.', 'info');
+    showToast('Live trading account creation is not available yet. No account request was submitted.', 'error');
   };
 
   // Trading platform catalogue shown on the client account hub (unified page)
@@ -82,8 +82,8 @@ export default function AccountsView({
       blurb: 'Trade more markets with depth-of-market, 21 timeframes and 6 order types.',
       points: ['Level 2 market depth', '6 pending order types', 'Stocks, indices & crypto CFDs'] },
     { key: 'WEB', name: 'Axi WebTrader', icon: Globe, tag: 'Zero Install',
-      blurb: 'Trade instantly from your browser — no download, no setup, full MT4/MT5 sync.',
-      points: ['Instant browser launch', 'Watchlist & position sync', 'Works on every OS'] },
+      blurb: 'Browser-based trading access is pending a live broker connection and account provisioning.',
+      points: ['Broker account provisioning required', 'Live prices and order execution not yet connected', 'Availability confirmed after integration'] },
   ];
 
   // If user is already logged in, show their Axi Account Management Hub
@@ -103,17 +103,17 @@ export default function AccountsView({
                 Axi Trading Accounts
               </h1>
               <p className="text-xs text-slate-500 font-medium mt-1">
-                Manage your live trading accounts, create MT4/MT5 sub-accounts, and launch the WebTrader terminal.
+                Review your account application and platform options. Live trading access requires broker-side account provisioning.
               </p>
             </div>
 
             <div className="flex items-center gap-2.5 flex-wrap">
               <button
                 type="button"
-                onClick={() => setView && setView('dashboard')}
+                onClick={() => setView && setView('webtrade')}
                 className="bg-[#FFCC00] hover:bg-[#E6B800] text-slate-950 font-black text-xs uppercase tracking-wider px-5 py-3 rounded-xl shadow-md transition cursor-pointer flex items-center gap-2"
               >
-                <span>Launch Terminal</span>
+                <span>View Trading Access</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 

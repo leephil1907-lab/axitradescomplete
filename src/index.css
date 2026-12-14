@@ -1387,3 +1387,203 @@ dialog.reference-signup::backdrop { background: rgba(8, 8, 9, 0.72); backdrop-fi
 @media (prefers-reduced-motion: reduce) {
   .axi-toast { animation: none !important; transition: none !important; }
 }
+
+/* ------------------------------------------------------------------ *
+ * Site-wide typography consistency
+ * Public pages use the same typography as the homepage: Inter for body/UI
+ * and Manrope for display headings. Keep prices and technical values mono.
+ * ------------------------------------------------------------------ */
+body,
+#root,
+button,
+input,
+textarea,
+select,
+option {
+  font-family: var(--font-sans);
+  font-synthesis: none;
+}
+
+h1, h2, h3, h4, h5, h6,
+[role="heading"] {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+input,
+textarea,
+select,
+button {
+  font-kerning: normal;
+}
+
+main h1 {
+  font-weight: 600;
+  line-height: 1.08;
+}
+
+main h2 {
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+main h3,
+main h4 {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+/* Components that intentionally display market prices keep tabular figures. */
+.font-mono,
+code,
+pre,
+[data-market-price],
+[data-numeric-display] {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Axi reference treatment for inner trading and account surfaces. */
+.markets-terminal {
+  color: var(--color-axi-ink);
+  background: #fff;
+  font-family: var(--font-sans);
+}
+.markets-terminal h1,
+.markets-terminal h2,
+.markets-terminal h3,
+.site-editorial-page h1,
+.site-editorial-page h2,
+.site-editorial-page h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
+}
+.markets-terminal .market-quote-card {
+  position: relative;
+  min-height: 10.25rem;
+  border: 1px solid #e7e4dc;
+  border-radius: 1.25rem 0.35rem 1.25rem 1.25rem;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(19, 19, 22, 0.045);
+  padding: 1.25rem;
+  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.markets-terminal .market-quote-card:hover {
+  border-color: rgba(227, 0, 15, .35);
+  box-shadow: 0 12px 28px rgba(19, 19, 22, .08);
+  transform: translateY(-2px);
+}
+.markets-terminal .market-quote-card .market-quote-name {
+  font-family: var(--font-display);
+  font-size: .98rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: var(--color-axi-ink);
+}
+.markets-terminal .market-quote-card .market-quote-symbol {
+  font-family: var(--font-mono);
+  font-size: .68rem;
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: #85858b;
+}
+.markets-terminal .market-quote-card .market-quote-action {
+  min-width: 6rem;
+  border-radius: 999px;
+  background: var(--color-axi-black);
+  padding: .7rem 1.15rem;
+  font-family: var(--font-sans);
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  transition: background .2s ease, transform .2s ease;
+}
+.markets-terminal .market-quote-card .market-quote-action:hover {
+  background: var(--color-axi-red);
+  transform: translateY(-1px);
+}
+.markets-terminal .terminal-ticket {
+  border: 1px solid #e7e4dc;
+  border-radius: 1.25rem 0.35rem 1.25rem 1.25rem;
+  box-shadow: 0 8px 24px rgba(19, 19, 22, .055);
+}
+.markets-terminal .terminal-ticket-heading {
+  min-height: 4rem;
+  padding: 1.1rem 1.25rem;
+  font-family: var(--font-display);
+  letter-spacing: -.015em;
+}
+.markets-terminal .terminal-ticket input,
+.markets-terminal .terminal-ticket button {
+  font-family: var(--font-sans);
+}
+.markets-terminal .terminal-ticket input.font-mono,
+.markets-terminal .terminal-ticket .font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.markets-terminal .terminal-ticket input {
+  border-radius: .85rem;
+}
+.markets-terminal .terminal-ticket .rounded-lg {
+  border-radius: .85rem;
+}
+.markets-terminal .terminal-ticket .rounded-xl {
+  border-radius: 1rem;
+}
+.markets-terminal .terminal-ticket [role="status"] {
+  border-radius: 1rem;
+  line-height: 1.5;
+}
+.site-editorial-page {
+  color: var(--color-axi-ink);
+  background: #fff;
+}
+.site-editorial-page :is(button, a) {
+  -webkit-tap-highlight-color: transparent;
+}
+.site-editorial-page :is(input, select, textarea) {
+  font-family: var(--font-sans);
+  border-radius: .8rem;
+}
+@media (max-width: 640px) {
+  .markets-terminal .market-quote-card { min-height: 9rem; padding: 1rem; }
+  .markets-terminal .terminal-ticket-heading { align-items: flex-start; gap: .65rem; }
+}
+
+/* Shared Axi component language for every inner route (homepage keeps its
+   authored campaign layouts). */
+.axi-content > div > :not(.axi-home) {
+  --page-card-radius: 1.15rem;
+}
+.axi-content > div > :not(.axi-home) :is(.bg-white.rounded-xl, .bg-white.rounded-2xl) {
+  border-color: #e9e6df;
+  box-shadow: 0 2px 10px rgba(19, 19, 22, .045);
+}
+.axi-content > div > :not(.axi-home) :is(button, a).bg-\[\#E3000F\],
+.axi-content > div > :not(.axi-home) :is(button, a).bg-brand-red {
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-weight: 700;
+}
+.axi-content > div > :not(.axi-home) :is(input, select, textarea) {
+  font-family: var(--font-sans);
+  border-color: #e6e3dc;
+  border-radius: .85rem;
+  box-shadow: none;
+}
+.axi-content > div > :not(.axi-home) :is(input, select, textarea):focus {
+  border-color: var(--color-axi-red);
+  outline: 2px solid rgba(227, 0, 15, .12);
+  outline-offset: 1px;
+}
+.axi-content > div > :not(.axi-home) :is(.bg-slate-50, .bg-neutral-50) {
+  background-color: #faf6ee;
+}
+@media (max-width: 640px) {
+  .axi-content > div > :not(.axi-home) :is(.rounded-xl, .rounded-2xl) {
+    scroll-margin-top: 5.5rem;
+  }
+}
+
