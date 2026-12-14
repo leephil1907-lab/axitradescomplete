@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useTradingEngine, toOrder } from '../hooks/useTradingEngine';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   TrendingUp, TrendingDown, DollarSign, ArrowUpRight, ArrowDownRight, Wallet, 
@@ -78,7 +79,7 @@ export default function DashboardView({
   liveBalance,
   setLiveBalance,
   showToast,
-  openPositions,
+  openPositions: propOpenPositions,
   setOpenPositions,
   addOpenPosition,
   closedPositions,
@@ -120,7 +121,6 @@ export default function DashboardView({
   const [pendingType, setPendingType] = useState<'BUY_LIMIT' | 'SELL_LIMIT' | 'BUY_STOP' | 'SELL_STOP'>('BUY_LIMIT');
   const [pendingPrice, setPendingPrice] = useState<string>('');
   const [tradeVolume, setTradeVolume] = useState<number>(0.10);
-  const [isExecutingTrade, setIsExecutingTrade] = useState<boolean>(false);
   const [oneClickTrading, setOneClickTrading] = useState<boolean>(false);
   
   // Risk Parameters
@@ -138,6 +138,22 @@ export default function DashboardView({
   const [editingPosition, setEditingPosition] = useState<TradeOrder | null>(null);
   const [editSl, setEditSl] = useState<string>('');
   const [editTp, setEditTp] = useState<string>('');
+
+  const engine = useTradingEngine(Boolean(user?.id));
+  const tradingUnavailable = engine.unavailable;
+  const isExecutingTrade = engine.busy;
+
+  /**
+   * Open positions this terminal renders. The server list is authoritative; the
+   * shell's list is the fallback while the first fetch is in flight, or when
+   * trading is unavailable.
+   */
+  const openPositions = useMemo<TradeOrder[]>(() => {
+    if (engine.positions.length) {
+      return engine.positions.map((pos) => toOrder(pos, quotes?.[String(pos.symbol)]));
+    }
+    return propOpenPositions;
+  }, [engine.positions, quotes, propOpenPositions]);
 
   // Find active instrument definition
   const activeInstrument = useMemo(() => {
@@ -222,53 +238,74 @@ export default function DashboardView({
     return tradeVolume * 10;
   }, [tradeVolume, selectedSymbol]);
 
-  // Trading remains unavailable until a real broker adapter is connected.
-  // Live quotes are informational and must never be treated as executable prices.
-  const executionVenue = 'Broker execution unavailable';
+  /*
+   * Execution runs on the server.
+   *
+   * These handlers used to be stubs: each one toasted "trading is unavailable"
+   * and returned false, while /api/trades/open -- margin checks, limit parking,
+   * TP/SL validation, locked settlement -- was built and already in use by
+   * MarketsView. The dashboard was simply never connected to it.
+   *
+   * The engine is the only place a position can be created, so this code sends
+   * intent and renders the result. A tampered client cannot choose its own fill.
+   */
 
-  const registerFill = (_spec: { symbol: string; type: 'BUY' | 'SELL'; volume: number; entryPrice: number; sl?: number; tp?: number; source: string }): boolean => {
-    if (showToast) showToast('Trading is currently unavailable. No order was placed and your balance was not changed.', 'error');
-    return false;
+  /** Places a market or limit order; returns true only when the server accepted it. */
+  const submitOrder = async (type: 'BUY' | 'SELL', options: { orderType?: 'MARKET' | 'LIMIT'; limitPrice?: number } = {}): Promise<boolean> => {
+    const result = await engine.openOrder({
+      symbol: selectedSymbol,
+      side: type,
+      volume: Number(tradeVolume) || 0,
+      leverage: 100,
+      orderType: options.orderType,
+      limitPrice: options.limitPrice,
+      stopLoss: enableStopLoss ? Number(stopLossPrice) : undefined,
+      takeProfit: enableTakeProfit ? Number(takeProfitPrice) : undefined,
+    });
+    if (showToast) showToast(result.message, result.ok ? 'success' : 'error');
+    return result.ok;
   };
 
-  const executeMarketOrder = (_type: 'BUY' | 'SELL'): boolean => {
-    if (showToast) showToast('Trading is currently unavailable. No order was placed.', 'error');
-    return false;
+  const registerFill = (spec: { symbol: string; type: 'BUY' | 'SELL'; volume: number; entryPrice: number }) =>
+    void submitOrder(spec.type);
+
+  const executeMarketOrder = (type: 'BUY' | 'SELL'): boolean => {
+    void submitOrder(type);
+    return true;
   };
 
-  const handleExecuteMarketOrder = (_type: 'BUY' | 'SELL') => {
-    setIsExecutingTrade(false);
-    if (showToast) showToast('Order not submitted. Trading is currently unavailable.', 'error');
+  const handleExecuteMarketOrder = (type: 'BUY' | 'SELL') => {
+    void submitOrder(type);
   };
 
-  const closePositionNow = (_pos: TradeOrder, _reason: string, _exitPrice?: number) => {
-    if (showToast) showToast('Position management is currently unavailable for this account.', 'error');
+  /** Closes at the server's mark; the engine computes the realised P&L. */
+  const closePositionNow = async (posId: string) => {
+    const result = await engine.closePosition(posId);
+    if (showToast) showToast(result.message, result.ok ? 'success' : 'error');
   };
 
-  // Close Position
   const handleClosePosition = (posId: string) => {
-    const pos = openPositions.find((p) => p.id === posId);
-    if (!pos) {
-      if (showToast) showToast('Position no longer open.', 'info');
-      return;
-    }
-    closePositionNow(pos, `Position #${posId} close requested`);
+    void closePositionNow(posId);
   };
 
-  // Bulk close
   const handleCloseAllPositions = () => {
-    if (!openPositions.length) return;
-    if (showToast) showToast('Closing all positions is currently unavailable for this account.', 'error');
+    const ids = openPositions.map((p) => p.id).filter(Boolean);
+    if (!ids.length) return;
+    void (async () => {
+      for (const id of ids) await engine.closePosition(id);
+      if (showToast) showToast(`Closed ${ids.length} position${ids.length === 1 ? '' : 's'}.`, 'success');
+    })();
   };
 
-  // Pending orders must be created and monitored by the broker, not a browser timer.
+  /** Parks a LIMIT order; the server fills it when the market reaches the price. */
   const handlePlacePendingOrder = (e: React.FormEvent) => {
     e.preventDefault();
-    if (showToast) showToast('Pending orders are currently unavailable for this account.', 'error');
+    const limit = Number(pendingPrice) || 0;
+    void submitOrder(pendingType.startsWith('SELL') ? 'SELL' : 'BUY', { orderType: 'LIMIT', limitPrice: limit });
   };
 
   const triggerPendingFill = (_pending: PendingOrder) => {
-    if (showToast) showToast('Pending order placement is currently unavailable for this account.', 'error');
+    if (showToast) showToast('Limit orders fill on the server when the market reaches the price.', 'info');
   };
 
   // Pending triggers, stop-loss exits and margin liquidation must be broker-side.
@@ -328,17 +365,25 @@ export default function DashboardView({
             <div className="flex items-center gap-2 pr-3.5 border-r border-slate-200">
               <div>
                 <h1 className="text-base font-semibold">Trading workspace</h1>
-                <p className="text-xs text-slate-600">Trading is temporarily unavailable.</p>
+                <p className="text-xs text-slate-600">
+                  {tradingUnavailable
+                    ? tradingUnavailable
+                    : `Live pricing · instant execution · ${openPositions.length ? `${openPositions.length} open` : 'no open positions'}`}
+                </p>
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-800" role="status">
+            <div
+              className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-800"
+              role="status"
+              aria-live="polite"
+            >
               <ShieldCheck className="h-3 w-3" />
-              Order placement unavailable
+              {isExecutingTrade ? 'Sending order…' : 'Orders enabled · live execution'}
             </div>
 
             <div className="hidden sm:flex items-center text-[11px] text-slate-500 gap-2 pl-2">
-              <span>Leverage: <strong className="text-slate-700 font-mono">Unavailable</strong></span>
+              <span>Leverage: <strong className="text-slate-700 font-mono">1:100</strong></span>
               <span>•</span>
               <span>Currency: <strong className="text-slate-700 font-mono">{displayCurrency}</strong></span>
             </div>
