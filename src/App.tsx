@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'motion/react';
 import Header from './components/Header';
 import Footer from './components/Footer';
 import HomeView from './components/HomeView';
-import DepositPage from './components/DepositPage';
 import ProfileSettings from './components/ProfileSettings';
 import FundingHistory from './components/FundingHistory';
 import MT4Session from './components/MT4Session';
@@ -236,7 +235,9 @@ function App() {
         return <LoginView setView={setView} showToast={showToast} openSignUp={openSignUp} openForgotPassword={() => setForgotOpen(true)} loginWithEmail={loginWithEmail} loginWithSocial={loginWithSocial} />;
       case 'deposit':
       case 'quick_deposit':
-        return <DepositPage showToast={showToast} displayCurrency={displayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} user={user} balance={balance} liveBalance={liveBalance} addTransaction={addTransaction} setView={setView} />;
+        // All customer funding routes use the same server-configured, manually
+        // verified workflow. The legacy DepositPage exposed hard-coded methods.
+        return <FundsView user={user} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} showToast={showToast} transactions={transactions} setTransactions={setTransactions} addTransaction={addTransaction} updateTransactionStatus={updateTransactionStatus} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
       case 'profile':
         return <ProfileSettings showToast={showToast} setView={setView} user={user} logout={logout} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} />;
       case 'funding_history':
