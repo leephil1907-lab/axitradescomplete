@@ -225,7 +225,9 @@ type TabType = 'add_funds' | 'withdraw' | 'history' | 'my_methods';
 
 export default function FundsView({
   balance,
+  setBalance,
   liveBalance,
+  setLiveBalance,
   showToast,
   transactions,
   setTransactions,
@@ -275,6 +277,51 @@ export default function FundsView({
   const [withdrawSwift, setWithdrawSwift] = useState<string>('');
   const [withdrawEWalletEmail, setWithdrawEWalletEmail] = useState<string>('');
   const [isProcessingWithdraw, setIsProcessingWithdraw] = useState<boolean>(false);
+
+  /*
+   * What the server will actually allow for this account.
+   *
+   * The withdraw form used to look "enabled" for everybody, then fail on submit
+   * with KYC_REQUIRED or WITHDRAWALS_DISABLED — the customer filled in a wallet
+   * address only to be told they were never eligible. /api/me/capabilities
+   * answers the question up front so the screen can say so honestly.
+   */
+  const [withdrawCapability, setWithdrawCapability] = useState<{
+    known: boolean;
+    allowed: boolean;
+    kycStatus: string;
+    riskStatus: string;
+    reason: string;
+  }>({ known: false, allowed: true, kycStatus: '', riskStatus: '', reason: '' });
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/me/capabilities', { credentials: 'include', cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await readApiJson(res).catch(() => ({} as any));
+        const cap = data?.capabilities;
+        if (cancelled || !cap) return;
+        const kyc = String(cap.kycStatus || '');
+        const risk = String(cap.riskStatus || '');
+        let reason = '';
+        if (!cap.withdrawals) reason = 'Withdrawals are disabled for this account. Contact support.';
+        else if (kyc.toUpperCase() !== 'APPROVED') reason = 'Identity verification (KYC) must be approved before you can withdraw.';
+        else if (risk.toUpperCase() === 'RESTRICTED') reason = 'Withdrawals are paused pending an account review.';
+        setWithdrawCapability({
+          known: true,
+          allowed: !reason,
+          kycStatus: kyc,
+          riskStatus: risk,
+          reason,
+        });
+      } catch { /* leave the form usable; the server still enforces every gate */ }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, []);
+
 
   // History State
   const [historyFilter, setHistoryFilter] = useState<'all' | 'deposit' | 'withdraw'>('all');
@@ -781,10 +828,79 @@ export default function FundsView({
       return;
     }
 
-    // No customer withdrawal-request endpoint is currently wired to a payout workflow.
-    // Do not debit the account, create a local transaction, or claim a request was submitted.
-    setIsProcessingWithdraw(false);
-    showToast('Withdrawal requests are not currently available. No funds were deducted and no request was submitted.', 'error');
+    /*
+     * Withdrawals are handled by POST /api/withdraw (server/controlPlane.ts).
+     *
+     * This used to be a stub: it validated the form, then toasted "withdrawal
+     * requests are not currently available" and returned — while the endpoint was
+     * fully built (KYC gate, per-account allow_withdrawals, balance lock, hold
+     * debit, ledger entries, admin review queue, emails). Same shape as the
+     * trading ticket that was never connected.
+     *
+     * The server is authoritative: it re-checks every gate, locks the balance row
+     * and debits the hold itself. The client only sends intent and renders what
+     * comes back, so a tampered client cannot withdraw past its balance.
+     */
+    setIsProcessingWithdraw(true);
+    void (async () => {
+      try {
+        const destination: Record<string, string> = {
+          address: withdrawAddress.trim(),
+          memo: withdrawMemo.trim(),
+          bankName: withdrawBankName.trim(),
+          accountName: withdrawAccountName.trim(),
+          accountNumber: withdrawAccountNumber.trim(),
+          swift: withdrawSwift.trim(),
+          walletEmail: withdrawEWalletEmail.trim(),
+        };
+        const response = await fetch('/api/withdraw', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amount: amountNum,
+            currency: 'USD',
+            method: withdrawMethod === 'crypto' ? `Crypto (${withdrawCryptoAsset.replace(/_/g, ' ')})` : withdrawMethod,
+            ...destination,
+          }),
+        });
+        const data = await readApiJson(response).catch(() => ({} as any));
+        if (response.status === 401) {
+          showToast('Sign in to submit a withdrawal request.', 'error');
+          return;
+        }
+        if (!response.ok || data?.success !== true) {
+          const code = String(data?.code || '');
+          const friendly: Record<string, string> = {
+            KYC_REQUIRED: 'Complete identity verification before withdrawing.',
+            WITHDRAWALS_DISABLED: 'Withdrawals are disabled for this account. Contact support.',
+            ACCOUNT_RESTRICTED: 'This account is restricted and cannot withdraw right now.',
+            RISK_RESTRICTED: 'Withdrawals are paused pending an account review.',
+            INSUFFICIENT_BALANCE: 'That amount exceeds your available balance.',
+          };
+          showToast(friendly[code] || data?.error || 'Your withdrawal request could not be created. No funds were deducted.', 'error');
+          return;
+        }
+        // The server returns the post-hold balance; adopt it rather than guessing.
+        const nextBalance = Number(data?.balance);
+        if (Number.isFinite(nextBalance)) {
+          setLiveBalance(nextBalance);
+          setBalance(nextBalance);
+        }
+        const reference = String(data?.withdrawal?.id || '');
+        setWithdrawAmount('');
+        setWithdrawAddress('');
+        setWithdrawMemo('');
+        showToast(
+          `Withdrawal request received. ${amountNum.toFixed(2)} USD is on hold pending review${reference ? ` · ref ${reference}` : ''}.`,
+          'success',
+        );
+      } catch (error: any) {
+        showToast(error?.message || 'Your withdrawal request could not be created. Check your connection — no funds were deducted.', 'error');
+      } finally {
+        setIsProcessingWithdraw(false);
+      }
+    })();
   };
 
   // Add User-Defined Saved Method
@@ -1577,6 +1693,27 @@ export default function FundsView({
                 </div>
               </div>
 
+              {/*
+                * If the account cannot withdraw, say so before the customer fills
+                * in a wallet address. The server enforces the same gates; this only
+                * stops the form pretending to be available.
+                */}
+              {withdrawCapability.known && !withdrawCapability.allowed && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-4">
+                  <p className="text-xs font-black uppercase tracking-wider text-amber-800">Withdrawals are not available on this account yet</p>
+                  <p className="mt-1.5 text-xs font-semibold text-amber-900 leading-relaxed">{withdrawCapability.reason}</p>
+                  {withdrawCapability.kycStatus && String(withdrawCapability.kycStatus).toUpperCase() !== 'APPROVED' && (
+                    <button
+                      type="button"
+                      onClick={() => setView('settings')}
+                      className="mt-3 rounded-lg bg-amber-900 px-4 py-2 text-[11px] font-black uppercase tracking-wider text-white"
+                    >
+                      Complete verification
+                    </button>
+                  )}
+                </div>
+              )}
+
               <form onSubmit={handleWithdrawSubmit} className="space-y-6">
                 {/* Method selector */}
                 <div>
@@ -1796,7 +1933,7 @@ export default function FundsView({
                 {/* Submit button */}
                 <button
                   type="submit"
-                  disabled={isProcessingWithdraw || !withdrawAmount || parseFloat(withdrawAmount) <= 0}
+                  disabled={isProcessingWithdraw || !withdrawAmount || parseFloat(withdrawAmount) <= 0 || (withdrawCapability.known && !withdrawCapability.allowed)}
                   className="w-full bg-brand-red hover:bg-red-700 active:bg-red-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black py-4 px-6 rounded-xl text-sm uppercase tracking-wider transition shadow-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {isProcessingWithdraw ? (

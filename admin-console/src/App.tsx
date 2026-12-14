@@ -560,17 +560,9 @@ export default function App() {
             </div>
             {selectedConversation ? <>
               <div className="chat-message-list">{chatMessages.map(m=><div key={m.id} className={m.sender_role==='ADMIN'?'chat-message-wrap admin':'chat-message-wrap customer'}><div className={m.sender_role==='ADMIN'?'chat-bubble admin':'chat-bubble customer'}><b >{m.sender_role==='ADMIN'?'AXI Support':m.sender_email || 'Customer'}</b>{m.body ? <p >{m.body}</p> : null}
-                  {(Array.isArray(m.attachments) ? m.attachments : []).map((att: any) => {
-                    /* Admin attachments live behind the admin endpoint, which needs the bearer token. */
-                    const url = `/api/admin/support/attachments/${att.id}`;
-                    return (
-                      <a key={att.id} href={url} target="_blank" rel="noopener noreferrer" className="chat-attachment">
-                        {att.kind === 'image' ? <img src={url} alt={att.fileName} className="chat-attachment-image" loading="lazy" />
-                          : att.kind === 'audio' ? <span className="chat-attachment-file"><Mic size={13}/> {att.fileName}<audio src={url} controls preload="none" className="chat-attachment-audio" /></span>
-                          : <span className="chat-attachment-file"><Download size={13}/> {att.fileName} · {(att.size/1024).toFixed(0)} KB</span>}
-                      </a>
-                    );
-                  })}
+                  {(Array.isArray(m.attachments) ? m.attachments : []).map((att: any) => (
+                    <SupportAttachment key={att.id} attachment={att} token={token} />
+                  ))}
                   <small>{date(m.created_at)}</small></div></div>)}
                 {chatMessages.length===0 && <p className="empty-inline">No messages in this conversation.</p>}</div>
               <div className="border-t pt-3">
@@ -672,6 +664,68 @@ export default function App() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Attachment viewer for the admin console.
+ *
+ * Admin routes authenticate with a Bearer token, which an <img src> or
+ * <audio src> cannot send on its own. Fetch the bytes with the token, hand the
+ * browser a blob URL, and revoke it when the message unmounts.
+ */
+function SupportAttachment({ attachment, token }: { attachment: Row; token: string }) {
+  const id = String(attachment.id || '');
+  const kind = String(attachment.kind || 'file');
+  const fileName = String(attachment.fileName || 'attachment');
+  const size = Number(attachment.size || 0);
+  const [objectUrl, setObjectUrl] = useState('');
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!id || !token) return;
+    let cancelled = false;
+    let created = '';
+    (async () => {
+      try {
+        const response = await fetch(API + `/api/admin/support/attachments/${encodeURIComponent(id)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store'
+        });
+        if (!response.ok) throw new Error(`Attachment request failed (${response.status})`);
+        const blob = await response.blob();
+        created = URL.createObjectURL(blob);
+        if (!cancelled) setObjectUrl(created);
+        else URL.revokeObjectURL(created);
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    })();
+    return () => { cancelled = true; if (created) URL.revokeObjectURL(created); };
+  }, [id, token]);
+
+  if (failed) return <span className="chat-attachment-file"><Download size={13}/> {fileName} · unavailable</span>;
+  if (!objectUrl) return <span className="chat-attachment-file"><Paperclip size={13}/> {fileName} · loading…</span>;
+
+  if (kind === 'image') {
+    return (
+      <a href={objectUrl} target="_blank" rel="noopener noreferrer" className="chat-attachment">
+        <img src={objectUrl} alt={fileName} className="chat-attachment-image" loading="lazy" />
+      </a>
+    );
+  }
+  if (kind === 'audio') {
+    return (
+      <span className="chat-attachment-file">
+        <Mic size={13}/> {fileName}
+        <audio src={objectUrl} controls preload="none" className="chat-attachment-audio" />
+      </span>
+    );
+  }
+  return (
+    <a href={objectUrl} download={fileName} className="chat-attachment">
+      <span className="chat-attachment-file"><Download size={13}/> {fileName} · {(size / 1024).toFixed(0)} KB</span>
+    </a>
   );
 }
 

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "tsc --noEmit && vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "build": "tsc --noEmit && vite build && npm run build:admin && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
@@ -17,7 +17,7 @@
     "test:e2e:account": "node scripts/e2e-account.mjs",
     "test": "vitest run",
     "verify": "npm run lint && npm test && npm run build",
-    "build:admin": "vite build --config vite.admin.config.ts"
+    "build:admin": "ADMIN_BASE_PATH=/admin/ vite build --config vite.admin.config.ts --outDir ../dist/admin --emptyOutDir"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

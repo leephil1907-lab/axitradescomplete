@@ -147,4 +147,19 @@ describe('no sign-up or log-in UI inside a session', () => {
     expect(app).toContain("const SIGNED_OUT_ONLY = new Set(['login'])");
     expect(app).toContain('SIGNED_OUT_ONLY.has(activeTab) && user');
   });
+
+  it('the admin console reads attachments with the bearer token, not a bare <img src>', () => {
+    const src = read('admin-console/src/App.tsx');
+    /*
+     * Admin routes authenticate with Authorization: Bearer. An <img src> or
+     * <audio src> cannot send that header, so the console must fetch the bytes
+     * itself and hand the UI a blob URL.
+     */
+    expect(src).toContain('function SupportAttachment');
+    expect(src).toContain('Authorization: `Bearer ${token}`');
+    expect(src).toContain('URL.createObjectURL(blob)');
+    expect(src).toContain('<SupportAttachment key={att.id} attachment={att} token={token} />');
+    /* The old inline pattern built a bare URL and rendered it directly. */
+    expect(src).not.toContain('const url = `/api/admin/support/attachments/${att.id}`;');
+  });
 });

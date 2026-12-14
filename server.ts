@@ -3379,6 +3379,15 @@ const isVercel = Boolean(process.env.VERCEL);
 if (!isVercel && process.env.NODE_ENV !== 'test') {
   (async () => {
     if (!isProd) {
+      // In development the admin console is served from its built output when
+      // present, so /admin behaves the same as in production.
+      const devAdminPath = path.resolve(process.cwd(), 'dist', 'admin');
+      if (fs.existsSync(devAdminPath)) {
+        app.use('/admin', express.static(devAdminPath));
+      }
+      app.get('/admin/assets/*', (_req, res) => {
+        res.status(404).type('text/plain').send('Admin asset not found. Reload to fetch the current version.');
+      });
       const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
         server: { middlewareMode: true, allowedHosts: true },
@@ -3404,6 +3413,22 @@ if (!isVercel && process.env.NODE_ENV !== 'test') {
           }
         },
       }));
+      // The admin console ships inside the same deployment (dist/admin) and is
+      // served from /admin/. It used to live in a separate static service that
+      // could fall behind the API; building it here keeps the two in lockstep.
+      const adminDistPath = path.resolve(distPath, 'admin');
+      app.use('/admin', express.static(adminDistPath, {
+        setHeaders(res, filePath) {
+          if (filePath.endsWith(`${path.sep}index.html`)) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      }));
+      app.get('/admin/assets/*', (_req, res) => {
+        res.status(404).type('text/plain').send('Admin asset not found. Reload to fetch the current version.');
+      });
       // Do not let a missing JS/CSS asset fall through to index.html with a
       // 200 response and HTML MIME type. The client can then recover cleanly.
       app.get('/assets/*', (_req, res) => {
