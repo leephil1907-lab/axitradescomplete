@@ -6,30 +6,6 @@ export function hasPostgres(){return Boolean(process.env.DATABASE_URL);}
 export async function checkPostgres(): Promise<boolean> { const db=getPool(); if(!db || !initialized) return false; try { const result=await db.query("SELECT to_regclass('public.axi_users') AS users_table, to_regclass('public.axi_balance_ledger') AS ledger_table"); return Boolean(result.rows[0]?.users_table && result.rows[0]?.ledger_table); } catch { return false; } }
 export function getPool(){if(!process.env.DATABASE_URL)return null;if(!pool)pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==='production'?{rejectUnauthorized:false}:undefined,max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:5000});return pool;}
 
-const AXI_DEFAULT_PAYMENT_WALLETS = [
-  { id: 'crypto-usdc-erc20', asset: 'USDC', network: 'Ethereum ERC20', address: '0x12107F3eB874442301756daFBd3360418ae3C366', memo: '', label: 'USDC (ERC20)', instructions: '' },
-  { id: 'crypto-btc', asset: 'BTC', network: 'Bitcoin', address: 'bc1qndch4p2dm8hdv4e4t0zm7jaf7ajasnjum25dhu', memo: '', label: 'Bitcoin', instructions: '' },
-  { id: 'crypto-usdt-trc20', asset: 'USDT', network: 'TRON TRC20', address: 'TBcivkHbpBh3fa14pPwYemqtNzg7bDQJZ4', memo: '', label: 'USDT (TRC20)', instructions: '' },
-  { id: 'crypto-sol', asset: 'SOL', network: 'Solana', address: '7ds3cKbJNVXTLcsUea6qj1WsisdqRuqBTYENYi9vsd7F', memo: '', label: 'Solana', instructions: '' },
-  { id: 'crypto-bnb', asset: 'BNB', network: 'BNB Smart Chain', address: '0x12107F3eB874442301756daFBd3360418ae3C366', memo: '', label: 'BNB', instructions: '' },
-  { id: 'crypto-eth', asset: 'ETH', network: 'Ethereum', address: '0x12107F3eB874442301756daFBd3360418ae3C366', memo: '', label: 'Ethereum', instructions: '' },
-  { id: 'crypto-xrp', asset: 'XRP', network: 'XRP Ledger', address: 'rwyQp3eC5j6AumcptZhfmiXAykpeswZKeJ', memo: '1476340', label: 'XRP', instructions: '' }
-];
-
-async function seedDefaultPaymentWallets(db:any){
-  // Seed defaults ONLY on a fresh database (no crypto rows at all). If an admin has
-  // already saved payment configuration, never resurrect wallets they removed.
-  const existingAny = await db.query("SELECT 1 FROM axi_payment_methods WHERE method_type='crypto' LIMIT 1");
-  if (existingAny.rows?.length) return;
-  let added = 0;
-  for (const wallet of AXI_DEFAULT_PAYMENT_WALLETS) {
-    const existing = await db.query("SELECT id FROM axi_payment_methods WHERE method_type='crypto' AND details->>'asset'=$1 AND details->>'network'=$2 AND details->>'address'=$3 LIMIT 1", [wallet.asset, wallet.network, wallet.address]);
-    if (existing.rows?.length) continue;
-    await db.query(`INSERT INTO axi_payment_methods(id,method_type,enabled,details,updated_by,updated_at) VALUES($1,'crypto',TRUE,$2,'system-seed',NOW()) ON CONFLICT(id) DO NOTHING`, [wallet.id, JSON.stringify(wallet)]);
-    added++;
-  }
-  if (added) console.log(`Seeded ${added} default crypto payment wallet(s) into PostgreSQL`);
-}
 
 export async function initPostgres(){const db=getPool();if(!db||initialized)return false;await db.query(`CREATE TABLE IF NOT EXISTS axi_users(id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE,name TEXT NOT NULL DEFAULT '',phone TEXT NOT NULL DEFAULT '',country TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'Pending',verification_status TEXT NOT NULL DEFAULT 'Pending',kyc_status TEXT NOT NULL DEFAULT 'NOT_STARTED',balance NUMERIC(20,8) NOT NULL DEFAULT 0,demo_balance NUMERIC(20,8) NOT NULL DEFAULT 0,provider TEXT NOT NULL DEFAULT 'Email / Portal Auth',registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),last_active TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());CREATE TABLE IF NOT EXISTS axi_audit_logs(id BIGSERIAL PRIMARY KEY,actor TEXT NOT NULL DEFAULT 'system',action TEXT NOT NULL,target_user_id TEXT,target_email TEXT,metadata JSONB NOT NULL DEFAULT '{}'::jsonb,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());CREATE TABLE IF NOT EXISTS axi_payment_methods(id TEXT PRIMARY KEY,method_type TEXT NOT NULL,enabled BOOLEAN NOT NULL DEFAULT FALSE,details JSONB NOT NULL DEFAULT '{}'::jsonb,updated_by TEXT NOT NULL DEFAULT 'admin',updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());CREATE TABLE IF NOT EXISTS axi_funding_records(id TEXT PRIMARY KEY,user_id TEXT,user_email TEXT NOT NULL DEFAULT '',amount NUMERIC(20,8) NOT NULL DEFAULT 0,currency TEXT NOT NULL DEFAULT 'USD',method TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'Awaiting Admin Credit',external_reference TEXT,credited_by TEXT,credited_at TIMESTAMPTZ,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());CREATE TABLE IF NOT EXISTS axi_balance_ledger(id BIGSERIAL PRIMARY KEY,user_id TEXT NOT NULL,user_email TEXT NOT NULL DEFAULT '',entry_type TEXT NOT NULL,amount NUMERIC(20,8) NOT NULL,balance_before NUMERIC(20,8) NOT NULL,balance_after NUMERIC(20,8) NOT NULL,reason TEXT NOT NULL DEFAULT '',reference_id TEXT,actor TEXT NOT NULL DEFAULT 'system',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());CREATE INDEX IF NOT EXISTS axi_audit_created_idx ON axi_audit_logs(created_at DESC);CREATE INDEX IF NOT EXISTS axi_funding_status_idx ON axi_funding_records(status);CREATE INDEX IF NOT EXISTS axi_payment_methods_type_idx ON axi_payment_methods(method_type);CREATE INDEX IF NOT EXISTS axi_balance_ledger_user_idx ON axi_balance_ledger(user_id,created_at DESC);`);
   // Schema-drift hardening: tables created by older app versions can be missing
@@ -41,7 +17,10 @@ export async function initPostgres(){const db=getPool();if(!db||initialized)retu
     ADD COLUMN IF NOT EXISTS totp_secret TEXT,
     ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     ADD COLUMN IF NOT EXISTS mfa_recovery_codes TEXT[] NOT NULL DEFAULT '{}';`);
-  await seedDefaultPaymentWallets(db);initialized=true;return true;}
+  // Never seed customer-facing receiving addresses. Disable only legacy system-seeded
+  // rows; administrator-saved payment methods (updated_by != system-seed) are preserved.
+  await db.query("UPDATE axi_payment_methods SET enabled=FALSE,updated_by='system-safety-migration',updated_at=NOW() WHERE method_type='crypto' AND updated_by='system-seed'");
+  initialized=true;return true;}
 export async function dbUsers(){const db=getPool();if(!db)return null;const {rows}=await db.query('SELECT * FROM axi_users ORDER BY registered_at DESC');return rows;}
 export async function dbFindUser(query:string){const db=getPool();if(!db)return null;if(!String(query||'').trim())return null;const {rows}=await db.query('SELECT * FROM axi_users WHERE id=$1 OR LOWER(email)=LOWER($1) ORDER BY registered_at DESC LIMIT 1',[String(query).trim()]);return rows[0]||null;}
 export async function dbUpsertUser(user:any){const db=getPool();if(!db)return false;await db.query(`INSERT INTO axi_users(id,email,name,phone,country,status,verification_status,kyc_status,balance,demo_balance,provider,registered_at,last_active,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,COALESCE($12,NOW()),NOW(),NOW()) ON CONFLICT(id) DO UPDATE SET email=EXCLUDED.email,name=EXCLUDED.name,phone=EXCLUDED.phone,country=EXCLUDED.country,status=axi_users.status,verification_status=axi_users.verification_status,kyc_status=axi_users.kyc_status,balance=axi_users.balance,demo_balance=axi_users.demo_balance,provider=EXCLUDED.provider,last_active=NOW(),updated_at=NOW()`,[user.id,user.email,user.name||'',user.phone||'',user.country||'',user.status||'Pending',user.verificationStatus||'Pending',user.kycStatus||'NOT_STARTED',Number(user.balance||0),Number(user.demoBalance||0),user.provider||'Email / Portal Auth',user.registeredAt?new Date(user.registeredAt):null]);return true;}
