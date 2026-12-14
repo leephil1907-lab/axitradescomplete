@@ -24,23 +24,18 @@ export function useScrollReveal() {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (reduced.matches) return; // CSS renders the final state; do nothing.
 
-    const revealables = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
-    if (revealables.length === 0) return;
-
     /*
-     * Stagger siblings that share a reveal group so a row of cards arrives in
-     * sequence rather than as one block. Capped so a long list never ends up
-     * waiting seconds for its last item.
+     * threshold: 0, not 0.12.
+     *
+     * A [data-reveal="wipe"] heading starts at clip-path: inset(0 100% 0 0),
+     * i.e. clipped to zero visible area. The IntersectionObserver computes a
+     * target's intersectionRect from its clipped box, so its intersectionRatio
+     * is 0 until the clip opens — and a threshold of anything above 0 is never
+     * crossed. Those headings (every section title on the homepage) stayed
+     * invisible forever. threshold 0 still fires on the clipped box's geometry,
+     * which is what we want: the reveal is triggered by where the element is
+     * on the page, not by how much of it the clip currently shows.
      */
-    const groups = new Map<Element, number>();
-    revealables.forEach(el => {
-      const parent = el.parentElement;
-      if (!parent) return;
-      const index = groups.get(parent) ?? 0;
-      if (index > 0) el.style.transitionDelay = `${Math.min(index * 70, 350)}ms`;
-      groups.set(parent, index + 1);
-    });
-
     const observer = new IntersectionObserver(
       entries => {
         for (const entry of entries) {
@@ -51,10 +46,62 @@ export function useScrollReveal() {
           observer.unobserve(entry.target);
         }
       },
-      { rootMargin: '0px 0px -10% 0px', threshold: 0.12 }
+      { rootMargin: '0px 0px -10% 0px', threshold: 0 }
     );
 
-    revealables.forEach(el => observer.observe(el));
+    /*
+     * Stagger siblings that share a reveal group so a row of cards arrives in
+     * sequence rather than as one block. Capped so a long list never ends up
+     * waiting seconds for its last item.
+     */
+    const grouped = new WeakSet<Element>();
+    const registered = new WeakSet<Element>();
+
+    /**
+     * Register every [data-reveal] element that has appeared since the last
+     * scan.
+     *
+     * This has to be a live scan rather than one pass on mount. Sections mount
+     * after the session check resolves and after view switches, and an element
+     * that was never observed keeps its pre-reveal CSS — for [data-reveal="wipe"]
+     * that is clip-path: inset(0 100% 0 0), i.e. a heading that is permanently
+     * invisible. Scanning again whenever the DOM changes is what makes those
+     * late headings arrive instead of vanishing.
+     */
+    const register = () => {
+      const fresh = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'))
+        .filter(el => !registered.has(el));
+      if (fresh.length === 0) return;
+
+      const groups = new Map<Element, number>();
+      fresh.forEach(el => {
+        registered.add(el);
+        const parent = el.parentElement;
+        if (parent && !grouped.has(parent)) {
+          const index = groups.get(parent) ?? 0;
+          if (index > 0) el.style.transitionDelay = `${Math.min(index * 70, 350)}ms`;
+          groups.set(parent, index + 1);
+        }
+        // Already on screen when it mounts (a section injected above the
+        // fold): reveal immediately rather than waiting for a scroll that may
+        // never come.
+        const rect = el.getBoundingClientRect();
+        const inView = rect.top < window.innerHeight && rect.bottom > 0;
+        if (inView) el.classList.add('is-revealed');
+        else observer.observe(el);
+      });
+    };
+
+    register();
+
+    /*
+     * React mounts sections asynchronously (session check, view switches,
+     * platform tabs), so watch for added nodes and register them. Observing
+     * childList on the body covers every container without wiring per-section
+     * callbacks.
+     */
+    const mutations = new MutationObserver(() => register());
+    mutations.observe(document.body, { childList: true, subtree: true });
 
     /* ---- pointer depth -------------------------------------------------------
      * Tilt cards toward the pointer and drift parallax art. Both are written as
@@ -142,6 +189,7 @@ export function useScrollReveal() {
     }
 
     return () => {
+      mutations.disconnect();
       observer.disconnect();
       cleanups.forEach(fn => fn());
     };
