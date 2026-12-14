@@ -64,7 +64,9 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      {/* Extra bottom padding clears the fixed support launcher so the legal text
+          and the copyright line are never covered by it. */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-32 sm:pb-28">
         <div className="mb-10">
           <AxiLogo variant="red" size="md" aria-label="Axi" />
         </div>
@@ -92,9 +94,45 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
           ))}
         </div>
 
-        <p className="mt-12 pt-8 border-t border-white/10 text-xs leading-relaxed text-slate-500">
-          CFDs are complex instruments and come with a high risk of losing money rapidly due to leverage. Please ensure you understand how CFDs work and whether you can afford to take the high risk of losing your money. Over-the-counter derivatives are leveraged products that carry a high level of risk to your capital. You should only trade with money you can afford to lose.
-        </p>
+        {/*
+          Full risk and entity disclosure, mirroring the structure the reference
+          site carries: the legal entity and registration, the leveraged-loss
+          warning, the no-entitlement and execution-only clauses, the dispute
+          body, and the restricted-territory notice. A short one-line warning is
+          not an adequate disclosure for a leveraged derivatives site, so this
+          is deliberately long even though it dominates the footer.
+        */}
+        <div className="mt-12 pt-8 border-t border-white/10 space-y-4 text-xs leading-relaxed text-slate-500">
+          <p>
+            Axi is a trading name of AxiTrader LLC (AxiTrader), which is incorporated in St Vincent and the Grenadines,
+            number 4303 LLC 2025 by the Registrar of International Business Companies, and registered by the Financial
+            Services Authority, and whose address is Euro House, Richmond Hill Road, Kingstown, St. Vincent and the
+            Grenadines.
+          </p>
+
+          <p>
+            Over-the-counter derivatives are complex instruments and come with a high risk of losing substantially more
+            than your initial investment rapidly due to leverage. You should consider whether you understand how
+            over-the-counter derivatives work and whether you can afford to take the high level of risk to your capital.
+            Investing in over-the-counter derivatives carries significant risks and is not suitable for all investors.
+          </p>
+
+          <p>
+            When acquiring our derivative products you have no entitlement, right or obligation to the underlying
+            financial asset. AxiTrader is not a financial adviser and all services are provided on an execution only
+            basis. Information is of a general nature only and does not consider your financial objectives, needs or
+            personal circumstances. Important legal documents in relation to our products and services are available on
+            our website. You should read and understand these documents before applying for any AxiTrader products or
+            services and obtain independent professional advice as necessary.
+          </p>
+
+          <p>
+            AxiTrader LLC is a member of The Financial Commission, an international organisation engaged in the
+            resolution of disputes within the financial services industry in the Forex market.
+          </p>
+
+          <p>The information on this website is not intended for Australian and New Zealand residents.</p>
+        </div>
 
         {/* Contact: only the real mailbox is shown — placeholder phone/address
             data must never appear on a live broker site. */}
@@ -108,8 +146,14 @@ export default function Footer({ setView, openSignUp, showCallout }: FooterProps
           </div>
         </div>
 
+        {/*
+          The floating support launcher is fixed to the bottom-right of the
+          viewport, so the last band of the footer has to reserve room for it or
+          it sits on top of the copyright and clips the legal text. Padding
+          rather than a spacer keeps the two in sync at every breakpoint.
+        */}
         <div className="mt-8 pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-4 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-slate-500">
             <span>© 2026 AxiTrades. All rights reserved.</span>
             <button onClick={() => { setView('legal'); window.location.hash = '#privacy-policy'; }} className="hover:text-white transition-colors">Privacy Policy</button>
             <button onClick={() => { setView('legal'); window.location.hash = '#terms-and-conditions'; }} className="hover:text-white transition-colors">Terms & Conditions</button>

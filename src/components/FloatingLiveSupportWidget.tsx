@@ -122,7 +122,9 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
           className="relative flex items-center gap-3 rounded-full border border-slate-700 bg-slate-950 px-4 py-3 text-white shadow-2xl hover:bg-slate-900"
           aria-label="Open Axi support chat"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E3000F]"><MessageCircle size={18}/></span>
+          {/* The reference site's own launcher mark — red rounded square, white
+              speech bubble with three dots — rather than a generic chat glyph. */}
+          <img src="/brand/axi-support.png" alt="" width={36} height={36} className="h-9 w-9 rounded-full" loading="lazy" decoding="async" />
           <span className="hidden sm:flex flex-col text-left"><b className="text-xs uppercase tracking-wide">Axi Support</b><small className="text-[10px] text-slate-300">Secure account messaging</small></span>
           {unread > 0 && <span className="absolute -left-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#E3000F] px-1 text-[10px] font-bold">{unread}</span>}
         </button>
