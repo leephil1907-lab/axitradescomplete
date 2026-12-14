@@ -456,9 +456,34 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
     if (req.query.error || !clientId || !clientSecret || !code || !state || !expected || !verifier || !safeEqual(Buffer.from(state),Buffer.from(expected))) return fail(req.query.error ? 'google_cancelled' : 'google_state');
     try {
       const tokenResponse = await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,code,grant_type:'authorization_code',redirect_uri:redirectUri,code_verifier:verifier})});
-      if (!tokenResponse.ok) return fail('google_exchange');
-      const tokenData = await tokenResponse.json() as {access_token?:string};
-      if (!tokenData.access_token) return fail('google_exchange');
+      let tokenData: {access_token?:string; error?:string; error_description?:string} = {};
+      try {
+        tokenData = await tokenResponse.json() as typeof tokenData;
+      } catch {
+        console.error('[google-oauth] token_exchange_response_parse_failed', JSON.stringify({
+          status: tokenResponse.status,
+          statusText: tokenResponse.statusText,
+          redirectUri,
+          requestId: String(req.headers['x-request-id'] || req.headers['x-render-request-id'] || '').slice(0, 100) || null,
+        }));
+        return fail('google_exchange');
+      }
+      if (!tokenResponse.ok || !tokenData.access_token) {
+        // Log only Google's bounded error identifier and HTTP metadata. Never log
+        // authorization codes, client secrets, tokens, cookies, or raw descriptions.
+        const safeError = /^[a-zA-Z0-9_.-]{1,80}$/.test(String(tokenData.error || ''))
+          ? String(tokenData.error)
+          : 'unspecified';
+        console.error('[google-oauth] token_exchange_rejected', JSON.stringify({
+          status: tokenResponse.status,
+          statusText: tokenResponse.statusText,
+          error: safeError,
+          hasErrorDescription: Boolean(tokenData.error_description),
+          redirectUri,
+          requestId: String(req.headers['x-request-id'] || req.headers['x-render-request-id'] || '').slice(0, 100) || null,
+        }));
+        return fail('google_exchange');
+      }
       const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:`Bearer ${tokenData.access_token}`}});
       if (!profileResponse.ok) return fail('google_profile');
       const profile = await profileResponse.json() as {sub?:string,email?:string,email_verified?:boolean,given_name?:string,family_name?:string,name?:string};
