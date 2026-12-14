@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Wallet, CreditCard, Building2, Bitcoin, CheckCircle2, XCircle,
@@ -19,16 +19,39 @@ interface TradingAccount {
   platform: string;
 }
 
+/**
+ * A funding method exactly as /api/payment-methods reports it.
+ *
+ * Everything a customer sees about a method — the receiving account, its
+ * network, its limits — comes from here, because an operator configured it in
+ * Admin -> Payment methods. Nothing in this file invents a limit, a fee or a
+ * wallet address: if the server has not supplied it, the page says so instead.
+ */
 interface PaymentMethod {
   id: string;
   name: string;
-  type: 'card' | 'bank' | 'crypto' | 'ewallet';
-  icon: React.ReactNode;
-  processingTime: string;
-  minDeposit: number;
-  maxDeposit: number;
-  fee: string;
-  available: boolean;
+  type: 'card' | 'bank' | 'crypto' | 'wallet' | 'other';
+  active: boolean;
+  // Populated by the server from the operator's stored config.
+  asset?: string;
+  network?: string;
+  walletAddress?: string;
+  bankName?: string;
+  bankAccountName?: string;
+  bankAccount?: string;
+  bankRouting?: string;
+  bankSwift?: string;
+  instructions?: string;
+  minAmount?: number | null;
+  maxAmount?: number | null;
+  /** Instant-transfer style methods that are issued on request rather than shown. */
+  detailsOnRequest?: boolean;
+}
+
+/** A row from /api/funding/request, once it has been accepted. */
+interface SubmittedRequest {
+  id: string;
+  status: string;
 }
 
 interface DepositPageProps {
@@ -51,6 +74,28 @@ const STEPS: { key: Step; label: string }[] = [
   { key: 'confirm', label: 'Confirm' },
   { key: 'status', label: 'Status' },
 ];
+
+/** Maps a method type to its glyph. The server sends a type, not a React node. */
+function MethodGlyph({ type }: { type: PaymentMethod['type'] }) {
+  const cls = 'h-5 w-5';
+  if (type === 'card') return <CreditCard className={cls} />;
+  if (type === 'crypto') return <Bitcoin className={cls} />;
+  if (type === 'bank') return <Building2 className={cls} />;
+  if (type === 'wallet') return <Wallet className={cls} />;
+  return <DollarSign className={cls} />;
+}
+
+/** Human-readable line for a method, built only from what the server returned. */
+function methodSubtitle(m: PaymentMethod): string {
+  const bits: string[] = [];
+  if (m.type === 'crypto' && m.asset) bits.push(`${m.asset}${m.network ? ` (${m.network})` : ''}`);
+  else if (m.type === 'bank' && m.bankName) bits.push(m.bankName);
+  else if (m.type === 'card') bits.push('Processed by the payment provider');
+  else if (m.type === 'wallet') bits.push('Details issued on request');
+  if (m.minAmount) bits.push(`min ${m.minAmount}`);
+  if (m.maxAmount) bits.push(`max ${m.maxAmount}`);
+  return bits.join(' · ') || 'Configured funding method';
+}
 
 function StepIndicator({ current }: { current: Step }) {
   // Reference portal shows a compact two-step wizard: "Step 1 of 2" / "Step 2 of 2".
@@ -83,15 +128,14 @@ export default function DepositPage({
   const [step, setStep] = useState<Step>('account');
   const [selectedAccount, setSelectedAccount] = useState<TradingAccount | null>(null);
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod | null>(null);
-  const [amount, setAmount] = useState<string>('500');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
-  const [cardName, setCardName] = useState('');
-  const [bankName, setBankName] = useState('');
-  const [accountNumber, setAccountNumber] = useState('');
-  const [swiftCode, setSwiftCode] = useState('');
-  const [cryptoAddress, setCryptoAddress] = useState('');
+  const [amount, setAmount] = useState<string>('');
+  /*
+   * The verification workflow keys a deposit on either a transfer reference or
+   * the sender's account name. These are the only details it needs, and the only
+   * ones worth collecting: a card number must never be typed into this app.
+   */
+  const [externalReference, setExternalReference] = useState('');
+  const [senderName, setSenderName] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [depositStatus, setDepositStatus] = useState<'success' | 'failed' | null>(null);
   const [txReference, setTxReference] = useState('');
@@ -107,17 +151,44 @@ export default function DepositPage({
     { id: 'demo', number: `D${accountSeed.slice(0, 6)}`, type: 'Standard', tier: 'Demo', currency: 'USD', balance, leverage: '1:500', platform: 'MT5' },
   ];
 
-  const paymentMethods: PaymentMethod[] = [
-    { id: 'card', name: 'Credit / Debit Card', type: 'card', icon: <CreditCard className="w-6 h-6" />, processingTime: 'Instant', minDeposit: 5, maxDeposit: 50000, fee: 'Free', available: true },
-    { id: 'bank', name: 'Bank Transfer', type: 'bank', icon: <Building2 className="w-6 h-6" />, processingTime: '1-3 business days', minDeposit: 100, maxDeposit: 1000000, fee: 'Free', available: true },
-    { id: 'crypto', name: 'Cryptocurrency', type: 'crypto', icon: <Bitcoin className="w-6 h-6" />, processingTime: 'Minutes', minDeposit: 10, maxDeposit: 100000, fee: 'Network fee', available: true },
-    { id: 'skrill', name: 'Skrill', type: 'ewallet', icon: <Wallet className="w-6 h-6" />, processingTime: 'Instant', minDeposit: 10, maxDeposit: 50000, fee: 'Free', available: true },
-    { id: 'neteller', name: 'Neteller', type: 'ewallet', icon: <Wallet className="w-6 h-6" />, processingTime: 'Instant', minDeposit: 10, maxDeposit: 50000, fee: 'Free', available: true },
-    { id: 'paypal', name: 'PayPal', type: 'ewallet', icon: <Wallet className="w-6 h-6" />, processingTime: 'Instant', minDeposit: 10, maxDeposit: 25000, fee: 'Free', available: true },
-  ];
+  /*
+   * Methods come from the server, never from a literal list.
+   *
+   * The previous version hardcoded six methods with invented limits and fees,
+   * which meant this page advertised options the platform would not honour and
+   * disagreed with the public /funds page. Anything the operator has not enabled
+   * is now absent, and if nothing is enabled the page says so plainly rather than
+   * pretending a checklist exists.
+   */
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
+  const [methodsLoading, setMethodsLoading] = useState(true);
+  const [methodsError, setMethodsError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/payment-methods', { credentials: 'include' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || 'Payment methods could not be loaded.');
+        }
+        const list: PaymentMethod[] = Array.isArray(data.methods) ? data.methods : [];
+        if (!cancelled) setPaymentMethods(list.filter(m => m.active !== false));
+      } catch (error: any) {
+        if (!cancelled) setMethodsError(error?.message || 'Payment methods could not be loaded.');
+      } finally {
+        if (!cancelled) setMethodsLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const amountNum = parseFloat(amount) || 0;
-  const isValidAmount = amountNum >= (selectedMethod?.minDeposit || 0) && amountNum <= (selectedMethod?.maxDeposit || Infinity);
+  // Limits are only enforced when the operator actually set them.
+  const minAllowed = selectedMethod?.minAmount ?? 0;
+  const maxAllowed = selectedMethod?.maxAmount ?? Infinity;
+  const isValidAmount = amountNum >= minAllowed && amountNum <= maxAllowed && amountNum > 0;
 
   const goNext = () => {
     const order: Step[] = ['account', 'method', 'amount', 'details', 'confirm', 'status'];
@@ -135,37 +206,42 @@ export default function DepositPage({
       showToast('Sign in to your Axi account before submitting a deposit request.', 'error');
       return;
     }
+    if (!selectedMethod) {
+      showToast('Choose a payment method first.', 'error');
+      return;
+    }
     setIsProcessing(true);
     try {
-      const payload = {
-        type: 'Deposit',
-        amount: amountNum,
-        currency: 'USD',
-        date: new Date().toISOString(),
-        status: 'Pending',
-        method: selectedMethod?.name || 'Not selected',
-        account: selectedAccount?.number || '',
-      };
-      const response = await fetch('/api/transactions/create', {
+      /*
+       * Posts to the funding verification workflow. /api/transactions/create
+       * deliberately refuses deposits (409) so that nothing can be recorded
+       * outside the reviewed path — using it here would guarantee failure.
+       */
+      const response = await fetch('/api/funding/request', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          amount: amountNum,
+          currency: displayCurrency || 'USD',
+          method: selectedMethod.name,
+          externalReference: externalReference || undefined,
+          proofDetails: {
+            senderName: senderName.trim() || undefined,
+            methodId: selectedMethod.id,
+            account: selectedAccount?.number || undefined,
+            asset: selectedMethod.asset || undefined,
+            network: selectedMethod.network || undefined,
+          },
+        }),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.success || !result.transaction?.id) {
+      if (!response.ok || !result.success || !result.request?.id) {
         throw new Error(result.error || 'The deposit request could not be recorded.');
       }
-      const tx = {
-        ...payload,
-        id: String(result.transaction.id),
-        userId: user.id,
-        userEmail: user.email,
-      };
-      setTxReference(tx.id);
+      setTxReference(String(result.request.id));
       setDepositStatus('success');
-      addTransaction?.(tx);
-      showToast('Deposit request recorded. It remains pending until payment is confirmed.', 'success');
+      showToast('Deposit request submitted. Your balance changes only after it is verified.', 'success');
     } catch (error: any) {
       setDepositStatus('failed');
       showToast(error?.message || 'Deposit request failed. No funds were credited.', 'error');
@@ -185,15 +261,9 @@ export default function DepositPage({
     setStep('account');
     setSelectedAccount(null);
     setSelectedMethod(null);
-    setAmount('500');
-    setCardNumber('');
-    setCardExpiry('');
-    setCardCvv('');
-    setCardName('');
-    setBankName('');
-    setAccountNumber('');
-    setSwiftCode('');
-    setCryptoAddress('');
+    setAmount('');
+    setExternalReference('');
+    setSenderName('');
     setDepositStatus(null);
     setTxReference('');
   };
@@ -253,31 +323,60 @@ export default function DepositPage({
         choice rather than a heavy red border. Each option is a single row with
         a chevron so the list reads like the reference's pickers.
       */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {paymentMethods.map(m => (
-          <button
-            key={m.id}
-            disabled={!m.available}
-            onClick={() => { setSelectedMethod(m); goNext(); }}
-            className={`group flex w-full items-center gap-3 rounded-[0.25rem] border p-4 text-left transition-colors ${
-              !m.available
-                ? 'cursor-not-allowed border-[#E7E4DC] bg-[#F5F2EC]/60 opacity-60'
-                : selectedMethod?.id === m.id
-                ? 'border-[#635DFF] bg-white'
-                : 'border-[#DCDCE0] bg-white hover:border-[#9A9AA0]'
-            }`}
-          >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.25rem] bg-[#F5F2EC] text-[#16161A]">
-              {m.icon}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[0.95rem] font-medium text-[#16161A]">{m.name}</p>
-              <p className="mt-0.5 text-[0.75rem] text-[#8A8A8E]">{m.processingTime} &middot; min {formatCurrency(m.minDeposit)} &middot; fee {m.fee}</p>
-            </div>
-            <ChevronRight className="h-4 w-4 shrink-0 text-[#9A9AA0]" aria-hidden="true" />
-          </button>
-        ))}
-      </div>
+      {methodsLoading && (
+        <div className="flex items-center gap-2 rounded-[0.25rem] border border-[#E7E4DC] bg-[#F9F9F9] p-4 text-[0.9rem] text-[#3D3D42]">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          Loading available payment methods…
+        </div>
+      )}
+
+      {!methodsLoading && methodsError && (
+        <div className="flex items-start gap-3 rounded-[0.25rem] border border-[#F0D6D6] bg-[#FDF2F2] p-4">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B00020]" aria-hidden="true" />
+          <p className="text-[0.85rem] leading-6 text-[#8A1C1C]">
+            {methodsError} No deposit can be made until this loads, and no funds have been taken.
+          </p>
+        </div>
+      )}
+
+      {!methodsLoading && !methodsError && paymentMethods.length === 0 && (
+        <div className="flex items-start gap-3 rounded-[0.25rem] border border-[#F0E4C8] bg-[#FDF9EE] p-4">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#8A6D1C]" aria-hidden="true" />
+          <div>
+            <p className="text-[0.9rem] font-medium text-[#5C4A12]">No funding method is available yet.</p>
+            <p className="mt-1 text-[0.8rem] leading-6 text-[#7A6A3A]">
+              Our team has not enabled a deposit method for this deployment. Nothing is being
+              offered rather than showing a method that would not work. Contact support to arrange
+              a funding option.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {!methodsLoading && !methodsError && paymentMethods.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {paymentMethods.map(m => (
+            <button
+              key={m.id}
+              onClick={() => { setSelectedMethod(m); goNext(); }}
+              className={`group flex w-full items-center gap-3 rounded-[0.25rem] border p-4 text-left transition-colors ${
+                selectedMethod?.id === m.id
+                  ? 'border-[#635DFF] bg-white'
+                  : 'border-[#DCDCE0] bg-white hover:border-[#9A9AA0]'
+              }`}
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.25rem] bg-[#F5F2EC] text-[#16161A]">
+                <MethodGlyph type={m.type} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[0.95rem] font-medium text-[#16161A]">{m.name}</p>
+                <p className="mt-0.5 text-[0.75rem] text-[#8A8A8E]">{methodSubtitle(m)}</p>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-[#9A9AA0]" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      )}
       <button
         onClick={goBack}
         className="mt-4 flex items-center gap-2 text-[0.9rem] font-medium text-[#635DFF] hover:underline underline-offset-4"
@@ -291,7 +390,9 @@ export default function DepositPage({
     <div className="space-y-4">
       <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Enter Deposit Amount</h2>
       <p className="text-sm text-slate-500 font-medium">
-        {selectedMethod && `Min: ${formatCurrency(selectedMethod.minDeposit)} · Max: ${formatCurrency(selectedMethod.maxDeposit)}`}
+        {selectedMethod && (selectedMethod.minAmount || selectedMethod.maxAmount)
+          ? `Limits: ${selectedMethod.minAmount ? formatCurrency(selectedMethod.minAmount) : 'no minimum'} – ${selectedMethod.maxAmount ? formatCurrency(selectedMethod.maxAmount) : 'no maximum'}`
+          : 'No limit is published for this method.'}
       </p>
 
       <div className="flex flex-wrap gap-2">
@@ -329,7 +430,9 @@ export default function DepositPage({
       {!isValidAmount && amountNum > 0 && (
         <div className="flex items-center gap-2 text-red-600 text-sm font-bold">
           <AlertCircle className="w-4 h-4" />
-          Amount must be between {formatCurrency(selectedMethod?.minDeposit || 0)} and {formatCurrency(selectedMethod?.maxDeposit || 0)}
+          {amountNum <= 0
+            ? 'Enter an amount greater than zero.'
+            : `Amount must be between ${minAllowed ? formatCurrency(minAllowed) : '0'} and ${Number.isFinite(maxAllowed) ? formatCurrency(maxAllowed as number) : 'no maximum'}`}
         </div>
       )}
 
@@ -348,192 +451,161 @@ export default function DepositPage({
     </div>
   );
 
+  /*
+   * The details step shows the operator's real receiving configuration and asks
+   * for the one thing the verification workflow actually needs: proof that the
+   * customer sent money. It never collects card numbers, and it never shows a
+   * wallet address unless an operator stored one.
+   */
   const renderDetailsStep = () => {
     if (!selectedMethod) return null;
+
+    const isCrypto = selectedMethod.type === 'crypto';
+    const isBank = selectedMethod.type === 'bank';
+    const walletAddress = selectedMethod.walletAddress || '';
+    const needsProof = true; // /api/funding/request requires a reference or sender name.
+
+    const copy = (value: string, label: string) => {
+      navigator.clipboard.writeText(value);
+      showToast(`${label} copied`, 'success');
+    };
+
     return (
       <div className="space-y-4">
-        <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Payment Details</h2>
-        <p className="text-sm text-slate-500 font-medium">
-          Enter your {selectedMethod.name} details to complete the deposit.
+        <h2 className="text-[1.35rem] font-medium text-[#16161A] tracking-tight">
+          {isCrypto ? 'Send your transfer' : isBank ? 'Transfer details' : 'Payment details'}
+        </h2>
+        <p className="text-[0.9rem] leading-[1.5] text-[#3D3D42]">
+          {isCrypto
+            ? 'Send the amount from any wallet you control, then declare the transaction hash below so it can be matched and reviewed.'
+            : isBank
+            ? 'Transfer to the account below, then declare your reference so the payment can be matched and reviewed.'
+            : 'Complete the payment, then declare the reference below so it can be matched and reviewed.'}
         </p>
 
-        {selectedMethod.type === 'card' && (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Cardholder Name</label>
-              <input
-                type="text"
-                value={cardName}
-                onChange={e => setCardName(e.target.value)}
-                placeholder="Name on card"
-                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E4002E] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Card Number</label>
-              <input
-                type="text"
-                value={cardNumber}
-                onChange={e => setCardNumber(e.target.value.replace(/\D/g, '').replace(/(.{4})/g, '$1 ').trim())}
-                placeholder="1234 5678 9012 3456"
-                maxLength={19}
-                className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E4002E] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Expiry Date</label>
-                <input
-                  type="text"
-                  value={cardExpiry}
-                  onChange={e => setCardExpiry(e.target.value.replace(/\D/g, '').replace(/(.{2})/, '$1/').substring(0, 5))}
-                  placeholder="MM/YY"
-                  maxLength={5}
-                  className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E4002E] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">CVV</label>
-                <input
-                  type="password"
-                  value={cardCvv}
-                  onChange={e => setCardCvv(e.target.value.replace(/\D/g, '').substring(0, 4))}
-                  placeholder="•••"
-                  maxLength={4}
-                  className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E4002E] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {selectedMethod.type === 'bank' && (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Bank Name</label>
-              <input
-                type="text"
-                value={bankName}
-                onChange={e => setBankName(e.target.value)}
-                placeholder="Your bank name"
-                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E4002E] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Account Number / IBAN</label>
-              <input
-                type="text"
-                value={accountNumber}
-                onChange={e => setAccountNumber(e.target.value)}
-                placeholder="Account number or IBAN"
-                className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E4002E] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">SWIFT / BIC Code</label>
-              <input
-                type="text"
-                value={swiftCode}
-                onChange={e => setSwiftCode(e.target.value.toUpperCase())}
-                placeholder="SWIFT/BIC code"
-                className="w-full px-4 py-3 text-sm font-mono font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E4002E] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
-              />
-            </div>
-          </div>
-        )}
-
-        {selectedMethod.type === 'crypto' && (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Select Cryptocurrency</label>
-              <select
-                value={cryptoAddress}
-                onChange={e => setCryptoAddress(e.target.value)}
-                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E4002E] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
-              >
-                <option value="">Choose crypto...</option>
-                <option value="btc">Bitcoin (BTC)</option>
-                <option value="eth">Ethereum (ETH)</option>
-                <option value="usdt_trc20">USDT (TRC20)</option>
-                <option value="usdt_erc20">USDT (ERC20)</option>
-                <option value="usdc">USDC</option>
-              </select>
-            </div>
-
-            {cryptoAddress && (
-              <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-4">
-                <p className="text-sm font-bold text-slate-900">Deposit Address</p>
-                <div className="flex flex-col sm:flex-row gap-4 items-center">
-                  <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent('bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh')}`}
-                      alt="QR Code"
-                      className="w-40 h-40"
-                    />
-                  </div>
-                  <div className="flex-1 space-y-2">
-                    <div className="bg-white rounded-xl border border-slate-200 p-3">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Wallet Address</p>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs text-slate-900 break-all flex-1">bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh</span>
-                        <button
-                          onClick={() => { navigator.clipboard.writeText('bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh'); showToast('Address copied to clipboard', 'success'); }}
-                          className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors shrink-0"
-                        >
-                          <Copy className="w-4 h-4 text-slate-500" />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-slate-500 font-medium">Network:</span>
-                      <span className="text-xs font-bold text-slate-900">{cryptoAddress === 'btc' ? 'Bitcoin' : cryptoAddress === 'eth' ? 'Ethereum' : cryptoAddress === 'usdt_trc20' ? 'TRON (TRC20)' : cryptoAddress === 'usdt_erc20' ? 'Ethereum (ERC20)' : 'USD Coin'}</span>
-                    </div>
-                    <p className="text-[10px] text-amber-700 font-medium">
-                      Send only {cryptoAddress === 'btc' ? 'BTC' : cryptoAddress === 'eth' ? 'ETH' : cryptoAddress === 'usdt_trc20' ? 'USDT' : cryptoAddress === 'usdt_erc20' ? 'USDT' : 'USDC'} to this address. Sending other assets may result in permanent loss.
-                    </p>
-                  </div>
+        {/* ---- the operator's actual receiving details, if configured ---- */}
+        {isCrypto && (
+          <div className="rounded-[0.25rem] border border-[#DCDCE0] bg-[#F9F9F9] p-4">
+            {walletAddress ? (
+              <>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <span className="rounded-[0.2rem] bg-[#16161A] px-2 py-0.5 text-[0.7rem] font-medium uppercase tracking-wider text-white">
+                    {selectedMethod.asset || 'Crypto'}
+                  </span>
+                  {selectedMethod.network && (
+                    <span className="text-[0.75rem] text-[#8A8A8E]">Network: {selectedMethod.network}</span>
+                  )}
                 </div>
-              </div>
+                <div className="flex items-center gap-2">
+                  <code className="min-w-0 flex-1 break-all font-mono text-[0.8rem] text-[#16161A]">{walletAddress}</code>
+                  <button
+                    onClick={() => copy(walletAddress, 'Address')}
+                    className="shrink-0 rounded-[0.25rem] border border-[#DCDCE0] bg-white p-2 hover:border-[#9A9AA0]"
+                    aria-label="Copy wallet address"
+                  >
+                    <Copy className="h-3.5 w-3.5 text-[#3D3D42]" />
+                  </button>
+                </div>
+                <p className="mt-3 text-[0.75rem] leading-5 text-[#8A6D1C]">
+                  Send only {selectedMethod.asset || 'the stated asset'}
+                  {selectedMethod.network ? ` on ${selectedMethod.network}` : ''}. Another asset or network may be
+                  permanently lost.
+                </p>
+              </>
+            ) : (
+              <p className="text-[0.85rem] leading-6 text-[#3D3D42]">
+                A receiving address has not been configured for this method yet. Contact support before
+                sending anything — do not send funds to an address from anywhere else.
+              </p>
             )}
-
-            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-              <div className="flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-sm font-bold text-amber-800">Important</p>
-                  <p className="text-xs text-amber-700 mt-1">
-                    A unique wallet address will be generated for each deposit. Do not reuse previous addresses. Deposits must be completed within the displayed time frame.
-                  </p>
-                </div>
-              </div>
-            </div>
           </div>
         )}
 
-        {selectedMethod.type === 'ewallet' && (
+        {isBank && (
+          <div className="rounded-[0.25rem] border border-[#DCDCE0] bg-[#F9F9F9] p-4">
+            <dl className="grid gap-2 text-[0.85rem]">
+              {[
+                ['Bank', selectedMethod.bankName],
+                ['Account name', selectedMethod.bankAccountName],
+                ['Account number', selectedMethod.bankAccount],
+                ['Routing / sort code', selectedMethod.bankRouting],
+                ['SWIFT / BIC', selectedMethod.bankSwift],
+              ].filter(([, v]) => Boolean(v)).map(([label, value]) => (
+                <div key={String(label)} className="flex flex-wrap justify-between gap-2">
+                  <dt className="text-[#8A8A8E]">{label}</dt>
+                  <dd className="font-mono text-[#16161A]">{String(value)}</dd>
+                </div>
+              ))}
+            </dl>
+            {!selectedMethod.bankAccount && (
+              <p className="mt-3 text-[0.85rem] leading-6 text-[#3D3D42]">
+                Receiving bank details have not been configured yet. Contact support before transferring.
+              </p>
+            )}
+          </div>
+        )}
+
+        {selectedMethod.instructions && (
+          <div className="rounded-[0.25rem] border border-[#E7E4DC] bg-white p-4">
+            <p className="text-[0.7rem] font-medium uppercase tracking-[0.12em] text-[#8A8A8E]">Instructions</p>
+            <p className="mt-1 whitespace-pre-line text-[0.85rem] leading-6 text-[#3D3D42]">{selectedMethod.instructions}</p>
+          </div>
+        )}
+
+        {selectedMethod.type === 'card' && (
+          <div className="rounded-[0.25rem] border border-[#DCDCE0] bg-[#F9F9F9] p-4">
+            <p className="text-[0.85rem] leading-6 text-[#3D3D42]">
+              Card payments are taken by the payment provider, not on this site. Enter no card numbers
+              here. Once the provider confirms the payment, an administrator credits it after review.
+            </p>
+          </div>
+        )}
+
+        {/* ---- the declaration the verification workflow requires ---- */}
+        {needsProof && (
           <div className="space-y-3">
             <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Account Email</label>
+              <label htmlFor="dep-ref" className="mb-1.5 block text-[0.8rem] font-medium text-[#16161A]">
+                {isCrypto ? 'Transaction hash' : 'Transfer reference'}
+              </label>
               <input
-                type="email"
-                value={cardName}
-                onChange={e => setCardName(e.target.value)}
-                placeholder="your@email.com"
-                className="w-full px-4 py-3 text-sm font-medium bg-white border-2 border-slate-200 rounded-xl focus:border-[#E4002E] focus:ring-2 focus:ring-red-500/20 outline-none transition-all"
+                id="dep-ref"
+                type="text"
+                value={externalReference}
+                onChange={e => setExternalReference(e.target.value.trim())}
+                placeholder={isCrypto ? '0x… / transaction id' : 'Reference shown on your transfer'}
+                className="w-full rounded-[0.25rem] border border-[#DCDCE0] bg-white px-3 py-2.5 font-mono text-[0.85rem] focus:border-[#16161A] outline-none"
+              />
+              <p className="mt-1.5 text-[0.75rem] leading-5 text-[#8A8A8E]">
+                Used once per account. Submitting the same reference twice is rejected.
+              </p>
+            </div>
+            <div>
+              <label htmlFor="dep-sender" className="mb-1.5 block text-[0.8rem] font-medium text-[#16161A]">
+                Sender name <span className="text-[#8A8A8E]">(or use a reference above)</span>
+              </label>
+              <input
+                id="dep-sender"
+                type="text"
+                value={senderName}
+                onChange={e => setSenderName(e.target.value)}
+                placeholder="Name the payment was sent from"
+                className="w-full rounded-[0.25rem] border border-[#DCDCE0] bg-white px-3 py-2.5 text-[0.85rem] focus:border-[#16161A] outline-none"
               />
             </div>
           </div>
         )}
 
-        <div className="flex gap-3 mt-6">
-          <button onClick={goBack} className="flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-slate-500 hover:text-slate-700 transition-colors">
-            <ChevronLeft className="w-4 h-4" /> Back
+        <div className="flex gap-3 pt-2">
+          <button onClick={goBack} className="flex items-center gap-2 rounded-[0.25rem] border border-[#DCDCE0] px-5 py-3 text-[0.85rem] font-medium text-[#3D3D42] hover:border-[#9A9AA0]">
+            <ChevronLeft className="h-4 w-4" /> Back
           </button>
           <button
             onClick={goNext}
-            className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-[#E4002E] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20"
+            disabled={!externalReference && !senderName.trim()}
+            className="flex flex-1 items-center justify-center gap-2 rounded-[0.25rem] bg-[#16161A] px-5 py-3 text-[0.85rem] font-medium text-white transition-colors hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Review Deposit <ChevronRight className="w-4 h-4" />
+            Review deposit <ChevronRight className="h-4 w-4" />
           </button>
         </div>
       </div>
@@ -559,13 +631,19 @@ export default function DepositPage({
           <span className="font-bold text-slate-900">{selectedMethod?.name}</span>
         </div>
         <div className="flex justify-between text-sm">
-          <span className="text-slate-500 font-medium">Processing Time</span>
-          <span className="font-bold text-slate-900">{selectedMethod?.processingTime}</span>
+          <span className="text-slate-500 font-medium">Status</span>
+          <span className="font-bold text-slate-900">Awaiting verification</span>
         </div>
-        <div className="flex justify-between text-sm">
-          <span className="text-slate-500 font-medium">Fee</span>
-          <span className="font-bold text-emerald-600">{selectedMethod?.fee}</span>
-        </div>
+        {(externalReference || senderName.trim()) && (
+          <div className="flex justify-between gap-4 text-sm">
+            <span className="shrink-0 text-slate-500 font-medium">
+              {selectedMethod?.type === 'crypto' ? 'Transaction hash' : 'Reference'}
+            </span>
+            <span className="min-w-0 break-all text-right font-mono font-bold text-slate-900">
+              {externalReference || senderName.trim()}
+            </span>
+          </div>
+        )}
         <div className="border-t border-slate-200 pt-3 flex justify-between">
           <span className="text-base font-black text-slate-900">Deposit Amount</span>
           <span className="text-xl font-mono font-black text-[#E4002E]">{formatCurrency(amountNum)}</span>
@@ -576,7 +654,7 @@ export default function DepositPage({
         <div className="flex items-start gap-3">
           <ShieldCheck className="w-5 h-5 text-blue-600 mt-0.5 shrink-0" />
           <p className="text-xs text-blue-700 font-medium">
-            Your payment is processed securely. Funds will be credited to your trading account according to the processing time shown above.
+            Submitting this records a deposit request for review. Your balance does not change until it has been verified, so nothing is credited automatically.
           </p>
         </div>
       </div>
