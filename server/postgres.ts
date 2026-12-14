@@ -25,6 +25,25 @@ export async function initPostgres(){const db=getPool();if(!db||initialized)retu
   await db.query(
     "UPDATE axi_payment_methods SET enabled=FALSE,updated_by='system-safety-migration',updated_at=NOW() WHERE method_type='crypto' AND updated_by='system-seed'"
   );
+  // Restore the seven administrator-configured receiving wallets explicitly
+  // approved for production. Require a non-empty destination and never touch
+  // system-seeded rows or fixed payment methods.
+  await db.query(`
+    WITH enabled_wallets AS (
+      UPDATE axi_payment_methods
+      SET enabled=TRUE,updated_by=COALESCE(NULLIF(updated_by,''),'admin'),updated_at=NOW()
+      WHERE method_type='crypto'
+        AND id = ANY(ARRAY['crypto-bnb','crypto-btc','crypto-eth','crypto-sol','crypto-usdc-erc20','crypto-usdt-trc20','crypto-xrp']::text[])
+        AND COALESCE(NULLIF(details->>'address',''),NULLIF(details->>'walletAddress','')) IS NOT NULL
+        AND enabled=FALSE
+        AND updated_by <> 'system-seed'
+      RETURNING id,details,updated_by
+    )
+    INSERT INTO axi_audit_logs(actor,action,metadata)
+    SELECT updated_by,'PAYMENT_METHOD_ENABLED',
+      jsonb_build_object('methodId',id,'asset',details->>'asset','network',details->>'network','source','explicit_admin_activation')
+    FROM enabled_wallets
+  `);
   initialized=true;return true;}
 export async function dbUsers(){const db=getPool();if(!db)return null;const {rows}=await db.query('SELECT * FROM axi_users ORDER BY registered_at DESC');return rows;}
 export async function dbFindUser(query:string){const db=getPool();if(!db)return null;if(!String(query||'').trim())return null;const {rows}=await db.query('SELECT * FROM axi_users WHERE id=$1 OR LOWER(email)=LOWER($1) ORDER BY registered_at DESC LIMIT 1',[String(query).trim()]);return rows[0]||null;}
