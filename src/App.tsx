@@ -262,12 +262,16 @@ function App() {
 
   if (emailAction) return <EmailActionPage />;
 
+  const standaloneAuth = activeTab === 'login' || (activeTab === 'accounts' && !user);
+
   return (
     <div className="min-h-screen bg-white flex flex-col">
-      <div className="site-risk-strip" role="note">
-        <div className="home-shell" id="global-risk-banner">{RISK_NOTICE}</div>
-      </div>
-      <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} openCommand={() => setCommandOpen(true)} />
+      {!standaloneAuth && <>
+        <div className="site-risk-strip" role="note">
+          <div className="home-shell" id="global-risk-banner">{RISK_NOTICE}</div>
+        </div>
+        <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} openCommand={() => setCommandOpen(true)} />
+      </>}
 
       <main className="axi-content flex-grow">
         <AnimatePresence mode="wait">
@@ -277,9 +281,11 @@ function App() {
         </AnimatePresence>
       </main>
 
-      <Footer setView={setView} openSignUp={openSignUp} showCallout={true} />
-      <WhatsAppChatButton />
-      <FloatingLiveSupportWidget setView={setView} showToast={showToast} />
+      {!standaloneAuth && <>
+        <Footer setView={setView} openSignUp={openSignUp} showCallout={true} />
+        <WhatsAppChatButton />
+        <FloatingLiveSupportWidget setView={setView} showToast={showToast} />
+      </>}
 
       {signupOpen && (
         <OpenAccountDialog
