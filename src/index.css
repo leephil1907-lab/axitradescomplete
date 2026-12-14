@@ -2199,3 +2199,66 @@ pre,
     will-change: auto !important;
   }
 }
+
+
+/* Funding and trading workspace parity: use the same self-hosted Axi Saans
+   variable face as the homepage, including form controls and embedded UI. */
+.funds-workspace,
+.funds-workspace *,
+.markets-terminal,
+.markets-terminal *,
+.markets-terminal input,
+.markets-terminal button,
+.markets-terminal select,
+.markets-terminal textarea {
+  font-family: 'Axi Saans', 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+.funds-workspace {
+  background: #F7F6F2;
+  color: #171719;
+  letter-spacing: -0.012em;
+}
+.funds-workspace > .border-b {
+  background: #F7F6F2;
+  border-color: #E8E5DE;
+}
+.funds-workspace .rounded-xl,
+.funds-workspace .rounded-2xl {
+  border-radius: 0.65rem;
+}
+.funds-workspace .shadow-xl,
+.funds-workspace .shadow-2xl {
+  box-shadow: 0 8px 28px rgba(20, 20, 22, 0.07);
+}
+.funds-workspace input,
+.funds-workspace select,
+.funds-workspace textarea {
+  font-size: 0.9rem;
+  border-radius: 0.45rem;
+}
+.funds-workspace button {
+  letter-spacing: -0.005em;
+}
+.funds-workspace .bg-brand-red,
+.funds-workspace .text-brand-red {
+  --tw-text-opacity: 1;
+}
+.markets-terminal {
+  background: #F7F6F2;
+  color: #171719;
+  letter-spacing: -0.012em;
+}
+.markets-terminal .term-ticket {
+  border: 1px solid #E6E2DA;
+  border-radius: 0.7rem;
+  box-shadow: 0 8px 28px rgba(20, 20, 22, 0.06);
+}
+.markets-terminal .term-num,
+.markets-terminal .font-mono {
+  font-family: 'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, monospace;
+}
+.markets-terminal button,
+.markets-terminal input,
+.markets-terminal select {
+  font-family: 'Axi Saans', 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
