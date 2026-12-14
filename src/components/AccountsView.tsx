@@ -544,8 +544,8 @@ export default function AccountsView({
   // Synchronize master application triggers (e.g. Header Open Account click)
   React.useEffect(() => {
     if (signUpStep === 1) {
-      if (signupCountry) setFormData(previous => ({ ...previous, country: signupCountry }));
-      setWizardStep(1);
+      setFormData(previous => ({ ...previous, country: signupCountry || '' }));
+      setWizardStep(2); // Start with residence country, before collecting credentials.
       setSignUpStep(0); // Reset master trigger so it can fire again
     }
   }, [signUpStep, setSignUpStep, signupCountry]);
@@ -864,10 +864,10 @@ export default function AccountsView({
   };
 
   if (wizardStep === 2) return <section className="reference-country-page">
-    <div className="reference-country-banner"><AxiLogo variant="white" size="md" /></div>
+    <div className="reference-country-banner"><AxiLogo variant="red" size="md" /></div>
     <form onSubmit={event => { event.preventDefault(); validateAndNext(); }}>
-      <h1>Sign up</h1>
-      <p>Already an Axi trader? <button type="button" onClick={() => setView?.('login')}>Log in here</button></p>
+      <h1>Create your account in minutes.</h1>
+      <p>Start by selecting your country of residence. Already have an account? <button type="button" onClick={() => setView?.('login')}>Log in</button></p>
       <label className="block mb-2" id="signup-country-page-label">Country of Residence</label>
       <CountrySelect
         value={formData.country}
@@ -876,6 +876,7 @@ export default function AccountsView({
         className="mb-5"
       />
       <button type="submit" className="reference-country-continue">Continue</button>
+      <p className="reference-country-risk">Your capital is at risk.</p>
     </form>
   </section>;
 
@@ -949,7 +950,7 @@ export default function AccountsView({
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    onClick={() => setWizardStep(1)}
+                    onClick={() => setWizardStep(2)}
                     className="w-full auth-primary font-black text-xs sm:text-sm py-4 rounded-xl shadow-md uppercase tracking-wider cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                   >
                     Start Onboarding Application <ArrowRight className="w-4 h-4 stroke-[3]" />

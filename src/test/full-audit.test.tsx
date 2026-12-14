@@ -63,7 +63,6 @@ describe('navigation (desktop + URL integrity)', () => {
     const cases: Array<[string, string, string]> = [
       ['Markets', 'All markets', '/markets'],
       ['Platforms', 'Platform overview', '/platforms'],
-      ['Accounts', 'Account types', '/signup'],
       ['Funds', 'Funding overview', '/funds'],
       ['Tools', 'Trading tools', '/tools'],
       ['Academy', 'Courses', '/academy'],
@@ -209,30 +208,28 @@ describe('mobile menu', () => {
 });
 
 describe('sign up flow', () => {
-  it('dialog opens, country selected, continue lands on account creation', async () => {
+  it('Open Account routes directly to the country-first registration page', async () => {
     go('/');
     render(<App />);
     fireEvent.click(screen.getAllByRole('button', { name: /Open account/i })[0]);
-    const dialog = document.querySelector('dialog.reference-signup') as HTMLDialogElement;
-    expect(dialog.open).toBe(true);
 
-    // Custom picker (CountrySelect): open the trigger, click a country row.
-    fireEvent.click(within(dialog).getByText('Select your country'));
-    fireEvent.click(await within(dialog).findByText(COUNTRIES[0]));
+    await waitFor(() => expect(window.location.pathname).toBe('/signup'));
+    expect(screen.getByRole('heading', { name: 'Create your account in minutes.' })).toBeTruthy();
 
-    fireEvent.submit(dialog.querySelector('form')!);
-
-    expect(window.location.pathname).toBe('/signup');
-    expect(mainText().length).toBeGreaterThan(40);
+    // The first registration input is the searchable residence-country picker.
+    fireEvent.click(screen.getByRole('button', { name: 'Country of residence' }));
+    expect(screen.getByRole('listbox')).toBeTruthy();
     expect(document.querySelector('dialog.reference-signup')).toBeNull();
   });
 
-  it('dialog closes via its close button', () => {
+  it('login link on the country step opens the standalone login page', async () => {
     go('/');
     render(<App />);
     fireEvent.click(screen.getAllByRole('button', { name: /Open account/i })[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'Close account dialog' }));
-    expect(document.querySelector('dialog.reference-signup')).toBeNull();
+    await waitFor(() => expect(window.location.pathname).toBe('/signup'));
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+    expect(window.location.pathname).toBe('/login');
+    expect(screen.getByRole('heading', { name: /Log in to your account/i })).toBeTruthy();
   });
 });
 

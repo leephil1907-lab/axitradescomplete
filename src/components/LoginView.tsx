@@ -97,20 +97,20 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
   return (
     <div className="min-h-screen bg-white flex">
       {/* Left marketing panel — desktop split, per the design sheet */}
-      <aside className="hidden lg:flex lg:w-[46%] flex-col justify-between bg-[#0B0D14] text-white p-10 xl:p-14 relative overflow-hidden">
+      <aside className="hidden lg:flex lg:w-[46%] flex-col justify-between bg-[#0C0C0D] text-white p-10 xl:p-14 relative overflow-hidden">
         <div aria-hidden="true" className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-[#E3000F]/25 blur-3xl" />
         <div aria-hidden="true" className="pointer-events-none absolute -left-24 bottom-10 h-72 w-72 rounded-full bg-[#E3000F]/10 blur-3xl" />
         <button onClick={() => setView('home')} className="relative inline-flex self-start" aria-label="Axi home">
           <span className="inline-flex items-center bg-[#0C0C0D] rounded-xl px-4 py-3"><AxiLogo variant="white" size="lg" /></span>
         </button>
         <div className="relative">
-          <span className="text-[11px] font-black uppercase tracking-[0.2em] text-[#E3000F]">Client login</span>
-          <h2 className="mt-4 text-4xl xl:text-5xl font-medium tracking-tight leading-[1.08]">Trade Smarter.<br />Grow Faster.</h2>
+          <span className="text-[11px] font-black uppercase tracking-[0.2em] text-[#E3000F]">/// CLIENT ACCESS</span>
+          <h2 className="mt-4 text-4xl xl:text-5xl font-medium tracking-tight leading-[1.08]">Your trading account.<br />One secure place.</h2>
           <ul className="mt-8 space-y-4 max-w-md">
             {[
-              'Trade forex, indices, commodities, shares and crypto from one account',
-              'Fund with cards, bank wire, e-wallets or crypto — 0% broker fees',
-              'Track balances, positions and funding history in one dashboard',
+              'Access your account, markets and trading platforms from one place.',
+              'Review funding methods and availability before making a deposit.',
+              'Manage your profile, verification and account activity securely.',
             ].map(point => (
               <li key={point} className="flex items-start gap-3 text-sm text-white/75 leading-6">
                 <span className="mt-0.5 inline-grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#E3000F]/20 text-[#E3000F]"><Check className="h-3.5 w-3.5" aria-hidden="true" /></span>
@@ -127,9 +127,10 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
       <div className="w-full max-w-[27rem]">
         <div className="text-center mb-7">
           <button onClick={() => setView('home')} className="inline-block lg:hidden" aria-label="Axi home">
-            <span className="inline-flex items-center bg-[#0C0C0D] rounded-xl px-4 py-3"><AxiLogo variant="white" size="lg" /></span>
+            <AxiLogo variant="red" size="lg" />
           </button>
-          <h1 className="mt-6 text-[1.75rem] font-medium text-[#16161A] tracking-tight">Log in</h1>
+          <h1 className="mt-6 text-[1.75rem] font-semibold text-[#16161A] tracking-tight">Log in to your account.</h1>
+          <p className="mt-2 text-sm leading-6 text-[#77777E]">Access your account, manage your details and continue to your trading workspace.</p>
         </div>
 
         {error && (
@@ -147,7 +148,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
             placeholder="Email address *"
             required
             aria-label="Email address"
-            className="w-full h-[3.25rem] px-4 text-[1rem] text-[#16161A] placeholder:text-[#8A8A8E] bg-white border border-[#E2E2E2] rounded-lg outline-none focus:border-[#16161A] transition-colors"
+            className="w-full h-[3.25rem] px-4 text-[1rem] text-[#16161A] placeholder:text-[#8A8A8E] bg-white border border-[#E2E2E2] rounded-lg outline-none focus:border-[#E3000F] transition-colors"
           />
           <div className="relative">
             <input
@@ -157,7 +158,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
               placeholder="Password *"
               required
               aria-label="Password"
-              className="w-full h-[3.25rem] pl-4 pr-12 text-[1rem] text-[#16161A] placeholder:text-[#8A8A8E] bg-white border border-[#E2E2E2] rounded-lg outline-none focus:border-[#16161A] transition-colors"
+              className="w-full h-[3.25rem] pl-4 pr-12 text-[1rem] text-[#16161A] placeholder:text-[#8A8A8E] bg-white border border-[#E2E2E2] rounded-lg outline-none focus:border-[#E3000F] transition-colors"
             />
             <button
               type="button"
@@ -172,7 +173,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
           <button
             type="button"
             onClick={openForgotPassword}
-            className="text-[0.95rem] font-bold text-[#5C5FEE] hover:underline"
+            className="text-[0.95rem] font-bold text-[#E3000F] hover:underline"
           >
             Forgot password?
           </button>
@@ -180,7 +181,7 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
           <button
             type="submit"
             disabled={busy}
-            className="w-full h-[3.4rem] rounded-lg text-[1.05rem] font-semibold text-[#16161A] bg-[#FDD758] hover:bg-[#F5CB3B] transition-colors disabled:opacity-60"
+            className="w-full h-[3.4rem] rounded-lg text-[1.05rem] font-semibold text-white bg-[#E3000F] hover:bg-[#B5000B] transition-colors disabled:opacity-60"
           >
             {busy ? 'Logging in…' : 'Login'}
           </button>
@@ -188,19 +189,11 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
 
         <p className="text-center text-[1rem] text-[#16161A] mt-6">
           No Axi account yet?{' '}
-          <button onClick={openSignUp} className="font-bold text-[#5C5FEE] hover:underline">
+          <button onClick={openSignUp} className="font-bold text-[#E3000F] hover:underline">
             Sign up
           </button>
         </p>
 
-        <p className="text-center mt-6">
-          <button
-            onClick={() => showToast('The old client portal is no longer available — use Log in above.', 'info')}
-            className="text-[0.95rem] text-[#16161A] underline underline-offset-4 hover:text-[#5C5FEE]"
-          >
-            Looking for the old Client Portal?
-          </button>
-        </p>
 
         <div className="flex items-center gap-4 my-6">
           <div className="flex-1 border-t border-[#E2E2E2]" />
@@ -215,13 +208,6 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
           >
             <span className="absolute left-4 top-1/2 -translate-y-1/2"><GoogleGlyph /></span>
             Continue with Google
-          </button>
-          <button
-            onClick={() => showToast('Apple sign-in is not available yet.', 'info')}
-            className="relative w-full h-[3.25rem] rounded-lg border border-[#E2E2E2] bg-white text-[1rem] text-[#16161A] hover:bg-[#FAFAFA] transition-colors"
-          >
-            <span className="absolute left-4 top-1/2 -translate-y-1/2"><AppleGlyph /></span>
-            Log In with Apple
           </button>
           
         </div>

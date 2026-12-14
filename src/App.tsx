@@ -131,7 +131,6 @@ function App() {
   const [signupCountry, setSignupCountry] = useState<string | undefined>(undefined);
   const [forgotOpen, setForgotOpen] = useState(false);
 
-  const openSignUp = useCallback(() => setSignupOpen(true), []);
 
   const setView = useCallback((view: string) => {
     setUnknownPath(null);
@@ -142,6 +141,13 @@ function App() {
     }
     window.scrollTo(0, 0);
   }, []);
+
+  const openSignUp = useCallback(() => {
+    setSignupCountry(undefined);
+    setSignUpStep(1);
+    setSignupOpen(false);
+    setView('accounts');
+  }, [setView]);
 
   useEffect(() => {
     const onCommandKey = (event: KeyboardEvent) => {
@@ -256,12 +262,16 @@ function App() {
 
   if (emailAction) return <EmailActionPage />;
 
+  const standaloneAuth = activeTab === 'login' || (activeTab === 'accounts' && !user);
+
   return (
     <div className="min-h-screen bg-white flex flex-col">
-      <div className="site-risk-strip" role="note">
-        <div className="home-shell" id="global-risk-banner">{RISK_NOTICE}</div>
-      </div>
-      <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} openCommand={() => setCommandOpen(true)} />
+      {!standaloneAuth && <>
+        <div className="site-risk-strip" role="note">
+          <div className="home-shell" id="global-risk-banner">{RISK_NOTICE}</div>
+        </div>
+        <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} openCommand={() => setCommandOpen(true)} />
+      </>}
 
       <main className="axi-content flex-grow">
         <AnimatePresence mode="wait">
@@ -271,9 +281,11 @@ function App() {
         </AnimatePresence>
       </main>
 
-      <Footer setView={setView} openSignUp={openSignUp} showCallout={true} />
-      <WhatsAppChatButton />
-      <FloatingLiveSupportWidget setView={setView} showToast={showToast} />
+      {!standaloneAuth && <>
+        <Footer setView={setView} openSignUp={openSignUp} showCallout={true} />
+        <WhatsAppChatButton />
+        <FloatingLiveSupportWidget setView={setView} showToast={showToast} />
+      </>}
 
       {signupOpen && (
         <OpenAccountDialog
