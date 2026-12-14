@@ -1387,3 +1387,59 @@ dialog.reference-signup::backdrop { background: rgba(8, 8, 9, 0.72); backdrop-fi
 @media (prefers-reduced-motion: reduce) {
   .axi-toast { animation: none !important; transition: none !important; }
 }
+
+/* ------------------------------------------------------------------ *
+ * Site-wide typography consistency
+ * Public pages use the same typography as the homepage: Inter for body/UI
+ * and Manrope for display headings. Keep prices and technical values mono.
+ * ------------------------------------------------------------------ */
+body,
+#root,
+button,
+input,
+textarea,
+select,
+option {
+  font-family: var(--font-sans);
+}
+
+h1, h2, h3, h4, h5, h6,
+[role="heading"] {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+input,
+textarea,
+select,
+button {
+  font-kerning: normal;
+}
+
+main h1 {
+  font-weight: 600;
+  line-height: 1.08;
+}
+
+main h2 {
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+main h3,
+main h4 {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+/* Components that intentionally display market prices keep tabular figures. */
+.font-mono,
+code,
+pre,
+[data-market-price],
+[data-numeric-display] {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
