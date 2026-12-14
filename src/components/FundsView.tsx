@@ -518,6 +518,16 @@ export default function FundsView({
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (!['image/png', 'image/jpeg', 'image/webp', 'application/pdf'].includes(file.type)) {
+        showToast('Upload a PNG, JPG, WEBP or PDF payment receipt.', 'error');
+        e.target.value = '';
+        return;
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        showToast('Payment evidence must be 2 MB or smaller.', 'error');
+        e.target.value = '';
+        return;
+      }
       setProofFileName(file.name);
       const reader = new FileReader();
       reader.onload = () => {
@@ -573,6 +583,7 @@ export default function FundsView({
             senderName: senderAccountName.trim(),
             notes: proofNotes.trim(),
             receiptFileName: proofFileName,
+            receiptDataUrl: proofFile || undefined,
             network: activeCryptoWallet?.network || '',
             recipient: activeCryptoWallet?.address || bankSettings.accountNumber || ''
           }
