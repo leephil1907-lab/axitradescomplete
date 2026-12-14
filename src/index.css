@@ -1214,106 +1214,129 @@ dialog.reference-signup::backdrop { background: rgba(8, 8, 9, 0.72); backdrop-fi
 }
 .reference-blog-by::first-letter { text-transform: uppercase; }
 
-/* Desktop nav mega-panels (site header) — numbered links + featured card */
+/* Desktop nav mega-panels (site header)
+   ---------------------------------------------------------------------------
+   Modelled on axi.com/int: hovering a primary item drops a FULL-WIDTH panel on
+   an opaque dark surface, with a light category label, plain column headers and
+   small grey descriptions.
+
+   The previous version was a narrow floating card at 98% opacity with
+   backdrop-filter. Over a photographic hero that is not opaque in practice —
+   the headline read straight through the menu, which is what made it look
+   unlike Axi. These panels are now full-bleed, fully opaque, and clipped to the
+   header's own width so nothing behind them can show. */
 .site-nav-panel {
+  /* Anchored to <header> (position: relative), not to the individual nav item:
+     a full-width panel inside a shrink-to-fit flex child would be clipped. */
   position: absolute;
-  top: calc(100% + 0.65rem);
+  top: 100%;
   left: 0;
-  min-width: 30rem;
+  right: 0;
+  width: 100%;
   padding: 0;
-  border-radius: 1.1rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(12, 12, 13, 0.98);
-  backdrop-filter: blur(16px);
-  box-shadow: 0 32px 64px -28px rgba(0, 0, 0, 0.75);
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0;
+  background: #0C0C0D;
+  box-shadow: 0 34px 60px -30px rgba(0, 0, 0, 0.85);
   z-index: 60;
   overflow: hidden;
-  animation: axi-fade-in 0.16s ease both;
+  animation: axi-fade-in 0.14s ease both;
 }
-.site-nav-panel-end { left: auto; right: 0; }
+.site-nav-panel-end { left: 0; right: auto; }
+
 .site-nav-panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.7rem 1.1rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.03);
+  padding: 0.95rem 0 0.35rem;
+  border-bottom: 0;
+  background: transparent;
 }
 .site-nav-panel-kicker {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: #FF5A66;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
 }
-.site-nav-panel-count { font-family: var(--font-mono); font-size: 0.65rem; color: rgba(255, 255, 255, 0.32); }
+.site-nav-panel-count { display: none; }
+
+/* Five columns, matching the reference: the children flow across the first
+   four and the featured entry sits in line with them rather than stacked
+   underneath, which is what keeps the panel to a single band of text. */
 .site-nav-panel-grid {
   display: grid;
-  grid-template-columns: 1.35fr 1fr;
-  gap: 0.5rem;
-  padding: 0.6rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.9rem 2rem;
+  padding: 0.55rem 0 1.5rem;
+  align-items: start;
 }
-.site-nav-panel-links { display: flex; flex-direction: column; gap: 0.15rem; }
+.site-nav-panel-links {
+  display: contents;
+}
+@media (max-width: 1100px) {
+  .site-nav-panel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .site-nav-panel-links { display: contents; }
+}
+
 .site-nav-panel-link {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
+  display: block;
   width: 100%;
-  padding: 0.55rem 0.65rem;
-  border-radius: 0.75rem;
+  padding: 0.15rem 0;
+  border-radius: 0;
   text-align: left;
-  transition: background-color 0.15s ease;
+  background: transparent;
+  transition: color 0.15s ease;
 }
-.site-nav-panel-index {
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  color: rgba(255, 255, 255, 0.3);
-  flex-shrink: 0;
+.site-nav-panel-index { display: none; }
+.site-nav-panel-copy { display: block; }
+.site-nav-panel-title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: #FFFFFF;
 }
-.site-nav-panel-copy { display: flex; flex-direction: column; gap: 0.1rem; flex: 1; min-width: 0; }
-.site-nav-panel-title { font-size: 0.875rem; font-weight: 650; color: rgba(255, 255, 255, 0.9); }
-.site-nav-panel-desc { font-size: 0.7rem; font-weight: 500; color: rgba(255, 255, 255, 0.42); }
-.site-nav-panel-arrow { color: rgba(255, 255, 255, 0.3); flex-shrink: 0; transition: transform 0.15s ease, color 0.15s ease; }
-.site-nav-panel-link:hover,
-.site-nav-panel-link:focus-visible { background: rgba(255, 255, 255, 0.07); outline: none; }
-.site-nav-panel-link:hover .site-nav-panel-title { color: #fff; }
-.site-nav-panel-link:hover .site-nav-panel-index { color: #FF5A66; }
-.site-nav-panel-link:hover .site-nav-panel-arrow { color: #FF5A66; transform: translate(2px, -2px); }
+.site-nav-panel-desc {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.5);
+  max-width: 22ch;
+}
+.site-nav-panel-arrow { display: none; }
+.site-nav-panel-link:hover .site-nav-panel-title,
+.site-nav-panel-link:focus-visible .site-nav-panel-title { color: #FF5A66; }
+.site-nav-panel-link:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.4); outline-offset: 4px; }
+
+/* The featured block becomes a quiet inline line under the columns, the way Axi
+   lists its TradFi entry, instead of a second card competing for attention. */
 .site-nav-panel-feature {
-  display: flex;
+  display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.45rem;
-  padding: 0.95rem;
-  border-radius: 0.9rem;
+  gap: 0.2rem;
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   text-align: left;
-  background: linear-gradient(160deg, #1A1B20 0%, #0C0C0D 65%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  transition: border-color 0.15s ease, transform 0.15s ease;
 }
-.site-nav-panel-feature:hover { border-color: rgba(227, 0, 15, 0.65); transform: translateY(-1px); }
+.site-nav-panel-feature:hover { transform: none; }
 .site-nav-panel-feature-kicker {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
+  font-weight: 600;
+  letter-spacing: 0.1em;
   color: #FF5A66;
 }
-.site-nav-panel-feature-title { font-size: 0.98rem; font-weight: 800; color: #fff; line-height: 1.2; }
-.site-nav-panel-feature-body { font-size: 0.72rem; line-height: 1.5; color: rgba(255, 255, 255, 0.5); }
-.site-nav-panel-feature-cta {
-  margin-top: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: #fff;
-  background: #E3000F;
-  padding: 0.45rem 0.85rem;
-  border-radius: 999px;
-}
-.site-nav-panel-feature:hover .site-nav-panel-feature-cta { background: #B5000B; }
+.site-nav-panel-feature-title { font-size: 0.85rem; font-weight: 500; color: #fff; line-height: 1.2; }
+.site-nav-panel-feature-body { font-size: 0.74rem; line-height: 1.45; color: rgba(255, 255, 255, 0.5); max-width: 34ch; }
 
 /* Mobile menu option list — kickers, numbered children, stagger */
 .mobile-menu-panel { background: #0C0C0D; }
@@ -1587,3 +1610,369 @@ pre,
   }
 }
 
+
+/* ==========================================================================
+   Terminal surface — one design language for /markets
+   --------------------------------------------------------------------------
+   The markets page used to be built from generic Tailwind defaults: Inter at
+   weight 900, JetBrains Mono for every number, slate-200 borders and rounded
+   cards. Sitting beside the homepage — Manrope 500 display type, cream paper,
+   hairline borders, tight tracking — it read as a different product.
+
+   These classes are the only styling the terminal needs. They inherit the same
+   tokens as the rest of the site, so a change to --font-display or the red is
+   picked up here too, and no component has to re-declare a palette.
+   ========================================================================== */
+
+.term {
+  --term-ink: var(--color-axi-ink);
+  --term-paper: #FFFFFF;
+  --term-cream: var(--color-axi-cream);
+  --term-line: var(--color-axi-line);
+  --term-muted: #6B6B72;
+  --term-faint: #9A9AA0;
+  --term-red: var(--color-axi-red);
+  --term-up: #0B7A4B;
+  --term-down: var(--color-axi-red);
+  background: var(--term-cream);
+  color: var(--term-ink);
+  font-family: var(--font-sans);
+}
+
+/* Section heading: matches .home-heading one for one. */
+.term-heading {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(1.5rem, 2.6vw, 2.05rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--term-ink);
+  margin: 0;
+  text-wrap: balance;
+}
+.term-eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #77777E;
+  margin: 0 0 0.5rem;
+}
+.term-sub {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--term-muted);
+  margin: 0.4rem 0 0;
+  max-width: 56ch;
+}
+
+/* Numbers keep a mono face for alignment, but at a weight and size that sit
+   beside the display type instead of shouting over it. */
+.term-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.term-card {
+  background: var(--term-paper);
+  border: 1px solid var(--term-line);
+  border-radius: 14px;
+}
+
+/* Quote board ------------------------------------------------------------- */
+.term-quotes {
+  display: grid;
+  gap: 1px;
+  background: var(--term-line);
+  border: 1px solid var(--term-line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+@media (min-width: 640px) { .term-quotes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .term-quotes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.term-quote {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.75rem 1rem;
+  align-items: center;
+  background: var(--term-paper);
+  padding: 1.1rem 1.15rem;
+  text-align: left;
+  width: 100%;
+  border: 0;
+  transition: background 160ms ease;
+}
+.term-quote:hover { background: #FCFAF6; }
+.term-quote:focus-visible { outline: 2px solid var(--term-red); outline-offset: -2px; }
+
+.term-quote-name {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.95rem;
+  letter-spacing: -0.01em;
+  color: var(--term-ink);
+  margin: 0;
+}
+.term-quote-sym {
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--term-faint);
+  margin: 0.15rem 0 0;
+}
+.term-quote-price {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.28rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--term-ink);
+  margin: 0;
+  line-height: 1.15;
+}
+.term-quote-price.is-empty { color: var(--term-faint); }
+.term-quote-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.35rem 0 0;
+  font-size: 0.72rem;
+  color: var(--term-muted);
+}
+.term-delta { font-weight: 600; font-variant-numeric: tabular-nums; }
+.term-delta.up { color: var(--term-up); }
+.term-delta.down { color: var(--term-down); }
+.term-delta.flat { color: var(--term-faint); }
+.term-quote-note { color: var(--term-faint); }
+
+.term-trade {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--term-ink);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 0.55rem 0.9rem;
+  border-radius: 999px;
+  border: 0;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+.term-trade:hover { background: var(--term-red); }
+
+/* Feed-state chip: says exactly what the data is, never more. */
+.term-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  border: 1px solid var(--term-line);
+  background: var(--term-paper);
+  color: var(--term-muted);
+  border-radius: 999px;
+  padding: 0.32rem 0.7rem;
+}
+.term-chip .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--term-faint); }
+.term-chip.live .dot { background: var(--term-up); }
+.term-chip.partial .dot { background: #D98324; }
+.term-chip.stale .dot { background: var(--term-down); }
+
+/* Sessions panel ---------------------------------------------------------- */
+.term-session {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.85rem;
+  align-items: center;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--term-line);
+  background: var(--term-paper);
+}
+.term-session:last-child { border-bottom: 0; }
+.term-session-dot {
+  width: 8px; height: 8px; border-radius: 999px; background: #D5D2CA; flex: none;
+}
+.term-session-dot.open { background: var(--term-up); box-shadow: 0 0 0 3px rgba(11,122,75,.14); }
+.term-session-name {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.92rem;
+  letter-spacing: -0.01em;
+  color: var(--term-ink);
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.term-session-offset {
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--term-faint);
+}
+.term-session-window {
+  font-size: 0.72rem;
+  color: var(--term-muted);
+  margin: 0.2rem 0 0;
+  line-height: 1.4;
+}
+.term-session-time {
+  text-align: right;
+}
+.term-session-clock {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--term-ink);
+  margin: 0;
+}
+.term-session-state {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin: 0.15rem 0 0;
+  color: var(--term-faint);
+}
+.term-session-state.open { color: var(--term-up); }
+
+/* Timeline: a 24h bar with the open windows drawn on it. */
+.term-timeline {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: #F0EDE5;
+  overflow: hidden;
+  margin: 0.9rem 0 0.35rem;
+}
+.term-timeline-window {
+  position: absolute;
+  top: 0; bottom: 0;
+  background: rgba(19, 19, 22, 0.14);
+}
+.term-timeline-window.open { background: var(--term-red); opacity: 0.75; }
+.term-timeline-now {
+  position: absolute;
+  top: -3px; bottom: -3px;
+  width: 2px;
+  background: var(--term-ink);
+}
+.term-timeline-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.62rem;
+  color: var(--term-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Order ticket ------------------------------------------------------------ */
+.term-ticket { border: 1px solid var(--term-line); border-radius: 16px; background: var(--term-paper); overflow: hidden; }
+.term-ticket-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.15rem;
+  border-bottom: 1px solid var(--term-line);
+  flex-wrap: wrap;
+}
+.term-ticket-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--term-ink);
+}
+.term-notice {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #8A5A00;
+  background: #FFF8E8;
+  border: 1px solid #F2E2BC;
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+  margin: 0.9rem 1.15rem 0;
+}
+.term-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  font-size: 0.8rem;
+  color: var(--term-muted);
+  border-bottom: 1px dashed #F0EDE5;
+}
+.term-row:last-child { border-bottom: 0; }
+.term-row strong { color: var(--term-ink); font-weight: 600; }
+
+/* Country field inside the reference signup dialog ------------------------ */
+.country-field {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  text-align: left;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--color-axi-ink);
+  background: #fff;
+  border: 1px solid #D9D7D0;
+  border-radius: 14px;
+  padding: 0.95rem 1.1rem;
+  cursor: pointer;
+  transition: border-color 160ms ease;
+}
+.country-field:hover { border-color: #B9B6AC; }
+.country-field:focus-visible { outline: 2px solid var(--color-axi-red); outline-offset: 1px; }
+.country-field-placeholder { color: #9A9AA0; }
+.country-field-value { color: var(--color-axi-ink); font-weight: 500; }
+
+/* A disabled primary action in this dialog must read as unavailable, not as a
+   lighter shade of the brand red — the washed-out pink looked like a broken
+   button. Neutral fill + muted ink + not-allowed cursor. */
+.reference-signup-submit:disabled,
+.reference-signup-submit[disabled] {
+  background: #EFEDE7 !important;
+  color: #8C8C93 !important;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.reference-signup-submit:disabled:hover,
+.reference-signup-submit[disabled]:hover { background: #EFEDE7 !important; }
+
+/* Session names sit on top of the timeline bars: keep them legible over both
+   the open (red) and closed (grey) fills. */
+.term-timeline-name {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  right: 0;
+  padding: 0 5px;
+  font-size: 0.58rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #3A3A42;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+}

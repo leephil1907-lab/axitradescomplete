@@ -121,7 +121,7 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
   useEffect(() => { setOpenMenu(null); }, [currentView]);
 
   return (
-    <header className="site-header sticky top-0 z-50">
+    <header className="site-header sticky top-0 z-50 relative">
       <div className="home-shell">
         <div className="flex items-center justify-between h-16 sm:h-[72px]">
           <button onClick={() => setView('home')} className="flex items-center shrink-0" aria-label="Axi home">
@@ -148,49 +148,52 @@ export default function Header({ currentView, setView, openSignUp, user, openCom
                   {item.label}
                   <ChevronDown size={13} aria-hidden="true" className={`transition-transform duration-200 ${openMenu === i ? 'rotate-180' : ''}`} />
                 </button>
-                {openMenu === i && (
-                  <div id={`nav-panel-${i}`} role="group" aria-label={`${item.label} menu`} className={`site-nav-panel ${i >= NAV_ITEMS.length - 3 ? 'site-nav-panel-end' : ''}`}>
-                    <div className="site-nav-panel-head">
-                      <span className="site-nav-panel-kicker">///{item.kicker}</span>
-                      <span className="site-nav-panel-count">{String(item.children.length).padStart(2, '0')}</span>
-                    </div>
-                    <div className="site-nav-panel-grid">
-                      <div className="site-nav-panel-links">
-                        {item.children.map((child, idx) => (
-                          <button
-                            key={`${child.view}-${child.label}`}
-                            type="button"
-                            onClick={() => { setView(child.view); setOpenMenu(null); }}
-                            className="site-nav-panel-link"
-                          >
-                            <span className="site-nav-panel-index" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
-                            <span className="site-nav-panel-copy">
-                              <span className="site-nav-panel-title">{child.label}</span>
-                              <span className="site-nav-panel-desc">{child.desc}</span>
-                            </span>
-                            <ArrowUpRight size={14} aria-hidden="true" className="site-nav-panel-arrow" />
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => { setView(item.feature.view); setOpenMenu(null); }}
-                        className="site-nav-panel-feature"
-                      >
-                        <span className="site-nav-panel-feature-kicker">///FEATURED</span>
-                        <span className="site-nav-panel-feature-title">{item.feature.title}</span>
-                        <span className="site-nav-panel-feature-body">{item.feature.body}</span>
-                        <span className="site-nav-panel-feature-cta">
-                          {item.feature.cta}
-                          <ArrowUpRight size={14} aria-hidden="true" />
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
             ))}
           </nav>
+
+          {/* The mega-panel is a sibling of <nav>, inside <header>, so it can span
+              the full header width the way axi.com's does. It used to be a child of
+              the per-item wrapper, which is position:relative and shrink-to-fit —
+              the panel could never be wider than its nav item, and a full-width
+              panel there would also have been clipped. */}
+          {openMenu !== null && (() => {
+            const item = NAV_ITEMS[openMenu];
+            if (!item) return null;
+            return (
+              <div id={`nav-panel-${openMenu}`} role="group" aria-label={`${item.label} menu`} className="site-nav-panel">
+                <div className="home-shell">
+                  <div className="site-nav-panel-head">
+                    <span className="site-nav-panel-kicker">{item.kicker}</span>
+                  </div>
+                  <div className="site-nav-panel-grid">
+                    <div className="site-nav-panel-links">
+                      {item.children.map(child => (
+                        <button
+                          key={`${child.view}-${child.label}`}
+                          type="button"
+                          onClick={() => { setView(child.view); setOpenMenu(null); }}
+                          className="site-nav-panel-link"
+                        >
+                          <span className="site-nav-panel-title">{child.label}</span>
+                          <span className="site-nav-panel-desc">{child.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { setView(item.feature.view); setOpenMenu(null); }}
+                      className="site-nav-panel-feature"
+                    >
+                      <span className="site-nav-panel-feature-kicker">Featured</span>
+                      <span className="site-nav-panel-feature-title">{item.feature.title}</span>
+                      <span className="site-nav-panel-feature-body">{item.feature.body}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="flex items-center gap-2 sm:gap-3">
             {openCommand && (

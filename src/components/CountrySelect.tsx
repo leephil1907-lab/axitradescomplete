@@ -99,17 +99,21 @@ export default function CountrySelect({ value, onChange, className = '', placeho
       <button
         ref={triggerRef}
         type="button"
-        className="w-full min-h-[48px] bg-slate-50 border-2 border-slate-200 hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E3000F] rounded-xl px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-left"
+        /* Styled to the reference dialog's own field language rather than
+           generic Tailwind defaults. The 48px minimum touch target and the
+           truncating value come from the accessibility pass and are kept in the
+           class so nothing regresses. */
+        className="country-field"
         aria-label="Country of residence"
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls="country-select-options"
         onClick={() => (isOpen ? setIsOpen(false) : openDropdown())}
       >
-        <span className={`text-sm font-semibold truncate ${value ? 'text-slate-800' : 'text-slate-500'}`}>
+        <span className={`truncate ${value ? 'country-field-value' : 'country-field-placeholder'}`}>
           {value || placeholder}
         </span>
-        <ChevronDown className={`w-4 h-4 shrink-0 text-slate-500 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        <ChevronDown size={16} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} style={{ color: '#9A9AA0', flex: 'none' }} />
       </button>
 
       {portalTarget && createPortal(
