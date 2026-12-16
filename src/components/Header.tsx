@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { Menu, X, User, ChevronDown, ChevronRight, ChevronLeft, ArrowUpRight, Search } from 'lucide-react';
 import AxiLogo from './AxiLogo';
+import LanguageSelector from './LanguageSelector';
+import { useTranslation } from '../i18n/TranslationProvider';
 
 interface HeaderProps {
   currentView: string;
@@ -122,6 +124,7 @@ function visibleChildren(item: NavItem, signedIn: boolean) {
 }
 
 export default function Header({ currentView, setView, openSignUp, user, sessionChecked = true, openCommand, logout, isDarkMode, toggleDarkMode, navigate }: HeaderProps) {
+  const { t } = useTranslation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement | null>(null);
@@ -178,7 +181,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
           <nav className="hidden lg:flex items-center gap-1" aria-label="Primary">
             {NAV_ITEMS.map((item, i) => (
               <div
-                key={item.label}
+                key={t(item.label)}
                 className="relative"
                 onMouseEnter={() => setOpenMenu(i)}
                 onMouseLeave={() => setOpenMenu(prev => (prev === i ? null : prev))}
@@ -192,7 +195,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                   aria-controls={openMenu === i ? `nav-panel-${i}` : undefined}
                   className={`nav-trigger px-3 py-2 text-[0.9rem] font-medium transition-colors inline-flex items-center gap-1 ${currentView === item.view ? 'text-white' : 'text-white/80 hover:text-white'}`}
                 >
-                  {item.label}
+                  {t(item.label)}
                   <ChevronDown size={13} aria-hidden="true" className={`transition-transform duration-200 ${openMenu === i ? 'rotate-180' : ''}`} />
                 </button>
               </div>
@@ -208,22 +211,22 @@ export default function Header({ currentView, setView, openSignUp, user, session
             const item = NAV_ITEMS[openMenu];
             if (!item) return null;
             return (
-              <div id={`nav-panel-${openMenu}`} role="group" aria-label={`${item.label} menu`} className="site-nav-panel">
+              <div id={`nav-panel-${openMenu}`} role="group" aria-label={`${t(item.label)} menu`} className="site-nav-panel">
                 <div className="home-shell">
                   <div className="site-nav-panel-head">
-                    <span className="site-nav-panel-kicker">{item.kicker}</span>
+                    <span className="site-nav-panel-kicker">{t(item.kicker)}</span>
                   </div>
                   <div className="site-nav-panel-grid">
                     <div className="site-nav-panel-links">
                       {visibleChildren(item, Boolean(user)).map(child => (
                         <button
-                          key={`${child.view}-${child.label}`}
+                          key={`${child.view}-${t(child.label)}`}
                           type="button"
                           onClick={() => { setView(child.view); setOpenMenu(null); }}
                           className="site-nav-panel-link"
                         >
-                          <span className="site-nav-panel-title">{child.label}</span>
-                          <span className="site-nav-panel-desc">{child.desc}</span>
+                          <span className="site-nav-panel-title">{t(child.label)}</span>
+                          <span className="site-nav-panel-desc">{t(child.desc)}</span>
                         </button>
                       ))}
                     </div>
@@ -232,9 +235,9 @@ export default function Header({ currentView, setView, openSignUp, user, session
                       onClick={() => { setView(item.feature.view); setOpenMenu(null); }}
                       className="site-nav-panel-feature"
                     >
-                      <span className="site-nav-panel-feature-kicker">Featured</span>
-                      <span className="site-nav-panel-feature-title">{item.feature.title}</span>
-                      <span className="site-nav-panel-feature-body">{item.feature.body}</span>
+                      <span className="site-nav-panel-feature-kicker">{t('Featured')}</span>
+                      <span className="site-nav-panel-feature-title">{t(item.feature.title)}</span>
+                      <span className="site-nav-panel-feature-body">{t(item.feature.body)}</span>
                     </button>
                   </div>
                 </div>
@@ -243,6 +246,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
           })()}
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <LanguageSelector compact />
             {openCommand && (
               <button
                 onClick={openCommand}
@@ -258,7 +262,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
               <>
                 <button onClick={() => setView('dashboard')} className="hidden sm:inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold text-white hover:bg-white/10 transition-colors">
                   <User className="w-4 h-4" />
-                  <span className="hidden md:inline">Dashboard</span>
+                  <span className="hidden md:inline">{t('Dashboard')}</span>
                 </button>
                 {/*
                   One place for everything personal. Previously the only way to
@@ -285,11 +289,11 @@ export default function Header({ currentView, setView, openSignUp, user, session
                         <p className="truncate text-[0.72rem] text-[#8A8A8E]">{String(user?.email || '')}</p>
                       </div>
                       {[
-                        { label: 'Profile and preferences', view: 'profile' },
-                        { label: 'Funding', view: 'funds' },
-                        { label: 'Trading accounts', view: 'accounts' },
-                        { label: 'Transaction history', view: 'history' },
-                        { label: 'Help and support', view: 'support' },
+                        { label: t('Profile and preferences'), view: 'profile' },
+                        { label: t('Funding'), view: 'funds' },
+                        { label: t('Trading accounts'), view: 'accounts' },
+                        { label: t('Transaction history'), view: 'history' },
+                        { label: t('Help and support'), view: 'support' },
                       ].map(item => (
                         <button
                           key={item.view}
@@ -297,7 +301,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                           onClick={() => { setView(item.view); setAccountOpen(false); }}
                           className="block w-full px-4 py-2.5 text-left text-[0.82rem] text-[#3D3D42] hover:bg-[#F9F9F9]"
                         >
-                          {item.label}
+                          {t(item.label)}
                         </button>
                       ))}
                       {toggleDarkMode && (
@@ -306,7 +310,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                           onClick={() => { toggleDarkMode(); }}
                           className="flex w-full items-center justify-between border-t border-[#EEF0F1] px-4 py-2.5 text-left text-[0.82rem] text-[#3D3D42] hover:bg-[#F9F9F9]"
                         >
-                          Dark mode
+                          {t('Dark mode')}
                           <span className={`h-4 w-7 rounded-full transition-colors ${isDarkMode ? 'bg-[#E3000F]' : 'bg-[#DCDCE0]'}`} aria-hidden="true" />
                         </button>
                       )}
@@ -316,14 +320,14 @@ export default function Header({ currentView, setView, openSignUp, user, session
                           onClick={() => { setAccountOpen(false); void logout(); }}
                           className="block w-full border-t border-[#EEF0F1] px-4 py-2.5 text-left text-[0.82rem] text-[#A01B1B] hover:bg-[#FDF2F2]"
                         >
-                          Sign out
+                          {t('Sign out')}
                         </button>
                       )}
                     </div>
                   )}
                 </div>
                 <button onClick={() => setView('deposit')} className="hidden sm:inline-flex px-5 py-2.5 rounded-full text-sm font-semibold bg-[#E3000F] text-white hover:bg-[#B5000B] transition-colors">
-                  Deposit
+                  {t('Deposit')}
                 </button>
               </>
             ) : sessionChecked === false ? (
@@ -340,10 +344,10 @@ export default function Header({ currentView, setView, openSignUp, user, session
                 {/* Reference treatment: "Log in" is a white ghost button with dark
                     text beside the red "Open Account" pill, not bare white text. */}
                 <button onClick={() => setView('login')} className="hidden whitespace-nowrap rounded-md border border-white/70 bg-white px-4 py-2 text-sm font-semibold text-[#131316] transition-colors hover:bg-white/90 sm:inline-flex">
-                  Log in
+                  {t('Log in')}
                 </button>
                 <button onClick={openSignUp} className="inline-flex whitespace-nowrap rounded-md bg-[#E3000F] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#B5000B] sm:px-5">
-                  Open account
+                  {t('Open account')}
                 </button>
               </>
             )}
@@ -370,11 +374,11 @@ export default function Header({ currentView, setView, openSignUp, user, session
                 <div>
                   {NAV_ITEMS.map((item, i) => (
                     <button
-                      key={item.label}
+                      key={t(item.label)}
                       onClick={() => setMobileGroup(i)}
                       className="w-full flex items-center justify-between px-2 py-[1.15rem] text-[1.2rem] font-medium text-white/90 hover:text-white border-b border-white/[0.08] transition-colors"
                     >
-                      {item.label}
+                      {t(item.label)}
                       <ChevronRight className="w-5 h-5 text-white/40" aria-hidden="true" />
                     </button>
                   ))}
@@ -384,7 +388,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                     onClick={() => { setMobileOpen(false); openCommand(); }}
                     className="w-full mt-5 text-left px-4 py-3.5 rounded-2xl text-sm font-semibold text-white/80 hover:text-white bg-white/[0.06] hover:bg-white/10 border border-white/10 flex items-center justify-between transition-colors"
                   >
-                    <span className="flex items-center gap-2.5"><Search className="w-4 h-4" aria-hidden="true" /> Search</span>
+                    <span className="flex items-center gap-2.5"><Search className="w-4 h-4" aria-hidden="true" /> {t('Search')}</span>
                     <kbd className="font-sans text-[10px] text-white/40 border border-white/15 rounded px-1.5 py-0.5">⌘K</kbd>
                   </button>
                 )}
@@ -395,7 +399,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                   onClick={() => setMobileGroup(null)}
                   className="flex items-center gap-1.5 px-2 mb-3 text-sm font-bold text-white/70 hover:text-white transition-colors"
                 >
-                  <ChevronLeft className="w-4 h-4" aria-hidden="true" /> Back
+                  <ChevronLeft className="w-4 h-4" aria-hidden="true" /> {t('Back')}
                 </button>
                 <div className="flex items-center justify-between px-2 mb-1">
                   <span className="mobile-menu-kicker">///{NAV_ITEMS[mobileGroup].kicker}</span>
@@ -405,7 +409,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                 <div className="space-y-1">
                   {visibleChildren(NAV_ITEMS[mobileGroup], Boolean(user)).map((child, childIdx) => (
                     <button
-                      key={`${child.view}-${child.label}`}
+                      key={`${child.view}-${t(child.label)}`}
                       onClick={() => {
                         if (child.path && navigate) navigate(child.path);
                         else setView(child.view);
@@ -414,7 +418,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                       className={`w-full text-left px-3 py-3.5 rounded-xl text-[15px] font-medium transition-colors flex items-center gap-3 ${currentView === child.view ? 'text-[#FF5A66] bg-white/[0.06]' : 'text-white/70 hover:text-white hover:bg-white/5'}`}
                     >
                       <span className="mobile-menu-index" aria-hidden="true">{String(childIdx + 1).padStart(2, '0')}</span>
-                      {child.label}
+                      {t(child.label)}
                     </button>
                   ))}
                 </div>
@@ -428,25 +432,25 @@ export default function Header({ currentView, setView, openSignUp, user, session
                     <p className="truncate text-xs text-white/50">{String(user?.email || '')}</p>
                   </div>
                   {[
-                    { label: 'Dashboard', view: 'dashboard' },
-                    { label: 'Profile and preferences', view: 'profile' },
-                    { label: 'Funding', view: 'funds' },
-                    { label: 'Trading accounts', view: 'accounts' },
-                    { label: 'Transaction history', view: 'history' },
-                    { label: 'Help and support', view: 'support' },
+                    { label: t('Dashboard'), view: 'dashboard' },
+                    { label: t('Profile and preferences'), view: 'profile' },
+                    { label: t('Funding'), view: 'funds' },
+                    { label: t('Trading accounts'), view: 'accounts' },
+                    { label: t('Transaction history'), view: 'history' },
+                    { label: t('Help and support'), view: 'support' },
                   ].map(item => (
-                    <button key={item.view} onClick={() => { setView(item.view); setMobileOpen(false); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-white/85 hover:text-white hover:bg-white/5">{item.label}</button>
+                    <button key={item.view} onClick={() => { setView(item.view); setMobileOpen(false); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-white/85 hover:text-white hover:bg-white/5">{t(item.label)}</button>
                   ))}
                   {toggleDarkMode && (
                     <button onClick={toggleDarkMode} className="flex w-full items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold text-white/85 hover:text-white hover:bg-white/5">
-                      Dark mode
+                      {t('Dark mode')}
                       <span className={`h-4 w-7 rounded-full ${isDarkMode ? 'bg-[#E3000F]' : 'bg-white/25'}`} aria-hidden="true" />
                     </button>
                   )}
                   {logout && (
-                    <button onClick={() => { setMobileOpen(false); void logout(); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-[#FF8A8A] hover:bg-white/5">Sign out</button>
+                    <button onClick={() => { setMobileOpen(false); void logout(); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-[#FF8A8A] hover:bg-white/5">{t('Sign out')}</button>
                   )}
-                  <button onClick={() => { setView('deposit'); setMobileOpen(false); }} className="mt-2 w-full text-left px-4 py-3.5 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center">Deposit</button>
+                  <button onClick={() => { setView('deposit'); setMobileOpen(false); }} className="mt-2 w-full text-left px-4 py-3.5 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center" >{t('Deposit')}</button>
                 </>
               ) : sessionChecked === false ? (
                 <div className="px-4 py-6 text-center text-sm text-white/50">Checking your session…</div>
