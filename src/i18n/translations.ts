@@ -247,8 +247,7 @@ const pageCopy: Partial<Record<LanguageCode, Dictionary>> = {
     'Take Profit Price (TP)':'Precio de take profit (TP)', Cancel:'Cancelar', 'Save Changes':'Guardar cambios',
     'Maintenance Mode Active':'Modo de mantenimiento activo', Unavailable:'No disponible', 'Demo · practice fills':'Demo · operaciones de práctica',
     'Margin required':'Margen requerido', Commission:'Comisión', 'Estimated margin':'Margen estimado',
-    'Not published by feed':'No publicado por el feed', 'Working orders':'Órdenes pendientes',
-    'No Axi account yet?':'¿Todavía no tienes una cuenta Axi?'
+    'Not published by feed':'No publicado por el feed', 'Working orders':'Órdenes pendientes'
   },
   fr: {
     Welcome:'Bienvenue', 'Email address':'Adresse e-mail', Password:'Mot de passe',
