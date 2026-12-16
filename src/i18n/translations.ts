@@ -191,6 +191,12 @@ const dictionaries: Partial<Record<LanguageCode, Dictionary>> = {
   },
 };
 
+// Preserve source-key capitalization used by the Axi footer while keeping one translation per phrase.
+for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh', 'ja'] as LanguageCode[]) {
+  const dictionary = dictionaries[language];
+  if (dictionary?.['Open account']) dictionary['Open Account'] = dictionary['Open account'];
+}
+
 export function translate(source: string, language: LanguageCode): string {
   if (language === 'en') return source;
   return dictionaries[language]?.[source] ?? source;
