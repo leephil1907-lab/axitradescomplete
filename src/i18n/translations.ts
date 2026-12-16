@@ -471,6 +471,20 @@ for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh', 'ja'] as LanguageCod
   Object.assign(dictionaries[language]!, pageCopy[language] || {});
 }
 
+
+const registrationCopy: Partial<Record<LanguageCode, Dictionary>> = {
+  es:{'Create your':'Crea tu','account in minutes':'cuenta en minutos','Country of residence':'País de residencia','Select your country':'Selecciona tu país','Already an Axi client?':'¿Ya eres cliente de Axi?','Log in here':'Inicia sesión aquí','Your capital is at risk.':'Tu capital está en riesgo.','Close account dialog':'Cerrar cuadro de cuenta'},
+  fr:{'Create your':'Créez votre','account in minutes':'compte en quelques minutes','Country of residence':'Pays de résidence','Select your country':'Sélectionnez votre pays','Already an Axi client?':'Déjà client Axi ?','Log in here':'Connectez-vous ici','Your capital is at risk.':'Votre capital est à risque.','Close account dialog':'Fermer la fenêtre du compte'},
+  de:{'Create your':'Erstellen Sie Ihr','account in minutes':'Konto in wenigen Minuten','Country of residence':'Wohnsitzland','Select your country':'Land auswählen','Already an Axi client?':'Bereits Axi-Kunde?','Log in here':'Hier anmelden','Your capital is at risk.':'Ihr Kapital ist gefährdet.','Close account dialog':'Kontofenster schließen'},
+  pt:{'Create your':'Crie sua','account in minutes':'conta em minutos','Country of residence':'País de residência','Select your country':'Selecione seu país','Already an Axi client?':'Já é cliente Axi?','Log in here':'Entre aqui','Your capital is at risk.':'Seu capital está em risco.','Close account dialog':'Fechar janela da conta'},
+  ar:{'Create your':'أنشئ','account in minutes':'حسابك خلال دقائق','Country of residence':'بلد الإقامة','Select your country':'اختر بلدك','Already an Axi client?':'هل أنت عميل لدى Axi بالفعل؟','Log in here':'سجّل الدخول هنا','Your capital is at risk.':'رأس مالك معرّض للمخاطر.','Close account dialog':'إغلاق نافذة الحساب'},
+  zh:{'Create your':'创建您的','account in minutes':'账户仅需几分钟','Country of residence':'居住国家/地区','Select your country':'选择国家/地区','Already an Axi client?':'已经是 Axi 客户？','Log in here':'在此登录','Your capital is at risk.':'您的资金存在风险。','Close account dialog':'关闭账户窗口'},
+  ja:{'Create your':'あなたの','account in minutes':'口座を数分で開設','Country of residence':'居住国','Select your country':'国を選択','Already an Axi client?':'すでにAxiをご利用ですか？','Log in here':'こちらからログイン','Your capital is at risk.':'お客様の資金にはリスクがあります。','Close account dialog':'口座ダイアログを閉じる'}
+};
+for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh', 'ja'] as LanguageCode[]) {
+  Object.assign(dictionaries[language]!, registrationCopy[language] || {});
+}
+
 export function translate(source: string, language: LanguageCode): string {
   if (language === 'en') return source;
   return dictionaries[language]?.[source] ?? source;
