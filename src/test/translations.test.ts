@@ -46,7 +46,8 @@ describe('Axi site translations', () => {
   });
 
   it('keeps source copy recoverable when a user changes the selected language', () => {
-    expect(translate('Deposits and Withdrawals', 'ar')).not.toBe('Deposits and Withdrawals');\n    expect(translate('Open Positions', 'es')).not.toBe('Open Positions');
+    expect(translate('Deposits and Withdrawals', 'ar')).not.toBe('Deposits and Withdrawals' );
+    expect(translate('Open Positions', 'es')).not.toBe('Open Positions');
     expect(translate('Deposits and Withdrawals', 'en')).toBe('Deposits and Withdrawals');
   });
 });
