@@ -461,7 +461,7 @@ app.get('/api/payment-methods', async (_req, res) => {
     const legacy = (type: string) => rows.find((row:any) => row.method_type === type && row.id === type);
     const hasDestination = (entry: PaymentMethodCatalogEntry, st: any): boolean => {
       if (entry.category === 'card') return Boolean(process.env.STRIPE_SECRET_KEY && process.env.VITE_STRIPE_PUBLISHABLE_KEY);
-      if (entry.category === 'crypto') return Boolean(String(st.address || '').trim() && String(st.network || '').trim());
+      if (entry.category === 'crypto') return Boolean(String(st.address || st.walletAddress || '').trim() && String(st.network || '').trim());
       if (entry.category === 'wallet') return Boolean(String(st.account || '').trim());
       // bank / local / cash all need a named receiving account
       return Boolean(String(st.accountNumber || st.account || '').trim());
@@ -470,6 +470,53 @@ app.get('/api/payment-methods', async (_req, res) => {
     const methods: any[] = [];
     for (const entry of PAYMENT_CATALOG) {
       const savedState = catalogSaved[entry.id] || {};
+
+      // Crypto is a collection of independent receiving destinations, not one
+      // shared destination. Publish every enabled, complete wallet row so BTC,
+      // USDT, ETH, USDC, etc. never inherit the first wallet's address.
+      if (entry.category === 'crypto') {
+        const walletRows = rows.filter((row:any) => row.method_type === 'crypto');
+        const catalogueAllowsCrypto = !Object.keys(savedState).length || Boolean(savedState.enabled);
+        if (!catalogueAllowsCrypto) continue;
+        if (walletRows.length) {
+          for (const walletRow of walletRows) {
+            const wallet = walletRow.details && typeof walletRow.details === 'object' ? walletRow.details : {};
+            if (!walletRow.enabled || !hasDestination(entry, wallet)) continue;
+            const asset = String(wallet.asset || wallet.label || 'Crypto').replace(/\\s*\\(.*\\)$/, '').trim().toUpperCase();
+            const network = String(wallet.network || '').trim();
+            const address = String(wallet.address || wallet.walletAddress || '').trim();
+            const walletId = String(walletRow.id || `crypto-${asset.toLowerCase()}-${network.toLowerCase()}`);
+            methods.push({
+              id: walletId,
+              name: `${asset}${network ? ` (${network})` : ''}`,
+              type: 'crypto',
+              category: 'crypto',
+              active: true,
+              asset,
+              currency: asset,
+              currencies: [asset],
+              network,
+              walletAddress: address,
+              address,
+              minDeposit: entry.minDeposit,
+              maxDeposit: entry.maxDeposit,
+              timeToAccount: entry.timeToAccount,
+              fees: entry.fees,
+              icon: entry.icon,
+              iconName: asset.toLowerCase(),
+              regions: entry.regions,
+              details: { ...wallet, asset, network, address, walletAddress: address },
+              ...wallet,
+              asset,
+              network,
+              address,
+              walletAddress: address,
+            });
+          }
+          continue;
+        }
+      }
+
       // Fall back to the older top-level rows so a configuration saved before
       // this catalogue existed keeps working without a migration.
       let legacyState: any = {};
@@ -513,6 +560,14 @@ app.get('/api/payment-methods', async (_req, res) => {
         iconName: entry.id,
         regions: entry.regions,
         details: st,
+        // DepositPage reads walletAddress; keep the server's address field too
+        // for the FundsView compatibility reader.
+        ...(entry.category === 'crypto' ? {
+          asset: String(st.asset || st.label || 'Crypto').toUpperCase(),
+          network: String(st.network || ''),
+          address: String(st.address || st.walletAddress || ''),
+          walletAddress: String(st.address || st.walletAddress || ''),
+        } : {}),
         // flattened for the existing FundsView reader
         ...st,
       });
