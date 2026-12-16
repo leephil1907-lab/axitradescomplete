@@ -25,4 +25,28 @@ describe('Axi site translations', () => {
     expect(translate('Open Account', 'es')).toBe('Abrir cuenta');
     expect(translate('Open Account', 'fr')).toBe('Ouvrir un compte');
   });
+  
+  it('covers the core Axi page journeys in every non-English language', () => {
+    const pageLabels = [
+      'Welcome',
+      'Deposits and Withdrawals',
+      'See Payment Options',
+      'Create your',
+      'Country of residence',
+      'Open positions',
+      'Order history',
+      'Live prices',
+      'Account overview',
+    ];
+    for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh', 'ja'] as const) {
+      for (const label of pageLabels) {
+        expect(translate(label, language), language + ': ' + label).not.toBe(label);
+      }
+    }
+  });
+
+  it('keeps source copy recoverable when a user changes the selected language', () => {
+    expect(translate('Deposits and Withdrawals', 'ar')).not.toBe('Deposits and Withdrawals');
+    expect(translate('Deposits and Withdrawals', 'en')).toBe('Deposits and Withdrawals');
+  });
 });
