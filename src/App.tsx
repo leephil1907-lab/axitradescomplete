@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { TranslationProvider } from './i18n/TranslationProvider';
 import { motion, AnimatePresence } from 'motion/react';
 import Header from './components/Header';
 import Footer from './components/Footer';
@@ -123,7 +124,7 @@ function useTheme() {
   return { isDarkMode, toggleDarkMode };
 }
 
-function App() {
+function AppContent() {
   const { isDarkMode, toggleDarkMode } = useTheme();
   const [unknownPath, setUnknownPath] = useState<string | null>(() => (isKnownPath(window.location.pathname) ? null : window.location.pathname));
   const [activeTab, setActiveTab] = useState<string>(() => viewFromPath(window.location.pathname));
@@ -594,4 +595,6 @@ function App() {
   );
 }
 
-export default App;
+export default function App() {
+  return <TranslationProvider><AppContent /></TranslationProvider>;
+}
