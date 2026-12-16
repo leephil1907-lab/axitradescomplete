@@ -3248,3 +3248,28 @@ pre,
 .content-card-actions { margin-top: 0.5rem; }
 .section-cta-gap { margin-top: 2rem; }
 .market-table-gap { margin-top: 1.5rem; }
+
+
+/* Arabic/RTL support for the shared Axi shell and high-traffic page layouts. */
+html[dir="rtl"] body { direction: rtl; }
+html[dir="rtl"] .home-heading { padding-left: 0; padding-right: 1.55rem; }
+html[dir="rtl"] .home-heading::before { left: auto; right: 0; }
+html[dir="rtl"] .site-risk-strip-close { margin-right: 0; margin-left: clamp(.5rem, 2vw, 1.25rem); }
+html[dir="rtl"] .reference-link svg,
+html[dir="rtl"] .home-button svg { transform: scaleX(-1); }
+html[dir="rtl"] .market-table-wrap,
+html[dir="rtl"] .overflow-x-auto { direction: rtl; }
+html[dir="rtl"] input[type="email"],
+html[dir="rtl"] input[type="tel"],
+html[dir="rtl"] input[type="password"],
+html[dir="rtl"] input[type="number"],
+html[dir="rtl"] input[inputmode="numeric"],
+html[dir="rtl"] .font-mono { direction: ltr; text-align: left; unicode-bidi: plaintext; }
+html[dir="rtl"] .text-left { text-align: right; }
+html[dir="rtl"] .text-right { text-align: left; }
+html[dir="rtl"] .site-nav-panel-link,
+html[dir="rtl"] .site-nav-panel-feature { text-align: right; }
+html[dir="rtl"] .site-nav-panel-feature-kicker { direction: rtl; }
+html[dir="rtl"] .axi-field-input { text-align: right; direction: rtl; }
+html[dir="rtl"] .axi-field-input[type="email"],
+html[dir="rtl"] .axi-field-input[type="password"] { direction: ltr; text-align: left; }
