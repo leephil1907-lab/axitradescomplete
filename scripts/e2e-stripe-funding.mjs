@@ -4,14 +4,17 @@
  * ---------------------------------------------------------------------------
  * End-to-end, TEST-MODE verification of the Stripe card-deposit -> admin
  * Funding Review loop. It drives the running application purely over HTTP so it
- * works against a local dev server OR the Railway deployment (set API_BASE).
+ * works against a local dev server OR the Render deployment (set API_BASE).
  *
  * What it proves, in order:
- *   1. Server is reachable and healthy.
+ *   1. Server is reachable and healthy, and /api/stripe/status reports Stripe
+ *      configured with a webhook secret.
  *   2. Card is offered only when Stripe is configured (informational).
- *   3. A real Stripe TEST PaymentIntent is created + confirmed (test card).
- *   4. A signed payment_intent.succeeded webhook is delivered to /api/stripe/webhook.
- *   5. The admin Funding Review queue shows the payment as
+ *   3. A real Stripe TEST user is created via POST /api/auth/register.
+ *   4. A real Stripe TEST PaymentIntent is created + confirmed (test card), and
+ *      a signed payment_intent.succeeded webhook is delivered to
+ *      /api/stripe/webhook — twice, to prove one charge queues one record.
+ *   5. The admin Funding Review queue shows the payment once, as
  *      "Awaiting Admin Credit" (never auto-credited).
  *   6. The admin approves the exact amount -> funding record Credited AND the
  *      user's balance actually increases by that amount (atomic DB credit).
@@ -19,7 +22,7 @@
  * ---------------------------------------------------------------------------
  * Usage (NEVER with Stripe LIVE keys — test mode only):
  *
- *   export API_BASE=http://localhost:3000            # or your Railway URL
+ *   export API_BASE=http://localhost:3000            # or https://axitrades.com
  *   export STRIPE_SECRET_KEY=sk_test_...             # Stripe TEST secret key
  *   export STRIPE_WEBHOOK_SECRET=whsec_...           # must equal the server's
  *   export ADMIN_EMAIL=you@axi.com ADMIN_PASSWORD=... # admin login used by server
@@ -27,9 +30,15 @@
  *   node scripts/e2e-stripe-funding.mjs
  *
  * Prerequisites on the server under test:
- *   - STRIPE_SECRET_KEY, VITE_STRIPE_PUBLISHABLE_KEY and STRIPE_WEBHOOK_SECRET set
+ *   - STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and a publishable key
+ *     (VITE_STRIPE_PUBLISHABLE_KEY or STRIPE_PUBLISHABLE_KEY) set
+ *   - APP_URL set (used to build Checkout return URLs)
  *   - Webhook registered for payment_intent.succeeded (+ checkout.session.completed)
  *   - Admin auth configured (ADMIN_EMAILS/ADMIN_PASSWORD...)
+ *   - Card switched on in Admin -> Payment settings -> Global payment list
+ *
+ * Note: /api/auth/register is limited to 5 registrations per hour per IP, so a
+ * local server will refuse more than 5 runs within the hour.
  */
 import Stripe from 'stripe';
 
@@ -73,15 +82,25 @@ async function main() {
 
   const stripe = new Stripe(STRIPE_SECRET_KEY);
 
-  // ---- 1. health + card exposure ----
+  // ---- 1. health + Stripe status + card exposure ----
   {
     const h = await api('/api/health');
     h.status === 200 && h.json?.ok ? ok('GET /api/health', 'server healthy') : fail('GET /api/health', `status=${h.status}`);
+
+    // Preflight: nothing below can pass unless this server actually has the
+    // Stripe secret key and the webhook signing secret loaded.
+    const st = await api('/api/stripe/status');
+    if (st.status === 200 && st.json?.configured) ok('GET /api/stripe/status', 'Stripe configured on the server');
+    else fail('GET /api/stripe/status', `configured=${st.json?.configured} — set STRIPE_SECRET_KEY on the server`);
+    if (st.status === 200 && st.json?.webhookConfigured) ok('Stripe webhook secret', 'STRIPE_WEBHOOK_SECRET configured on the server');
+    else fail('Stripe webhook secret', 'STRIPE_WEBHOOK_SECRET is not set on the server');
+    if (!st.json?.configured || !st.json?.webhookConfigured) { finish(); return; }
+
     const pm = await api('/api/payment-methods');
     const methods = (pm.json?.methods || []).map((m) => m.id);
     info(`payment methods exposed: ${methods.join(', ') || '(none)'}`);
     if (methods.includes('card')) ok('Card is offered (Stripe keys configured server-side)');
-    else info('Card not offered — server is missing STRIPE_SECRET_KEY + VITE_STRIPE_PUBLISHABLE_KEY');
+    else info('Card not offered — the admin Payment settings must have Card switched on, and STRIPE_SECRET_KEY + a publishable key (VITE_STRIPE_PUBLISHABLE_KEY or STRIPE_PUBLISHABLE_KEY) set');
   }
 
   // ---- 2. admin login + test user ----
@@ -95,15 +114,29 @@ async function main() {
   }
 
   const testEmail = `e2e.card.${Date.now()}@axitest.local`;
+  const testPassword = `E2e!${Math.random().toString(36).slice(2, 12)}Aa1`;
   let testUser = null;
   {
-    const reg = await api('/api/users/register', {
+    /*
+     * POST /api/auth/register is the customer sign-up route. The older
+     * /api/users/register endpoint now requires an existing session (it is a
+     * profile-attach call), so a fresh harness cannot bootstrap with it.
+     * Registration returns the created user and sets the session cookie; the
+     * rate limit is 5 registrations per hour per IP.
+     */
+    const reg = await api('/api/auth/register', {
       method: 'POST',
-      body: { email: testEmail, name: 'E2E Card Tester', country: 'International' },
+      body: {
+        email: testEmail,
+        password: testPassword,
+        firstName: 'E2E',
+        lastName: 'CardTester',
+        country: 'Nigeria',
+      },
     });
-    testUser = reg.json?.user || reg.json;
-    if (testUser?.id && testUser?.email) ok('Registered test user', `${testEmail} (id=${testUser.id})`);
-    else fail('Register test user', `status=${reg.status} ${reg.text.slice(0,120)}`);
+    testUser = reg.json?.user || null;
+    if (reg.status === 201 && testUser?.id && testUser?.email) ok('Registered test user', `${testEmail} (id=${testUser.id})`);
+    else fail('Register test user', `status=${reg.status} ${reg.text.slice(0,160)}`);
     if (!testUser?.id) { finish(); return; }
   }
 
@@ -118,7 +151,7 @@ async function main() {
   info(`balance before payments: $${Number.isFinite(balanceBefore) ? balanceBefore.toFixed(2) : 'N/A (user not in /api/users)'}`);
 
   // ---- 3+4. real Stripe TEST charge -> signed webhook ----
-  async function payAndDeliverWebhook(amountUsd) {
+  async function payAndDeliverWebhook(amountUsd, { deliveries = 1 } = {}) {
     const cents = Math.round(amountUsd * 100);
     const pi = await stripe.paymentIntents.create({
       amount: cents,
@@ -141,16 +174,23 @@ async function main() {
       request: { id: null, idempotency_key: null },
     });
     const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: STRIPE_WEBHOOK_SECRET });
-    const wh = await api('/api/stripe/webhook', { method: 'POST', body: payload, headers: { 'content-type': 'application/json', 'stripe-signature': signature } });
+    let wh = null;
+    for (let i = 0; i < deliveries; i++) {
+      // Stripe retries webhooks, so the server must treat a repeated delivery of
+      // the same event as a no-op (one funding record, one admin alert).
+      wh = await api('/api/stripe/webhook', { method: 'POST', body: payload, headers: { 'content-type': 'application/json', 'stripe-signature': signature } });
+    }
     const ref = `STRIPE-PI-${pi.id.slice(-8).toUpperCase()}`;
-    return { ref, pi, webhookStatus: wh.status, webhookBody: wh.text };
+    return { ref, pi, webhookStatus: wh.status, webhookBody: wh.text, eventId: `evt_test_${Date.now()}` };
   }
 
   let depositA = null;
   {
     try {
-      const r = await payAndDeliverWebhook(AMOUNT_USD);
-      ok('Stripe TEST charge + signed webhook', `PI ${r.pi.id} -> webhook HTTP ${r.webhookStatus}`);
+      // Deliver the same signed event twice to prove the second delivery does
+      // not create a second funding record or a second admin alert.
+      const r = await payAndDeliverWebhook(AMOUNT_USD, { deliveries: 2 });
+      ok('Stripe TEST charge + signed webhook (delivered twice)', `PI ${r.pi.id} -> webhook HTTP ${r.webhookStatus}`);
       if (r.webhookStatus !== 200) info(`webhook response body: ${r.webhookBody.slice(0,160)}`);
       depositA = r.ref;
     } catch (e) { fail('Stripe TEST charge + signed webhook', e.message); finish(); return; }
@@ -170,6 +210,11 @@ async function main() {
 
   let fundingA = await findPending(depositA);
   if (fundingA) {
+    const q = await api('/api/admin/funding/pending', { headers: adminHeaders });
+    const matches = (q.json?.deposits || []).filter((d) => d.id === depositA || d.stripeRef === depositA);
+    matches.length === 1
+      ? ok('Webhook dedupe', `one funding record for ${depositA} after two deliveries`)
+      : fail('Webhook dedupe', `${matches.length} funding records for ${depositA} (expected 1)`);
     const pendingText = String(fundingA.status || '');
     const wantsAdminCredit = pendingText.toLowerCase().includes('awaiting admin credit');
     const notCredited = !fundingA.creditedByAdmin && pendingText.toLowerCase() !== 'credited';

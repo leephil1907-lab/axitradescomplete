@@ -4,7 +4,7 @@ const authenticatedFetch = async (input: RequestInfo | URL, init: RequestInit = 
   const headers = await authHeaders(init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : {});
   return fetch(input, { ...init, credentials: 'include', headers });
 };
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 async function readApiJson(response: Response) {
   const text = await response.text();
@@ -546,26 +546,95 @@ export default function FundsView({
     }
   }, [paymentConfig, selectedMethodId]);
 
-  // Detect Stripe Return Parameters on Page Load
+  /*
+   * Stripe sends the customer back here from two different places:
+   *   - hosted Checkout:            ?deposit_success=true&amount=..&session_id=cs_...
+   *   - inline PaymentElement (3DS): ?payment_intent_result=true&payment_intent=pi_...
+   *
+   * In both cases the browser is back before (or instead of) the webhook, so the
+   * page asks the server to confirm the payment with Stripe. The server is the
+   * only place that decides whether the payment is real (it re-reads the
+   * Checkout session / PaymentIntent from Stripe and checks it belongs to the
+   * signed-in account), records it in the admin funding queue and alerts the
+   * admin. Nothing here credits a balance.
+   *
+   * The query string is stripped BEFORE the request is made. That makes the
+   * request run-once even under React StrictMode double-mounting, and a reload
+   * cannot replay a stale session id.
+   */
+  const returnCheckStarted = useRef(false);
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || returnCheckStarted.current) return;
     const urlParams = new URLSearchParams(window.location.search);
     const depositSuccess = urlParams.get('deposit_success');
-    const sessionId = urlParams.get('session_id');
+    const sessionId = urlParams.get('session_id') || '';
+    const paymentIntentResult = urlParams.get('payment_intent_result');
+    const paymentIntentId = urlParams.get('payment_intent') || '';
     const depositCancelled = urlParams.get('deposit_cancelled');
 
-    if (depositSuccess && sessionId) {
-      // The confirmed Stripe Checkout payment is verified server-side by the app-wide
-      // useStripePayment hook (it records the "Awaiting Admin Credit" funding entry, alerts
-      // the admin on Telegram and cleans the URL). Nothing extra is recorded here — that
-      // would create a duplicate transaction and a misleading "Compliance clearance" state.
+    const checkoutReturn = Boolean(depositSuccess && sessionId);
+    const paymentIntentReturn = Boolean(paymentIntentResult && paymentIntentId);
+    if (!checkoutReturn && !paymentIntentReturn && !depositCancelled) return;
+
+    returnCheckStarted.current = true;
+    window.history.replaceState({}, document.title, window.location.pathname || '/');
+
+    if (depositCancelled && !checkoutReturn && !paymentIntentReturn) {
+      showToast('Card deposit session was cancelled.', 'info');
       return;
     }
-    if (depositCancelled) {
-      showToast('Card deposit session was cancelled.', 'info');
-      const cleanUrl = window.location.pathname;
-      window.history.replaceState({}, document.title, cleanUrl);
-    }
+
+    const verifyReturnedPayment = async () => {
+      try {
+        const res = await authenticatedFetch('/api/stripe/verify-deposit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            checkoutReturn
+              ? { sessionId, paymentIntentId: '', amount: 0 }
+              : { paymentIntentId, sessionId: '', amount: 0 }
+          ),
+        });
+        const data = await readApiJson(res).catch(() => ({} as any));
+        if (!res.ok) {
+          throw new Error(data?.error || `Your payment could not be confirmed (HTTP ${res.status}).`);
+        }
+        if (data?.verified === true) {
+          const paidAmount = Number(data.amount || 0);
+          const refCode = String(data.refCode || '');
+          addTransaction({
+            id: refCode || `STRIPE-${Date.now()}`,
+            type: 'Deposit',
+            amount: paidAmount,
+            method: 'Credit/Debit Card (Stripe)',
+            date: new Date().toISOString(),
+            status: 'Payment Received — Awaiting Admin Credit',
+            refCode,
+            stripeCard: true,
+            proofNote: 'Stripe payment confirmed by the server. An administrator must review and credit the balance.',
+          });
+          showToast(
+            `Payment received${paidAmount > 0 ? `: $${paidAmount.toFixed(2)} USD` : ''}${refCode ? ` (Ref: ${refCode})` : ''}. It is queued for administrator review — your balance changes once it is credited.`,
+            'success'
+          );
+          setActiveTab('history');
+        } else {
+          // Stripe has not marked the payment as succeeded yet (e.g. a delayed
+          // method). The webhook will still queue it when the money arrives.
+          showToast('Your payment is still being confirmed by Stripe. If you were charged, it will appear here once the payment clears.', 'info');
+        }
+      } catch (error: any) {
+        showToast(
+          error?.message
+            ? `${error.message} If you completed a payment it will still be recorded when Stripe confirms it.`
+            : 'Your payment could not be confirmed yet. If you were charged, it will still be recorded when Stripe confirms it.',
+          'error'
+        );
+      }
+    };
+    void verifyReturnedPayment();
+    // Runs once on mount; the URL parameters are consumed at that point.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const quickAmounts = ['100', '250', '500', '1000', '2500', '5000', '10000'];

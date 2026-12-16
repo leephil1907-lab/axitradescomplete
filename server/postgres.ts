@@ -113,6 +113,9 @@ export async function dbSavePaymentMethods(methods:any,actor='admin'){
   finally{client.release();}
   return true;
 }
-export async function dbCreateFunding(record:any){const db=getPool();if(!db)return false;await db.query(`INSERT INTO axi_funding_records(id,user_id,user_email,amount,currency,method,status,external_reference) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO NOTHING`,[record.id,record.userId||null,record.userEmail||'',Number(record.amount||0),record.currency||'USD',record.method||'',record.status||'Awaiting Admin Credit',record.externalReference||record.stripeRef||null]);return true;}
+// Inserts a funding record if its id does not already exist. Returns true only
+// when THIS call created the row, so callers (Stripe webhook / verify-deposit)
+// can suppress a second admin alert for a payment that was already queued.
+export async function dbCreateFunding(record:any){const db=getPool();if(!db)return false;const result=await db.query(`INSERT INTO axi_funding_records(id,user_id,user_email,amount,currency,method,status,external_reference) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO NOTHING RETURNING id`,[record.id,record.userId||null,record.userEmail||'',Number(record.amount||0),record.currency||'USD',record.method||'',record.status||'Awaiting Admin Credit',record.externalReference||record.stripeRef||null]);return Number(result.rowCount||0)>0;}
 export async function dbFundingPending(){const db=getPool();if(!db)return null;const {rows}=await db.query("SELECT * FROM axi_funding_records WHERE status NOT IN ('Credited','Rejected') ORDER BY created_at DESC");return rows;}
 export async function dbCreditFunding(id:string,actor:string,creditedAt=new Date()){const db=getPool();if(!db)return null;const {rows}=await db.query(`UPDATE axi_funding_records SET status='Credited',credited_by=$2,credited_at=$3,updated_at=NOW() WHERE id=$1 AND status NOT IN ('Credited','Rejected') RETURNING *`,[id,actor,creditedAt]);return rows[0]||null;}

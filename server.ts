@@ -20,6 +20,7 @@ import { initFundingControlPlane, registerFundingControlPlane } from './server/f
 import { registerDepositDetails } from './server/depositDetails';
 import { registerSupportControlPlane } from './server/supportControlPlane';
 import { initTradeControlPlane, registerTradeControlPlane } from './server/tradeControlPlane';
+import { canonicalStripeRef, checkoutSessionIsPaid, isSupportedStripeCurrency, parseCatalogUsdLimit, stripeAmountToUsd, stripePaymentBelongsToUser, validateStripeDepositAmount } from './server/stripePayment';
 
 function createYahooFinanceClient() {
   try {
@@ -198,6 +199,29 @@ function getStripe(): Stripe | null {
   return stripeClient;
 }
 
+/*
+ * The publishable key is needed by the browser to mount Stripe Elements, and by
+ * the server to decide whether card deposits are offered at all. VITE_-prefixed
+ * variables are only inlined by Vite during the frontend build; a runtime
+ * STRIPE_PUBLISHABLE_KEY (as set on Render) is what makes this independent of
+ * the build step. Both are accepted so an existing deployment keeps working.
+ */
+function getStripePublishableKey(): string {
+  return String(process.env.VITE_STRIPE_PUBLISHABLE_KEY || process.env.STRIPE_PUBLISHABLE_KEY || '').trim();
+}
+function stripeKeysConfigured(): boolean {
+  return Boolean(process.env.STRIPE_SECRET_KEY && getStripePublishableKey());
+}
+
+// Card deposit limits come from the catalogue row (src/data/paymentCatalog.ts)
+// so the server enforces the same minimum/maximum the Funds page displays.
+function cardDepositLimits(): { minUsd: number; maxUsd: number } {
+  const entry = PAYMENT_CATALOG.find((item) => item.id === 'card');
+  const minUsd = parseCatalogUsdLimit(entry?.minDeposit) ?? 5;
+  const maxUsd = parseCatalogUsdLimit(entry?.maxDeposit) ?? 100000;
+  return { minUsd, maxUsd };
+}
+
 // Dedicated raw body handling for Stripe webhook BEFORE express.json()
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
   const startTime = Date.now();
@@ -271,14 +295,27 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
   // admin can manually credit the exact paid amount to the user's account.
   // The authoritative record is written to PostgreSQL (axi_funding_records) because
   // the admin funding queue reads that table; the legacy JSON file is kept too.
-  const recordPaymentForAdmin = async (email: string, userIdHint: string, amountUsd: number, refCode: string, method: string) => {
+  //
+  // The reference is derived from the PaymentIntent wherever one exists, so the
+  // `checkout.session.completed` and `payment_intent.succeeded` events for the
+  // same charge both resolve to one row. The insert is ON CONFLICT DO NOTHING and
+  // reports whether it actually created the row: only the call that created it
+  // sends the Telegram alert, which is what stops a single payment producing two
+  // queue entries and two "ACTION REQUIRED" pings.
+  const recordPaymentForAdmin = async (email: string, userIdHint: string, amountMinor: number, currency: string, refCode: string, method: string) => {
     const safeEmail = String(email || '').trim().toLowerCase();
+    const amountUsd = stripeAmountToUsd(amountMinor);
     if (!safeEmail || amountUsd <= 0) return;
+    if (!isSupportedStripeCurrency(currency)) {
+      notifyTelegram(`⚠️ <b>STRIPE PAYMENT IN NON-USD CURRENCY</b>\nAmount: ${(Number(amountMinor || 0) / 100).toFixed(2)} ${String(currency || '').toUpperCase()}\nMethod: ${method}\nUser: ${safeEmail || 'unknown'}\nRef: ${refCode}\n\nThis payment was NOT added to the funding queue because the queue records USD. Credit it manually after checking the Stripe dashboard.`);
+      return;
+    }
     let user = appUsersStore.find(u => u.id === userIdHint || u.email.toLowerCase() === safeEmail);
     let resolvedUserId = user?.id || '';
-    // Prefer PostgreSQL as the source of truth for the paying account.
-    const dbUser = (await dbFindUser(userIdHint || safeEmail).catch(() => null)) || (await dbFindUser(safeEmail).catch(() => null));
-    if (dbUser) { resolvedUserId = String(dbUser.id); user = user && !dbUser ? user : { id: dbUser.id, name: dbUser.name, email: dbUser.email }; }
+    // Prefer PostgreSQL as the source of truth for the paying account. The
+    // metadata userId is tried first (the signed-in customer id), then the email.
+    const dbUser = (userIdHint ? await dbFindUser(userIdHint).catch(() => null) : null) || (await dbFindUser(safeEmail).catch(() => null));
+    if (dbUser) { resolvedUserId = String(dbUser.id); user = { id: dbUser.id, name: dbUser.name, email: dbUser.email }; }
     // Record a pending deposit entry for the admin to review & manually approve
     const pendingDeposits = readDataFile<any[]>('pendingDeposits.json', []);
     const entry = {
@@ -293,51 +330,80 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
       creditedByAdmin: false
     };
     // Avoid duplicates by refCode
-    if (!pendingDeposits.find(d => d.id === refCode)) {
+    const alreadyInJson = pendingDeposits.some(d => d.id === refCode);
+    if (!alreadyInJson) {
       pendingDeposits.unshift(entry);
       writeDataFile('pendingDeposits.json', pendingDeposits);
     }
     // PostgreSQL single-source-of-truth record for the admin funding queue.
+    // `created` is true only when this call inserted the row (not a duplicate).
+    // Without Postgres the JSON file's own presence check is the duplicate guard.
+    //
+    // A database error is deliberately NOT swallowed here: the webhook handler
+    // turns it into a 500, Stripe retries the delivery, and the paid deposit
+    // still reaches the admin queue. Acknowledging with 200 after a failed
+    // insert would lose the record for good — Stripe treats it as delivered.
+    let created = !alreadyInJson;
     if (hasPostgres()) {
-      await dbCreateFunding({ id: refCode, userId: resolvedUserId || null, userEmail: safeEmail, amount: amountUsd, currency: 'USD', method, status: 'Awaiting Admin Credit', externalReference: refCode }).catch((error: any) => console.warn('[Axi] webhook funding record could not be written to PostgreSQL:', error?.message || error));
+      created = await dbCreateFunding({ id: refCode, userId: resolvedUserId || null, userEmail: safeEmail, amount: amountUsd, currency: 'USD', method, status: 'Awaiting Admin Credit', externalReference: refCode });
+    }
+    if (!created) {
+      console.log(`[Axi] Stripe webhook: funding record ${refCode} already exists; skipping duplicate alert.`);
+      return;
     }
     notifyTelegram(`💰 <b>STRIPE PAYMENT RECEIVED</b>\nAmount: $${amountUsd.toFixed(2)} USD\nMethod: ${method}\nUser: ${safeEmail}\nRef: ${refCode}\n\n✅ Funds received into Stripe balance.\n⚠️ ACTION REQUIRED: Admin must manually credit this amount to the user's account balance from the Admin Dashboard.`);
   };
 
+  try {
   switch (event.type) {
     case 'payment_intent.succeeded':
       const paymentIntent = event.data.object;
-      console.log(`✅ PaymentIntent for ${paymentIntent.amount} was successful!`);
+      if (paymentIntent.status !== 'succeeded') break;
       {
-        const piAmount = (paymentIntent.amount || 0) / 100;
-        const piCurrency = (paymentIntent.currency || 'usd').toUpperCase();
-        const piUserId = paymentIntent.metadata?.userId || '';
-        const piRef = `STRIPE-PI-${String(paymentIntent.id || '').slice(-8).toUpperCase()}`;
-        // Try to find user by metadata userId, then by receipt email
-        const piUser = piUserId ? appUsersStore.find(u => u.id === piUserId || u.email.toLowerCase() === piUserId.toLowerCase()) : null;
-        const piEmail = piUser?.email || paymentIntent.receipt_email || '';
-        if (piEmail) await recordPaymentForAdmin(piEmail, piUserId, piAmount, piRef, 'Card (PaymentIntent)');
-        else notifyTelegram(`💰 <b>STRIPE PAYMENT RECEIVED</b>\nAmount: $${piAmount.toFixed(2)} ${piCurrency}\nRef: ${piRef}\n\n⚠️ No matching user found — admin must verify manually and credit the correct account.`);
+        console.log(`✅ PaymentIntent for ${paymentIntent.amount} was successful!`);
+        const piUserId = String(paymentIntent.metadata?.userId || '');
+        // One canonical reference per charge: the PaymentIntent id.
+        const piRef = canonicalStripeRef(paymentIntent.id, null) || `STRIPE-PI-${String(paymentIntent.id || '').slice(-8).toUpperCase()}`;
+        // Resolve the paying account: metadata userId (Postgres first, then the
+        // in-memory store), then the receipt email Stripe recorded.
+        const dbUser = piUserId ? await dbFindUser(piUserId).catch(() => null) : null;
+        const memUser = piUserId ? appUsersStore.find(u => u.id === piUserId || u.email.toLowerCase() === piUserId.toLowerCase()) : null;
+        const piEmail = String(dbUser?.email || memUser?.email || paymentIntent.receipt_email || paymentIntent.metadata?.userEmail || '').toLowerCase();
+        if (piEmail) await recordPaymentForAdmin(piEmail, piUserId, paymentIntent.amount || 0, paymentIntent.currency || 'usd', piRef, 'Card (PaymentIntent)');
+        else notifyTelegram(`💰 <b>STRIPE PAYMENT RECEIVED</b>\nAmount: $${stripeAmountToUsd(paymentIntent.amount).toFixed(2)} ${String(paymentIntent.currency || 'usd').toUpperCase()}\nRef: ${piRef}\n\n⚠️ No matching user found — admin must verify manually and credit the correct account.`);
       }
       break;
     case 'checkout.session.completed':
+    case 'checkout.session.async_payment_succeeded':
       const session = event.data.object;
-      console.log(`✅ Checkout Session ${session.id} completed successfully!`);
       {
-        const csAmount = (session.amount_total || 0) / 100;
-        const csCurrency = (session.currency || 'usd').toUpperCase();
-        const csUserId = session.metadata?.userId || '';
-        const csEmail = session.customer_details?.email || session.metadata?.userEmail || '';
-        const csRef = `STRIPE-CS-${String(session.id || '').slice(-8).toUpperCase()}`;
-        // Find user by metadata userId or customer email
+        console.log(`✅ Checkout Session ${session.id} completed!`);
+        const csUserId = String(session.metadata?.userId || '');
+        const csEmail = String(session.customer_details?.email || session.metadata?.userEmail || '').toLowerCase();
+        // Key on the underlying PaymentIntent so the follow-up
+        // payment_intent.succeeded event maps to the same funding row.
+        const csRef = canonicalStripeRef(session.payment_intent as string, session.id) || `STRIPE-CS-${String(session.id || '').slice(-8).toUpperCase()}`;
+        if (!checkoutSessionIsPaid(session)) {
+          // Delayed payment methods (e.g. bank debit) complete the session while
+          // still unpaid. Nothing is queued until Stripe reports the money.
+          console.log(`[Axi] Stripe webhook: checkout session ${session.id} not yet paid (${session.payment_status}); waiting for payment confirmation.`);
+          break;
+        }
+        const dbUser = csUserId ? await dbFindUser(csUserId).catch(() => null) : null;
         const csUser = csUserId ? appUsersStore.find(u => u.id === csUserId || u.email.toLowerCase() === csUserId.toLowerCase()) : null;
-        const finalEmail = csUser?.email || csEmail || '';
-        if (finalEmail) await recordPaymentForAdmin(finalEmail, csUserId, csAmount, csRef, 'Card (Checkout)');
-        else notifyTelegram(`💰 <b>STRIPE CHECKOUT COMPLETED</b>\nAmount: $${csAmount.toFixed(2)} ${csCurrency}\nRef: ${csRef}\n\n⚠️ No matching user found — admin must verify manually and credit the correct account.`);
+        const finalEmail = String(dbUser?.email || csUser?.email || csEmail || '').toLowerCase();
+        if (finalEmail) await recordPaymentForAdmin(finalEmail, csUserId, session.amount_total || 0, session.currency || 'usd', csRef, 'Card (Checkout)');
+        else notifyTelegram(`💰 <b>STRIPE CHECKOUT COMPLETED</b>\nAmount: $${stripeAmountToUsd(session.amount_total).toFixed(2)} ${String(session.currency || 'usd').toUpperCase()}\nRef: ${csRef}\n\n⚠️ No matching user found — admin must verify manually and credit the correct account.`);
       }
       break;
     default:
       console.log(`Received Stripe event type ${event.type}`);
+  }
+  } catch (processingError: any) {
+    // Processing failed (e.g. the funding database was unreachable). Returning
+    // 500 makes Stripe retry the delivery instead of marking it delivered.
+    console.error(`[Axi Stripe] Webhook processing failed; requesting retry:`, processingError?.message || processingError);
+    return res.status(500).send('Stripe event could not be persisted. Retry delivery.');
   }
 
   res.json({ received: true });
@@ -460,7 +526,7 @@ app.get('/api/payment-methods', async (_req, res) => {
     }
     const legacy = (type: string) => rows.find((row:any) => row.method_type === type && row.id === type);
     const hasDestination = (entry: PaymentMethodCatalogEntry, st: any): boolean => {
-      if (entry.category === 'card') return Boolean(process.env.STRIPE_SECRET_KEY && process.env.VITE_STRIPE_PUBLISHABLE_KEY);
+      if (entry.category === 'card') return stripeKeysConfigured();
       if (entry.category === 'crypto') return Boolean(String(st.address || st.walletAddress || '').trim() && String(st.network || '').trim());
       if (entry.category === 'wallet') return Boolean(String(st.account || '').trim());
       // bank / local / cash all need a named receiving account
@@ -588,7 +654,13 @@ app.get('/api/payment-methods', async (_req, res) => {
     // sees their usable methods at the top.
     methods.sort((a, b) => GLOBAL_FIRST_ORDER.indexOf(a.id) - GLOBAL_FIRST_ORDER.indexOf(b.id));
 
-    return res.set('Cache-Control','no-store').json({success:true,source:'postgres',methods});
+    /*
+     * The publishable key is public by design (it is embedded in every browser
+     * that renders Stripe Elements). Returning it here lets the Funds page mount
+     * card payments from the server's runtime configuration instead of requiring
+     * VITE_STRIPE_PUBLISHABLE_KEY to be baked in at build time.
+     */
+    return res.set('Cache-Control','no-store').json({success:true,source:'postgres',methods,stripePublishableKey:getStripePublishableKey() || null});
   } catch (error:any) {
     console.error('Customer payment-method read failed:',error?.message || error);
     return res.status(503).json({success:false,source:'unavailable',error:'Payment configuration unavailable.'});
@@ -682,7 +754,7 @@ app.get('/api/admin/payment-methods', requireAdmin, async (_req, res) => {
         skrill:{...details('skrill'),enabled:enabled('skrill'),iconName:'skrill'},
         neteller:{...details('neteller'),enabled:enabled('neteller'),iconName:'neteller'},
         crypto,
-        cardEnabled:Boolean(process.env.STRIPE_SECRET_KEY && process.env.VITE_STRIPE_PUBLISHABLE_KEY),
+        cardEnabled:stripeKeysConfigured(),
         maintenanceMode:platform.maintenanceMode || null,
         requireKycForDeposit:platform.requireKycForDeposit ?? true
       }
@@ -1509,11 +1581,15 @@ Use markdown for elegant styling. Keep responses under 220 words. If the user as
 
 // Create Stripe PaymentIntent
 app.post('/api/stripe/create-payment-intent', requireAuth, requireDepositAccess, async (req, res) => {
-  const { amount, currency = 'usd', depositId } = req.body;
+  const { amount, depositId } = req.body || {};
   const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
-  const numAmount = parseFloat(amount);
-  if (!numAmount || numAmount <= 0) {
-    return res.status(400).json({ error: 'Invalid deposit amount' });
+  if (!userId) return res.status(401).json({ error: 'Sign in to start a card deposit.' });
+  // The amount is decided here, not by the browser: it must be within the
+  // catalogue limits and is always charged in USD, and the verified cent value
+  // is what both Stripe and the funding queue receive.
+  const amountCheck = validateStripeDepositAmount(amount, cardDepositLimits());
+  if (!amountCheck.ok) {
+    return res.status(400).json({ error: amountCheck.error });
   }
 
   const stripe = getStripe();
@@ -1522,21 +1598,31 @@ app.post('/api/stripe/create-payment-intent', requireAuth, requireDepositAccess,
   }
 
   try {
+    const userEmail = String(((req as any).user?.email) || '').trim().toLowerCase();
+    const safeDepositId = String(depositId || '').trim();
+    const validDepositId = /^[A-Za-z0-9_-]{1,100}$/.test(safeDepositId);
     const paymentIntent = await stripe.paymentIntents.create({
-      amount: Math.round(numAmount * 100),
-      currency,
-      metadata: { depositId: depositId || '', userId: userId || '' },
+      amount: amountCheck.cents,
+      currency: 'usd',
+      receipt_email: userEmail || undefined,
+      metadata: { depositId: validDepositId ? safeDepositId : '', userId, userEmail },
       automatic_payment_methods: { enabled: true }
-    });
+    }, validDepositId
+      // Retrying the same deposit reference returns the same PaymentIntent
+      // rather than creating a second charge.
+      ? { idempotencyKey: `axi-payment-intent-${userId}-${safeDepositId}` }
+      : undefined);
     return res.json({
       id: paymentIntent.id,
       clientSecret: paymentIntent.client_secret,
       status: paymentIntent.status,
-      amount: numAmount
+      amount: amountCheck.amount,
+      currency: 'usd'
     });
   } catch (err: any) {
-    console.error('Stripe PaymentIntent Error:', err);
-    return res.status(500).json({ error: err.message });
+    console.error('Stripe PaymentIntent Error:', err?.message || err);
+    // Never surface raw Stripe error text to the browser.
+    return res.status(502).json({ error: 'Stripe could not start the card payment. No charge was made.' });
   }
 });
 
@@ -1547,35 +1633,58 @@ app.post('/api/stripe/create-checkout-session', requireAuth, requireDepositAcces
   }
   
   try {
-    const { amount, currency = 'usd', depositId, method } = req.body;
+    const { amount, depositId, method } = req.body || {};
     const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
-    const numAmount = parseFloat(amount);
-    if (!numAmount || numAmount <= 0) {
-      return res.status(400).json({ error: 'Invalid deposit amount' });
+    if (!userId) return res.status(401).json({ error: 'Sign in to start a card deposit.' });
+    const amountCheck = validateStripeDepositAmount(amount, cardDepositLimits());
+    if (!amountCheck.ok) {
+      return res.status(400).json({ error: amountCheck.error });
     }
+    const numAmount = amountCheck.amount;
 
-    const referer = req.headers.referer || 'http://localhost:3000/';
-    const baseUrl = referer.split('?')[0];
+    /*
+     * The return URL is built from APP_URL, never from the request's Referer.
+     *
+     * The Referer header is client-controlled: a crafted link could send the
+     * customer back to another site with the Checkout session id in the query
+     * string, and the old localhost fallback meant a missing header produced a
+     * success_url Stripe could not redirect to. APP_URL is the one place the
+     * public origin is configured (the auth emails already use it).
+     */
+    let appUrl = String(process.env.APP_URL || '').trim().replace(/\/+$/, '');
+    if (!appUrl) {
+      if (String(process.env.NODE_ENV || '').toLowerCase() === 'production') {
+        // Never guess an origin in production: a wrong success_url strands a
+        // paying customer on a dead page after Stripe takes the money.
+        console.error('Stripe Checkout: APP_URL is not configured; refusing to build return URLs.');
+        return res.status(503).json({ error: 'Card deposits are not available right now. Please contact support.' });
+      }
+      appUrl = `http://localhost:${process.env.PORT || 3000}`;
+    }
+    const baseUrl = `${appUrl}/funds`;
 
     const sessionParams: any = {
       billing_address_collection: 'auto',
       line_items: [
         {
           price_data: {
-            currency,
+            // Card deposits are always charged in USD; the funding queue records USD.
+            currency: 'usd',
             product_data: {
               name: 'Axi Trading Account Funding',
               description: 'Instant Deposit to Axi Live Balance via Stripe',
             },
-            unit_amount: Math.round(numAmount * 100),
+            unit_amount: amountCheck.cents,
           },
           quantity: 1,
         },
       ],
       mode: 'payment',
+      customer_email: String(((req as any).user?.email) || '').trim().toLowerCase() || undefined,
       metadata: {
         depositId: depositId || `DEP-${Date.now()}`,
-        userId: userId || 'live-trader',
+        userId: userId,
+        userEmail: String(((req as any).user?.email) || '').trim().toLowerCase(),
         source: 'stripe_payment_processor',
         method: method || 'card_and_bank_transfer'
       },
@@ -1583,12 +1692,19 @@ app.post('/api/stripe/create-checkout-session', requireAuth, requireDepositAcces
       cancel_url: `${baseUrl}?deposit_cancelled=true`,
     };
 
+    // Retrying the same deposit reference reuses the original hosted Checkout
+    // Session instead of creating a second payable session.
+    const safeDepositId = String(depositId || '').trim();
+    const createOpts = /^[A-Za-z0-9_-]{1,100}$/.test(safeDepositId)
+      ? { idempotencyKey: `axi-checkout-${userId}-${safeDepositId}` }
+      : undefined;
+
     // Attempt to include card, Link, and instant US bank account / ACH transfer
     try {
       const session = await stripe.checkout.sessions.create({
         ...sessionParams,
         payment_method_types: ['card', 'link', 'us_bank_account']
-      });
+      }, createOpts);
       return res.json({ id: session.id, url: session.url });
     } catch (err: any) {
       // If us_bank_account is not yet activated on the merchant's Stripe dashboard, fallback to card & link
@@ -1596,12 +1712,13 @@ app.post('/api/stripe/create-checkout-session', requireAuth, requireDepositAcces
       const fallbackSession = await stripe.checkout.sessions.create({
         ...sessionParams,
         payment_method_types: ['card', 'link']
-      });
+      }, createOpts);
       return res.json({ id: fallbackSession.id, url: fallbackSession.url });
     }
   } catch (error: any) {
-    console.error('Stripe error:', error);
-    res.status(500).json({ error: error.message });
+    console.error('Stripe Checkout Session creation failed:', error?.message || error);
+    // Never surface raw Stripe error text to the browser.
+    return res.status(502).json({ error: 'Stripe could not create the funding session. No payment was taken.' });
   }
 });
 
@@ -1611,29 +1728,46 @@ app.post('/api/stripe/verify-deposit', requireAuth, requireDepositAccess, async 
   const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
   const userEmail = String(((req as any).user?.email) || '').toLowerCase();
   const stripe = getStripe();
+  if (!userId) return res.status(401).json({ error: 'Sign in to verify a deposit.' });
 
   let verified = false;
   let verifiedAmount = parseFloat(amount) || 0;
   let status = 'pending';
   let refCode = `STRIPE-${Math.floor(100000 + Math.random() * 900000)}`;
+  let ownerMismatch = false;
 
   try {
     if (stripe) {
       if (sessionId) {
         const session = await stripe.checkout.sessions.retrieve(sessionId);
-        if (session.payment_status === 'paid') {
+        // The session must belong to the signed-in customer: metadata.userId is
+        // written by our create-session route, and a Checkout session id is not
+        // a secret — without this check any signed-in customer could claim
+        // somebody else's payment into their own funding queue.
+        if (!stripePaymentBelongsToUser(session.metadata?.userId, userId, userEmail)) {
+          ownerMismatch = true;
+        } else if (checkoutSessionIsPaid(session)) {
+          if (!isSupportedStripeCurrency(session.currency)) {
+            return res.status(400).json({ error: 'Only USD card deposits can be verified automatically. Contact support with your receipt.' });
+          }
           verified = true;
           status = 'succeeded';
-          verifiedAmount = (session.amount_total || 0) / 100;
-          refCode = `STRIPE-CS-${session.id.slice(-8).toUpperCase()}`;
+          verifiedAmount = stripeAmountToUsd(session.amount_total);
+          // Same canonical reference the webhook derives: the PaymentIntent id.
+          refCode = canonicalStripeRef(session.payment_intent as string, session.id) || `STRIPE-CS-${session.id.slice(-8).toUpperCase()}`;
         }
       } else if (paymentIntentId) {
         const pi = await stripe.paymentIntents.retrieve(paymentIntentId);
-        if (pi.status === 'succeeded') {
+        if (!stripePaymentBelongsToUser(pi.metadata?.userId, userId, userEmail)) {
+          ownerMismatch = true;
+        } else if (pi.status === 'succeeded') {
+          if (!isSupportedStripeCurrency(pi.currency)) {
+            return res.status(400).json({ error: 'Only USD card deposits can be verified automatically. Contact support with your receipt.' });
+          }
           verified = true;
           status = 'succeeded';
-          verifiedAmount = pi.amount / 100;
-          refCode = `STRIPE-PI-${pi.id.slice(-8).toUpperCase()}`;
+          verifiedAmount = stripeAmountToUsd(pi.amount);
+          refCode = canonicalStripeRef(pi.id, null) || `STRIPE-PI-${pi.id.slice(-8).toUpperCase()}`;
         }
       }
     } else {
@@ -1648,6 +1782,11 @@ app.post('/api/stripe/verify-deposit', requireAuth, requireDepositAccess, async 
     status = 'pending_review';
   }
 
+  if (ownerMismatch) {
+    console.warn(`[Axi] verify-deposit: payment does not belong to user ${userId}`);
+    return res.status(403).json({ verified: false, error: 'This payment does not belong to the signed-in account.' });
+  }
+
   const txId = `DEP-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 
   // If Stripe confirmed the payment, record it for admin manual review.
@@ -1656,20 +1795,42 @@ app.post('/api/stripe/verify-deposit', requireAuth, requireDepositAccess, async 
   // The authoritative record is written to PostgreSQL (axi_funding_records) because
   // the admin funding queue reads that table. The legacy JSON file is kept as a
   // secondary record for tooling that still reads it.
-  if (verified && verifiedAmount > 0 && userId) {
+  if (verified && verifiedAmount > 0) {
     let targetUser = appUsersStore.find(u => u.id === userId || u.email.toLowerCase() === userId.toLowerCase());
     let resolvedUserId = targetUser?.id || '';
-    let resolvedEmail = String(targetUser?.email || userEmail || userId || '').toLowerCase();
+    let resolvedEmail = String(targetUser?.email || userEmail || '').toLowerCase();
     // Prefer PostgreSQL as the source of truth for the account.
     const dbUser = await dbFindUser(userId).catch(() => null);
     if (dbUser) { resolvedUserId = String(dbUser.id); resolvedEmail = String(dbUser.email || '').toLowerCase(); }
     else if (resolvedEmail && !resolvedUserId) { const byMail = await dbFindUser(resolvedEmail).catch(() => null); if (byMail) { resolvedUserId = String(byMail.id); resolvedEmail = String(byMail.email || resolvedEmail).toLowerCase(); } }
-    const email = resolvedEmail || userId;
+    const email = resolvedEmail || userEmail || userId;
     const pendingDeposits = readDataFile<any[]>('pendingDeposits.json', []);
-    // If the Stripe webhook already recorded this refCode (and already sent the admin its
-    // STRIPE_PAYMENT alert), we must not duplicate either the record or the Telegram ping.
-    const alreadyRecorded = pendingDeposits.some(d => d.id === refCode);
-    if (!alreadyRecorded) {
+    // Record (JSON + Postgres) and alert only once per refCode. The Postgres insert
+    // is ON CONFLICT DO NOTHING and returns true only when it created the row, so a
+    // call racing the webhook (or a double-submitted return page) will not send a
+    // second admin alert. The JSON file's own presence check covers deploys without
+    // Postgres.
+    const alreadyInJson = pendingDeposits.some(d => d.id === refCode);
+    // null = no Postgres, true = inserted, false = already existed.
+    let created: boolean | null = null;
+    if (hasPostgres() && email) {
+      try {
+        created = await dbCreateFunding({ id: refCode, userId: resolvedUserId || null, userEmail: email, amount: verifiedAmount, currency: 'USD', method: 'Card (Stripe)', status: 'Awaiting Admin Credit', externalReference: refCode });
+      } catch (error: any) {
+        // Stripe has the money, but the admin queue record could not be saved.
+        // Do not tell the customer it is queued: the webhook retry will land it.
+        console.error('[Axi] verify-deposit could not persist the funding record:', error?.message || error);
+        return res.status(503).json({
+          verified: true,
+          amount: verifiedAmount,
+          status: 'pending_review',
+          refCode,
+          error: 'Your payment is confirmed by Stripe, but it could not be added to the review queue just now. It will be recorded automatically when Stripe retries — no action needed.',
+        });
+      }
+    }
+    const shouldRecordJson = !alreadyInJson && created !== false;
+    if (shouldRecordJson) {
       pendingDeposits.unshift({
         id: refCode,
         userEmail: email,
@@ -1683,16 +1844,13 @@ app.post('/api/stripe/verify-deposit', requireAuth, requireDepositAccess, async 
       });
       writeDataFile('pendingDeposits.json', pendingDeposits);
     }
-    // PostgreSQL single-source-of-truth record for the admin funding queue.
-    // Idempotent (ON CONFLICT DO NOTHING) so it is safe whether or not the webhook ran first.
-    if (hasPostgres() && email) {
-      await dbCreateFunding({ id: refCode, userId: resolvedUserId || null, userEmail: email, amount: verifiedAmount, currency: 'USD', method: 'Card (Stripe)', status: 'Awaiting Admin Credit', externalReference: refCode }).catch((error: any) => console.warn('[Axi] verify-deposit funding record could not be written to PostgreSQL:', error?.message || error));
-    }
     const botToken2 = process.env.TELEGRAM_BOT_TOKEN;
     const chatId2 = process.env.TELEGRAM_CHAT_ID;
-    // Alert the admin only when this call created the record. If the webhook already
-    // recorded it, that webhook already dispatched the ACTION REQUIRED Telegram ping.
-    if (!alreadyRecorded && botToken2 && chatId2) {
+    // Alert the admin only when this call created the record (Postgres said it
+    // inserted, or there is no Postgres and the JSON file did not have it). If
+    // the webhook already recorded it, that webhook already sent the ping.
+    const alert = created === true || (created === null && !alreadyInJson);
+    if (alert && botToken2 && chatId2) {
       fetch(`https://api.telegram.org/bot${botToken2}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1810,17 +1968,25 @@ app.post('/api/stripe/webhook/toggle-disconnect', (req, res) => {
   });
 });
 
-app.get('/api/stripe/payment-intent/:id', requireAuth,  async (req, res) => {
+app.get('/api/stripe/payment-intent/:id', requireAuth, async (req, res) => {
   const stripe = getStripe();
   if (!stripe) {
-    return res.status(500).json({ error: 'Stripe is not configured.' });
+    return res.status(503).json({ error: 'Stripe is not configured on this server.' });
   }
+  const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
+  const userEmail = String(((req as any).user?.email) || '').toLowerCase();
   try {
     const paymentIntent = await stripe.paymentIntents.retrieve(req.params.id);
-    res.json({ status: paymentIntent.status, amount: paymentIntent.amount / 100, currency: paymentIntent.currency });
+    // Only the account that created the PaymentIntent may read its status.
+    if (!stripePaymentBelongsToUser(paymentIntent.metadata?.userId, userId, userEmail)) {
+      return res.status(403).json({ error: 'This payment does not belong to the signed-in account.' });
+    }
+    res.json({ status: paymentIntent.status, amount: stripeAmountToUsd(paymentIntent.amount), currency: paymentIntent.currency });
   } catch (error: any) {
-    console.error('Stripe error:', error);
-    res.status(500).json({ error: error.message });
+    console.error('Stripe payment-intent lookup failed:', error?.message || error);
+    // A bad/unknown id and a Stripe outage both read the same to the caller:
+    // the status could not be checked. Do not echo Stripe's error internals.
+    res.status(502).json({ error: 'The payment status could not be checked with Stripe.' });
   }
 });
 
