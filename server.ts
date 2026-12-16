@@ -298,15 +298,16 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
       writeDataFile('pendingDeposits.json', pendingDeposits);
     }
     // PostgreSQL single-source-of-truth record for the admin funding queue.
-    if (hasPostgres()) {
-      await dbCreateFunding({ id: refCode, userId: resolvedUserId || null, userEmail: safeEmail, amount: amountUsd, currency: 'USD', method, status: 'Awaiting Admin Credit', externalReference: refCode }).catch((error: any) => console.warn('[Axi] webhook funding record could not be written to PostgreSQL:', error?.message || error));
-    }
+    if (!hasPostgres()) throw new Error('Funding database is unavailable; Stripe webhook must be retried.');
+    await dbCreateFunding({ id: refCode, userId: resolvedUserId || null, userEmail: safeEmail, amount: amountUsd, currency: 'USD', method, status: 'Awaiting Admin Credit', externalReference: refCode });
     notifyTelegram(`💰 <b>STRIPE PAYMENT RECEIVED</b>\nAmount: $${amountUsd.toFixed(2)} USD\nMethod: ${method}\nUser: ${safeEmail}\nRef: ${refCode}\n\n✅ Funds received into Stripe balance.\n⚠️ ACTION REQUIRED: Admin must manually credit this amount to the user's account balance from the Admin Dashboard.`);
   };
 
+  try {
   switch (event.type) {
     case 'payment_intent.succeeded':
-      const paymentIntent = event.data.object;
+      const paymentIntent = await stripe.paymentIntents.retrieve(String((event.data.object as any).id));
+      if (paymentIntent.status !== 'succeeded') break;
       console.log(`✅ PaymentIntent for ${paymentIntent.amount} was successful!`);
       {
         const piAmount = (paymentIntent.amount || 0) / 100;
@@ -321,7 +322,9 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
       }
       break;
     case 'checkout.session.completed':
-      const session = event.data.object;
+    case 'checkout.session.async_payment_succeeded':
+      const session = await stripe.checkout.sessions.retrieve(String((event.data.object as any).id));
+      if (session.payment_status !== 'paid') break;
       console.log(`✅ Checkout Session ${session.id} completed successfully!`);
       {
         const csAmount = (session.amount_total || 0) / 100;
@@ -338,6 +341,10 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
       break;
     default:
       console.log(`Received Stripe event type ${event.type}`);
+  }
+  } catch (processingError: any) {
+    console.error('[Axi Stripe] Webhook processing failed; requesting retry:', processingError?.message || processingError);
+    return res.status(500).send('Stripe event could not be persisted. Retry delivery.');
   }
 
   res.json({ received: true });
@@ -1542,97 +1549,115 @@ app.post('/api/stripe/create-payment-intent', requireAuth, requireDepositAccess,
 
 app.post('/api/stripe/create-checkout-session', requireAuth, requireDepositAccess, async (req, res) => {
   const stripe = getStripe();
-  if (!stripe) {
-    return res.status(500).json({ error: 'Stripe is not configured. Please add STRIPE_SECRET_KEY to secrets.' });
-  }
-  
+  if (!stripe) return res.status(503).json({ error: 'Stripe is not configured on this server.' });
+
   try {
-    const { amount, currency = 'usd', depositId, method } = req.body;
-    const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
-    const numAmount = parseFloat(amount);
-    if (!numAmount || numAmount <= 0) {
-      return res.status(400).json({ error: 'Invalid deposit amount' });
+    const { amount, currency = 'usd', depositId, method } = req.body || {};
+    const user = (req as any).user || (req as any).authUser || {};
+    const userId = String(user.uid || user.id || '');
+    const userEmail = String(user.email || '').trim().toLowerCase();
+    const numAmount = Number(amount);
+    const safeDepositId = String(depositId || '').trim();
+
+    if (!userId || !userEmail) return res.status(401).json({ error: 'A valid signed-in customer session is required.' });
+    if (!Number.isFinite(numAmount) || numAmount < 10 || Math.round(numAmount * 100) <= 0) {
+      return res.status(400).json({ error: 'Deposit amount must be at least $10.00 USD.' });
+    }
+    if (String(currency).toLowerCase() !== 'usd') {
+      return res.status(400).json({ error: 'AxiTrades Stripe funding is currently processed in USD only.' });
+    }
+    if (!safeDepositId || safeDepositId.length > 100 || !/^[A-Za-z0-9_-]+$/.test(safeDepositId)) {
+      return res.status(400).json({ error: 'A valid deposit reference is required.' });
     }
 
-    const referer = req.headers.referer || 'http://localhost:3000/';
-    const baseUrl = referer.split('?')[0];
+    const appUrl = new URL(String(process.env.APP_URL || 'https://axitrades.com'));
+    const refererUrl = req.headers.referer ? new URL(String(req.headers.referer)) : appUrl;
+    const returnPath = refererUrl.origin === appUrl.origin ? refererUrl.pathname : '/';
+    const returnBase = `${appUrl.origin}${returnPath}`;
 
-    const sessionParams: any = {
+    const sessionParams: Stripe.Checkout.SessionCreateParams = {
       billing_address_collection: 'auto',
-      line_items: [
-        {
-          price_data: {
-            currency,
-            product_data: {
-              name: 'Axi Trading Account Funding',
-              description: 'Instant Deposit to Axi Live Balance via Stripe',
-            },
-            unit_amount: Math.round(numAmount * 100),
+      customer_email: userEmail,
+      line_items: [{
+        price_data: {
+          currency: 'usd',
+          product_data: {
+            name: 'AxiTrades Account Funding',
+            description: 'Customer funding payment. Funds remain pending until verification and manual account-credit review are complete.',
           },
-          quantity: 1,
+          unit_amount: Math.round(numAmount * 100),
         },
-      ],
+        quantity: 1,
+      }],
       mode: 'payment',
       metadata: {
-        depositId: depositId || `DEP-${Date.now()}`,
-        userId: userId || 'live-trader',
-        source: 'stripe_payment_processor',
-        method: method || 'card_and_bank_transfer'
+        depositId: safeDepositId,
+        userId,
+        userEmail,
+        source: 'axi_trades_funding',
+        method: String(method || 'card').slice(0, 40),
       },
-      success_url: `${baseUrl}?deposit_success=true&amount=${numAmount}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}?deposit_cancelled=true`,
+      success_url: `${returnBase}?deposit_success=true&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${returnBase}?deposit_cancelled=true`,
     };
 
-    // Attempt to include card, Link, and instant US bank account / ACH transfer
-    try {
-      const session = await stripe.checkout.sessions.create({
-        ...sessionParams,
-        payment_method_types: ['card', 'link', 'us_bank_account']
-      });
-      return res.json({ id: session.id, url: session.url });
-    } catch (err: any) {
-      // If us_bank_account is not yet activated on the merchant's Stripe dashboard, fallback to card & link
-      console.warn('Fallback to standard Stripe card & link methods:', err.message);
-      const fallbackSession = await stripe.checkout.sessions.create({
-        ...sessionParams,
-        payment_method_types: ['card', 'link']
-      });
-      return res.json({ id: fallbackSession.id, url: fallbackSession.url });
-    }
+    // Stripe selects only payment methods enabled for this merchant account.
+    // Retrying this same deposit reference reuses the original hosted Checkout Session.
+    const session = await stripe.checkout.sessions.create(sessionParams, {
+      idempotencyKey: `axi-checkout-${userId}-${safeDepositId}`,
+    });
+    if (!session.url) return res.status(502).json({ error: 'Stripe did not return a hosted Checkout URL.' });
+    return res.json({ id: session.id, url: session.url });
   } catch (error: any) {
-    console.error('Stripe error:', error);
-    res.status(500).json({ error: error.message });
+    console.error('[Axi Stripe] Checkout Session creation failed:', error?.message || error);
+    return res.status(502).json({ error: 'Stripe could not create the funding session. No payment was taken.' });
   }
 });
 
 // Verify completed Stripe deposit endpoint
 app.post('/api/stripe/verify-deposit', requireAuth, requireDepositAccess, async (req, res) => {
-  const { paymentIntentId, sessionId, amount } = req.body || {};
+  const { paymentIntentId, sessionId, depositId } = req.body || {};
   const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
   const userEmail = String(((req as any).user?.email) || '').toLowerCase();
   const stripe = getStripe();
 
   let verified = false;
-  let verifiedAmount = parseFloat(amount) || 0;
+  let verifiedAmount = 0;
   let status = 'pending';
   let refCode = `STRIPE-${Math.floor(100000 + Math.random() * 900000)}`;
 
   try {
     if (stripe) {
+      if (!userId) return res.status(401).json({ error: 'A valid signed-in customer session is required.' });
       if (sessionId) {
-        const session = await stripe.checkout.sessions.retrieve(sessionId);
-        if (session.payment_status === 'paid') {
+        const session = await stripe.checkout.sessions.retrieve(String(sessionId));
+        if (String(session.metadata?.userId || '') !== userId) {
+          return res.status(403).json({ error: 'This Checkout Session does not belong to the signed-in customer.' });
+        }
+        if (depositId && String(session.metadata?.depositId || '') !== String(depositId)) {
+          return res.status(409).json({ error: 'The Checkout Session does not match this deposit request.' });
+        }
+        if (String(session.currency || '').toLowerCase() !== 'usd' || session.mode !== 'payment') {
+          return res.status(409).json({ error: 'The Checkout Session currency or payment type does not match AxiTrades funding.' });
+        }
+        if (session.payment_status === 'paid' && Number(session.amount_total) > 0) {
           verified = true;
           status = 'succeeded';
-          verifiedAmount = (session.amount_total || 0) / 100;
+          verifiedAmount = Number(session.amount_total) / 100;
           refCode = `STRIPE-CS-${session.id.slice(-8).toUpperCase()}`;
         }
       } else if (paymentIntentId) {
-        const pi = await stripe.paymentIntents.retrieve(paymentIntentId);
-        if (pi.status === 'succeeded') {
+        const pi = await stripe.paymentIntents.retrieve(String(paymentIntentId));
+        if (String(pi.metadata?.userId || '') !== userId) {
+          return res.status(403).json({ error: 'This PaymentIntent does not belong to the signed-in customer.' });
+        }
+        if (String(pi.currency || '').toLowerCase() !== 'usd') {
+          return res.status(409).json({ error: 'The PaymentIntent currency does not match AxiTrades funding.' });
+        }
+        if (pi.status === 'succeeded' && Number(pi.amount_received || pi.amount) > 0) {
           verified = true;
           status = 'succeeded';
-          verifiedAmount = pi.amount / 100;
+          verifiedAmount = Number(pi.amount_received || pi.amount) / 100;
           refCode = `STRIPE-PI-${pi.id.slice(-8).toUpperCase()}`;
         }
       }
@@ -1685,8 +1710,14 @@ app.post('/api/stripe/verify-deposit', requireAuth, requireDepositAccess, async 
     }
     // PostgreSQL single-source-of-truth record for the admin funding queue.
     // Idempotent (ON CONFLICT DO NOTHING) so it is safe whether or not the webhook ran first.
-    if (hasPostgres() && email) {
-      await dbCreateFunding({ id: refCode, userId: resolvedUserId || null, userEmail: email, amount: verifiedAmount, currency: 'USD', method: 'Card (Stripe)', status: 'Awaiting Admin Credit', externalReference: refCode }).catch((error: any) => console.warn('[Axi] verify-deposit funding record could not be written to PostgreSQL:', error?.message || error));
+    if (!hasPostgres()) {
+      return res.status(503).json({ verified: true, status: 'pending_review', error: 'Payment verified by Stripe, but the funding database is unavailable. The admin record is not confirmed.' });
+    }
+    try {
+      await dbCreateFunding({ id: refCode, userId: resolvedUserId || null, userEmail: email, amount: verifiedAmount, currency: 'USD', method: 'Card (Stripe)', status: 'Awaiting Admin Credit', externalReference: refCode });
+    } catch (error: any) {
+      console.error('[Axi] verify-deposit could not persist the funding record:', error?.message || error);
+      return res.status(503).json({ verified: true, status: 'pending_review', error: 'Payment is verified, but the admin funding record could not be saved. Retry verification shortly.' });
     }
     const botToken2 = process.env.TELEGRAM_BOT_TOKEN;
     const chatId2 = process.env.TELEGRAM_CHAT_ID;
