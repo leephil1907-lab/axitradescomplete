@@ -80,6 +80,18 @@ describe('the server joins the catalogue with admin configuration', () => {
     expect(server).toContain("if (!enabled || !hasDestination(entry, st)) continue;");
   });
 
+  it('publishes every independently configured crypto wallet with the address field DepositPage reads', () => {
+    expect(server).toContain("const walletRows = rows.filter((row:any) => row.method_type === 'crypto');");
+    expect(server).toContain('for (const walletRow of walletRows)');
+    expect(server).toContain('walletAddress: address');
+    expect(server).toContain('if (!walletRow.enabled || !hasDestination(entry, wallet)) continue;');
+    expect(server).not.toContain('const match = wallets.find((row:any) => row.enabled) || wallets[0];');
+  });
+
+  it('accepts the stored walletAddress alias as a valid crypto destination', () => {
+    expect(server).toContain("String(st.address || st.walletAddress || '').trim()");
+  });
+
   it('never treats card as configured without Stripe keys', () => {
     expect(server).toMatch(/entry\.category === 'card'\) return Boolean\(process\.env\.STRIPE_SECRET_KEY/);
   });
