@@ -1516,9 +1516,11 @@ Use markdown for elegant styling. Keep responses under 220 words. If the user as
 
 // Create Stripe PaymentIntent
 app.post('/api/stripe/create-payment-intent', requireAuth, requireDepositAccess, async (req, res) => {
-  const { amount, currency = 'usd', depositId } = req.body;
-  const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
-  const numAmount = parseFloat(amount);
+  const { amount, currency = 'usd', depositId } = req.body || {};
+  const user = (req as any).user || (req as any).authUser || {};
+  const userId = String(user.uid || user.id || '');
+  const userEmail = String(user.email || '').trim().toLowerCase();
+  const numAmount = Number(amount);
   if (!numAmount || numAmount <= 0) {
     return res.status(400).json({ error: 'Invalid deposit amount' });
   }
@@ -1529,11 +1531,20 @@ app.post('/api/stripe/create-payment-intent', requireAuth, requireDepositAccess,
   }
 
   try {
+    if (!userId || !userEmail) return res.status(401).json({ error: 'A valid signed-in customer session is required.' });
+    if (String(currency).toLowerCase() !== 'usd') return res.status(400).json({ error: 'AxiTrades Stripe funding is currently processed in USD only.' });
+    const safeDepositId = String(depositId || '').trim();
+    if (!safeDepositId || safeDepositId.length > 100 || !/^[A-Za-z0-9_-]+$/.test(safeDepositId)) {
+      return res.status(400).json({ error: 'A valid deposit reference is required.' });
+    }
     const paymentIntent = await stripe.paymentIntents.create({
       amount: Math.round(numAmount * 100),
-      currency,
-      metadata: { depositId: depositId || '', userId: userId || '' },
+      currency: 'usd',
+      receipt_email: userEmail,
+      metadata: { depositId: safeDepositId, userId, userEmail },
       automatic_payment_methods: { enabled: true }
+    }, {
+      idempotencyKey: `axi-payment-intent-${userId}-${safeDepositId}`
     });
     return res.json({
       id: paymentIntent.id,
