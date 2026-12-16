@@ -20,7 +20,8 @@ function initialLanguage(): LanguageCode {
 }
 
 export function TranslationProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguage] = useState<LanguageCode>(initialLanguage);\n  const originals = useRef(new WeakMap<Node, string>());\n  const attributeOriginals = useRef(new WeakMap<Element, Map<string, string>>());
+  const [language, setLanguage] = useState<LanguageCode>(initialLanguage);
+  const originals = useRef(new WeakMap<Node, string>());\n  const attributeOriginals = useRef(new WeakMap<Element, Map<string, string>>());
 
   useEffect(() => {
     try { localStorage.setItem('axi_language', language); } catch { /* private browsing */ }
