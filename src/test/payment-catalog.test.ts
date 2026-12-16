@@ -93,7 +93,13 @@ describe('the server joins the catalogue with admin configuration', () => {
   });
 
   it('never treats card as configured without Stripe keys', () => {
-    expect(server).toMatch(/entry\.category === 'card'\) return Boolean\(process\.env\.STRIPE_SECRET_KEY/);
+    // The gate moved into stripeKeysConfigured(): it still requires the secret
+    // key AND a publishable key, but now accepts either the runtime
+    // STRIPE_PUBLISHABLE_KEY or the build-time VITE_STRIPE_PUBLISHABLE_KEY.
+    expect(server).toContain("if (entry.category === 'card') return stripeKeysConfigured();");
+    expect(server).toContain("return Boolean(process.env.STRIPE_SECRET_KEY && getStripePublishableKey());");
+    expect(server).toContain("return String(process.env.VITE_STRIPE_PUBLISHABLE_KEY || process.env.STRIPE_PUBLISHABLE_KEY || '').trim();");
+    expect(server).not.toContain("entry.category === 'card') return Boolean(process.env.STRIPE_SECRET_KEY && process.env.VITE_STRIPE_PUBLISHABLE_KEY);");
   });
 
   it('persists the catalogue blob under its own method_type', () => {

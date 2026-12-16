@@ -55,15 +55,29 @@ function verifyToken(secret: string, token: string): boolean {
   }
 }
 
+/*
+ * requireAuth (server/adminAuth.ts) attaches { uid, email, role, ... } to the
+ * request. These routes previously read user.id, which is undefined on that
+ * object, so every query ran WHERE id = NULL and matched nothing — status
+ * always 404'd, enrolment never stored a secret and MFA could not be turned
+ * on. The signed-in account id is `uid`.
+ */
+function sessionUserId(req: Request): string {
+  const user = (req as any).user || {};
+  return String(user.uid || user.id || '');
+}
+
 export function registerMfaRoutes(app: Express, requireAuth: any) {
   /** Current MFA state for the signed-in customer. */
   app.get('/api/auth/mfa/status', requireAuth, async (req: Request, res: Response) => {
     const db = getPool();
     if (!db) return res.status(503).json({ success: false, error: 'Account database is unavailable.' });
+    const uid = sessionUserId(req);
+    if (!uid) return res.status(401).json({ success: false, error: 'Sign in to view two-factor status.' });
     try {
       const { rows } = await db.query(
         'SELECT mfa_enabled, (totp_secret IS NOT NULL) AS enrolled, array_length(mfa_recovery_codes,1) AS remaining FROM axi_users WHERE id=$1',
-        [(req as any).user?.id]
+        [uid]
       );
       if (!rows[0]) return res.status(404).json({ success: false, error: 'Account not found.' });
       return res.json({
@@ -84,20 +98,22 @@ export function registerMfaRoutes(app: Express, requireAuth: any) {
    */
   app.post('/api/auth/mfa/enroll', requireAuth, async (req: Request, res: Response) => {
     const db = getPool();
-    const user = (req as any).user;
+    const user = (req as any).user || {};
+    const uid = sessionUserId(req);
     if (!db) return res.status(503).json({ success: false, error: 'Account database is unavailable.' });
+    if (!uid) return res.status(401).json({ success: false, error: 'Sign in to start two-factor enrolment.' });
     try {
-      const existing = await db.query('SELECT mfa_enabled FROM axi_users WHERE id=$1', [user?.id]);
+      const existing = await db.query('SELECT mfa_enabled FROM axi_users WHERE id=$1', [uid]);
       if (existing.rows[0]?.mfa_enabled) {
         return res.status(409).json({ success: false, error: 'Two-factor authentication is already enabled for this account.' });
       }
 
       const secret = generateSecret();
-      const label = user?.email || user?.id || 'account';
+      const label = user?.email || uid || 'account';
       const otpauth = generateURI({ secret, label, issuer: ISSUER });
 
       // Stored immediately but inert: mfa_enabled flips only on confirmation.
-      await db.query('UPDATE axi_users SET totp_secret=$2, updated_at=NOW() WHERE id=$1', [user?.id, secret]);
+      await db.query('UPDATE axi_users SET totp_secret=$2, updated_at=NOW() WHERE id=$1', [uid, secret]);
 
       const qrDataUrl = await QRCode.toDataURL(otpauth, { margin: 1, width: 240 });
       return res.json({ success: true, secret, otpauth, qrDataUrl });
@@ -113,11 +129,13 @@ export function registerMfaRoutes(app: Express, requireAuth: any) {
    */
   app.post('/api/auth/mfa/confirm', requireAuth, async (req: Request, res: Response) => {
     const db = getPool();
-    const user = (req as any).user;
+    const user = (req as any).user || {};
+    const uid = sessionUserId(req);
     const code = String(req.body?.code || '');
     if (!db) return res.status(503).json({ success: false, error: 'Account database is unavailable.' });
+    if (!uid) return res.status(401).json({ success: false, error: 'Sign in to confirm two-factor enrolment.' });
     try {
-      const { rows } = await db.query('SELECT totp_secret, mfa_enabled FROM axi_users WHERE id=$1', [user?.id]);
+      const { rows } = await db.query('SELECT totp_secret, mfa_enabled FROM axi_users WHERE id=$1', [uid]);
       const row = rows[0];
       if (!row) return res.status(404).json({ success: false, error: 'Account not found.' });
       if (row.mfa_enabled) return res.status(409).json({ success: false, error: 'Two-factor authentication is already enabled.' });
@@ -131,12 +149,12 @@ export function registerMfaRoutes(app: Express, requireAuth: any) {
       const hashed = recoveryCodes.map(hashCode);
       await db.query(
         'UPDATE axi_users SET mfa_enabled=TRUE, mfa_recovery_codes=$2, updated_at=NOW() WHERE id=$1',
-        [user?.id, hashed]
+        [uid, hashed]
       );
 
       await db.query(
         `INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'MFA_ENABLED',$2,$3,$4)`,
-        [user?.email || 'customer', user?.id, user?.email || '', JSON.stringify({ method: 'TOTP' })]
+        [user?.email || 'customer', uid, user?.email || '', JSON.stringify({ method: 'TOTP' })]
       ).catch(() => {});
 
       return res.json({
@@ -158,11 +176,13 @@ export function registerMfaRoutes(app: Express, requireAuth: any) {
    */
   app.post('/api/auth/mfa/disable', requireAuth, async (req: Request, res: Response) => {
     const db = getPool();
-    const user = (req as any).user;
+    const user = (req as any).user || {};
+    const uid = sessionUserId(req);
     const code = String(req.body?.code || '');
     if (!db) return res.status(503).json({ success: false, error: 'Account database is unavailable.' });
+    if (!uid) return res.status(401).json({ success: false, error: 'Sign in to manage two-factor authentication.' });
     try {
-      const { rows } = await db.query('SELECT totp_secret, mfa_enabled FROM axi_users WHERE id=$1', [user?.id]);
+      const { rows } = await db.query('SELECT totp_secret, mfa_enabled FROM axi_users WHERE id=$1', [uid]);
       const row = rows[0];
       if (!row?.mfa_enabled) return res.status(400).json({ success: false, error: 'Two-factor authentication is not enabled.' });
       if (!verifyToken(row.totp_secret, code)) {
@@ -170,11 +190,11 @@ export function registerMfaRoutes(app: Express, requireAuth: any) {
       }
       await db.query(
         'UPDATE axi_users SET mfa_enabled=FALSE, totp_secret=NULL, mfa_recovery_codes=$2, updated_at=NOW() WHERE id=$1',
-        [user?.id, []]
+        [uid, []]
       );
       await db.query(
         `INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'MFA_DISABLED',$2,$3,'{}'::jsonb)`,
-        [user?.email || 'customer', user?.id, user?.email || '']
+        [user?.email || 'customer', uid, user?.email || '']
       ).catch(() => {});
       return res.json({ success: true, enabled: false });
     } catch (error) {

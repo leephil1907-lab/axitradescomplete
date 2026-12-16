@@ -239,7 +239,7 @@ export default function PaymentSettingsPanel({ methods, source, busy, onSave }: 
             <span>Card payments</span>
             <p className="muted-inline">
               {cardDisabled
-                ? 'Card payments are off: STRIPE_SECRET_KEY and VITE_STRIPE_PUBLISHABLE_KEY are not both set on the server.'
+                ? 'Card payments are off: STRIPE_SECRET_KEY and a publishable key (STRIPE_PUBLISHABLE_KEY or VITE_STRIPE_PUBLISHABLE_KEY) are not both set on the server.'
                 : 'Card payments are on, processed by Stripe.'}
             </p>
           </div>
