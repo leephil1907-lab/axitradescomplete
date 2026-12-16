@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LANGUAGES, translate, type LanguageCode } from './translations';
 
 type TranslationContextValue = {
@@ -20,7 +20,7 @@ function initialLanguage(): LanguageCode {
 }
 
 export function TranslationProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguage] = useState<LanguageCode>(initialLanguage);
+  const [language, setLanguage] = useState<LanguageCode>(initialLanguage);\n  const originals = useRef(new WeakMap<Node, string>());\n  const attributeOriginals = useRef(new WeakMap<Element, Map<string, string>>());
 
   useEffect(() => {
     try { localStorage.setItem('axi_language', language); } catch { /* private browsing */ }
@@ -37,8 +37,8 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     const translateText = (node: Text) => {
       const parent = node.parentElement;
       if (!parent || ignored.has(parent.tagName) || parent.closest('[data-no-translate]')) return;
-      if (!originals.has(node)) originals.set(node, node.nodeValue || '');
-      const source = originals.get(node) || '';
+      if (!textSources.has(node)) textSources.set(node, node.nodeValue || '');
+      const source = textSources.get(node) || '';
       const trimmed = source.trim();
       if (!trimmed) return;
       const translated = translate(trimmed, language);
@@ -55,8 +55,8 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     const translateAttributes = (element: Element) => {
       if (element.closest('[data-no-translate]')) return;
       const attrs = ['placeholder', 'aria-label', 'title'];
-      let saved = attributeOriginals.get(element);
-      if (!saved) { saved = new Map(); attributeOriginals.set(element, saved); }
+      let saved = attributeSources.get(element);
+      if (!saved) { saved = new Map(); attributeSources.set(element, saved); }
       for (const attr of attrs) {
         const current = element.getAttribute(attr);
         if (current === null) continue;
