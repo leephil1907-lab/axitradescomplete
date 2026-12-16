@@ -1901,7 +1901,7 @@ app.get('/api/stripe/status', (req, res) => {
     lastPingSource: webhookPingState.lastPingSource,
     totalPingsCount: webhookPingState.totalPingsCount,
     history: webhookPingState.history,
-    eventsSupported: ['payment_intent.succeeded', 'checkout.session.completed', 'payment_intent.payment_failed', 'ping.succeeded'],
+    eventsSupported: ['payment_intent.succeeded', 'checkout.session.completed', 'checkout.session.async_payment_succeeded', 'payment_intent.payment_failed', 'ping.succeeded'],
     environment: process.env.NODE_ENV || 'development',
     timestamp: new Date().toISOString()
   });
