@@ -30,8 +30,8 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     // Translate visible page copy without changing page data, amounts, symbols,
     // server responses or form values. Original text is retained per DOM node so
     // switching languages never translates a translation.
-    const originals = new WeakMap<Node, string>();
-    const attributeOriginals = new WeakMap<Element, Map<string, string>>();
+    const textSources = originals.current;
+    const attributeSources = attributeOriginals.current;
     const ignored = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'CODE', 'PRE']);
 
     const translateText = (node: Text) => {
