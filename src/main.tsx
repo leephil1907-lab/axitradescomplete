@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { TranslationProvider } from './i18n/TranslationProvider';
 import AppErrorBoundary from './AppErrorBoundary';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/manrope';
@@ -47,7 +48,9 @@ window.addEventListener('unhandledrejection', (event) => {
 });
 
 createRoot(root).render(
-  <AppErrorBoundary>
-    <App />
-  </AppErrorBoundary>,
+  <TranslationProvider>
+    <AppErrorBoundary>
+      <App />
+    </AppErrorBoundary>
+  </TranslationProvider>,
 );
