@@ -307,7 +307,7 @@ export default function QuickDepositModal({
   // "Awaiting Admin Credit" for the admin funding queue and (b) alert the admin on Telegram
   // to manually credit the exact paid amount. The user balance is NEVER touched on the client.
   const handleStripeCardSuccess = async (txResult: any) => {
-    const numAmount = Number(txResult.amount || amount) || 0;
+    let numAmount = Number(txResult.amount || amount) || 0;
     const paymentIntentId = String(txResult.id || '');
     setIsProcessing(true);
     let refCode = '';
@@ -319,10 +319,11 @@ export default function QuickDepositModal({
         body: JSON.stringify({ paymentIntentId, sessionId: '', amount: numAmount })
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || data?.verified !== true || !data?.refCode) {
-        throw new Error('Stripe has not confirmed this payment with the server yet. No deposit has been marked as received and no balance was changed.');
+      if (!res.ok || data?.verified !== true || !data?.refCode || !Number.isFinite(Number(data.amount)) || Number(data.amount) <= 0) {
+        throw new Error(data?.error || 'Stripe has not confirmed this payment with the server yet. No deposit has been marked as received and no balance was changed.');
       }
       verified = true;
+      numAmount = Number(data.amount);
       refCode = String(data.refCode);
     } catch (error: any) {
       console.warn('Stripe payment verification is pending:', error);
