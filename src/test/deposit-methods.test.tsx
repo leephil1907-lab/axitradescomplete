@@ -66,10 +66,14 @@ describe('deposit: payment method selection', () => {
     ]);
     renderDeposit();
     await reachMethodStep();
-    await waitFor(() => expect(screen.getByText('Crypto')).toBeTruthy());
+    // The tile shows the coin's canonical ticker, not the admin's free-text label.
+    await waitFor(() => expect(screen.getByText(/Tether \(USDT\)/)).toBeTruthy());
     expect(screen.queryByText('PayPal')).toBeNull();
     // The subtitle is built from server fields, not a hardcoded processing time.
     expect(screen.getByText(/USDT \(TRON \(TRC20\)\)/)).toBeTruthy();
+    // And the coin carries its own brand mark, not the generic card glyph.
+    const coinIcon = document.querySelector('img[src="/crypto-icons/usdt.svg"]');
+    expect(coinIcon).toBeTruthy();
   });
 
   it('reports a load failure instead of showing a method list', async () => {
@@ -99,7 +103,7 @@ describe('deposit: payment method selection', () => {
 
     renderDeposit();
     await reachMethodStep();
-    fireEvent.click(await screen.findByText('Crypto'));
+    fireEvent.click(await screen.findByText(/Tether \(USDT\)/));
 
     const amount = await screen.findByPlaceholderText(/Enter amount/i);
     fireEvent.change(amount, { target: { value: '250' } });

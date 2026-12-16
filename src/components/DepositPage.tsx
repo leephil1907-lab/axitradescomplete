@@ -5,6 +5,15 @@ import {
   ChevronRight, ChevronLeft, ArrowRight, ShieldCheck,
   DollarSign, AlertCircle, Copy, Check, Loader2
 } from 'lucide-react';
+import {
+  resolveCryptoAsset,
+  cryptoAssetTitle,
+  cryptoTransferTitle,
+  cryptoSendOnly,
+  displayCryptoNetwork,
+  CRYPTO_FALLBACK_ICON,
+  type ResolvedCryptoAsset,
+} from '../data/cryptoAssets';
 
 type Step = 'account' | 'method' | 'amount' | 'details' | 'confirm' | 'status';
 
@@ -85,10 +94,18 @@ function MethodGlyph({ type }: { type: PaymentMethod['type'] }) {
   return <DollarSign className={cls} />;
 }
 
+/** The coin a crypto row represents, resolved to its canonical ticker + logo. */
+function methodCoin(m: PaymentMethod): ResolvedCryptoAsset {
+  return resolveCryptoAsset({ asset: m.asset, label: m.name, network: m.network });
+}
+
 /** Human-readable line for a method, built only from what the server returned. */
 function methodSubtitle(m: PaymentMethod): string {
   const bits: string[] = [];
-  if (m.type === 'crypto' && m.asset) bits.push(`${m.asset}${m.network ? ` (${m.network})` : ''}`);
+  if (m.type === 'crypto') {
+    const coin = methodCoin(m);
+    bits.push(coin.known ? cryptoTransferTitle(coin, m.network) : (m.asset || 'Crypto'));
+  }
   else if (m.type === 'bank' && m.bankName) bits.push(m.bankName);
   else if (m.type === 'card') bits.push('Processed by the payment provider');
   else if (m.type === 'wallet') bits.push('Details issued on request');
@@ -366,10 +383,20 @@ export default function DepositPage({
               }`}
             >
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.25rem] bg-[#F5F2EC] text-[#16161A]">
-                <MethodGlyph type={m.type} />
+                {m.type === 'crypto' ? (
+                  <img
+                    src={methodCoin(m).known ? methodCoin(m).icon : CRYPTO_FALLBACK_ICON}
+                    alt=""
+                    className="h-7 w-7"
+                  />
+                ) : (
+                  <MethodGlyph type={m.type} />
+                )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[0.95rem] font-medium text-[#16161A]">{m.name}</p>
+                <p className="truncate text-[0.95rem] font-medium text-[#16161A]">
+                  {m.type === 'crypto' ? cryptoAssetTitle(methodCoin(m), m.network) : m.name}
+                </p>
                 <p className="mt-0.5 text-[0.75rem] text-[#8A8A8E]">{methodSubtitle(m)}</p>
               </div>
               <ChevronRight className="h-4 w-4 shrink-0 text-[#9A9AA0]" aria-hidden="true" />
@@ -464,6 +491,9 @@ export default function DepositPage({
     const isBank = selectedMethod.type === 'bank';
     const walletAddress = selectedMethod.walletAddress || '';
     const needsProof = true; // /api/funding/request requires a reference or sender name.
+    const coin = isCrypto
+      ? resolveCryptoAsset({ asset: selectedMethod.asset, label: selectedMethod.name, network: selectedMethod.network })
+      : null;
 
     const copy = (value: string, label: string) => {
       navigator.clipboard.writeText(value);
@@ -489,11 +519,14 @@ export default function DepositPage({
             {walletAddress ? (
               <>
                 <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <span className="rounded-[0.2rem] bg-[#16161A] px-2 py-0.5 text-[0.7rem] font-medium uppercase tracking-wider text-white">
-                    {selectedMethod.asset || 'Crypto'}
+                  <span className="inline-flex items-center gap-1.5 rounded-[0.2rem] bg-[#16161A] px-2 py-0.5 text-[0.7rem] font-medium uppercase tracking-wider text-white">
+                    {coin ? (
+                      <img src={coin.known ? coin.icon : CRYPTO_FALLBACK_ICON} alt="" className="h-3.5 w-3.5" />
+                    ) : null}
+                    {coin && coin.known ? coin.ticker : (selectedMethod.asset || 'Crypto')}
                   </span>
                   {selectedMethod.network && (
-                    <span className="text-[0.75rem] text-[#8A8A8E]">Network: {selectedMethod.network}</span>
+                    <span className="text-[0.75rem] text-[#8A8A8E]">Network: {displayCryptoNetwork(selectedMethod.network)}</span>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
@@ -507,8 +540,7 @@ export default function DepositPage({
                   </button>
                 </div>
                 <p className="mt-3 text-[0.75rem] leading-5 text-[#8A6D1C]">
-                  Send only {selectedMethod.asset || 'the stated asset'}
-                  {selectedMethod.network ? ` on ${selectedMethod.network}` : ''}. Another asset or network may be
+                  Send only {coin ? cryptoSendOnly(coin, selectedMethod.network) : (selectedMethod.asset || 'the stated asset')}. Another asset or network may be
                   permanently lost.
                 </p>
               </>
