@@ -51,17 +51,27 @@ import CurrencySelector from './CurrencySelector';
 import { copyToClipboard } from '../utils/copy';
 import { defaultCryptoWallets, defaultBankSettings, defaultPaymentMethods, subscribePaymentConfig, CentralPaymentConfig } from '../services/paymentConfigService';
 import { catalogEntry } from '../data/paymentCatalog';
+import {
+  resolveCryptoAsset,
+  cryptoAssetTitle,
+  cryptoTransferTitle,
+  cryptoSendOnly,
+  displayCryptoNetwork,
+  CRYPTO_FALLBACK_ICON,
+  type ResolvedCryptoAsset,
+} from '../data/cryptoAssets';
 import { safeStorage } from '../utils/storage';
 
 export function PaymentMethodBrandIcon({ id, className = "w-6 h-6" }: { id: string; className?: string }) {
   /*
    * A catalogue method carries the actual brand asset Axi serves for that
-   * method (an SVG/PNG under /payment-methods). Those are the marks customers
-   * see on axi.com, so they win over the hand-drawn fallbacks below whenever a
-   * path is supplied. The switch stays for legacy ids and for the coin marks
-   * that are not in the catalogue.
+   * method (an SVG/PNG under /payment-methods), and every recognised coin
+   * carries its own ticker mark under /crypto-icons (BTC, USDT, SOL…). Those
+   * are the marks customers see, so they win over the hand-drawn fallbacks
+   * below whenever a path is supplied. The switch stays for legacy ids and for
+   * the coin marks that are not in the catalogue.
    */
-  if (typeof id === 'string' && id.startsWith('/payment-methods/')) {
+  if (typeof id === 'string' && (id.startsWith('/payment-methods/') || id.startsWith('/crypto-icons/'))) {
     return (
       <span className={`inline-flex items-center justify-center ${className}`} aria-hidden="true">
         <img src={id} alt="" className="h-full w-full object-contain" loading="lazy" decoding="async" />
@@ -450,16 +460,30 @@ export default function FundsView({
           const det: any = (m.details && typeof m.details === 'object') ? m.details : {};
           const isCrypto = m.type === 'crypto';
           const isEwallet = m.type === 'wallet';
-          const assetLabel = String(isCrypto
-            ? (m.label || det.label || (m.asset || det.asset ? `${m.asset || det.asset}${m.network || det.network ? ` (${m.network || det.network})` : ''}` : ''))
-            : '');
+          /*
+           * The admin types the coin as free text ("SOLA NA", "BNB CHAIN"…).
+           * Every crypto row is resolved to its canonical coin so the customer
+           * always sees the real ticker and the coin's own mark — never the
+           * raw label and never the generic card glyph.
+           */
+          const rawNetwork = m.network || det.network || '';
+          const coin = isCrypto
+            ? resolveCryptoAsset({
+                asset: m.ticker || m.asset || det.asset,
+                label: m.coinName || m.label || det.label,
+                network: rawNetwork,
+              })
+            : null;
+          const assetLabel = coin ? cryptoAssetTitle(coin, rawNetwork) : '';
           const fallbackInstruction = 'Follow the payment instructions shown for this method.';
           const ewalletAccount = isEwallet ? String(det.account || det.email || m.account || m.email || '') : '';
           return {
             id: m.id,
             name: isCrypto && assetLabel ? assetLabel : (m.name || m.id),
             type: m.type, category: normalizeCategory(m.type), currency: m.currency || 'USD', active: true,
-            asset: isCrypto ? String(det.asset || m.asset || '').toLowerCase() : undefined,
+            asset: coin ? coin.ticker.toLowerCase() : undefined,
+            ticker: coin ? coin.ticker : undefined,
+            coinName: coin ? coin.name : undefined,
             minDeposit: Number(m.minDeposit || 0), maxDeposit: Number(m.maxDeposit || 0), feePercent: Number(m.feePercent || 0),
             processingTime: m.processingTime || m.timeToAccount || (isCrypto ? 'Blockchain confirmation' : isEwallet ? 'Provider confirmation' : 'Manual verification'),
             // Brand mark and published limits assigned by the admin catalogue.
@@ -471,10 +495,10 @@ export default function FundsView({
             accountName: m.accountName || det.accountName,
             bankName: m.bankName, accountNumber: m.accountNumber, swiftBic: m.swiftBic, routingNumber: m.routingNumber, bankAddress: m.bankAddress,
             network: m.network || det.network, memo: m.memo || det.memo,
-            instructions: String(m.instructions || det.instructions || (isCrypto && assetLabel
-              ? `Send ${assetLabel} to the displayed receiving wallet, then confirm with the transaction proof below.`
+            instructions: String(m.instructions || det.instructions || (isCrypto && coin
+              ? `Send ${cryptoTransferTitle(coin, rawNetwork)} to the displayed receiving wallet, then confirm with the transaction proof below.`
               : fallbackInstruction)),
-            iconName: m.iconName || m.id
+            iconName: coin ? coin.ticker.toLowerCase() : (m.iconName || m.id)
           };
         });
         const next = { ...paymentConfig, paymentMethods: normalizedMethods, updatedAt: Date.now() } as CentralPaymentConfig;
@@ -484,14 +508,21 @@ export default function FundsView({
           for (let index = 0; index < cryptoMethods.length; index++) {
             const method: any = cryptoMethods[index];
             const d: any = method.details || method;
-            const asset = String(d.asset || ('crypto-' + index)).toLowerCase();
-            const network = String(d.network || '');
+            const rawNetwork = String(d.network || method.network || '');
+            const coin = resolveCryptoAsset({
+              asset: method.ticker || d.asset || method.asset,
+              label: method.coinName || d.label || method.label,
+              network: rawNetwork,
+            });
+            // Canonical ticker, lowercased — legacy asset checks ('usdt', 'btc'…) rely on it.
+            const asset = coin.ticker.toLowerCase();
+            const network = rawNetwork;
             const id = String(d.id || method.id || ('crypto-' + asset + '-' + index));
             const entry: any = {
               id, asset, address: String(d.walletAddress || d.address || ''), network,
               memo: d.memo || undefined, active: true,
-              label: d.label || d.asset || network, instructions: String(d.instructions || ''),
-              iconName: method.iconName || 'crypto'
+              label: cryptoAssetTitle(coin, rawNetwork), instructions: String(d.instructions || ''),
+              iconName: coin.ticker.toLowerCase()
             };
             if (id) next.cryptoWallets[id] = entry;
             const slugKey = asset + '-' + network.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + String(index);
@@ -643,22 +674,33 @@ export default function FundsView({
   // No wallet, bank account, processor or fee is fabricated in the client.
   const depositMethods = (paymentConfig.paymentMethods || [])
     .filter((method: any) => method && method.active)
-    .map((method: any) => ({
-      ...method,
+    .map((method: any) => {
+      const isCrypto = method.category === 'crypto' || method.type === 'crypto';
       /*
-       * iconId must resolve to a real brand mark. Server crypto rows are keyed
-       * 'crypto-usdt-trc20', which fell through to the generic placeholder, so
-       * every coin rendered as three grey bars. Prefer the asset ticker.
+       * iconId must resolve to a real brand mark. A coin always shows its own
+       * ticker logo (/crypto-icons/<ticker>.svg); the generic
+       * /payment-methods/crypto.svg is only a fallback for a coin the resolver
+       * cannot identify.
        */
-      iconId: method.catalogIcon
-        ? String(method.catalogIcon)
-        : (method.category === 'crypto' || method.type === 'crypto')
-          ? String(method.asset || '').toLowerCase() || method.iconName || method.id
-          : (method.iconName || method.id),
-      description: method.instructions || catalogEntry(String(method.id))?.blurb || 'Payment method configured by the platform.',
-      badge: method.processingTime || 'Configured',
-      fee: Number(method.feePercent || 0) > 0 ? `${Number(method.feePercent)}% fee` : 'No fee',
-    }));
+      const coin = isCrypto
+        ? resolveCryptoAsset({ asset: method.ticker || method.asset, label: method.coinName || method.name, network: method.network })
+        : null;
+      const catalogIcon = typeof method.catalogIcon === 'string' ? method.catalogIcon : '';
+      const cryptoIcon = coin
+        ? (coin.known ? coin.icon : (catalogIcon.startsWith('/crypto-icons/') || catalogIcon === CRYPTO_FALLBACK_ICON ? catalogIcon : coin.icon))
+        : '';
+      return {
+        ...method,
+        ticker: coin ? coin.ticker : method.ticker,
+        coinName: coin ? coin.name : method.coinName,
+        iconId: isCrypto
+          ? cryptoIcon
+          : (catalogIcon || method.iconName || method.id),
+        description: method.instructions || catalogEntry(String(method.id))?.blurb || 'Payment method configured by the platform.',
+        badge: method.processingTime || 'Configured',
+        fee: Number(method.feePercent || 0) > 0 ? `${Number(method.feePercent)}% fee` : 'No fee',
+      };
+    });
 
   // Sheet pattern: short Instant / X–Y days pills derived from the configured processing time.
   const processingBadge = (pt?: string) => {
@@ -693,9 +735,22 @@ export default function FundsView({
     if (m === 'xrp' || a === 'xrp') return { label: 'XRP Transaction Hash (TXID) *', hint: 'Paste Ripple (XRP) transaction hash' };
     return { label: 'Blockchain Transaction Hash (TXID) / Proof *', hint: 'Paste blockchain transaction hash (TXID)' };
   })();
-  const walletDisplayLabel = activeCryptoWallet?.label
-    || (activeCryptoWallet?.asset ? String(activeCryptoWallet.asset).toUpperCase() : '')
-    || activeMethod?.name || selectedMethodId;
+  /*
+   * The precise coin behind the selected wallet: canonical ticker + its own
+   * brand mark. The admin's free-text label is only an input to the resolver;
+   * the customer always sees "Bitcoin (BTC)" / "Tether (USDT) · TRC20".
+   */
+  const activeCryptoCoin: ResolvedCryptoAsset = resolveCryptoAsset({
+    asset: activeCryptoWallet?.asset || activeMethod?.ticker || activeMethod?.asset,
+    label: activeMethod?.coinName || activeCryptoWallet?.label || activeMethod?.name,
+    network: activeCryptoWallet?.network || activeMethod?.network,
+  });
+  const activeCryptoNetwork = String(activeCryptoWallet?.network || activeMethod?.network || '');
+  const walletDisplayLabel = activeCryptoCoin.known
+    ? cryptoAssetTitle(activeCryptoCoin, activeCryptoNetwork)
+    : (activeCryptoWallet?.label
+      || (activeCryptoWallet?.asset ? String(activeCryptoWallet.asset).toUpperCase() : '')
+      || activeMethod?.name || selectedMethodId);
 
   // Diagnostic logging: payment configuration can legitimately load asynchronously.
   if (import.meta.env.DEV) console.debug('[FundsView] activeMethod:', activeMethod);
@@ -1636,8 +1691,11 @@ export default function FundsView({
                     <div className="rounded-[4px] border border-[#DCDCE0] bg-white p-5">
                       <div className="mb-4 flex items-center justify-between gap-3">
                         <span className="flex items-center gap-2 text-[0.85rem] font-medium text-[#131315]">
-                          <Wallet className="h-4 w-4 text-[#54595E]" aria-hidden="true" />
-                          Send {activeCryptoWallet?.network || 'crypto'} to this address
+                          <PaymentMethodBrandIcon
+                            id={activeCryptoCoin.known ? activeCryptoCoin.icon : CRYPTO_FALLBACK_ICON}
+                            className="h-6 w-6 shrink-0"
+                          />
+                          Send {cryptoTransferTitle(activeCryptoCoin, activeCryptoNetwork)} to this address
                         </span>
                         <span className="text-[0.62rem] font-medium uppercase tracking-[0.1em] text-[#E4002E]">
                           Click to copy
@@ -1658,7 +1716,7 @@ export default function FundsView({
                         <div className="min-w-0 flex-1 space-y-3">
                           <div>
                             <label className="mb-1 block text-[0.65rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">
-                              Deposit address{activeCryptoWallet?.network ? ` (${activeCryptoWallet.network})` : ''}
+                              Deposit address{activeCryptoCoin.known ? ` (${cryptoTransferTitle(activeCryptoCoin, activeCryptoNetwork)})` : activeCryptoWallet?.network ? ` (${activeCryptoWallet.network})` : ''}
                             </label>
                             <button
                               type="button"
@@ -1699,8 +1757,7 @@ export default function FundsView({
                       </div>
 
                       <p className="mt-4 border-t border-[#EEF0F1] pt-3 text-[0.75rem] leading-5 text-[#8A8A8E]">
-                        Send only {activeCryptoWallet?.asset ? String(activeCryptoWallet.asset).toUpperCase() : 'the selected asset'}
-                        {activeCryptoWallet?.network ? ` on ${activeCryptoWallet.network}` : ''} to this address. Transfers on any
+                        Send only {cryptoSendOnly(activeCryptoCoin, activeCryptoNetwork)} to this address. Transfers on any
                         other network cannot be recovered.
                       </p>
                     </div>

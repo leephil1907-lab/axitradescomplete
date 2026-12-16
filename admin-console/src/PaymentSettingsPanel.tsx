@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, Save, RotateCcw } from 'lucide-react';
+import { resolveCryptoAsset, cryptoAssetTitle, CRYPTO_FALLBACK_ICON } from '../../src/data/cryptoAssets';
 
 /**
  * Structured editor for the payment destinations customers see on the Funds page.
@@ -121,10 +122,19 @@ export default function PaymentSettingsPanel({ methods, source, busy, onSave }: 
         </div>
         {crypto.length === 0 && <p className="empty-inline">No wallets configured.</p>}
         <div className="crypto-list">
-          {crypto.map((wallet, index) => (
+          {crypto.map((wallet, index) => {
+            const coin = resolveCryptoAsset({ asset: wallet.asset, label: wallet.label, network: wallet.network });
+            return (
             <div key={String(wallet.id || index)} className="crypto-card">
               <div className="crypto-card-head">
-                <b>{wallet.label || wallet.asset || 'New wallet'}</b>
+                <b className="crypto-card-title">
+                  <img
+                    src={coin.known ? coin.icon : CRYPTO_FALLBACK_ICON}
+                    alt=""
+                    className="crypto-card-coin"
+                  />
+                  {coin.known ? cryptoAssetTitle(coin, wallet.network) : (wallet.label || wallet.asset || 'New wallet')}
+                </b>
                 <div className="inline-actions">
                   <label className="toggle-row">
                     <input type="checkbox" checked={Boolean(wallet.enabled)} onChange={(e) => setCrypto(crypto.map((w, i) => i === index ? { ...w, enabled: e.target.checked } : w))} />
@@ -151,7 +161,8 @@ export default function PaymentSettingsPanel({ methods, source, busy, onSave }: 
                 </label>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </article>
 

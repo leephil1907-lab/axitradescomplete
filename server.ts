@@ -1,5 +1,6 @@
 import { initOperationalPostgres, isOperationalPostgresReady, postgresOperationalRoutes } from './server/postgresOperational';
 import { PAYMENT_CATALOG, GLOBAL_FIRST_ORDER, type PaymentMethodCatalogEntry } from './src/data/paymentCatalog';
+import { resolveCryptoAsset, cryptoAssetTitle, displayCryptoNetwork } from './src/data/cryptoAssets';
 import { buildSitemap, buildRobots } from './server/seoRoutes';
 import express from 'express';
 import path from 'path';
@@ -548,13 +549,25 @@ app.get('/api/payment-methods', async (_req, res) => {
           for (const walletRow of walletRows) {
             const wallet = walletRow.details && typeof walletRow.details === 'object' ? walletRow.details : {};
             if (!walletRow.enabled || !hasDestination(entry, wallet)) continue;
-            const asset = String(wallet.asset || wallet.label || 'Crypto').replace(/\\s*\\(.*\\)$/, '').trim().toUpperCase();
+            /*
+             * The admin types the coin as free text ("BITCOIN", "SOLA NA",
+             * "BNB CHAIN", "USDC COIN"…). Customers must always see the precise
+             * coin: its real ticker and its own brand mark, resolved from the
+             * asset, label and network together (see src/data/cryptoAssets.ts).
+             * The canonical values are written after the `...wallet` spread so a
+             * stale iconName/label inside stored details can never override them.
+             */
+            const coin = resolveCryptoAsset({ asset: wallet.asset, label: wallet.label, network: wallet.network });
+            const asset = coin.known
+              ? coin.ticker
+              : String(wallet.asset || wallet.label || 'Crypto').trim().toUpperCase() || 'CRYPTO';
             const network = String(wallet.network || '').trim();
             const address = String(wallet.address || wallet.walletAddress || '').trim();
             const walletId = String(walletRow.id || `crypto-${asset.toLowerCase()}-${network.toLowerCase()}`);
+            const title = cryptoAssetTitle(coin, network);
+            const shownNetwork = displayCryptoNetwork(network);
             methods.push({
               id: walletId,
-              name: `${asset}${network ? ` (${network})` : ''}`,
               type: 'crypto',
               category: 'crypto',
               active: true,
@@ -564,13 +577,19 @@ app.get('/api/payment-methods', async (_req, res) => {
               maxDeposit: entry.maxDeposit,
               timeToAccount: entry.timeToAccount,
               fees: entry.fees,
-              icon: entry.icon,
-              iconName: asset.toLowerCase(),
               regions: entry.regions,
               details: { ...wallet, asset, network, address, walletAddress: address },
               ...wallet,
+              // Canonical coin identity — written after the spread so nothing
+              // stored in details (a stale iconName, a free-text label) wins.
+              name: title,
+              ticker: coin.ticker,
+              coinName: coin.name,
+              displayNetwork: shownNetwork,
+              icon: coin.icon,
+              iconName: coin.ticker.toLowerCase(),
               asset,
-              network,
+              network: shownNetwork,
               address,
               walletAddress: address,
             });

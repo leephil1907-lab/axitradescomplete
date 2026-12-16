@@ -110,6 +110,8 @@
 .crypto-card { border: 1px solid #262d38; border-radius: 11px; padding: 14px; background: #0e131a; }
 .crypto-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
 .crypto-card-head b { font-size: 12px; }
+.crypto-card-title { display: inline-flex; align-items: center; gap: 7px; }
+.crypto-card-coin { width: 18px; height: 18px; border-radius: 50%; display: block; flex-shrink: 0; }
 .toggle-row { display: inline-flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 700; color: #b6bdc9; white-space: nowrap; }
 .toggle-row input { accent-color: #d92234; width: 14px; height: 14px; }
 .provider-row { border: 1px solid #262d38; border-radius: 10px; padding: 11px; background: #0e131a; }
