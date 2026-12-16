@@ -181,7 +181,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
           <nav className="hidden lg:flex items-center gap-1" aria-label="Primary">
             {NAV_ITEMS.map((item, i) => (
               <div
-                key={t(item.label)}
+                key={item.label}
                 className="relative"
                 onMouseEnter={() => setOpenMenu(i)}
                 onMouseLeave={() => setOpenMenu(prev => (prev === i ? null : prev))}
@@ -220,7 +220,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                     <div className="site-nav-panel-links">
                       {visibleChildren(item, Boolean(user)).map(child => (
                         <button
-                          key={`${child.view}-${t(child.label)}`}
+                          key={`${child.view}-${child.label}`}
                           type="button"
                           onClick={() => { setView(child.view); setOpenMenu(null); }}
                           className="site-nav-panel-link"
@@ -374,7 +374,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                 <div>
                   {NAV_ITEMS.map((item, i) => (
                     <button
-                      key={t(item.label)}
+                      key={item.label}
                       onClick={() => setMobileGroup(i)}
                       className="w-full flex items-center justify-between px-2 py-[1.15rem] text-[1.2rem] font-medium text-white/90 hover:text-white border-b border-white/[0.08] transition-colors"
                     >
@@ -409,7 +409,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                 <div className="space-y-1">
                   {visibleChildren(NAV_ITEMS[mobileGroup], Boolean(user)).map((child, childIdx) => (
                     <button
-                      key={`${child.view}-${t(child.label)}`}
+                      key={`${child.view}-${child.label}`}
                       onClick={() => {
                         if (child.path && navigate) navigate(child.path);
                         else setView(child.view);
@@ -458,7 +458,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                 <>
                   <div className="grid grid-cols-2 gap-3">
                     <button onClick={() => { setView('login'); setMobileOpen(false); }} className="px-4 h-12 rounded-xl text-sm font-bold text-[#16161A] bg-white hover:bg-slate-100 transition-colors flex items-center justify-center">Log in</button>
-                    <button onClick={() => { openSignUp(); setMobileOpen(false); }} className="px-4 h-12 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center shadow-[0_12px_30px_-14px_rgba(227,0,15,0.9)] flex items-center justify-center">Open account</button>
+                    <button onClick={() => { openSignUp(); setMobileOpen(false); }} className="px-4 h-12 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center shadow-[0_12px_30px_-14px_rgba(227,0,15,0.9)] flex items-center justify-center">{t('Open account')}</button>
                   </div>
                 </>
               )}
