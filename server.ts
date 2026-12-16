@@ -523,11 +523,7 @@ app.get('/api/payment-methods', async (_req, res) => {
       if (entry.id === 'bank-transfer') {
         const b = legacy('bankTransfer');
         if (b) legacyState = { ...(b.details || {}), enabled: Boolean(b.enabled) };
-      } else if (entry.category === 'crypto') {
-        const wallets = rows.filter((row:any) => row.method_type === 'crypto');
-        const match = wallets.find((row:any) => row.enabled) || wallets[0];
-        if (match) legacyState = { ...(match.details || {}), enabled: Boolean(match.enabled) };
-      } else {
+      } else if (entry.category !== 'crypto') {
         const l = legacy(entry.id);
         if (l) legacyState = { ...(l.details || {}), enabled: Boolean(l.enabled) };
       }
