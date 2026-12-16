@@ -487,5 +487,11 @@ for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh', 'ja'] as LanguageCod
 
 export function translate(source: string, language: LanguageCode): string {
   if (language === 'en') return source;
-  return dictionaries[language]?.[source] ?? source;
+  const dictionary = dictionaries[language];
+  if (!dictionary) return source;
+  const exact = dictionary[source];
+  if (exact !== undefined) return exact;
+  const normalized = source.trim().toLocaleLowerCase();
+  const key = Object.keys(dictionary).find(candidate => candidate.toLocaleLowerCase() === normalized);
+  return key ? dictionary[key] : source;
 }
