@@ -126,6 +126,27 @@ describe('the admin console exposes the global list', () => {
     expect(panel).toContain('Save global payment list');
     expect(panel).toContain('Switch a method on and fill in where the money should go.');
   });
+
+  /*
+   * Saving the global list (e.g. switching Card on) must never rebuild the
+   * crypto wallet list. PAYMENT_CATALOG has a single `crypto` entry while the
+   * live wallets are several rows; synthesising `next.crypto` from the catalogue
+   * produced one malformed wallet and the server sync then deleted the real
+   * BTC/USDT/ETH/USDC rows. The panel carries `methods.crypto` over unchanged.
+   */
+  it('does not rebuild the crypto wallet list from the single catalogue entry', () => {
+    expect(panel).not.toContain('next.crypto = wallets');
+    expect(panel).not.toContain("id: `crypto-${entry.id}`");
+    expect(panel).toContain('Do NOT rebuild `crypto` from this panel');
+  });
+
+  it('the server leaves wallets alone when a save payload carries no crypto key', () => {
+    const pg = read('server/postgres.ts');
+    expect(pg).toContain('const hasCryptoPayload=');
+    expect(pg).toContain('if(hasCryptoPayload){');
+    // The wipe path still exists for an explicit empty array, but is guarded.
+    expect(pg).toContain('DELETE FROM axi_payment_methods WHERE method_type=');
+  });
 });
 
 describe('withdrawal requests reach the administrator', () => {

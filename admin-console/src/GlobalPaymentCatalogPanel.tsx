@@ -264,17 +264,17 @@ export default function GlobalPaymentCatalogPanel({ methods, source, busy, onSav
               // /api/payment-methods agree with the global list.
               const bt = seed['bank-transfer'];
               if (bt) next.bankTransfer = { ...(methods.bankTransfer || {}), ...bt, enabled: Boolean(bt.enabled) };
-              const wallets: Row[] = [];
-              for (const entry of PAYMENT_CATALOG) {
-                if (entry.category !== 'crypto') continue;
-                const s = seed[entry.id];
-                if (!s || !s.address) continue;
-                wallets.push({
-                  id: `crypto-${entry.id}`, asset: entry.id.toUpperCase(), label: entry.name,
-                  network: s.network || '', address: s.address, memo: s.memo || '', enabled: Boolean(s.enabled),
-                });
-              }
-              if (wallets.length) next.crypto = wallets;
+              /*
+               * Do NOT rebuild `crypto` from this panel.
+               *
+               * PAYMENT_CATALOG has a single `crypto` entry, but the live wallets
+               * are a list of rows (BTC, USDT TRC20, ETH, USDC…), each edited in
+               * Payment setup -> Crypto receiving wallets. Synthesising a crypto
+               * list from the one catalogue entry produced a single malformed
+               * wallet (asset CRYPTO / BTC address) that did not match any
+               * existing row, and the server's sync then deleted every real
+               * wallet. `next.crypto` is carried over from `methods` unchanged.
+               */
               for (const key of ['skrill', 'neteller', 'paypal']) {
                 const s = seed[key];
                 if (s) next[key] = { ...(methods[key] || {}), enabled: Boolean(s.enabled), account: s.account || '' };

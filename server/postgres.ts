@@ -59,6 +59,12 @@ export async function dbSavePaymentMethods(methods:any,actor='admin'){
   const db=getPool();if(!db)return false;
   const slug=(v:string)=>String(v||'').trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'-').slice(0,32)||'CRYPTO';
   const fixed:[string,any][]=[['bankTransfer',methods?.bankTransfer],['instantTransfer',methods?.instantTransfer],['paypal',methods?.paypal],['skrill',methods?.skrill],['neteller',methods?.neteller]];
+  // Only an explicit `crypto` array replaces the wallet list. The global
+  // catalogue editor does not manage wallets (they are edited in the Crypto
+  // receiving wallets panel), and a payload that omits `crypto` used to be read
+  // as "delete every wallet". A missing key now leaves the wallets untouched;
+  // an explicit empty array still clears them.
+  const hasCryptoPayload=Array.isArray(methods?.crypto)||(methods?.crypto&&typeof methods.crypto==='object');
   const crypto=Array.isArray(methods?.crypto)?methods.crypto:(methods?.crypto?[methods.crypto]:[]);
   const client=await db.connect();
   try{
@@ -87,6 +93,8 @@ export async function dbSavePaymentMethods(methods:any,actor='admin'){
     }
     // Idempotent crypto upsert: match existing wallets by (asset|network|address)
     // so saved ids are stable across saves (no delete + re-insert with new ids).
+    // Skipped entirely when the payload carried no crypto key at all.
+    if(hasCryptoPayload){
     const existing=await client.query("SELECT id,details FROM axi_payment_methods WHERE method_type='crypto'");
     const byAssetNetAddr=new Map<string,string>();
     const used=new Set<string>(existing.rows.map((r:any)=>String(r.id)));
@@ -108,6 +116,7 @@ export async function dbSavePaymentMethods(methods:any,actor='admin'){
     }
     if(kept.length){await client.query("DELETE FROM axi_payment_methods WHERE method_type='crypto' AND NOT (id = ANY($1::text[]))",[kept]);}
     else{await client.query("DELETE FROM axi_payment_methods WHERE method_type='crypto'");}
+    }
     await client.query('COMMIT');
   }catch(error){try{await client.query('ROLLBACK');}catch(_e){/*noop*/}throw error;}
   finally{client.release();}
