@@ -1,5 +1,6 @@
 import { Mail } from 'lucide-react';
 import AxiLogo from './AxiLogo';
+import { useTranslation } from '../i18n/TranslationProvider';
 
 interface FooterProps {
   setView: (view: any) => void;
@@ -71,17 +72,18 @@ const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; a
 ];
 
 export default function Footer({ setView, openSignUp, showCallout, signedIn = false, navigate }: FooterProps) {
+  const { t } = useTranslation();
   return (
     <footer className="bg-[#0C0C0D] text-slate-300">
       {showCallout && !signedIn && (
         <div className="bg-[#E3000F] py-6 px-4">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
-              <h3 className="text-white font-black text-lg uppercase tracking-tight">Ready to start trading?</h3>
-              <p className="text-red-100 text-sm font-medium">Open an account in minutes and access global markets.</p>
+              <h3 className="text-white font-black text-lg uppercase tracking-tight">{t('Ready to start trading?')}</h3>
+              <p className="text-red-100 text-sm font-medium">{t('Open an account in minutes and access global markets.')}</p>
             </div>
             <button onClick={openSignUp} className="px-6 py-3 rounded-xl text-sm font-bold text-[#E3000F] bg-white hover:bg-slate-100 transition-colors shadow-lg">
-              Open Account
+              {t('Open account')}
             </button>
           </div>
         </div>
@@ -124,7 +126,7 @@ export default function Footer({ setView, openSignUp, showCallout, signedIn = fa
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-x-8 gap-y-10">
           {FOOTER_SECTIONS.map(section => ({ ...section, links: section.links.filter(l => !(signedIn && l.action === 'signup')) })).map(section => (
             <div key={section.title}>
-              <h4 className="text-white font-bold text-[1.05rem] mb-3.5">{section.title}</h4>
+              <h4 className="text-white font-bold text-[1.05rem] mb-3.5">{t(section.title)}</h4>
               <ul className="space-y-2.5">
                 {section.links.map(link => (
                   <li key={link.label}>
@@ -136,7 +138,7 @@ export default function Footer({ setView, openSignUp, showCallout, signedIn = fa
                       }}
                       className="text-sm text-slate-400 hover:text-white transition-colors text-left"
                     >
-                      {link.label}
+                      {t(link.label)}
                     </button>
                   </li>
                 ))}
