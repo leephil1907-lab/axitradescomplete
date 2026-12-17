@@ -9,6 +9,7 @@ import {
   type MarketCategorySlug,
 } from '../../config/publicRoutes';
 import type { MarketQuote } from '../../types';
+import { quoteStatusLabel } from '../../lib/quoteDisplay';
 
 /*
  * Per-category and per-instrument market pages.
@@ -17,8 +18,8 @@ import type { MarketQuote } from '../../types';
  * reads -- DEFAULT_MARKET_QUOTES for price/spread/bid/ask and
  * CANONICAL_INSTRUMENTS for contract specs (pip size, lot size, min volume,
  * max leverage, exchange). Nothing is hard-coded per page, so a price change
- * in the feed is a price change on the page, and the 113 instruments in the
- * table are 113 pages with zero maintenance.
+ * in the feed is a price change on the page, and each canonical instrument
+ * automatically gets a matching detail page.
  */
 
 type Quotes = Record<string, MarketQuote>;
@@ -209,11 +210,13 @@ export function MarketCategoryPage({
                 const qq = q ?? quotes[symbol];
                 const ok = !!qq && Number.isFinite(qq.price) && qq.price > 0;
                 const spec = specFor(symbol);
-                const bid = ok ? qq!.price + (qq!.bidDiff ?? 0) : 0;
-                const ask = ok ? qq!.price + (qq!.askDiff ?? 0) : 0;
+                const hasBook = ok && qq!.bookAvailable === true && (qq!.spread ?? 0) > 0;
+                const bid = hasBook ? qq!.price + (qq!.bidDiff ?? 0) : 0;
+                const ask = hasBook ? qq!.price + (qq!.askDiff ?? 0) : 0;
                 const d = digitsFor(symbol, ok ? qq!.price : 1);
                 const spreadD = digitsFor(symbol, ok && qq!.spread ? qq!.spread : 1);
                 const chg = ok ? qq!.change : 0;
+                const hasChange = ok && qq!.changeAvailable !== false;
                 return (
                   <tr key={symbol}>
                     <td>
@@ -227,11 +230,11 @@ export function MarketCategoryPage({
                         <span className="market-row-name">{name}</span>
                       </a>
                     </td>
-                    <td className="market-cell-num">{ok ? fmtPrice(bid, d) : '—'}</td>
-                    <td className="market-cell-num">{ok ? fmtPrice(ask, d) : '—'}</td>
-                    <td className="market-cell-num">{ok ? fmtPrice(qq!.spread, spreadD) : '—'}</td>
+                    <td className="market-cell-num">{hasBook ? fmtPrice(bid, d) : '—'}</td>
+                    <td className="market-cell-num">{hasBook ? fmtPrice(ask, d) : '—'}</td>
+                    <td className="market-cell-num">{hasBook ? fmtPrice(qq!.spread, spreadD) : '—'}</td>
                     <td className={`market-cell-num ${chg >= 0 ? 'market-stat-up' : 'market-stat-down'}`}>
-                      {ok ? `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%` : '—'}
+                      {hasChange ? `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%` : '—'}
                     </td>
                     <td className="market-cell-num">{spec?.maxLeverage ?? '—'}</td>
                   </tr>
@@ -319,12 +322,18 @@ export function MarketInstrumentPage({
   const price = hasQuote ? live.price : 0;
   const d = digitsFor(symbol, price || 1);
   const spreadD = digitsFor(symbol, hasQuote && live.spread ? live.spread : 1);
-  const bid = price + (hasQuote ? live.bidDiff ?? 0 : 0);
-  const ask = price + (hasQuote ? live.askDiff ?? 0 : 0);
-  const up = hasQuote ? live.change >= 0 : true;
+  const hasBook = hasQuote && live.bookAvailable === true && (live.spread ?? 0) > 0;
+  const hasChange = hasQuote && live.changeAvailable !== false;
+  const bid = price + (hasBook ? live.bidDiff ?? 0 : 0);
+  const ask = price + (hasBook ? live.askDiff ?? 0 : 0);
+  const up = hasChange ? live.change >= 0 : true;
   const history = hasQuote ? live.history ?? [] : [];
   const minPip = spec.pipSize;
   const pipValuePerLot = minPip * spec.lotSize;
+  const quoteAsOf = hasQuote && live.lastUpdated
+    ? new Date(live.lastUpdated).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+    : '';
+
 
   // Tiny inline sparkline from the quote history we already carry.
   let sparkPath = '';
@@ -342,7 +351,7 @@ export function MarketInstrumentPage({
       <PageHero
         label={`${copy.label} / ${spec.displaySymbol}`}
         title={spec.name.toUpperCase().includes('CFD') ? spec.name : spec.name + ' CFD'}
-        description={`Live reference price, spread and contract specification for ${spec.name}. Trade it on AxiTrades with leverage of up to ${spec.maxLeverage}.`}
+        description={`Market-feed reference quote and contract details for ${spec.name}. Feed source, quote freshness and available bid/ask data are shown below; execution prices may differ.`}
       >
         {!signedIn && (
           <button type="button" className="home-button home-button-primary" onClick={openSignUp}>
@@ -362,17 +371,21 @@ export function MarketInstrumentPage({
               {hasQuote ? (
                 <>
                   <span className="market-instrument-price">{fmtPrice(price, d)}</span>
-                  <span className={`market-instrument-change ${up ? 'market-stat-up' : 'market-stat-down'}`}>
-                    {up ? <TrendingUp size={18} aria-hidden="true" /> : <TrendingDown size={18} aria-hidden="true" />}
-                    {up ? '+' : ''}{live.change.toFixed(2)}%
-                  </span>
+                  {hasChange ? (
+                    <span className={`market-instrument-change ${up ? 'market-stat-up' : 'market-stat-down'}`}>
+                      {up ? <TrendingUp size={18} aria-hidden="true" /> : <TrendingDown size={18} aria-hidden="true" />}
+                      {up ? '+' : ''}{live.change.toFixed(2)}%
+                    </span>
+                  ) : <span className="market-instrument-change text-slate-400">Change unavailable</span>}
                 </>
               ) : (
                 <span className="market-instrument-price market-instrument-nodata">Price unavailable</span>
               )}
             </div>
             <p className="market-instrument-sub">
-              {hasQuote ? 'Reference price' : 'Awaiting live feed'} · {spec.currency} · {spec.exchange}
+              {hasQuote
+                ? `${quoteStatusLabel(live)} · ${live.source || 'Market feed'}${quoteAsOf ? ` · updated ${quoteAsOf}` : ''} · ${spec.currency} · ${spec.exchange}`
+                : `Awaiting a verified quote · ${spec.currency} · ${spec.exchange}`}
             </p>
           </div>
           {sparkPath && (
@@ -386,15 +399,15 @@ export function MarketInstrumentPage({
         <div className="market-stat-row">
           <div className="market-stat reference-cut">
             <span className="market-stat-label">Bid</span>
-            <strong className="market-stat-value">{hasQuote ? fmtPrice(bid, d) : '—'}</strong>
+            <strong className="market-stat-value">{hasBook ? fmtPrice(bid, d) : '—'}</strong>
           </div>
           <div className="market-stat reference-cut">
             <span className="market-stat-label">Ask</span>
-            <strong className="market-stat-value">{hasQuote ? fmtPrice(ask, d) : '—'}</strong>
+            <strong className="market-stat-value">{hasBook ? fmtPrice(ask, d) : '—'}</strong>
           </div>
           <div className="market-stat reference-cut">
             <span className="market-stat-label">Spread</span>
-            <strong className="market-stat-value">{hasQuote ? fmtPrice(live.spread, spreadD) : '—'}</strong>
+            <strong className="market-stat-value">{hasBook ? fmtPrice(live.spread, spreadD) : '—'}</strong>
           </div>
           <div className="market-stat reference-cut">
             <span className="market-stat-label">Day change</span>

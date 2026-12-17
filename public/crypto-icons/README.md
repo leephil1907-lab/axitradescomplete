@@ -11,3 +11,9 @@ Toncoin entry.
 `src/data/cryptoAssets.ts` is the resolver that maps an administrator's
 free-text coin label (e.g. "BITCOIN", "SOLA NA", "BNB CHAIN") to its canonical
 ticker and the icon in this folder.
+
+The additional market-directory marks (APT, AAVE, ALGO, ARB, FIL, GRT, HBAR,
+ICP, IMX, LDO, NEAR, OP, PEPE, RENDER/RNDR, SEI, SHIB, STX and SUI) are
+branded SVGs from `@web3icons/core@4.0.62`, licensed under MIT. The RENDER
+instrument uses the project's RNDR mark. No user-facing data or market prices
+are bundled in these artwork assets.

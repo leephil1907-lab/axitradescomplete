@@ -89,10 +89,14 @@ describe('market pages render from live data', () => {
   const noop = () => {};
 
   it('a category page lists its instruments and renders the price', () => {
+    const quoteWithRealBook = {
+      ...DEFAULT_MARKET_QUOTES,
+      EURUSD: { ...DEFAULT_MARKET_QUOTES.EURUSD, bookAvailable: true },
+    };
     render(
       <MarketCategoryPage
         category="forex"
-        quotes={DEFAULT_MARKET_QUOTES}
+        quotes={quoteWithRealBook}
         setView={noop}
         openSignUp={noop}
         signedIn={false}

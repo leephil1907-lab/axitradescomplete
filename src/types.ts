@@ -1,4 +1,4 @@
-export type ViewType = 'cfds' | 'perpetuals' | 'spot' | 'home' | 'markets' | 'trading' | 'login' | 'platforms' | 'accounts' | 'tools' | 'about' | 'funds' | 'select' | 'blog' | 'support' | 'legal' | 'dashboard' | 'academy' | 'admin' | 'settings' | 'quick_deposit' | 'partners' | 'promotions' | 'forex_vps' | 'economic_calendar' | 'deposit' | 'profile' | 'funding_history' | 'mt4' | 'mt5' | 'webtrade' | 'copy_trading' | 'fees' | 'getting_started';
+export type ViewType = 'cfds' | 'perpetuals' | 'spot' | 'home' | 'markets' | 'trading' | 'assets' | 'login' | 'platforms' | 'accounts' | 'tools' | 'about' | 'funds' | 'select' | 'blog' | 'support' | 'legal' | 'dashboard' | 'academy' | 'admin' | 'settings' | 'quick_deposit' | 'partners' | 'promotions' | 'forex_vps' | 'economic_calendar' | 'deposit' | 'profile' | 'funding_history' | 'mt4' | 'mt5' | 'webtrade' | 'copy_trading' | 'fees' | 'getting_started';
 export type DisplayCurrency = 'USD' | 'EUR' | 'GBP';
 
 export type KYCStatus = 'NOT_STARTED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
@@ -38,7 +38,7 @@ export interface CanonicalInstrument {
   displaySymbol: string;
   name: string;
   assetClass: 'Forex' | 'Crypto' | 'Commodities' | 'Indices' | 'Shares';
-  provider: 'Finnhub' | 'Binance' | 'Alpha Vantage' | 'Yahoo Finance';
+  provider: 'Finnhub' | 'Binance' | 'Kraken' | 'Coinbase' | 'Alpha Vantage' | 'Yahoo Finance';
   providerSymbol: string;
   currency: string;
   exchange: string;
@@ -76,13 +76,16 @@ export interface MarketQuote {
   category: 'Forex' | 'Crypto' | 'Commodities' | 'Indices' | 'Shares';
   price: number;
   change: number;
+  changeAvailable?: boolean;
+  bookAvailable?: boolean;
   bidDiff: number;
   askDiff: number;
   spread: number;
   history: number[];
   stale?: boolean;
-  status?: 'live' | 'stale' | 'unavailable';
+  status?: 'live' | 'stale' | 'delayed' | 'closed' | 'unavailable';
   lastUpdated?: number;
+  source?: string;
 }
 
 export interface MasterTrader {

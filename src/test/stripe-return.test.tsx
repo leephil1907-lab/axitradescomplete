@@ -201,8 +201,9 @@ describe('server-side Stripe gates', () => {
     expect(server).toContain('const rows = await dbPaymentMethods();');
     expect(server).toContain('parseCatalogUsdLimit(card.minDeposit)');
     expect(server).toContain('parseCatalogUsdLimit(card.maxDeposit)');
-    expect(server).toContain('minDeposit: entry.id === \'card\'');
-    expect(server).toContain('maxDeposit: entry.id === \'card\'');
+    expect(server).toContain("...(entry.id === 'card' ? {");
+    expect(server).toContain('minDeposit: parseCatalogUsdLimit(st.minDeposit) ?? parseCatalogUsdLimit(entry.minDeposit) ?? 5');
+    expect(server).toContain('maxDeposit: parseCatalogUsdLimit(st.maxDeposit) ?? parseCatalogUsdLimit(entry.maxDeposit) ?? 100000');
   });
 
   it('checks payment ownership before recording a deposit or returning a PaymentIntent', () => {

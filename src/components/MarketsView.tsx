@@ -3,13 +3,14 @@ import { MarketDirectory } from './axi/MarketPages';
 import AssetBrandLogo from './AssetBrandLogo';
 import MarketSessionsPanel from './MarketSessionsPanel';
 import { MarketQuote, TradeOrder, ClosedPosition, PriceAlert, ViewType } from '../types';
+import { CANONICAL_INSTRUMENTS } from '../data';
 import { subscribePaymentConfig } from '../services/paymentConfigService';
 import { authHeaders } from '../utils/authHeaders';
 import RechartsCandlestickChart from './RechartsCandlestickChart';
 import TradingViewWidget from './TradingViewWidget';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatPrice, formatChange, changeDirection, formatSpread, quoteStatusLabel, feedState, hasPrice, priceDigits } from '../lib/quoteDisplay';
-import { Search, Bell, AlertTriangle, X, Plus, ShieldAlert, ShieldCheck, CheckCircle2, RefreshCw, Zap, ArrowRight, CreditCard, Lock, Info, AlertOctagon, Send, ArrowLeftRight, Repeat, TrendingUp, TrendingDown, DollarSign, Wallet, PlayCircle, Sparkles, Gem, Building2, Cpu, Activity } from 'lucide-react';
+import { Search, Bell, AlertTriangle, X, Plus, ShieldAlert, ShieldCheck, CheckCircle2, RefreshCw, Zap, ArrowRight, CreditCard, Lock, Info, AlertOctagon, Send, ArrowLeftRight, Repeat, TrendingUp, TrendingDown, DollarSign, Wallet, PlayCircle, Sparkles, Gem, Building2, Cpu } from 'lucide-react';
 
 /** Real history sparkline for the marketing overview (uses q.history, not synthetic points). */
 const HistorySpark = ({ history, positive }: { history: number[]; positive: boolean }) => {
@@ -39,66 +40,8 @@ const OVERVIEW_CATEGORIES = [
 ] as const;
 
 const OVERVIEW_SYMBOLS = ['EURUSD', 'GBPUSD', 'USDJPY', 'US500', 'XAUUSD', 'BTCUSD'];
-
-const SentimentGauge = ({ symbol, longPercent }: { symbol: string, longPercent: number }) => {
-  const shortPercent = 100 - longPercent;
-  const radius = 60;
-  const circumference = Math.PI * radius;
-  const dashoffset = circumference - (longPercent / 100) * circumference;
-
-  return (
-    <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm w-full">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-4 w-full text-left">Indicative sentiment · model estimate</div>
-      <div className="flex flex-col items-center">
-        <div className="relative w-40 h-20 overflow-hidden mb-2">
-          <svg className="w-full h-full" viewBox="0 0 140 70">
-            <path
-              d="M 10 65 A 60 60 0 0 1 130 65"
-              fill="none"
-              stroke="#f43f5e"
-              strokeWidth="12"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 10 65 A 60 60 0 0 1 130 65"
-              fill="none"
-              stroke="#10b981"
-              strokeWidth="12"
-              strokeDasharray={circumference}
-              strokeDashoffset={dashoffset}
-              strokeLinecap="round"
-              className="transition-all duration-1000 ease-out"
-            />
-          </svg>
-          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 flex flex-col items-center mb-1">
-            <span className="text-2xl font-black text-slate-900">{longPercent}%</span>
-          </div>
-        </div>
-        <div className="w-full flex justify-between mt-2 text-[10px] font-bold">
-          <div className="flex flex-col items-start">
-            <span className="text-brand-red">{shortPercent}%</span>
-            <span className="text-slate-400 uppercase tracking-wider">Short</span>
-          </div>
-          <div className="flex flex-col items-end">
-            <span className="text-emerald-500">{longPercent}%</span>
-            <span className="text-slate-400 uppercase tracking-wider">Long</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-export const getAssetSentiment = (symbol: string, change: number) => {
-  let hash = 0;
-  for (let i = 0; i < symbol.length; i++) {
-    hash = symbol.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const baseLong = 52 + (Math.abs(hash) % 31) - 15 + Math.round((change || 0) * 12);
-  const longPercent = Math.min(88, Math.max(18, baseLong));
-  const shortPercent = 100 - longPercent;
-  return { longPercent, shortPercent };
-};
+const MARKET_INSTRUMENT_BY_SYMBOL = new Map(CANONICAL_INSTRUMENTS.map(instrument => [instrument.symbol, instrument]));
+const marketDisplaySymbol = (symbol: string) => MARKET_INSTRUMENT_BY_SYMBOL.get(symbol)?.displaySymbol || symbol;
 
 const ManageAlertsModal = ({ 
   isOpen, 
@@ -782,6 +725,8 @@ interface MarketsViewProps {
   setView: (view: ViewType) => void;
   /** Navigate to a generated market page (/markets/<category>[/<symbol>]). */
   navigateMarket?: (path: string) => void;
+  /** Symbol selected from the live Assets directory when opening the terminal. */
+  initialSymbol?: string;
 }
 
 export default function MarketsView({
@@ -797,10 +742,12 @@ export default function MarketsView({
   liveBalance,
   setLiveBalance,
   setView,
-  navigateMarket
+  navigateMarket,
+  initialSymbol = 'BTCUSD'
 }: MarketsViewProps) {
-  const [selectedSymbol, setSelectedSymbol] = useState<string>('BTCUSD');
+  const [selectedSymbol, setSelectedSymbol] = useState<string>(initialSymbol);
   const [marketFilter, setMarketFilter] = useState<'All' | 'Top Gainers' | 'Top Losers' | 'FX' | 'Crypto' | 'Commodities' | 'Indices' | 'Shares'>('All');
+  const [marketSearch, setMarketSearch] = useState('');
   const [showSessionsTracker, setShowSessionsTracker] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -849,6 +796,7 @@ export default function MarketsView({
 
   const currentQuote = quotes[selectedSymbol] || quotes['BTCUSD'];
   const state = feedState(quotes as any, OVERVIEW_SYMBOLS);
+  const liveQuoteCount = Object.values(quotes).filter(q => hasPrice(q) && q.status === 'live' && !q.stale).length;
   const activeBalance = accountType === 'live' ? liveBalance : balance;
 
   // Real-time market position P&L tracking based on strictly real quotes
@@ -1049,14 +997,19 @@ export default function MarketsView({
 
   const filteredMarkets = Object.values(quotes)
     .filter(q => {
+      const query = marketSearch.trim().toLowerCase();
+      const instrument = MARKET_INSTRUMENT_BY_SYMBOL.get(q.symbol);
+      const matchesSearch = !query || [q.symbol, marketDisplaySymbol(q.symbol), q.name, instrument?.exchange || '']
+        .some(value => value.toLowerCase().includes(query));
+      if (!matchesSearch) return false;
       if (marketFilter === 'All') return true;
       if (marketFilter === 'FX') return q.category === 'Forex';
       if (marketFilter === 'Crypto') return q.category === 'Crypto';
       if (marketFilter === 'Commodities') return q.category === 'Commodities';
       if (marketFilter === 'Indices') return q.category === 'Indices';
       if (marketFilter === 'Shares') return q.category === 'Shares';
-      if (marketFilter === 'Top Gainers') return q.change > 0;
-      if (marketFilter === 'Top Losers') return q.change < 0;
+      if (marketFilter === 'Top Gainers') return hasPrice(q) && q.changeAvailable !== false && q.change > 0;
+      if (marketFilter === 'Top Losers') return hasPrice(q) && q.changeAvailable !== false && q.change < 0;
       return true;
     })
     .sort((a, b) => {
@@ -1123,19 +1076,26 @@ export default function MarketsView({
             </button>
             <button
               type="button"
+              onClick={() => setView?.('assets')}
+              className="border border-white/25 hover:border-white/60 text-white px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer"
+            >
+              Browse all markets
+            </button>
+            <button
+              type="button"
               onClick={() => setView?.('tools')}
               className="border border-white/25 hover:border-white/60 text-white px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer"
             >
-              Explore trading tools
+              Trading tools
             </button>
           </div>
 
           <dl className="mt-10 grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
-              { value: '1,000+', label: 'Instruments' },
-              { value: '0.0', label: 'Spreads from (pips)' },
-              { value: '5', label: 'Asset classes' },
-              { value: '24/5', label: 'Support' },
+              { value: String(CANONICAL_INSTRUMENTS.length), label: 'Listed instruments' },
+              { value: String(liveQuoteCount), label: 'Fresh live quotes' },
+              { value: String(OVERVIEW_CATEGORIES.length), label: 'Asset classes' },
+              { value: 'Live', label: 'Source and freshness shown' },
             ].map(stat => (
               <div key={stat.label} className="rounded-2xl bg-white/5 border border-white/10 p-4">
                 <dt className="text-[10px] font-black uppercase tracking-widest text-white/50">{stat.label}</dt>
@@ -1375,6 +1335,18 @@ export default function MarketsView({
                 </button>
               </div>
 
+              <label className="relative block">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={marketSearch}
+                  onChange={event => setMarketSearch(event.target.value)}
+                  placeholder="Find a ticker or market…"
+                  aria-label="Search terminal markets"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-10 text-xs font-medium outline-none focus:border-brand-red focus:bg-white"
+                />
+                {marketSearch && <button type="button" onClick={() => setMarketSearch('')} aria-label="Clear market search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"><X className="h-3.5 w-3.5" /></button>}
+              </label>
               <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar text-[10px] font-bold py-1">
                 {(['All', 'FX', 'Crypto', 'Commodities', 'Indices', 'Shares', 'Top Gainers', 'Top Losers'] as const).map(filter => (
                   <button 
@@ -1396,31 +1368,22 @@ export default function MarketsView({
               {filteredMarkets.map(q => {
                 const isSelected = selectedSymbol === q.symbol;
                 const isPositive = q.change >= 0;
-                const sentiment = getAssetSentiment(q.symbol, q.change);
                 return (
-                  <motion.div 
+                  <motion.button
+                    type="button"
                     key={q.symbol}
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedSymbol(q.symbol)}
                     animate={pulsingRow === q.symbol ? { backgroundColor: ['#10b981', '#f0fdf4', isSelected ? '#fef2f2' : '#ffffff'] } : {}}
                     transition={{ duration: 0.8 }}
-                    className={`flex items-center justify-between p-3 border-b border-slate-50 cursor-pointer transition ${isSelected && pulsingRow !== q.symbol ? 'bg-brand-red/5' : 'hover:bg-slate-50'}`}
+                    className={`flex w-full items-center justify-between p-3 border-b border-slate-50 text-left cursor-pointer transition ${isSelected && pulsingRow !== q.symbol ? 'bg-brand-red/5' : 'hover:bg-slate-50'}`}
                   >
                     <div className="flex items-center gap-3 flex-1 min-w-0 pr-2">
                       <AssetBrandLogo symbol={q.symbol} size="md" />
                       <div className="flex-1 min-w-0">
-                        <div className="font-bold text-sm text-slate-900">{q.symbol.replace(/([A-Z]{3})([A-Z]{3})/, '$1/$2')}</div>
+                        <div className="font-bold text-sm text-slate-900">{marketDisplaySymbol(q.symbol)}</div>
                         <div className="text-xs text-slate-400 truncate">{q.name}</div>
                         
-                        {/* Market Sentiment Indicator for each asset */}
-                        <div className="mt-1.5 flex items-center gap-1.5 w-full max-w-[140px]">
-                          <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden flex">
-                            <div className="bg-emerald-500 h-full transition-all duration-500" style={{ width: `${sentiment.longPercent}%` }} />
-                            <div className="bg-rose-500 h-full transition-all duration-500" style={{ width: `${sentiment.shortPercent}%` }} />
-                          </div>
-                          <span className="text-[9px] font-bold font-mono text-slate-500 shrink-0">
-                            <span className="text-emerald-600">{sentiment.longPercent}% B</span>
-                          </span>
-                        </div>
                       </div>
                     </div>
 
@@ -1434,20 +1397,19 @@ export default function MarketsView({
                         {formatChange(q)}
                       </div>
                     </div>
-                  </motion.div>
+                  </motion.button>
                 );
               })}
+              {filteredMarkets.length === 0 && (
+                <div className="px-4 py-10 text-center text-sm text-slate-500">
+                  No markets match “{marketSearch}”.
+                  <button type="button" onClick={() => { setMarketSearch(''); setMarketFilter('All'); }} className="ml-2 font-bold text-brand-red hover:underline">Clear filters</button>
+                </div>
+              )}
             </div>
           
           </div>
 
-          {/* Market Sentiment Gauge for Selected Asset */}
-          {currentQuote && (
-            <SentimentGauge 
-              symbol={selectedSymbol} 
-              longPercent={getAssetSentiment(selectedSymbol, currentQuote.change).longPercent} 
-            />
-          )}
         </div>
 
         {/* RIGHT COLUMN: Chart & Order Entry */}
@@ -1458,7 +1420,7 @@ export default function MarketsView({
             <div className="terminal-chart-heading flex flex-wrap items-end justify-between gap-2 mb-4">
               <div>
                 <div className="flex flex-wrap items-baseline gap-x-3">
-                  <h2 className="term-heading" style={{ fontSize: '1.3rem' }}>{selectedSymbol.replace(/([A-Z]{3})([A-Z]{3})/, '$1/$2')}</h2>
+                  <h2 className="term-heading" style={{ fontSize: '1.3rem' }}>{marketDisplaySymbol(selectedSymbol)}</h2>
                   <span className="term-num" style={{ fontSize: '1.3rem', color: 'var(--term-ink)' }}>
                     {currentQuote ? (currentQuote.price > 1000 ? '$' : '') + formatPrice(currentQuote.symbol, currentQuote) : '—'}
                   </span>
@@ -1546,7 +1508,7 @@ export default function MarketsView({
                 </label>
                 <div className="flex gap-2">
                   <div className="flex-1 p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-900">
-                    {selectedSymbol.replace(/([A-Z]{3})([A-Z]{3})/, '$1/$2')}
+{marketDisplaySymbol(selectedSymbol)}
                   </div>
                   <button 
                     onClick={() => setIsAlertsOpen(true)}
