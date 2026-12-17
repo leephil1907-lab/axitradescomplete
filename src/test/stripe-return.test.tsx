@@ -242,7 +242,17 @@ describe('server-side Stripe gates', () => {
 
   it('uses idempotency keys so a retried deposit reference cannot double-charge', () => {
     expect(server).toContain('axi-payment-intent-${userId}-${safeDepositId}');
-    expect(server).toContain('axi-checkout-${userId}-${safeDepositId}');
+    expect(server).toContain('axi-checkout-card-v2-${userId}-${safeDepositId}');
+  });
+
+  it('creates a card-only Checkout session and does not retry with changed parameters under one idempotency key', () => {
+    const createCs = server.slice(server.indexOf("app.post('/api/stripe/create-checkout-session'"), server.indexOf('// Verify completed Stripe deposit endpoint'));
+    expect(createCs).toContain("payment_method_types: ['card']");
+    expect(createCs).not.toContain("payment_method_types: ['card', 'link', 'us_bank_account']");
+    expect(createCs).not.toContain("payment_method_types: ['card', 'link']");
+    expect(createCs).not.toContain('Fallback to standard Stripe');
+    expect(createCs).toContain('requestId: error?.requestId || null');
+    expect(createCs).toContain("message: String(error?.message || error).slice(0, 500)");
   });
 
   it('exposes the publishable key at runtime from /api/payment-methods', () => {
