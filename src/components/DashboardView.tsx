@@ -576,7 +576,7 @@ export default function DashboardView({
             const cards = [
               { label: accountMode === 'demo' ? 'Practice balance' : 'Balance', value: formatCurrency(ledger), note: accountMode === 'demo' ? 'Demo account · not real money' : 'Live account' },
               { label: 'Total deposits', value: formatCurrency(depositTotal), note: 'Confirmed funding to date' },
-              { label: 'Open positions', value: String(openPositions.length), note: accountMode === 'demo' ? 'Demo orders · practice' : 'Live orders in the market' },
+              { label: 'Open positions', value: String(openPositions.length), note: accountMode === 'demo' ? 'Demo orders · practice' : 'Server-managed account positions' },
               { label: 'Realised P/L', value: `${realised >= 0 ? '+' : '−'}${formatCurrency(Math.abs(realised))}`, note: `${historyTrades.length} closed trade${historyTrades.length === 1 ? '' : 's'}` },
             ];
             return cards.map(card => (
@@ -598,7 +598,7 @@ export default function DashboardView({
       <div className="flex-1 max-w-[1920px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
         
         {/* ================= COLUMN 1: MARKET WATCH (3 Cols) ================= */}
-        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[520px] lg:h-[580px] overflow-hidden shadow-sm">
+        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[390px] sm:h-[460px] lg:h-[580px] overflow-hidden shadow-sm">
           
           {/* Search & Header */}
           <div className="p-3 border-b border-slate-200 space-y-2 shrink-0">
@@ -662,6 +662,9 @@ export default function DashboardView({
               const bid = typeof raw?.bid === 'number' ? raw.bid : (price > 0 ? price - spreadVal / 2 : 0);
               const ask = typeof raw?.ask === 'number' ? raw.ask : (price > 0 ? price + spreadVal / 2 : 0);
               const change = typeof raw?.change === 'number' ? raw.change : 0;
+              const spreadPips = bid > 0 && ask > 0
+                ? Number(((ask - bid) * (inst.symbol.includes('JPY') ? 100 : inst.symbol.includes('BTC') ? 1 : 10000)).toFixed(1))
+                : null;
               const isSelected = selectedSymbol === inst.symbol;
 
               return (
@@ -692,7 +695,7 @@ export default function DashboardView({
 
                   <div className="col-span-1 text-right">
                     <span className="text-[10px] font-mono font-black text-amber-400 bg-amber-500/10 px-1 py-0.5 rounded">
-                      {inst.baseSpread}
+                      {spreadPips === null ? '—' : spreadPips.toFixed(1)}
                     </span>
                   </div>
                 </div>
@@ -703,7 +706,7 @@ export default function DashboardView({
         </div>
 
         {/* ================= COLUMN 2: CHARTING STATION (6 Cols) ================= */}
-        <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 flex flex-col h-[520px] lg:h-[580px] overflow-hidden shadow-sm">
+        <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 flex flex-col h-[390px] sm:h-[460px] lg:h-[580px] overflow-hidden shadow-sm">
           
           {/* Chart Top Header Toolbar */}
           <div className="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-slate-50">
@@ -807,7 +810,7 @@ export default function DashboardView({
         </div>
 
         {/* ================= COLUMN 3: ORDER EXECUTION TICKET (3 Cols) ================= */}
-        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[520px] lg:h-[580px] overflow-hidden shadow-sm p-3.5 justify-between">
+        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[390px] sm:h-[460px] lg:h-[580px] overflow-hidden shadow-sm p-3.5 justify-between">
           
           <div className="space-y-3">
             
