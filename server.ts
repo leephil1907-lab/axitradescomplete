@@ -642,14 +642,6 @@ app.get('/api/payment-methods', async (_req, res) => {
         currency: entry.category === 'crypto'
           ? String(st.asset || String(st.label || '').replace(/\(.*\)/, '').trim() || entry.currencies[0] || 'USD').toUpperCase()
           : entry.currencies[0] || 'USD',
-        // Admin card limits are stored in the paymentCatalog row. Return
-        // normalized USD numbers so the customer UI and checkout use identical values.
-        minDeposit: entry.id === 'card'
-          ? (parseCatalogUsdLimit(st.minDeposit) ?? parseCatalogUsdLimit(entry.minDeposit) ?? 5)
-          : entry.minDeposit,
-        maxDeposit: entry.id === 'card'
-          ? (parseCatalogUsdLimit(st.maxDeposit) ?? parseCatalogUsdLimit(entry.maxDeposit) ?? 100000)
-          : entry.maxDeposit,
         timeToAccount: entry.timeToAccount,
         fees: entry.fees,
         icon: entry.icon,
@@ -666,6 +658,12 @@ app.get('/api/payment-methods', async (_req, res) => {
         } : {}),
         // flattened for the existing FundsView reader
         ...st,
+        // Keep normalized USD card limits AFTER the saved-details spread so
+        // the admin's text fields cannot overwrite the numeric API contract.
+        ...(entry.id === 'card' ? {
+          minDeposit: parseCatalogUsdLimit(st.minDeposit) ?? parseCatalogUsdLimit(entry.minDeposit) ?? 5,
+          maxDeposit: parseCatalogUsdLimit(st.maxDeposit) ?? parseCatalogUsdLimit(entry.maxDeposit) ?? 100000,
+        } : {}),
       });
     }
 
