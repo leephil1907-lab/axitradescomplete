@@ -214,12 +214,25 @@ function stripeKeysConfigured(): boolean {
   return Boolean(process.env.STRIPE_SECRET_KEY && getStripePublishableKey());
 }
 
-// Card deposit limits come from the catalogue row (src/data/paymentCatalog.ts)
-// so the server enforces the same minimum/maximum the Funds page displays.
-function cardDepositLimits(): { minUsd: number; maxUsd: number } {
+// Card limits are administrator-controlled in the persisted payment catalogue.
+// Read PostgreSQL on every payment attempt so the API is the authority and
+// changes made in Admin → Payment Setup take effect without a code deployment.
+async function cardDepositLimits(): Promise<{ minUsd: number; maxUsd: number }> {
   const entry = PAYMENT_CATALOG.find((item) => item.id === 'card');
-  const minUsd = parseCatalogUsdLimit(entry?.minDeposit) ?? 5;
-  const maxUsd = parseCatalogUsdLimit(entry?.maxDeposit) ?? 100000;
+  const fallbackMin = parseCatalogUsdLimit(entry?.minDeposit) ?? 5;
+  const fallbackMax = parseCatalogUsdLimit(entry?.maxDeposit) ?? 100000;
+  const rows = await dbPaymentMethods();
+  if (!rows) return { minUsd: fallbackMin, maxUsd: fallbackMax };
+
+  const saved: Record<string, any> = {};
+  for (const row of rows.filter((item: any) => item.method_type === 'paymentCatalog')) {
+    const details = row.details && typeof row.details === 'object' ? row.details : {};
+    const card = details.card;
+    if (card && typeof card === 'object') Object.assign(saved, { card });
+  }
+  const card = saved.card || {};
+  const minUsd = parseCatalogUsdLimit(card.minDeposit) ?? fallbackMin;
+  const maxUsd = parseCatalogUsdLimit(card.maxDeposit) ?? fallbackMax;
   return { minUsd, maxUsd };
 }
 
@@ -629,8 +642,14 @@ app.get('/api/payment-methods', async (_req, res) => {
         currency: entry.category === 'crypto'
           ? String(st.asset || String(st.label || '').replace(/\(.*\)/, '').trim() || entry.currencies[0] || 'USD').toUpperCase()
           : entry.currencies[0] || 'USD',
-        minDeposit: entry.minDeposit,
-        maxDeposit: entry.maxDeposit,
+        // Admin card limits are stored in the paymentCatalog row. Return
+        // normalized USD numbers so the customer UI and checkout use identical values.
+        minDeposit: entry.id === 'card'
+          ? (parseCatalogUsdLimit(st.minDeposit) ?? parseCatalogUsdLimit(entry.minDeposit) ?? 5)
+          : entry.minDeposit,
+        maxDeposit: entry.id === 'card'
+          ? (parseCatalogUsdLimit(st.maxDeposit) ?? parseCatalogUsdLimit(entry.maxDeposit) ?? 100000)
+          : entry.maxDeposit,
         timeToAccount: entry.timeToAccount,
         fees: entry.fees,
         icon: entry.icon,
@@ -1606,7 +1625,7 @@ app.post('/api/stripe/create-payment-intent', requireAuth, requireDepositAccess,
   // The amount is decided here, not by the browser: it must be within the
   // catalogue limits and is always charged in USD, and the verified cent value
   // is what both Stripe and the funding queue receive.
-  const amountCheck = validateStripeDepositAmount(amount, cardDepositLimits());
+  const amountCheck = validateStripeDepositAmount(amount, await cardDepositLimits());
   if (!amountCheck.ok) {
     return res.status(400).json({ error: amountCheck.error });
   }
