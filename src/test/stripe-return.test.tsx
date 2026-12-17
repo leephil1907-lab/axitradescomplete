@@ -187,13 +187,22 @@ describe('server-side Stripe gates', () => {
   it('validates the deposit amount server-side and forces USD on both create routes', () => {
     const createPi = server.slice(server.indexOf("app.post('/api/stripe/create-payment-intent'"));
     const createCs = server.slice(server.indexOf("app.post('/api/stripe/create-checkout-session'"));
-    expect(createPi).toContain('validateStripeDepositAmount(amount, cardDepositLimits())');
+    expect(createPi).toContain('validateStripeDepositAmount(amount, await cardDepositLimits())');
     expect(createPi).toContain("currency: 'usd'");
-    expect(createCs).toContain('validateStripeDepositAmount(amount, cardDepositLimits())');
+    expect(createCs).toContain('validateStripeDepositAmount(amount, await cardDepositLimits())');
     expect(createCs).toContain("currency: 'usd'");
     // The old client-trusted parseFloat amount must not be used for charging.
     expect(createPi).not.toContain('amount: Math.round(numAmount * 100)');
     expect(createCs).not.toContain('unit_amount: Math.round(numAmount * 100)');
+  });
+
+  it('uses the persisted Admin card limits as the server-side source of truth', () => {
+    expect(server).toContain('async function cardDepositLimits()');
+    expect(server).toContain('const rows = await dbPaymentMethods();');
+    expect(server).toContain('parseCatalogUsdLimit(card.minDeposit)');
+    expect(server).toContain('parseCatalogUsdLimit(card.maxDeposit)');
+    expect(server).toContain('minDeposit: entry.id === \'card\'');
+    expect(server).toContain('maxDeposit: entry.id === \'card\'');
   });
 
   it('checks payment ownership before recording a deposit or returning a PaymentIntent', () => {
