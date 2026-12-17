@@ -15,6 +15,8 @@ import BalanceHistoryChart from './BalanceHistoryChart';
 import TradingViewWidget from './TradingViewWidget';
 import RechartsCandlestickChart from './RechartsCandlestickChart';
 import AssetBrandLogo from './AssetBrandLogo';
+import MarketSessionsPanel from './MarketSessionsPanel';
+import { marketStatus } from '../lib/marketSessions';
 import CopyTradeSection from './CopyTradeSection';
 import IdentityVerificationModal from './IdentityVerificationModal';
 
@@ -187,6 +189,7 @@ export default function DashboardView({
   const activeInstrument = useMemo(() => {
     return INSTRUMENTS.find(i => i.symbol === selectedSymbol) || INSTRUMENTS[0];
   }, [selectedSymbol]);
+  const selectedMarketStatus = useMemo(() => marketStatus(selectedSymbol), [selectedSymbol]);
 
   // Live Quote for selected symbol
   const activeQuote = useMemo(() => {
@@ -433,7 +436,7 @@ export default function DashboardView({
                     ? tradingUnavailable
                     : accountMode === 'demo'
                       ? `Demo · practice balance · ${openPositions.length ? `${openPositions.length} open` : 'no open positions'}`
-                      : `Live pricing · instant execution · ${openPositions.length ? `${openPositions.length} open` : 'no open positions'}`}
+                      : `Live pricing · server-managed account simulation · ${openPositions.length ? `${openPositions.length} open` : 'no open positions'}`}
                 </p>
               </div>
             </div>
@@ -448,7 +451,7 @@ export default function DashboardView({
               aria-live="polite"
             >
               <ShieldCheck className="h-3 w-3" />
-              {isExecutingTrade ? 'Sending order…' : accountMode === 'demo' ? 'Demo account · practice only' : 'Orders enabled · live execution'}
+              {isExecutingTrade ? 'Sending order…' : accountMode === 'demo' ? 'Demo account · practice only' : 'Account simulation · no broker connection'}
             </div>
 
             {/* Live / Demo switch. Demo fills go to the practice balance, never the real one. */}
@@ -573,7 +576,7 @@ export default function DashboardView({
             const cards = [
               { label: accountMode === 'demo' ? 'Practice balance' : 'Balance', value: formatCurrency(ledger), note: accountMode === 'demo' ? 'Demo account · not real money' : 'Live account' },
               { label: 'Total deposits', value: formatCurrency(depositTotal), note: 'Confirmed funding to date' },
-              { label: 'Open positions', value: String(openPositions.length), note: accountMode === 'demo' ? 'Demo orders · practice' : 'Live orders in the market' },
+              { label: 'Open positions', value: String(openPositions.length), note: accountMode === 'demo' ? 'Demo orders · practice' : 'Server-managed account positions' },
               { label: 'Realised P/L', value: `${realised >= 0 ? '+' : '−'}${formatCurrency(Math.abs(realised))}`, note: `${historyTrades.length} closed trade${historyTrades.length === 1 ? '' : 's'}` },
             ];
             return cards.map(card => (
@@ -587,11 +590,15 @@ export default function DashboardView({
         </div>
       </section>
 
+      <section className="max-w-[1920px] mx-auto w-full px-2 sm:px-3 pt-3" aria-label="Global market sessions">
+        <MarketSessionsPanel />
+      </section>
+
       {/* 2. MAIN 3-COLUMN TRADING TERMINAL WORKSPACE */}
       <div className="flex-1 max-w-[1920px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
         
         {/* ================= COLUMN 1: MARKET WATCH (3 Cols) ================= */}
-        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[520px] lg:h-[580px] overflow-hidden shadow-sm">
+        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[390px] sm:h-[460px] lg:h-[580px] overflow-hidden shadow-sm">
           
           {/* Search & Header */}
           <div className="p-3 border-b border-slate-200 space-y-2 shrink-0">
@@ -655,6 +662,9 @@ export default function DashboardView({
               const bid = typeof raw?.bid === 'number' ? raw.bid : (price > 0 ? price - spreadVal / 2 : 0);
               const ask = typeof raw?.ask === 'number' ? raw.ask : (price > 0 ? price + spreadVal / 2 : 0);
               const change = typeof raw?.change === 'number' ? raw.change : 0;
+              const spreadPips = bid > 0 && ask > 0
+                ? Number(((ask - bid) * (inst.symbol.includes('JPY') ? 100 : inst.symbol.includes('BTC') ? 1 : 10000)).toFixed(1))
+                : null;
               const isSelected = selectedSymbol === inst.symbol;
 
               return (
@@ -685,7 +695,7 @@ export default function DashboardView({
 
                   <div className="col-span-1 text-right">
                     <span className="text-[10px] font-mono font-black text-amber-400 bg-amber-500/10 px-1 py-0.5 rounded">
-                      {inst.baseSpread}
+                      {spreadPips === null ? '—' : spreadPips.toFixed(1)}
                     </span>
                   </div>
                 </div>
@@ -696,7 +706,7 @@ export default function DashboardView({
         </div>
 
         {/* ================= COLUMN 2: CHARTING STATION (6 Cols) ================= */}
-        <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 flex flex-col h-[520px] lg:h-[580px] overflow-hidden shadow-sm">
+        <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 flex flex-col h-[390px] sm:h-[460px] lg:h-[580px] overflow-hidden shadow-sm">
           
           {/* Chart Top Header Toolbar */}
           <div className="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-slate-50">
@@ -714,6 +724,9 @@ export default function DashboardView({
                     activeQuote.change >= 0 ? 'text-emerald-400' : 'text-[#E4002E]'
                   }`}>
                     {activeQuote.change >= 0 ? '+' : ''}{activeQuote.change.toFixed(2)}%
+                  </span>
+                  <span title={selectedMarketStatus.reason} className={`rounded px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${selectedMarketStatus.open ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}>
+                    {selectedMarketStatus.open ? 'Market open' : 'Market closed'}
                   </span>
                 </div>
                 <div className="text-[10px] text-slate-500">
@@ -797,7 +810,7 @@ export default function DashboardView({
         </div>
 
         {/* ================= COLUMN 3: ORDER EXECUTION TICKET (3 Cols) ================= */}
-        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[520px] lg:h-[580px] overflow-hidden shadow-sm p-3.5 justify-between">
+        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[390px] sm:h-[460px] lg:h-[580px] overflow-hidden shadow-sm p-3.5 justify-between">
           
           <div className="space-y-3">
             
@@ -833,7 +846,7 @@ export default function DashboardView({
                   orderMode === 'market' ? 'bg-slate-900 text-white font-black' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                Market Exec
+                Market Order
               </button>
               <button
                 type="button"
@@ -865,7 +878,7 @@ export default function DashboardView({
                     <div className="font-mono font-black text-lg text-slate-900 mt-1 group-hover:text-[#E4002E] transition">
                       {activeQuote.bid.toFixed(activeInstrument.digits)}
                     </div>
-                    <div className="text-[9px] text-slate-500 font-medium">Bid Execution</div>
+                    <div className="text-[9px] text-slate-500 font-medium">Indicative bid</div>
                   </button>
 
                   {/* BUY BUTTON */}
@@ -882,7 +895,7 @@ export default function DashboardView({
                     <div className="font-mono font-black text-lg text-slate-900 mt-1 group-hover:text-emerald-400 transition">
                       {activeQuote.ask.toFixed(activeInstrument.digits)}
                     </div>
-                    <div className="text-[9px] text-slate-500 font-medium">Ask Execution</div>
+                    <div className="text-[9px] text-slate-500 font-medium">Indicative ask</div>
                   </button>
 
                 </div>
@@ -1165,7 +1178,7 @@ export default function DashboardView({
                   <Activity className="w-10 h-10 text-slate-600 mx-auto mb-2" />
                   <h4 className="text-sm font-bold text-slate-600">No Active Positions</h4>
                   <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                    Select an instrument from Market Watch and click BUY or SELL in the Order Ticket to open a live position.
+                    Select an instrument from Market Watch and submit an order to create a server-managed account position. This terminal is not connected to an external execution broker.
                   </p>
                 </div>
               ) : (
