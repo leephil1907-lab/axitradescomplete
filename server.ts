@@ -1714,28 +1714,30 @@ app.post('/api/stripe/create-checkout-session', requireAuth, requireDepositAcces
     // Retrying the same deposit reference reuses the original hosted Checkout
     // Session instead of creating a second payable session.
     const safeDepositId = String(depositId || '').trim();
+    // Use the universally supported card method for this card-deposit flow.
+    // Optional methods such as Link or US bank account require additional
+    // account/region activation and must not prevent ordinary card checkout.
+    // v2 intentionally avoids reusing keys cached by the old multi-method
+    // request; retries with this key still return the same session safely.
     const createOpts = /^[A-Za-z0-9_-]{1,100}$/.test(safeDepositId)
-      ? { idempotencyKey: `axi-checkout-${userId}-${safeDepositId}` }
+      ? { idempotencyKey: `axi-checkout-card-v2-${userId}-${safeDepositId}` }
       : undefined;
 
-    // Attempt to include card, Link, and instant US bank account / ACH transfer
-    try {
-      const session = await stripe.checkout.sessions.create({
-        ...sessionParams,
-        payment_method_types: ['card', 'link', 'us_bank_account']
-      }, createOpts);
-      return res.json({ id: session.id, url: session.url });
-    } catch (err: any) {
-      // If us_bank_account is not yet activated on the merchant's Stripe dashboard, fallback to card & link
-      console.warn('Fallback to standard Stripe card & link methods:', err.message);
-      const fallbackSession = await stripe.checkout.sessions.create({
-        ...sessionParams,
-        payment_method_types: ['card', 'link']
-      }, createOpts);
-      return res.json({ id: fallbackSession.id, url: fallbackSession.url });
-    }
+    const session = await stripe.checkout.sessions.create({
+      ...sessionParams,
+      payment_method_types: ['card']
+    }, createOpts);
+    return res.json({ id: session.id, url: session.url });
   } catch (error: any) {
-    console.error('Stripe Checkout Session creation failed:', error?.message || error);
+    // Render logs can now distinguish account/API errors from parameter or
+    // idempotency failures without exposing diagnostic details to customers.
+    console.error('Stripe Checkout Session creation failed:', {
+      type: error?.type || null,
+      code: error?.code || null,
+      param: error?.param || null,
+      requestId: error?.requestId || null,
+      message: String(error?.message || error).slice(0, 500),
+    });
     // Never surface raw Stripe error text to the browser.
     return res.status(502).json({ error: 'Stripe could not create the funding session. No payment was taken.' });
   }
