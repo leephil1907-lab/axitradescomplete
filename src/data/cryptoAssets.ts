@@ -15,7 +15,8 @@
  * The SVG marks under /public/crypto-icons are the CC0 1.0 "cryptocurrency-icons"
  * set (github.com/atomiclabs/cryptocurrency-icons, npm cryptocurrency-icons
  * 0.18.1). ton.svg is drawn locally in the same circular style because the set
- * has no Toncoin entry.
+ * has no Toncoin entry. Additional market-directory marks are from the MIT
+ * licensed @web3icons/core package; see public/crypto-icons/README.md.
  */
 
 export interface CryptoAssetInfo {
@@ -65,7 +66,7 @@ export const CRYPTO_ASSETS: CryptoAssetInfo[] = [
   coin('BCH', 'Bitcoin Cash', ['BITCOINCASH']),
   coin('ADA', 'Cardano'),
   coin('AVAX', 'Avalanche'),
-  coin('MATIC', 'Polygon', ['POLYGON']),
+  coin('MATIC', 'Polygon', ['POLYGON', 'POL']),
   coin('DOT', 'Polkadot'),
   coin('LINK', 'Chainlink'),
   coin('UNI', 'Uniswap'),
@@ -76,6 +77,25 @@ export const CRYPTO_ASSETS: CryptoAssetInfo[] = [
   coin('XMR', 'Monero'),
   coin('ZEC', 'Zcash'),
   coin('DASH', 'Dash'),
+  // Additional symbols in the expanded live Markets catalogue.
+  coin('APT', 'Aptos'),
+  coin('ARB', 'Arbitrum'),
+  coin('OP', 'Optimism'),
+  coin('ICP', 'Internet Computer'),
+  coin('RENDER', 'Render', ['RNDR']),
+  coin('FIL', 'Filecoin'),
+  coin('HBAR', 'Hedera'),
+  coin('STX', 'Stacks'),
+  coin('GRT', 'The Graph'),
+  coin('IMX', 'Immutable', ['IMMUTABLE X']),
+  coin('LDO', 'Lido DAO'),
+  coin('SEI', 'Sei'),
+  coin('ALGO', 'Algorand'),
+  coin('AAVE', 'Aave'),
+  coin('NEAR', 'NEAR Protocol'),
+  coin('SUI', 'Sui'),
+  coin('SHIB', 'Shiba Inu', ['SHIBA INU']),
+  coin('PEPE', 'Pepe'),
 ];
 
 const ASSET_BY_TICKER: Record<string, CryptoAssetInfo> = Object.fromEntries(

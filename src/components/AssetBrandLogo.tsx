@@ -1,4 +1,5 @@
 import React from 'react';
+import { cryptoAssetByTicker } from '../data/cryptoAssets';
 import officialBtc from '../assets/axi-symbols/BTCUSD_ef26763aad.svg';
 import officialEth from '../assets/axi-symbols/ETHUSD_4204db8748.svg';
 import officialXrp from '../assets/axi-symbols/XRPUSD_aeeae2aeb1.svg';
@@ -19,6 +20,25 @@ const OFFICIAL_ICONS: Record<string, string> = {
   XAUEUR: officialXauEur, XAUAUD: officialXauAud,
 };
 
+const EXTRA_SHARE_MARKS: Record<string, { path: string; name: string }> = {
+  AVGO: { path: '/market-icons/AVGO.svg', name: 'Broadcom' },
+  CSCO: { path: '/market-icons/CSCO.svg', name: 'Cisco' },
+  INTC: { path: '/market-icons/INTC.svg', name: 'Intel' },
+  QCOM: { path: '/market-icons/QCOM.svg', name: 'Qualcomm' },
+  V: { path: '/market-icons/V.svg', name: 'Visa' },
+  MA: { path: '/market-icons/MA.svg', name: 'Mastercard' },
+  KO: { path: '/market-icons/KO.svg', name: 'Coca-Cola' },
+  MCD: { path: '/market-icons/MCD.svg', name: "McDonald's" },
+  NKE: { path: '/market-icons/NKE.svg', name: 'Nike' },
+  PLTR: { path: '/market-icons/PLTR.svg', name: 'Palantir' },
+};
+
+const CURRENCY_FLAGS: Record<string, string> = {
+  USD: '🇺🇸', EUR: '🇪🇺', GBP: '🇬🇧', JPY: '🇯🇵', AUD: '🇦🇺',
+  CAD: '🇨🇦', CHF: '🇨🇭', NZD: '🇳🇿', CNY: '🇨🇳', SEK: '🇸🇪',
+  NOK: '🇳🇴', SGD: '🇸🇬', MXN: '🇲🇽', ZAR: '🇿🇦',
+};
+
 
 interface AssetBrandLogoProps {
   symbol: string;
@@ -28,14 +48,7 @@ interface AssetBrandLogoProps {
 
 export default function AssetBrandLogo({ symbol, size = 'md', className = '' }: AssetBrandLogoProps) {
   const cleanSym = (symbol || '').toUpperCase().trim().replace(/[^A-Z0-9]/g, '');
-  const baseSym = cleanSym
-    .replace('/USD', '')
-    .replace('USDT', '')
-    .replace('USD', '')
-    .replace('/EUR', '')
-    .replace('/GBP', '')
-    .replace('/JPY', '')
-    .trim();
+  const baseSym = cleanSym.replace(/(?:USDT|USDC|USD|EUR|GBP|JPY|CHF|CAD|AUD|NZD)$/, '');
 
   let sizeClasses = 'w-9 h-9 text-xs';
   let iconSize = 'w-5 h-5';
@@ -45,6 +58,38 @@ export default function AssetBrandLogo({ symbol, size = 'md', className = '' }: 
   } else if (size === 'lg') {
     sizeClasses = 'w-11 h-11 text-sm';
     iconSize = 'w-6 h-6';
+  }
+
+  const coin = cryptoAssetByTicker(baseSym);
+  if (coin) {
+    return (
+      <div className={`${sizeClasses} rounded-full overflow-hidden bg-white flex items-center justify-center shadow-sm shrink-0 border border-slate-200 ${className}`} title={`${coin.name} (${coin.ticker})`}>
+        <img src={coin.icon} alt={`${coin.ticker} logo`} className="w-full h-full object-cover" loading="lazy" />
+      </div>
+    );
+  }
+
+  const shareMark = EXTRA_SHARE_MARKS[cleanSym];
+  if (shareMark) {
+    return (
+      <div className={`${sizeClasses} rounded-full overflow-hidden bg-white flex items-center justify-center shadow-sm shrink-0 border border-slate-200 p-1.5 ${className}`} title={`${shareMark.name} (${cleanSym})`}>
+        <img src={shareMark.path} alt={`${shareMark.name} logo`} className="w-full h-full object-contain" loading="lazy" />
+      </div>
+    );
+  }
+
+  const fxPair = cleanSym.match(/^([A-Z]{3})([A-Z]{3})$/);
+  const fxBaseFlag = fxPair ? CURRENCY_FLAGS[fxPair[1]] : undefined;
+  const fxQuoteFlag = fxPair ? CURRENCY_FLAGS[fxPair[2]] : undefined;
+  if (fxPair && fxBaseFlag && fxQuoteFlag) {
+    return (
+      <div className={`${sizeClasses} rounded-full overflow-hidden bg-white flex items-center justify-center shadow-sm shrink-0 border border-slate-200 ${className}`} title={`${fxPair[1]}/${fxPair[2]}`}>
+        <span className="relative flex items-center justify-center w-full h-full text-[13px] leading-none" aria-label={`${fxPair[1]} against ${fxPair[2]}`}>
+          <span className="absolute left-0.5 top-1/2 -translate-y-1/2">{fxBaseFlag}</span>
+          <span className="absolute right-0.5 top-1/2 -translate-y-1/2">{fxQuoteFlag}</span>
+        </span>
+      </div>
+    );
   }
 
   const official = OFFICIAL_ICONS[cleanSym];

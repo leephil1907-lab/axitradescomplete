@@ -47,8 +47,8 @@ import FeesView from './components/FeesView';
 import GettingStartedView from './components/GettingStartedView';
 import { usePostgresData } from './hooks/usePostgresData';
 import { useScrollReveal } from './hooks/useScrollReveal';
-import { liveMarketFeed } from './services/liveMarketFeed';
-import { DEFAULT_MARKET_QUOTES } from './data';
+import { buildMarketQuoteSeed, liveMarketFeed } from './services/liveMarketFeed';
+import { CANONICAL_INSTRUMENTS, DEFAULT_MARKET_QUOTES } from './data';
 import { viewFromPath, pathForView, isKnownPath, marketFromPath, insightFromPath, type ProductView } from './config/publicRoutes';
 import type { ViewType, MarketQuote, DisplayCurrency } from './types';
 
@@ -163,12 +163,13 @@ function App() {
    * pushed the header down and read as part of the chrome.
    */
   const [riskNoticeOpen, setRiskNoticeOpen] = useState(true);
-  const [quotes, setQuotes] = useState<Record<string, MarketQuote>>(DEFAULT_MARKET_QUOTES);
+  const [quotes, setQuotes] = useState<Record<string, MarketQuote>>(() => buildMarketQuoteSeed(DEFAULT_MARKET_QUOTES, CANONICAL_INSTRUMENTS));
+  const [marketEntrySymbol, setMarketEntrySymbol] = useState('BTCUSD');
   /* One observer drives every scroll reveal and pointer-depth effect. */
   useScrollReveal();
 
   useEffect(() => {
-    liveMarketFeed.init(DEFAULT_MARKET_QUOTES);
+    liveMarketFeed.init(DEFAULT_MARKET_QUOTES, CANONICAL_INSTRUMENTS);
     return liveMarketFeed.subscribe(next => setQuotes(next));
   }, []);
 
@@ -387,7 +388,7 @@ function App() {
     switch (activeTab) {
       case 'markets':
       case 'trading':
-        return <MarketsView quotes={quotes} setQuotes={setQuotes} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} showToast={showToast} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} closedPositions={closedPositions} setClosedPositions={setClosedPositions} priceAlerts={priceAlerts} setPriceAlerts={setPriceAlerts} setView={setView} user={user} navigateMarket={navigateMarket} />;
+        return <MarketsView quotes={quotes} setQuotes={setQuotes} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} showToast={showToast} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} closedPositions={closedPositions} setClosedPositions={setClosedPositions} priceAlerts={priceAlerts} setPriceAlerts={setPriceAlerts} setView={setView} user={user} navigateMarket={navigateMarket} initialSymbol={marketEntrySymbol} />;
       case 'platforms':
         return <PlatformsView onViewMarkets={() => setView('markets')} setView={setView} navigate={navigateSection} />;
       case 'accounts':
@@ -446,7 +447,7 @@ function App() {
       case 'webtrade':
         return <WebTrade showToast={showToast} setView={setView} />;
       case 'assets':
-        return <TradingAssets showToast={showToast} />;
+        return <TradingAssets quotes={quotes} showToast={showToast} onOpenTerminal={(symbol) => { setMarketEntrySymbol(symbol); setView('markets'); }} />;
       default:
         if (productView) {
           return <ProductLanding product={productView as ProductView} quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;

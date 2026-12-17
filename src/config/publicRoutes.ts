@@ -14,7 +14,7 @@ export function productFromPath(path: string): ProductView | undefined {
 
 const pageRoutes: Partial<Record<ViewType, string>> = {
   home: '/', login: '/login', accounts: '/signup', admin: '/admin',
-  markets: '/markets', platforms: '/platforms', tools: '/tools', about: '/about',
+  markets: '/markets', assets: '/market-explorer', platforms: '/platforms', tools: '/tools', about: '/about',
   select: '/select', blog: '/insights', support: '/support', legal: '/legal',
   academy: '/academy', partners: '/partners', promotions: '/promotions',
   forex_vps: '/forex-vps', economic_calendar: '/economic-calendar',

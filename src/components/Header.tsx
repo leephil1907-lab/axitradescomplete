@@ -37,7 +37,8 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Markets', view: 'markets', kicker: 'MARKETS',
     feature: { title: 'Explore available markets', body: 'Browse supported instruments and current market quotes.', cta: 'View all markets', view: 'markets' },
     children: [
-      { label: 'All markets', view: 'markets', desc: 'Every instrument in one board' },
+      { label: 'Market explorer', view: 'assets', desc: 'Search and filter all instruments' },
+      { label: 'Trading terminal', view: 'markets', desc: 'Chart, watchlist and order ticket' },
       { label: 'CFDs', view: 'cfds', desc: 'Forex, indices, commodities' },
       { label: 'Perpetuals', view: 'perpetuals', desc: '24/7 perps, no expiry' },
       { label: 'Spot crypto', view: 'spot', desc: 'BTC, ETH and top tokens' },

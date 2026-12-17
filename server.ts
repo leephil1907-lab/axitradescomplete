@@ -851,6 +851,8 @@ function getGenAI(): GoogleGenAI | null {
 interface MarketState {
   price: number;
   change: number;
+  changeAvailable: boolean;
+  bookAvailable: boolean;
   bidDiff: number;
   askDiff: number;
   spread: number;
@@ -859,42 +861,6 @@ interface MarketState {
   /* 'closed' and 'delayed' distinguish a shut market from a quiet feed. */
   status: 'live' | 'stale' | 'delayed' | 'closed' | 'unavailable';
   source?: string;
-}
-
-/**
- * Typical retail spread per instrument class, in price terms.
- *
- * The feed gives a mid price, not a book, so a fabricated tick-level bid/ask
- * would be invented market data. What is honest and still useful is the spread
- * a customer actually pays: the standard quoting convention per asset class,
- * applied deterministically to the live mid. Every quote is therefore marked
- * derived, and the UI shows the mid as the tradeable reference.
- */
-const SPREAD_BPS: Record<string, number> = {
-  FX_MAJOR: 0.8,      // ~0.8 pip on a major pair
-  FX_CROSS: 1.6,
-  METAL: 3.0,         // gold/silver, wider in points
-  ENERGY: 4.0,
-  INDEX: 2.0,
-  EQUITY: 5.0,
-  CRYPTO: 6.0
-};
-
-function instrumentClass(symbol: string): keyof typeof SPREAD_BPS {
-  if (/^(BTC|ETH|SOL|XRP|DOGE|ADA|AVAX|DOT|LINK|BNB|LTC|TRX|TON|NEAR|SUI|SHIB|PEPE|MATIC)USD$/.test(symbol)) return 'CRYPTO';
-  if (symbol === 'XAUUSD' || symbol === 'XAGUSD') return 'METAL';
-  if (symbol === 'USOUSD' || symbol === 'BRENTUSD' || symbol === 'NATGAS') return 'ENERGY';
-  if (/^(US30|SPX500|NAS100|UK100|GER40)$/.test(symbol)) return 'INDEX';
-  if (/^[A-Z]{1,5}$/.test(symbol) && !/^(EUR|GBP|USD|AUD|NZD|CAD|CHF|JPY)/.test(symbol)) return 'EQUITY';
-  if (/^(EURUSD|GBPUSD|USDJPY|AUDUSD|USDCAD|USDCHF|NZDUSD)$/.test(symbol)) return 'FX_MAJOR';
-  return 'FX_CROSS';
-}
-
-/** Applies the class spread to a live mid, returning bid/ask/spread. */
-function applySpread(symbol: string, price: number) {
-  const bps = SPREAD_BPS[instrumentClass(symbol)] ?? 2;
-  const spread = price * (bps / 10000);
-  return { spread, bidDiff: -(spread / 2), askDiff: spread / 2 };
 }
 
 const SUPPORTED_SYMBOLS = [
@@ -907,7 +873,12 @@ const SUPPORTED_SYMBOLS = [
   'HBARUSD', 'STXUSD', 'GRTUSD', 'IMXUSD', 'LDOUSD', 'SEIUSD', 'ALGOUSD', 'AAVEUSD', 'UNIUSD',
   'XAUUSD', 'XAGUSD', 'USOUSD', 'BRENTUSD', 'NATGAS',
   'US30', 'SPX500', 'NAS100', 'UK100', 'GER40',
-  'AAPL', 'TSLA', 'NVDA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'AMD', 'NFLX', 'COIN'
+  'AAPL', 'TSLA', 'NVDA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'AMD', 'NFLX', 'COIN',
+  'AVGO', 'CSCO', 'INTC', 'QCOM', 'V', 'MA', 'KO', 'MCD', 'NKE', 'PLTR',
+  'AUDJPY', 'AUDNZD', 'EURAUD', 'EURCAD', 'GBPAUD', 'CADJPY', 'CHFJPY', 'NZDJPY',
+  'BCHUSD', 'XLMUSD', 'ETCUSD', 'XMRUSD', 'ZECUSD', 'DASHUSD',
+  // Canonical directory ticker for the S&P 500; SPX500 remains as a legacy alias.
+  'US500'
 ];
 
 // Baseline reference prices updated to current live market levels
@@ -919,6 +890,8 @@ const LIVE_MARKETS: Record<string, MarketState> = SUPPORTED_SYMBOLS.reduce((acc,
   acc[sym] = {
     price: base.price,
     change: base.change,
+    changeAvailable: false,
+    bookAvailable: false,
     bidDiff: 0,
     askDiff: 0,
     spread: 0,
@@ -938,6 +911,7 @@ const YAHOO_CHART_SYMBOLS: Record<string, string> = {
   'NATGAS': 'NG=F',
   'US30': '^DJI',
   'SPX500': '^GSPC',
+  'US500': '^GSPC',
   'NAS100': '^IXIC',
   'UK100': '^FTSE',
   'GER40': '^GDAXI',
@@ -960,28 +934,25 @@ const YAHOO_CHART_SYMBOLS: Record<string, string> = {
   'NZDUSD': 'NZDUSD=X',
   'EURGBP': 'EURGBP=X',
   'EURJPY': 'EURJPY=X',
-  'GBPJPY': 'GBPJPY=X'
-};
-
-const BINANCE_MAPPING: Record<string, string> = {
-  'BTCUSDT': 'BTCUSD',
-  'ETHUSDT': 'ETHUSD',
-  'SOLUSDT': 'SOLUSD',
-  'XRPUSDT': 'XRPUSD',
-  'DOGEUSDT': 'DOGEUSD',
-  'ADAUSDT': 'ADAUSD',
-  'AVAXUSDT': 'AVAXUSD',
-  'DOTUSDT': 'DOTUSD',
-  'LINKUSDT': 'LINKUSD',
-  'BNBUSDT': 'BNBUSD',
-  'LTCUSDT': 'LTCUSD',
-  'TRXUSDT': 'TRXUSD',
-  'TONUSDT': 'TONUSD',
-  'NEARUSDT': 'NEARUSD',
-  'SUIUSDT': 'SUIUSD',
-  'SHIBUSDT': 'SHIBUSD',
-  'PEPEUSDT': 'PEPEUSD',
-  'POLUSDT': 'MATICUSD'
+  'GBPJPY': 'GBPJPY=X',
+  'AUDJPY': 'AUDJPY=X',
+  'AUDNZD': 'AUDNZD=X',
+  'EURAUD': 'EURAUD=X',
+  'EURCAD': 'EURCAD=X',
+  'GBPAUD': 'GBPAUD=X',
+  'CADJPY': 'CADJPY=X',
+  'CHFJPY': 'CHFJPY=X',
+  'NZDJPY': 'NZDJPY=X',
+  'AVGO': 'AVGO',
+  'CSCO': 'CSCO',
+  'INTC': 'INTC',
+  'QCOM': 'QCOM',
+  'V': 'V',
+  'MA': 'MA',
+  'KO': 'KO',
+  'MCD': 'MCD',
+  'NKE': 'NKE',
+  'PLTR': 'PLTR'
 };
 
 const FINNHUB_MAPPING: Record<string, string> = {
@@ -1010,10 +981,18 @@ const FINNHUB_MAPPING: Record<string, string> = {
 
 let lastFinnhubFetchTime = 0;
 let lastFinnhubFetchIndex = 0;
-let lastYahooFetchIndex = 0;
 let activeMarketProviders: string[] = [];
+const lastYahooSymbolFetchAt = new Map<string, number>();
+const lastCoinbaseSymbolFetchAt = new Map<string, number>();
 
 async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
+  // Avoid hammering Yahoo when the server's quote loop runs every two seconds.
+  // A 12-second per-symbol cadence still keeps the board responsive while
+  // leaving capacity for a broader, correctly-labelled catalogue.
+  const now = Date.now();
+  const lastRequested = lastYahooSymbolFetchAt.get(internalSymbol) || 0;
+  if (now - lastRequested < 12_000) return;
+  lastYahooSymbolFetchAt.set(internalSymbol, now);
   try {
     const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yfTicker)}?interval=2m&range=1d`, {
       headers: {
@@ -1054,7 +1033,6 @@ async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
         const price = meta.regularMarketPrice;
         const prevClose = meta.chartPreviousClose || meta.previousClose || price;
         const change = prevClose > 0 ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : 0;
-        const { spread, bidDiff, askDiff } = applySpread(internalSymbol, price);
         const fresh = age <= 60000;
         /*
          * Distinguish "the market is closed and this is the last close" from
@@ -1067,13 +1045,18 @@ async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
         if (LIVE_MARKETS[internalSymbol]) {
           LIVE_MARKETS[internalSymbol].price = price;
           LIVE_MARKETS[internalSymbol].change = change;
-          LIVE_MARKETS[internalSymbol].bidDiff = bidDiff;
-          LIVE_MARKETS[internalSymbol].askDiff = askDiff;
-          LIVE_MARKETS[internalSymbol].spread = spread;
+          LIVE_MARKETS[internalSymbol].changeAvailable = true;
+          // Yahoo's chart endpoint publishes a last price, not a live order book.
+          // Never manufacture bid/ask or spread values from the mid.
+          LIVE_MARKETS[internalSymbol].bookAvailable = false;
+          LIVE_MARKETS[internalSymbol].bidDiff = 0;
+          LIVE_MARKETS[internalSymbol].askDiff = 0;
+          LIVE_MARKETS[internalSymbol].spread = 0;
           LIVE_MARKETS[internalSymbol].lastUpdated = providerTimestamp;
           LIVE_MARKETS[internalSymbol].stale = !fresh;
           LIVE_MARKETS[internalSymbol].status = fresh ? 'live' : (outsideHours ? 'closed' : 'delayed');
           LIVE_MARKETS[internalSymbol].source = 'Yahoo Finance market quote';
+          if (!activeMarketProviders.includes('Yahoo Finance')) activeMarketProviders.push('Yahoo Finance');
         }
       }
     }
@@ -1092,7 +1075,7 @@ async function updateLiveMarkets() {
   //    for all major USD pairs in a single request.
   const cryptoUpdated = new Set<string>();
   try {
-    const krakenPairs = 'XBTUSD,ETHUSD,SOLUSD,XRPUSD,ADAUSD,DOGEUSD,LTCUSD,LINKUSD,DOTUSD,AVAXUSD,BNBUSD,TRXUSD,TONUSD,NEARUSD,SUIUSD,SHIBUSD,PEPEUSD,APTUSD,ARBUSD,INJUSD,ICPUSD,RENDERUSD,FILUSD,ATOMUSD,OPUSD,HBARUSD,STXUSD,GRTUSD,IMXUSD,LDOUSD,SEIUSD,ALGOUSD,AAVEUSD,UNIUSD';
+    const krakenPairs = 'XBTUSD,ETHUSD,SOLUSD,XRPUSD,ADAUSD,DOGEUSD,LTCUSD,LINKUSD,DOTUSD,AVAXUSD,BNBUSD,TRXUSD,TONUSD,NEARUSD,SUIUSD,SHIBUSD,PEPEUSD,POLUSD,APTUSD,ARBUSD,INJUSD,ICPUSD,RENDERUSD,FILUSD,ATOMUSD,OPUSD,HBARUSD,STXUSD,GRTUSD,IMXUSD,LDOUSD,SEIUSD,ALGOUSD,AAVEUSD,UNIUSD,BCHUSD,XLMUSD,ETCUSD,XMRUSD,ZECUSD,DASHUSD';
     const res = await fetch(`https://api.kraken.com/0/public/Ticker?pair=${krakenPairs}`, {
       headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
       signal: AbortSignal.timeout(4000)
@@ -1109,13 +1092,18 @@ async function updateLiveMarkets() {
         'XLTCZUSD': 'LTCUSD', 'LTCUSD': 'LTCUSD', 'LINKUSD': 'LINKUSD',
         'DOTUSD': 'DOTUSD', 'AVAXUSD': 'AVAXUSD', 'BNBUSD': 'BNBUSD',
         'TRXUSD': 'TRXUSD', 'TONUSD': 'TONUSD', 'NEARUSD': 'NEARUSD',
-        'SUIUSD': 'SUIUSD', 'SHIBUSD': 'SHIBUSD', 'PEPEUSD': 'PEPEUSD',
+        'SUIUSD': 'SUIUSD', 'SHIBUSD': 'SHIBUSD', 'PEPEUSD': 'PEPEUSD', 'POLUSD': 'MATICUSD',
         'APTUSD': 'APTUSD', 'ARBUSD': 'ARBUSD', 'INJUSD': 'INJUSD',
         'ICPUSD': 'ICPUSD', 'RENDERUSD': 'RENDERUSD', 'FILUSD': 'FILUSD',
         'ATOMUSD': 'ATOMUSD', 'OPUSD': 'OPUSD', 'HBARUSD': 'HBARUSD',
         'STXUSD': 'STXUSD', 'GRTUSD': 'GRTUSD', 'IMXUSD': 'IMXUSD',
         'LDOUSD': 'LDOUSD', 'SEIUSD': 'SEIUSD', 'ALGOUSD': 'ALGOUSD',
-        'AAVEUSD': 'AAVEUSD', 'UNIUSD': 'UNIUSD'
+        'AAVEUSD': 'AAVEUSD', 'UNIUSD': 'UNIUSD',
+        'BCHUSD': 'BCHUSD', 'XXLMZUSD': 'XLMUSD', 'XLMUSD': 'XLMUSD',
+        'XETCZUSD': 'ETCUSD', 'ETCUSD': 'ETCUSD',
+        'XXMRZUSD': 'XMRUSD', 'XMRUSD': 'XMRUSD',
+        'XZECZUSD': 'ZECUSD', 'ZECUSD': 'ZECUSD',
+        'DASHUSD': 'DASHUSD', 'DASHZUSD': 'DASHUSD'
       };
       for (const [krakenSym, ticker] of Object.entries(result)) {
         const sym = krakenToInternal[krakenSym];
@@ -1127,11 +1115,13 @@ async function updateLiveMarkets() {
             const change = open24 > 0 ? Number((((price - open24) / open24) * 100).toFixed(2)) : 0;
             LIVE_MARKETS[sym].price = price;
             LIVE_MARKETS[sym].change = change;
+            LIVE_MARKETS[sym].changeAvailable = true;
             const bid = Number(t.b?.[0] || 0);
             const ask = Number(t.a?.[0] || 0);
-            LIVE_MARKETS[sym].bidDiff = bid > 0 ? bid - price : 0;
-            LIVE_MARKETS[sym].askDiff = ask > 0 ? ask - price : 0;
-            LIVE_MARKETS[sym].spread = bid > 0 && ask > bid ? ask - bid : 0;
+            LIVE_MARKETS[sym].bookAvailable = bid > 0 && ask > bid;
+            LIVE_MARKETS[sym].bidDiff = LIVE_MARKETS[sym].bookAvailable ? bid - price : 0;
+            LIVE_MARKETS[sym].askDiff = LIVE_MARKETS[sym].bookAvailable ? ask - price : 0;
+            LIVE_MARKETS[sym].spread = LIVE_MARKETS[sym].bookAvailable ? ask - bid : 0;
             LIVE_MARKETS[sym].lastUpdated = now;
             LIVE_MARKETS[sym].stale = false;
             LIVE_MARKETS[sym].status = 'live';
@@ -1145,43 +1135,52 @@ async function updateLiveMarkets() {
     // Kraken failed — fall through to Coinbase single-pair fallback below
   }
 
-  // Coinbase fallback for any crypto symbol not yet updated (or if Kraken failed)
-  if (cryptoUpdated.size < Object.keys(BINANCE_MAPPING).length) {
-    const coinbasePairs: Record<string, string> = {
-      'BTCUSD': 'BTC-USD', 'ETHUSD': 'ETH-USD', 'SOLUSD': 'SOL-USD', 'XRPUSD': 'XRP-USD',
-      'ADAUSD': 'ADA-USD', 'DOGEUSD': 'DOGE-USD', 'LTCUSD': 'LTC-USD', 'LINKUSD': 'LINK-USD',
-      'DOTUSD': 'DOT-USD', 'AVAXUSD': 'AVAX-USD', 'BNBUSD': 'BNB-USD', 'TRXUSD': 'TRX-USD',
-      'TONUSD': 'TON-USD', 'NEARUSD': 'NEAR-USD', 'SUIUSD': 'SUI-USD', 'MATICUSD': 'MATIC-USD'
-    };
-    for (const [internalSym, cbPair] of Object.entries(coinbasePairs)) {
-      if (cryptoUpdated.has(internalSym) || !LIVE_MARKETS[internalSym]) continue;
-      try {
-        const cbRes = await fetch(`https://api.coinbase.com/v2/prices/${cbPair}/spot`, {
-          signal: AbortSignal.timeout(2500)
-        });
-        if (cbRes.ok) {
-          const cbData: any = await cbRes.json();
-          const price = parseFloat(cbData?.data?.amount || '0');
-          if (!isNaN(price) && price > 0) {
-            LIVE_MARKETS[internalSym].price = price;
-            LIVE_MARKETS[internalSym].bidDiff = 0;
-            LIVE_MARKETS[internalSym].askDiff = 0;
-            LIVE_MARKETS[internalSym].spread = 0;
-            LIVE_MARKETS[internalSym].lastUpdated = now;
-            LIVE_MARKETS[internalSym].stale = false;
-            LIVE_MARKETS[internalSym].status = 'live';
-            LIVE_MARKETS[internalSym].source = 'Coinbase Live Spot';
-            cryptoUpdated.add(internalSym);
-          }
-        }
-      } catch (e3) { /* skip individual pair */ }
-    }
-  }
-  if (cryptoUpdated.size > 0 && !activeMarketProviders.includes('Kraken Live Spot')) {
+  // Coinbase fallback for any crypto symbol not yet updated. Do not gate this
+  // on a count of Kraken quotes: a partial Kraken response must not suppress
+  // fallback prices for the specific missing products.
+  const coinbasePairs: Record<string, string> = {
+    BTCUSD: 'BTC-USD', ETHUSD: 'ETH-USD', SOLUSD: 'SOL-USD', XRPUSD: 'XRP-USD',
+    ADAUSD: 'ADA-USD', DOGEUSD: 'DOGE-USD', LTCUSD: 'LTC-USD', LINKUSD: 'LINK-USD',
+    DOTUSD: 'DOT-USD', AVAXUSD: 'AVAX-USD', BNBUSD: 'BNB-USD', TRXUSD: 'TRX-USD',
+    TONUSD: 'TON-USD', NEARUSD: 'NEAR-USD', SUIUSD: 'SUI-USD', MATICUSD: 'POL-USD',
+    BCHUSD: 'BCH-USD', XLMUSD: 'XLM-USD', ETCUSD: 'ETC-USD'
+  };
+  const coinbaseFallbacks = Object.entries(coinbasePairs).filter(([symbol]) => {
+    const lastRequested = lastCoinbaseSymbolFetchAt.get(symbol) || 0;
+    return !cryptoUpdated.has(symbol) && Boolean(LIVE_MARKETS[symbol]) && now - lastRequested >= 12_000;
+  });
+  await Promise.allSettled(coinbaseFallbacks.map(async ([internalSym, cbPair]) => {
+    lastCoinbaseSymbolFetchAt.set(internalSym, now);
+    try {
+      const cbRes = await fetch(`https://api.coinbase.com/v2/prices/${cbPair}/spot`, {
+        signal: AbortSignal.timeout(2500)
+      });
+      if (!cbRes.ok) return;
+      const cbData: any = await cbRes.json();
+      const price = parseFloat(cbData?.data?.amount || '0');
+      if (!Number.isFinite(price) || price <= 0) return;
+      LIVE_MARKETS[internalSym].price = price;
+      LIVE_MARKETS[internalSym].changeAvailable = false; // Coinbase spot endpoint has no change field.
+      LIVE_MARKETS[internalSym].bookAvailable = false; // Spot endpoint also omits best bid/ask.
+      LIVE_MARKETS[internalSym].bidDiff = 0;
+      LIVE_MARKETS[internalSym].askDiff = 0;
+      LIVE_MARKETS[internalSym].spread = 0;
+      LIVE_MARKETS[internalSym].lastUpdated = now;
+      LIVE_MARKETS[internalSym].stale = false;
+      LIVE_MARKETS[internalSym].status = 'live';
+      LIVE_MARKETS[internalSym].source = 'Coinbase Live Spot';
+      cryptoUpdated.add(internalSym);
+    } catch { /* skip an unavailable Coinbase product */ }
+  }));
+  if ([...cryptoUpdated].some(symbol => LIVE_MARKETS[symbol]?.source === 'Kraken Live Spot') && !activeMarketProviders.includes('Kraken Live Spot')) {
     activeMarketProviders.push('Kraken Live Spot');
   }
+  if ([...cryptoUpdated].some(symbol => LIVE_MARKETS[symbol]?.source === 'Coinbase Live Spot') && !activeMarketProviders.includes('Coinbase Live Spot')) {
+    activeMarketProviders.push('Coinbase Live Spot');
+  }
 
-  // FX instruments remain unavailable until a timestamped quote provider is configured.
+  // Yahoo provides timestamped reference FX quotes; a configured Finnhub
+  // account can refresh the primary majors with its own timestamped feed.
 
   // 2. Cycle and fetch Commodities (Gold, Silver, Oil), Indices, and Equities in concurrent batches
   try {
@@ -1220,6 +1219,11 @@ async function updateLiveMarkets() {
             if (data && typeof data.c === 'number' && data.c > 0 && LIVE_MARKETS[sym] && providerTimestamp > 0 && now - providerTimestamp <= 30000) {
               LIVE_MARKETS[sym].price = Number(data.c.toFixed(5));
               LIVE_MARKETS[sym].change = Number((data.dp || 0).toFixed(2));
+              LIVE_MARKETS[sym].changeAvailable = true;
+              LIVE_MARKETS[sym].bookAvailable = false; // Finnhub quote endpoint used here has no bid/ask book fields.
+              LIVE_MARKETS[sym].bidDiff = 0;
+              LIVE_MARKETS[sym].askDiff = 0;
+              LIVE_MARKETS[sym].spread = 0;
               LIVE_MARKETS[sym].lastUpdated = providerTimestamp;
               LIVE_MARKETS[sym].stale = false;
               LIVE_MARKETS[sym].status = 'live';

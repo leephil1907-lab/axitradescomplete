@@ -1,6 +1,44 @@
-import { MarketQuote } from '../types';
+import { CanonicalInstrument, MarketQuote } from '../types';
 
 type LiveQuoteListener = (quotes: Record<string, MarketQuote>) => void;
+
+/**
+ * Create the initial zero-price catalogue without presenting old sample/default
+ * prices as if they were live. This also includes every canonical instrument,
+ * including ones that do not have a legacy DEFAULT_MARKET_QUOTES entry.
+ */
+export function buildMarketQuoteSeed(
+  initialQuotes: Record<string, MarketQuote>,
+  instruments: CanonicalInstrument[] = []
+): Record<string, MarketQuote> {
+  const catalogQuotes = Object.fromEntries(instruments.map(instrument => [instrument.symbol, {
+    symbol: instrument.symbol,
+    name: instrument.name,
+    category: instrument.assetClass,
+    price: 0,
+    change: 0,
+    changeAvailable: false,
+    bookAvailable: false,
+    bidDiff: 0,
+    askDiff: 0,
+    spread: 0,
+    history: [],
+  } as MarketQuote]));
+  return Object.fromEntries(Object.entries({ ...catalogQuotes, ...initialQuotes }).map(([symbol, quote]) => [symbol, {
+    ...quote,
+    price: 0,
+    change: 0,
+    changeAvailable: false,
+    bookAvailable: false,
+    bidDiff: 0,
+    askDiff: 0,
+    spread: 0,
+    history: [],
+    lastUpdated: 0,
+    stale: true,
+    status: 'unavailable',
+  }]));
+}
 
 /** The API server is the sole quote authority; browser-side reference rates and duplicate sockets are excluded. */
 class LiveMarketFeedService {
@@ -13,11 +51,8 @@ class LiveMarketFeedService {
   private readonly maxQuoteAgeMs = 15_000;
   private requestInFlight = false;
 
-  public init(initialQuotes: Record<string, MarketQuote>) {
-    this.currentQuotes = Object.fromEntries(Object.entries(initialQuotes).map(([symbol, quote]) => [symbol, {
-      ...quote, price: 0, change: 0, bidDiff: 0, askDiff: 0, spread: 0,
-      history: [], lastUpdated: 0, stale: true, status: 'unavailable'
-    }]));
+  public init(initialQuotes: Record<string, MarketQuote>, instruments: CanonicalInstrument[] = []) {
+    this.currentQuotes = buildMarketQuoteSeed(initialQuotes, instruments);
     this.notify();
     if (!this.isRunning) this.start();
   }
@@ -87,7 +122,10 @@ class LiveMarketFeedService {
           continue;
         }
 
-        const upstreamStale = item.stale === true || item.status === 'stale'
+        const sourceStatus = ['closed', 'delayed'].includes(String(item.status))
+          ? item.status as 'closed' | 'delayed'
+          : undefined;
+        const upstreamStale = item.stale === true || item.status === 'stale' || Boolean(sourceStatus)
           || !Number.isFinite(timestamp) || timestamp <= 0
           || receivedAt - timestamp > this.maxQuoteAgeMs;
 
@@ -103,11 +141,14 @@ class LiveMarketFeedService {
         this.currentQuotes[symbol] = {
           ...existing, price: item.price,
           change: Number.isFinite(item.change) ? item.change : existing.change,
-          bidDiff: Number.isFinite(item.bidDiff) ? item.bidDiff : 0,
-          askDiff: Number.isFinite(item.askDiff) ? item.askDiff : 0,
-          spread: Number.isFinite(item.spread) ? item.spread : 0,
+          changeAvailable: item.changeAvailable === true || (item.changeAvailable !== false && Number.isFinite(item.change)),
+          bookAvailable: item.bookAvailable === true && Number.isFinite(item.spread) && item.spread > 0,
+          bidDiff: item.bookAvailable === true && Number.isFinite(item.bidDiff) ? item.bidDiff : 0,
+          askDiff: item.bookAvailable === true && Number.isFinite(item.askDiff) ? item.askDiff : 0,
+          spread: item.bookAvailable === true && Number.isFinite(item.spread) ? item.spread : 0,
           history, lastUpdated: timestamp || existing.lastUpdated,
-          stale: upstreamStale, status: upstreamStale ? 'stale' : 'live',
+          stale: upstreamStale,
+          status: sourceStatus || (upstreamStale ? 'stale' : 'live'),
           source: item.source || 'Verified upstream feed'
         } as MarketQuote;
         changed = true;

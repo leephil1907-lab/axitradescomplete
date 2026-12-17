@@ -14,6 +14,8 @@
 export type QuoteLike = {
   price?: number | null;
   change?: number | null;
+  changeAvailable?: boolean;
+  bookAvailable?: boolean;
   spread?: number | null;
   bidDiff?: number | null;
   askDiff?: number | null;
@@ -58,7 +60,7 @@ export function formatPrice(symbol: string, quote: QuoteLike): string {
 
 /** Format a percentage change, or a dash when the feed gave none. */
 export function formatChange(quote: QuoteLike, digits = 2): string {
-  if (!hasPrice(quote)) return '—';
+  if (!hasPrice(quote) || quote?.changeAvailable === false) return '—';
   const change = quote?.change;
   if (typeof change !== 'number' || !Number.isFinite(change)) return '—';
   return `${change >= 0 ? '+' : ''}${change.toFixed(digits)}%`;
@@ -81,6 +83,7 @@ export function formatSpread(symbol: string, quote: QuoteLike): string | null {
   const bid = quote?.bidDiff;
   const ask = quote?.askDiff;
   const hasBook =
+    quote?.bookAvailable === true &&
     typeof spread === 'number' && Number.isFinite(spread) && spread > 0 &&
     typeof bid === 'number' && typeof ask === 'number' && bid !== 0 && ask !== 0;
   if (!hasBook) return null;
@@ -92,8 +95,10 @@ export function formatSpread(symbol: string, quote: QuoteLike): string | null {
 export function quoteStatusLabel(quote: QuoteLike): string {
   if (!quote) return 'Feed unavailable';
   if (!hasPrice(quote)) return 'No quote from feed';
+  if (quote.status === 'closed') return 'Market closed · last price';
+  if (quote.status === 'delayed') return 'Delayed quote';
   if (isStale(quote)) return 'Last quote is stale';
-  return 'Indicative';
+  return 'Live reference quote';
 }
 
 /** Short market-state chip, e.g. "Feed live" / "Feed stale". */

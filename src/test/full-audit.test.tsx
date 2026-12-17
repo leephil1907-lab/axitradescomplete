@@ -36,7 +36,7 @@ const mainText = () => main()?.textContent ?? '';
 
 describe('every routable page renders cleanly', () => {
   const ROUTABLE: ViewType[] = [
-    'home', 'login', 'accounts', 'markets', 'platforms', 'tools', 'about', 'select',
+    'home', 'login', 'accounts', 'markets', 'assets', 'platforms', 'tools', 'about', 'select',
     'blog', 'support', 'legal', 'academy', 'partners', 'promotions', 'forex_vps',
     'economic_calendar', 'dashboard', 'funds', 'settings', 'admin', 'deposit',
     'quick_deposit', 'profile', 'funding_history', 'mt4', 'mt5', 'webtrade',
@@ -61,7 +61,8 @@ describe('navigation (desktop + URL integrity)', () => {
     render(<App />);
     const nav = document.querySelector('nav[aria-label="Primary"]')!;
     const cases: Array<[string, string, string]> = [
-      ['Markets', 'All markets', '/markets'],
+      ['Markets', 'Market explorer', '/market-explorer'],
+      ['Markets', 'Trading terminal', '/markets'],
       ['Platforms', 'Platform overview', '/platforms'],
       ['Accounts', 'Account types', '/signup'],
       ['Funds', 'Funding overview', '/funds'],
