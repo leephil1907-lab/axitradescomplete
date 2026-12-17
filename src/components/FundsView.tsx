@@ -915,8 +915,14 @@ export default function FundsView({
   // Real-world Stripe Deposit Submission
   const handleStripeDeposit = async () => {
     const amountNum = numericDepositUSD;
-    if (!amountNum || amountNum < 10) {
-      showToast('Minimum deposit amount is $10.00', 'error');
+    const minimumUsd = Number(activeMethod?.minDeposit) > 0 ? Number(activeMethod.minDeposit) : 5;
+    const maximumUsd = Number(activeMethod?.maxDeposit) > 0 ? Number(activeMethod.maxDeposit) : 100000;
+    if (!Number.isFinite(amountNum) || amountNum < minimumUsd) {
+      showToast(`Minimum card payment is ${minimumUsd.toFixed(2)} USD.`, 'error');
+      return;
+    }
+    if (amountNum > maximumUsd) {
+      showToast(`Maximum card payment is ${maximumUsd.toFixed(2)} USD.`, 'error');
       return;
     }
 
@@ -1211,10 +1217,21 @@ export default function FundsView({
                     value={depositAmount}
                     onChange={(e) => setDepositAmount(e.target.value)}
                     placeholder="500.00"
-                    min="10"
+                    min={selectedMethodId === 'card'
+                      ? String(convertFromUSD(Number(activeMethod?.minDeposit) > 0 ? Number(activeMethod.minDeposit) : 5, displayCurrency).toFixed(2))
+                      : "1"}
+                    max={selectedMethodId === 'card'
+                      ? String(convertFromUSD(Number(activeMethod?.maxDeposit) > 0 ? Number(activeMethod.maxDeposit) : 100000, displayCurrency).toFixed(2))
+                      : undefined}
                     className="w-full rounded-[4px] border border-[#DCDCE0] bg-white py-3.5 pl-9 pr-4 text-[1.35rem] font-medium text-[#131315] outline-none transition focus:border-[#131315]"
                   />
                 </div>
+                {selectedMethodId === 'card' && (
+                  <p className="mt-2 text-[0.75rem] text-[#73777C]">
+                    Card payment limits: {formatCurrency(convertFromUSD(Number(activeMethod?.minDeposit) > 0 ? Number(activeMethod.minDeposit) : 5, displayCurrency), displayCurrency)} minimum
+                    · {formatCurrency(convertFromUSD(Number(activeMethod?.maxDeposit) > 0 ? Number(activeMethod.maxDeposit) : 100000, displayCurrency), displayCurrency)} maximum.
+                  </p>
+                )}
 
                 <div className="flex flex-wrap gap-2">
                   {quickAmounts.map((amt) => {
