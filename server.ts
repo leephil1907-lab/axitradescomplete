@@ -1674,7 +1674,7 @@ app.post('/api/stripe/create-checkout-session', requireAuth, requireDepositAcces
     const { amount, depositId, method } = req.body || {};
     const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
     if (!userId) return res.status(401).json({ error: 'Sign in to start a card deposit.' });
-    const amountCheck = validateStripeDepositAmount(amount, cardDepositLimits());
+    const amountCheck = validateStripeDepositAmount(amount, await cardDepositLimits());
     if (!amountCheck.ok) {
       return res.status(400).json({ error: amountCheck.error });
     }
