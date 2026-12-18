@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { MarketDirectory } from './axi/MarketPages';
 import AssetBrandLogo from './AssetBrandLogo';
 import MarketSessionsPanel from './MarketSessionsPanel';
 import { MarketQuote, TradeOrder, ClosedPosition, PriceAlert, ViewType } from '../types';
@@ -1055,8 +1054,6 @@ export default function MarketsView({
 
   return (
     <div className="markets-terminal axi-markets-screen term bg-white min-h-screen pb-20 md:pb-10 text-slate-900 w-full">
-
-      {navigateMarket && <MarketDirectory quotes={quotes} navigate={navigateMarket} />}
 
       {/* ===== Marketing overview (sheet pattern) — the live terminal stays directly below ===== */}
       <section className="bg-[#0B0D14] text-white border-b border-white/10">
