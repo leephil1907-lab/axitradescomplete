@@ -57,6 +57,8 @@ describe('every routable page renders cleanly', () => {
 });
 
 describe('navigation (desktop + URL integrity)', () => {
+  // Nine animated transitions and deliberate settle waits can exceed Vitest's
+  // default five-second test timeout on a loaded CI runner.
   it('every header nav group opens and its primary child navigates', async () => {
     go('/');
     render(<App />);
@@ -92,7 +94,7 @@ describe('navigation (desktop + URL integrity)', () => {
       await new Promise(resolve => setTimeout(resolve, 250));
       previousContent = mainText();
     }
-  });
+  }, 15000);
 
   it('honours explicit deep links and account history destinations', () => {
     go('/');
