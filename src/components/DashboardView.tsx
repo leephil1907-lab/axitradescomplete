@@ -451,7 +451,7 @@ export default function DashboardView({
               aria-live="polite"
             >
               <ShieldCheck className="h-3 w-3" />
-              {isExecutingTrade ? 'Sending order…' : accountMode === 'demo' ? 'Demo account · practice only' : 'Account simulation · no broker connection'}
+              {isExecutingTrade ? 'Sending order…' : accountMode === 'demo' ? 'Demo account · practice only' : 'Simulated trading account'}
             </div>
 
             {/* Live / Demo switch. Demo fills go to the practice balance, never the real one. */}
