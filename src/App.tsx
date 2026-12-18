@@ -387,6 +387,7 @@ function App() {
 
     switch (activeTab) {
       case 'markets':
+        return <MarketDirectory quotes={quotes} navigate={navigateMarket} />;
       case 'trading':
         return <MarketsView quotes={quotes} setQuotes={setQuotes} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} showToast={showToast} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} closedPositions={closedPositions} setClosedPositions={setClosedPositions} priceAlerts={priceAlerts} setPriceAlerts={setPriceAlerts} setView={setView} user={user} navigateMarket={navigateMarket} initialSymbol={marketEntrySymbol} />;
       case 'platforms':
