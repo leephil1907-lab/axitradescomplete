@@ -1054,7 +1054,7 @@ export default function MarketsView({
   }
 
   return (
-    <div className="markets-terminal term bg-white min-h-screen pb-20 md:pb-10 text-slate-900 w-full">
+    <div className="markets-terminal axi-markets-screen term bg-white min-h-screen pb-20 md:pb-10 text-slate-900 w-full">
 
       {navigateMarket && <MarketDirectory quotes={quotes} navigate={navigateMarket} />}
 
@@ -1064,7 +1064,7 @@ export default function MarketsView({
           <span className="inline-block text-[#E4002E] bg-[#E4002E]/15 border border-[#E4002E]/30 text-[11px] font-black tracking-[0.18em] uppercase px-3 py-1.5 rounded-full">Live markets</span>
           <h1 className="mt-4 text-3xl md:text-5xl font-medium tracking-tight">Trade Global Markets</h1>
           <p className="mt-4 max-w-2xl text-sm md:text-base text-white/70 leading-7">
-            Explore available forex, indices, commodities, shares and crypto markets. Current quotes are indicative; order placement is currently unavailable.
+            Explore forex, indices, commodities, shares and crypto markets. Quotes are indicative and freshness-labelled; orders submitted from the terminal are handled by the platform account engine.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <button
