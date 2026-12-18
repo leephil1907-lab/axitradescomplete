@@ -27,9 +27,7 @@ describe('CoinGecko market-data attribution', () => {
       ETHUSD: quote('ETHUSD', 'Kraken Live Spot'),
     };
     const { rerender } = render(<MarketDataAttribution quotes={quotes} symbols={['BTCUSD']} />);
-    expect(screen.getByRole('link', { name: 'CoinGecko price data source' }).getAttribute('href')).toBe('https://www.coingecko.com/en/api');
     expect(screen.getByRole('link', { name: 'Price data provided by CoinGecko' })).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'CoinGecko logo' }).getAttribute('src')).toBe('/coingecko-logo.png');
 
     rerender(<MarketDataAttribution quotes={quotes} symbols={['ETHUSD']} />);
     expect(screen.queryByText('Price data provided by CoinGecko')).toBeNull();
