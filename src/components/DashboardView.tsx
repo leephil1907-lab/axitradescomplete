@@ -420,7 +420,7 @@ export default function DashboardView({
   const historyTrades: ClosedPosition[] = [...localClosed, ...(closedPositions || [])];
 
   return (
-    <div className="client-terminal min-h-screen text-slate-900 flex flex-col font-sans">
+    <div className="client-terminal axi-dashboard-screen min-h-screen text-slate-900 flex flex-col font-sans">
       
       {/* 1. TOP INSTITUTIONAL RIBBON / SERVER HEADER */}
       <header className="client-terminal-masthead border-b border-slate-200 px-4 py-3 shrink-0">
