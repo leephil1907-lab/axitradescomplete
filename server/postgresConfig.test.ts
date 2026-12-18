@@ -17,10 +17,10 @@ describe('PostgreSQL TLS configuration', () => {
 
   it('supports an explicitly configured private CA without disabling verification', () => {
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('DATABASE_SSL_CA', '-----BEGIN CERTIFICATE-----\ntest\n-----END CERTIFICATE-----');
+    vi.stubEnv('DATABASE_SSL_CA', '-----BEGIN CERTIFICATE-----\\ntest\\n-----END CERTIFICATE-----');
     expect(postgresSsl()).toEqual({
       rejectUnauthorized: true,
-      ca: '-----BEGIN CERTIFICATE-----\ntest\n-----END CERTIFICATE-----',
+      ca: '-----BEGIN CERTIFICATE-----\\ntest\\n-----END CERTIFICATE-----',
     });
   });
 });
