@@ -1,0 +1,43 @@
+name: Axi dependency audit repair preview
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/dependency-security-repair.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  repair-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Apply semver-compatible fixes only
+        run: npm audit fix
+      - name: Print full audit findings
+        run: |
+          npm audit --json > dependency-audit.json || true
+          node -e "const a=require('./dependency-audit.json'); console.log(JSON.stringify(a.metadata?.vulnerabilities || {}, null, 2)); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({name,severity:v.severity,direct:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==='string'?x:{title:x.title,url:x.url,range:x.range})}));"
+      - name: Verify app after compatible updates
+        run: npm run verify
+      - name: Verify standalone admin build
+        run: npm run build:admin
+      - name: Upload repaired lockfile and audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: axi-dependency-repair-preview
+          path: |
+            package.json
+            package-lock.json
+            dependency-audit.json
+          retention-days: 14
