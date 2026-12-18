@@ -3248,3 +3248,81 @@ pre,
 .content-card-actions { margin-top: 0.5rem; }
 .section-cta-gap { margin-top: 2rem; }
 .market-table-gap { margin-top: 1.5rem; }
+
+/* AxiTrades dashboard + markets refinement: visual layer only; trading state and routes remain in their existing components. */
+.axi-dashboard-screen {
+  background: #f6f6f4;
+  color: #17191d;
+}
+.axi-dashboard-screen .client-terminal-masthead {
+  background: #fff;
+  border-color: #e7e7e5;
+  box-shadow: 0 1px 0 rgba(20, 22, 26, .025);
+}
+.axi-dashboard-screen .client-terminal-masthead h1 {
+  font-size: 1.05rem;
+  letter-spacing: -.035em;
+  font-weight: 750;
+}
+.axi-dashboard-screen > section[aria-label="Global market sessions"] {
+  padding-top: .75rem;
+}
+.axi-dashboard-screen > section[aria-label="Global market sessions"] > * {
+  border-radius: 12px;
+}
+.axi-dashboard-screen > section:not([aria-label]) .grid > div {
+  border-color: #e5e5e2;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(20, 22, 26, .035);
+}
+.axi-dashboard-screen .lg\\:col-span-3,
+.axi-dashboard-screen .lg\\:col-span-6,
+.axi-dashboard-screen .lg\\:col-span-9 {
+  border-color: #e5e5e2;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(20, 22, 26, .04);
+}
+.axi-markets-screen {
+  background: #f7f7f5;
+}
+.axi-markets-screen .market-directory {
+  padding-top: 2rem;
+  padding-bottom: 1rem;
+}
+.axi-markets-screen .market-category-tile {
+  min-height: 112px;
+  border-radius: 10px;
+  background: #fff;
+  border-color: #e5e5e2;
+}
+.axi-markets-screen .market-category-tile:hover {
+  border-color: #e4002e;
+  box-shadow: 0 5px 18px rgba(20, 22, 26, .06);
+}
+.axi-markets-screen .market-quote-card {
+  border: 1px solid #e5e5e2;
+  border-radius: 12px;
+  background: #fff;
+  padding: 1.1rem;
+  box-shadow: 0 1px 2px rgba(20, 22, 26, .035);
+}
+.axi-markets-screen .market-quote-card:hover {
+  border-color: #d4d4d0;
+  box-shadow: 0 6px 20px rgba(20, 22, 26, .06);
+}
+@media (max-width: 767px) {
+  .axi-dashboard-screen .client-terminal-masthead {
+    padding-left: .85rem;
+    padding-right: .85rem;
+  }
+  .axi-dashboard-screen .client-terminal-masthead > div {
+    gap: .75rem;
+  }
+  .axi-markets-screen .market-category-grid {
+    gap: .6rem;
+  }
+  .axi-markets-screen .market-category-tile {
+    min-height: 96px;
+    padding: 1rem;
+  }
+}
