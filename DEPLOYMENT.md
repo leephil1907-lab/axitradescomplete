@@ -36,11 +36,20 @@ Set these in the Render dashboard (**Environment** tab). Variables marked `sync:
 | `RESEND_FROM_EMAIL` | Yes | Verified sender email (e.g. `no-reply@axitrades.com`) |
 | `STRIPE_SECRET_KEY` | For payments | Stripe live or test secret key |
 | `STRIPE_WEBHOOK_SECRET` | For payments | Stripe webhook signing secret |
+| `COINGECKO_API_KEY` / `COINGECKO_PRO_API_KEY` | Optional for CoinGecko fallback | Demo/pro key for higher limits; keyless batched fallback is rate-limited and attributed |
 | `TELEGRAM_BOT_TOKEN` | Optional | Telegram bot token for admin alerts |
 | `TELEGRAM_CHAT_ID` | Optional | Telegram chat ID for admin alerts |
 | `GOOGLE_TRANSLATE_API_KEY` | Optional | Google Cloud Translation v2 API key |
 | `VITE_STRIPE_PUBLISHABLE_KEY` | For payments | Stripe publishable key |
 | `ADMIN_NOTIFICATION_EMAIL` | Optional | Email for admin notifications |
+
+### CoinGecko fallback
+
+- `COINGECKO_PRO_API_KEY` selects the paid endpoint: one batched request every 20 seconds and a 30-second freshness window.
+- `COINGECKO_API_KEY` selects the demo endpoint: one batched request every 65 seconds and a 70-second freshness window.
+- With neither key, the server uses keyless `simple/price` at most every 65 seconds with the same 70-second freshness window. Keyless requests share an IP-based pool (approximately five calls/minute) and CoinGecko does not recommend them for production scheduled polling; configure a demo/pro key for a reliable production deployment.
+- A `429` response is not retried on the normal two-second quote-loop cadence. The server honours `Retry-After` and applies exponential backoff (the exponential component is capped at five minutes), while retaining existing quotes with honest delayed/stale status. `/api/markets/status` exposes `coinGeckoAuthMode`, `coinGeckoStatus`, `coinGeckoRateLimited`, `coinGeckoRetryAfterMs`, and the last error timestamp.
+- Market pages render the linked CoinGecko logo and “Price data provided by CoinGecko” beside CoinGecko-sourced rows. Keep that attribution visible and do not attribute prices from another provider to CoinGecko.
 
 ## Domain (axitrades.com)
 

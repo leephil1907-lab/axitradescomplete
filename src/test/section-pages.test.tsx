@@ -109,14 +109,17 @@ describe('every section page renders', () => {
     });
   }
 
-  it('the live price page renders a quote from the configured table, not a hard-coded number', async () => {
+  it('the live price page keeps every instrument visible without presenting sample prices as live', async () => {
     go('/live-prices/gold');
     render(<App />);
     await waitFor(() => expect(document.querySelector('.section-table')).toBeTruthy());
     const table = document.querySelector('.section-table')!;
-    // Gold and silver are the two symbols on the gold page.
-    expect(table.textContent).toContain('XAUUSD');
-    expect(table.textContent).toContain('XAGUSD');
+    expect(table.querySelector('[data-symbol="XAUUSD"]')).toBeTruthy();
+    expect(table.querySelector('[data-symbol="XAGUSD"]')).toBeTruthy();
+    expect(table.textContent).toContain('XAU/USD');
+    expect(table.textContent).toContain('XAG/USD');
+    expect(table.textContent).toContain('Unavailable');
+    expect(table.textContent).not.toContain('2,915.40');
   });
 
   it('the glossary page lets you search its terms', async () => {

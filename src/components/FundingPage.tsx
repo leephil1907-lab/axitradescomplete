@@ -186,8 +186,8 @@ export default function FundingPage({ setView, openSignUp, signedIn = false, nav
             See payment options available <span className="text-[#e4002e]">in your region.</span>
           </h2>
           <p className="mx-auto mt-5 max-w-[560px] text-[13px] leading-6 text-[#54595e]">
-            Availability is reported from the payment methods this deployment actually has enabled — not a
-            generic list. If a method is not configured, it is not shown as available.
+            Payment methods and regional availability are shown from the options currently offered to your account.
+            If an option is not shown, contact support for availability in your region.
           </p>
         </div>
       </section>

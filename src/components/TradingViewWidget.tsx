@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Maximize2, Minimize2, BarChart2, RefreshCw } from 'lucide-react';
+import { marketInstrument } from '../lib/market';
+import InstrumentHistoryChart from './InstrumentHistoryChart';
 
 interface TradingViewWidgetProps {
   symbol: string;
@@ -9,45 +11,52 @@ interface TradingViewWidgetProps {
   interval?: '60' | '240' | 'D' | 'W';
 }
 
-// Map application symbols to TradingView standardized symbols
-export function getTradingViewSymbol(symbol: string): string {
-  const clean = symbol.toUpperCase().replace('/', '').replace('-', '').trim();
-  
-  // Forex Pairs
-  if (['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY', 'AUDJPY', 'EURAUD'].includes(clean)) {
-    return `FX:${clean}`;
-  }
-  
-  // Cryptocurrencies
-  if (clean.includes('BTC')) return 'BINANCE:BTCUSDT';
-  if (clean.includes('ETH')) return 'BINANCE:ETHUSDT';
-  if (clean.includes('SOL')) return 'BINANCE:SOLUSDT';
-  if (clean.includes('XRP')) return 'BINANCE:XRPUSDT';
-  if (clean.includes('DOGE')) return 'BINANCE:DOGEUSDT';
-  if (clean.includes('ADA')) return 'BINANCE:ADAUSDT';
-  if (clean.includes('AVAX')) return 'BINANCE:AVAXUSDT';
-  if (clean.includes('DOT')) return 'BINANCE:DOTUSDT';
-  if (clean.includes('LINK')) return 'BINANCE:LINKUSDT';
-  if (clean.includes('BNB')) return 'BINANCE:BNBUSDT';
-  
-  // Shares & Equities
-  if (['AAPL', 'TSLA', 'NVDA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'AMD', 'NFLX', 'INTC'].includes(clean)) {
-    return `NASDAQ:${clean}`;
-  }
-  
-  // Commodities & Metals
-  if (clean.includes('XAU') || clean.includes('GOLD')) return 'OANDA:XAUUSD';
-  if (clean.includes('XAG') || clean.includes('SILVER')) return 'OANDA:XAGUSD';
-  if (clean.includes('OIL') || clean.includes('WTI') || clean.includes('XTI')) return 'OANDA:WTICOUSD';
-  
-  // Indices
-  if (clean.includes('500') || clean.includes('SPX')) return 'FOREXCOM:SPXUSD';
-  if (clean.includes('30') || clean.includes('DJI') || clean.includes('DOW')) return 'FOREXCOM:DJI';
-  if (clean.includes('100') || clean.includes('NAS')) return 'FOREXCOM:NAS100';
-  if (clean.includes('GER') || clean.includes('DAX')) return 'FOREXCOM:GER40';
-  if (clean.includes('UK100') || clean.includes('FTSE')) return 'FOREXCOM:UK100';
+// Map the broker's canonical instrument to an explicit TradingView feed.
+// No substring fallback: an unknown symbol must not become a plausible-looking
+// but unrelated FX chart.
+const INDEX_CHART_SYMBOLS: Record<string, string> = {
+  US30: 'DJ:DJI',
+  US500: 'SP:SPX',
+  NAS100: 'NASDAQ:NDX',
+  UK100: 'FTSE:UKX',
+  GER40: 'XETR:DAX',
+};
+const COMMODITY_CHART_SYMBOLS: Record<string, string> = {
+  XAUUSD: 'FX_IDC:XAUUSD',
+  XAGUSD: 'FX_IDC:XAGUSD',
+  XAUEUR: 'FOREXCOM:XAUEUR',
+  XAUAUD: 'FX_IDC:XAUAUD',
+  USOUSD: 'NYMEX:CL1!',
+  BRENTUSD: 'NYMEX:BZ1!',
+  NATGAS: 'NYMEX:NG1!',
+};
+const CRYPTO_CHART_SYMBOLS: Record<string, string> = {
+  BTCUSD: 'BITSTAMP:BTCUSD',
+  POLUSD: 'COINBASE:POLUSD',
+  ARBUSD: 'COINBASE:ARBUSD',
+  RENDERUSD: 'CRYPTO:RENDERUSD',
+};
+const FOREX_CHART_SYMBOLS: Record<string, string> = Object.fromEntries(
+  [
+    'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF',
+    'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY', 'AUDJPY', 'AUDNZD',
+    'EURAUD', 'EURCAD', 'GBPAUD', 'CADJPY', 'CHFJPY', 'NZDJPY',
+  ].map(symbol => [symbol, `FX_IDC:${symbol}`]),
+);
 
-  return `FX:${clean}`;
+export function getTradingViewSymbol(symbol: string): string {
+  const instrument = marketInstrument(symbol);
+  if (!instrument) return '';
+  const canonical = instrument.symbol;
+  if (instrument.assetClass === 'Indices') return INDEX_CHART_SYMBOLS[canonical] || '';
+  if (instrument.assetClass === 'Commodities') return COMMODITY_CHART_SYMBOLS[canonical] || '';
+  if (instrument.assetClass === 'Forex') return FOREX_CHART_SYMBOLS[canonical] || '';
+  if (instrument.assetClass === 'Crypto') return CRYPTO_CHART_SYMBOLS[canonical] || '';
+  if (instrument.assetClass === 'Shares') {
+    const exchange = instrument.exchange === 'NYSE' ? 'NYSE' : 'NASDAQ';
+    return `${exchange}:${canonical}`;
+  }
+  return '';
 }
 
 export default function TradingViewWidget({
@@ -94,8 +103,8 @@ export default function TradingViewWidget({
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <BarChart2 className="w-4 h-4 text-[#E4002E]" />
           <span className="font-extrabold uppercase tracking-wider">TradingView Advanced Chart</span>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 uppercase">
-            {tvSymbol}
+          <span title={`Chart feed: ${tvSymbol || 'unavailable'}`} className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 uppercase">
+            {marketInstrument(symbol)?.displaySymbol || symbol}
           </span>
         </div>
 
@@ -151,22 +160,31 @@ export default function TradingViewWidget({
         className="w-full relative flex-1 min-h-[360px]" 
         style={{ height: isFullscreen ? 'calc(100vh - 60px)' : (typeof height === 'number' ? `${height}px` : height) }}
       >
-        {isLoading && (
-          <div className="absolute inset-0 bg-[#0B0F17] flex flex-col items-center justify-center gap-3 z-10">
-            <RefreshCw className="w-6 h-6 text-[#E4002E] animate-spin" />
-            <span className="text-xs text-slate-400 font-mono">Loading TradingView feed for {symbol}...</span>
+        {tvSymbol ? (
+          <>
+            {isLoading && (
+              <div className="absolute inset-0 bg-[#0B0F17] flex flex-col items-center justify-center gap-3 z-10">
+                <RefreshCw className="w-6 h-6 text-[#E4002E] animate-spin" />
+                <span className="text-xs text-slate-400 font-mono">Loading TradingView feed for {symbol}...</span>
+              </div>
+            )}
+            <iframe
+              key={`${tvSymbol}-${chartTheme}-${reloadKey}`}
+              src={iframeSrc}
+              title={`TradingView Chart - ${tvSymbol}`}
+              className="w-full h-full border-0"
+              onLoad={() => setIsLoading(false)}
+              allow="transparency"
+              loading="lazy"
+            />
+          </>
+        ) : marketInstrument(symbol) ? (
+          <InstrumentHistoryChart symbol={symbol} height={height} theme={chartTheme} />
+        ) : (
+          <div className="absolute inset-0 bg-[#0B0F17] flex items-center justify-center p-6 text-center text-sm text-slate-400">
+            Chart unavailable for this unknown instrument. No unrelated market feed was substituted.
           </div>
         )}
-
-        <iframe
-          key={`${tvSymbol}-${chartTheme}-${reloadKey}`}
-          src={iframeSrc}
-          title={`TradingView Chart - ${tvSymbol}`}
-          className="w-full h-full border-0"
-          onLoad={() => setIsLoading(false)}
-          allow="transparency"
-          loading="lazy"
-        />
       </div>
     </div>
   );

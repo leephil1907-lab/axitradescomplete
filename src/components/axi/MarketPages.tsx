@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { ArrowRight, ArrowUpRight, TrendingUp, TrendingDown, Clock, ShieldCheck, LineChart } from 'lucide-react';
 import PageHero from './PageHero';
-import { CANONICAL_INSTRUMENTS, DEFAULT_MARKET_QUOTES } from '../../data';
+import MarketDataAttribution from '../MarketDataAttribution';
+import { CANONICAL_INSTRUMENTS } from '../../data';
 import {
   MARKET_CATEGORY_SLUGS,
   marketCategoryPath,
@@ -10,16 +11,15 @@ import {
 } from '../../config/publicRoutes';
 import type { MarketQuote } from '../../types';
 import { quoteStatusLabel } from '../../lib/quoteDisplay';
+import { normalizeMarketSymbol } from '../../data/marketSymbols';
 
 /*
  * Per-category and per-instrument market pages.
  *
- * Everything rendered here comes from the same two tables the trading terminal
- * reads -- DEFAULT_MARKET_QUOTES for price/spread/bid/ask and
- * CANONICAL_INSTRUMENTS for contract specs (pip size, lot size, min volume,
- * max leverage, exchange). Nothing is hard-coded per page, so a price change
- * in the feed is a price change on the page, and each canonical instrument
- * automatically gets a matching detail page.
+ * Everything rendered here comes from the same canonical instrument table the
+ * trading terminal reads, plus its server-backed quote feed. Contract specs
+ * (pip size, lot size, min volume, max leverage, exchange) and instrument
+ * identity stay together; old sample prices are never used as live quotes.
  */
 
 type Quotes = Record<string, MarketQuote>;
@@ -158,7 +158,7 @@ export function MarketCategoryPage({
             Open an account <ArrowRight size={17} aria-hidden="true" />
           </button>
         )}
-        <button type="button" className="home-button reference-outline" onClick={() => setView('markets')}>
+        <button type="button" className="home-button reference-outline" onClick={() => setView('trading')}>
           Open the terminal
         </button>
       </PageHero>
@@ -243,6 +243,7 @@ export function MarketCategoryPage({
             </tbody>
           </table>
         </div>
+        <MarketDataAttribution quotes={quotes} symbols={rows.map(row => row.symbol)} className="mt-3" />
       </section>
 
       <section className="home-shell reference-band">
@@ -272,7 +273,7 @@ export function MarketCategoryPage({
  * ------------------------------------------------------------------ */
 export function MarketInstrumentPage({
   category,
-  symbol,
+  symbol: requestedSymbol,
   quotes,
   setView,
   openSignUp,
@@ -287,9 +288,9 @@ export function MarketInstrumentPage({
   signedIn: boolean;
   navigate: (path: string) => void;
 }) {
+  const symbol = normalizeMarketSymbol(requestedSymbol);
   const known = CANONICAL_INSTRUMENTS.find(i => i.symbol === symbol);
-  const fallback = DEFAULT_MARKET_QUOTES[symbol];
-  const live = quotes[symbol] ?? fallback;
+  const live = quotes[symbol];
   const spec = known ?? specFor(symbol);
   const copy = CATEGORY_COPY[category];
 
@@ -323,7 +324,7 @@ export function MarketInstrumentPage({
   const d = digitsFor(symbol, price || 1);
   const spreadD = digitsFor(symbol, hasQuote && live.spread ? live.spread : 1);
   const hasBook = hasQuote && live.bookAvailable === true && (live.spread ?? 0) > 0;
-  const hasChange = hasQuote && live.changeAvailable !== false;
+  const hasChange = hasQuote && live.changeAvailable !== false && Number.isFinite(live.change);
   const bid = price + (hasBook ? live.bidDiff ?? 0 : 0);
   const ask = price + (hasBook ? live.askDiff ?? 0 : 0);
   const up = hasChange ? live.change >= 0 : true;
@@ -358,7 +359,7 @@ export function MarketInstrumentPage({
             Trade {spec.displaySymbol} <ArrowRight size={17} aria-hidden="true" />
           </button>
         )}
-        <button type="button" className="home-button reference-outline" onClick={() => setView('markets')}>
+        <button type="button" className="home-button reference-outline" onClick={() => setView('trading')}>
           Open the terminal
         </button>
       </PageHero>
@@ -387,6 +388,7 @@ export function MarketInstrumentPage({
                 ? `${quoteStatusLabel(live)} · ${live.source || 'Market feed'}${quoteAsOf ? ` · updated ${quoteAsOf}` : ''} · ${spec.currency} · ${spec.exchange}`
                 : `Awaiting a verified quote · ${spec.currency} · ${spec.exchange}`}
             </p>
+            <MarketDataAttribution quotes={quotes} symbols={[symbol]} className="mt-2" />
           </div>
           {sparkPath && (
             <svg className="market-sparkline" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
@@ -412,7 +414,7 @@ export function MarketInstrumentPage({
           <div className="market-stat reference-cut">
             <span className="market-stat-label">Day change</span>
             <strong className={`market-stat-value ${up ? 'market-stat-up' : 'market-stat-down'}`}>
-              {hasQuote ? `${up ? '+' : ''}${live.change.toFixed(2)}%` : '—'}
+              {hasChange ? `${up ? '+' : ''}${live.change.toFixed(2)}%` : '—'}
             </strong>
           </div>
         </div>
@@ -524,12 +526,36 @@ export function MarketDirectory({ quotes, navigate }: { quotes: Quotes; navigate
   return (
     <div className="site-editorial-page market-page">
       <PageHero
-        label="/// GLOBAL MARKETS"
+        label="GLOBAL MARKETS"
         title="Explore every market."
-        description="Browse the full AxiTrades instrument catalogue across forex, crypto, indices, commodities and global shares. Select an instrument to view its market details."
+        description="Browse the full Axi instrument catalogue across forex, crypto, indices, commodities and global shares. Select an instrument to view its market details."
       >
         <span className="market-directory-summary">{total} instruments · {quoted} with current quotes</span>
       </PageHero>
+
+      <nav className="market-directory market-category-grid home-shell" aria-label="Market categories">
+        {CATEGORY_ORDER.map(category => {
+          const path = marketCategoryPath(category);
+          return (
+            <a
+              key={category}
+              className="market-category-tile reference-cut"
+              data-spa="true"
+              href={path}
+              onClick={event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                navigate(path);
+              }}
+            >
+              <span className="market-category-tile-label">{CATEGORY_COPY[category].label}</span>
+              <span className="market-category-tile-count">{rowsInCategory(category, quotes).length} instruments</span>
+              <ArrowUpRight className="market-category-tile-arrow" size={16} aria-hidden="true" />
+            </a>
+          );
+        })}
+      </nav>
+      <div className="home-shell"><MarketDataAttribution quotes={quotes} symbols={CANONICAL_INSTRUMENTS.map(instrument => instrument.symbol)} className="mt-4" /></div>
 
       {CATEGORY_ORDER.map(category => {
         const rows = rowsInCategory(category, quotes);

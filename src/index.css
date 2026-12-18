@@ -4,25 +4,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Axi Saans — the variable face the reference site and the sibling Axi-Trader
- * build both use. This is the same woff2 the Axi site serves, so headings and
- * body text carry the real Axi letterforms rather than an approximation.
- * Inter Variable remains in the stack purely as a fallback while the font loads.
+ * Axi Saans is the single typeface for every public section and the admin
+ * console. The variable font is self-hosted so the design does not depend on
+ * a third-party font request or silently switch to a different family.
  */
 @font-face {
   font-family: 'Axi Saans';
-  src: url('/fonts/AxiSaansVF.woff2') format('woff2-variations');
+  src: url('/fonts/AxiSaansVF.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 :root {
-  /* Axi's own variable text face, self-hosted, matching the reference site and
-     the sibling Axi-Trader build. Numbers stay monospaced so prices, balances
-     and spreads keep their column alignment. */
-  --font-sans: 'Axi Saans', 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, monospace;
-  --font-display: 'Axi Saans', 'Inter Variable', system-ui, sans-serif;
+  /* One family everywhere. Tabular figures retain column alignment without
+     introducing a second typeface for prices or technical labels. */
+  --font-sans: 'Axi Saans', sans-serif;
+  --font-mono: 'Axi Saans', sans-serif;
+  --font-display: 'Axi Saans', sans-serif;
   --color-axi-red: #E4002E;
   --color-axi-red-hover: #B51632;
   --color-axi-ink: #131316;
@@ -103,11 +101,15 @@ html { scroll-behavior: smooth; }
  * Page chrome: risk strip, shell, kickers, headings, buttons
  * ------------------------------------------------------------------ */
 .site-header {
+  /* The full desktop navigation needs more room than the 1200px content
+     shell. Keep the header full-width up to 1500px so its actions are not
+     clipped at common laptop widths; the shell still centres on large screens. */
   background: rgba(12, 12, 13, 0.94);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
+.site-header > .home-shell { max-width: 1500px; }
 
 /*
  * Risk notice: a dismissible black bar fixed to the bottom of the viewport,
@@ -154,6 +156,23 @@ html { scroll-behavior: smooth; }
 /* The bar overlays the bottom of the viewport, so the footer keeps clear room
    for it plus the floating launcher — otherwise the copyright line hides. */
 body:has(.site-risk-strip) footer { padding-bottom: 3.25rem; }
+
+/* On small screens the full legal notice needs several lines. Keeping it in
+   the document flow avoids covering the order ticket, navigation and menu
+   controls; it remains available at the end of the page. */
+@media (max-width: 767px) {
+  .site-risk-strip {
+    position: static;
+    animation: none;
+    padding: 0.85rem 0;
+    text-align: left;
+  }
+  .site-risk-strip p { font-size: 0.72rem; }
+  .site-risk-strip-close { margin-left: auto; }
+  body:has(.site-risk-strip) footer { padding-bottom: 0; }
+  /* The menu's own account actions must not sit underneath the chat launcher. */
+  body:has(#mobile-menu) .axi-support-launcher { display: none; }
+}
 
 .home-shell {
   width: 100%;
@@ -452,11 +471,18 @@ select, option, optgroup { font-family: var(--font-sans); }
 .campaign-scene {
   position: absolute;
   inset: 0;
-  will-change: opacity;
+  will-change: opacity, transform;
+  transform-origin: center;
+  backface-visibility: hidden;
+  pointer-events: none;
 }
+.campaign-scene[data-active='true'] { z-index: 1; }
 .campaign-scene img {
+  position: absolute;
+  top: -4%;
+  left: 0;
   width: 100%;
-  height: 100%;
+  height: 108%;
   object-fit: cover;
   object-position: center;
 }
@@ -472,6 +498,7 @@ select, option, optgroup { font-family: var(--font-sans); }
 .campaign-light {
   position: absolute;
   inset: 0;
+  pointer-events: none;
   background:
     linear-gradient(0deg, rgba(8, 8, 9, 0.86) 0%, rgba(8, 8, 9, 0.46) 26%, rgba(8, 8, 9, 0.06) 56%, rgba(8, 8, 9, 0.18) 100%),
     linear-gradient(90deg, rgba(8, 8, 9, 0.7) 0%, rgba(8, 8, 9, 0.32) 34%, rgba(8, 8, 9, 0.04) 62%, rgba(8, 8, 9, 0.16) 100%);
@@ -568,6 +595,24 @@ select, option, optgroup { font-family: var(--font-sans); }
 /* ------------------------------------------------------------------ *
  * Market ribbon
  * ------------------------------------------------------------------ */
+.market-data-attribution {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+  color: inherit;
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+.market-data-attribution-logo { display: inline-flex; flex: 0 0 auto; }
+.market-data-attribution-logo img { display: block; width: 1.5rem; height: 1.5rem; object-fit: contain; }
+.market-data-attribution-text {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  opacity: 0.72;
+}
+.market-data-attribution-text:hover { opacity: 1; }
+
 .market-ribbon {
   background: #fff;
   border-block: 1px solid var(--color-axi-line);
@@ -1949,8 +1994,8 @@ dialog.reference-signup::backdrop { background: rgba(8, 8, 9, 0.72); backdrop-fi
 
 /* ------------------------------------------------------------------ *
  * Site-wide typography consistency
- * Public pages use the same typography as the homepage: Inter for body/UI
- * and Manrope for display headings. Keep prices and technical values mono.
+ * Every public section uses Axi Saans. Numeric displays keep tabular figures
+ * through font features, not a different font family.
  * ------------------------------------------------------------------ */
 body,
 #root,
@@ -2151,8 +2196,8 @@ pre,
    Terminal surface — one design language for /markets
    --------------------------------------------------------------------------
    The markets page used to be built from generic Tailwind defaults: Inter at
-   weight 900, JetBrains Mono for every number, slate-200 borders and rounded
-   cards. Sitting beside the homepage — Manrope 500 display type, cream paper,
+   weight 900, Axi Saans for every number, slate-200 borders and rounded
+   cards. Sitting beside the homepage — the same Axi Saans display type, cream paper,
    hairline borders, tight tracking — it read as a different product.
 
    These classes are the only styling the terminal needs. They inherit the same
@@ -2653,11 +2698,15 @@ pre,
     transition: none !important;
     will-change: auto !important;
   }
+  .campaign-scene {
+    transform: none !important;
+    will-change: auto !important;
+  }
 }
 
 
-/* Funding and trading workspace parity: use the same bundled Inter Variable
-   face as the homepage, including form controls and embedded UI. */
+/* Funding and trading workspace parity: use the same bundled Axi Saans face
+   as every other section, including form controls and embedded UI. */
 .funds-workspace,
 .funds-workspace *,
 .markets-terminal,
@@ -2666,7 +2715,7 @@ pre,
 .markets-terminal button,
 .markets-terminal select,
 .markets-terminal textarea {
-  font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-sans);
 }
 .funds-workspace {
   background: #FFFFFF;
@@ -2710,12 +2759,13 @@ pre,
 }
 .markets-terminal .term-num,
 .markets-terminal .font-mono {
-  font-family: 'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, monospace;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 .markets-terminal button,
 .markets-terminal input,
 .markets-terminal select {
-  font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-sans);
 }
 
 .funds-workspace .font-mono { font-family: var(--font-mono); }

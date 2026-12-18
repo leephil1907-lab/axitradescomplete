@@ -129,7 +129,7 @@ export default function PlatformPage({
             <p className="home-kicker"><span aria-hidden="true">/// </span>GET STARTED</p>
             <h2 className="home-heading">Open a {page.short} account</h2>
             <p className="reference-lede">
-              A single AxiTrades account unlocks {page.name} alongside the other platforms. No minimum deposit.
+              A single Axi account unlocks {page.name} alongside the other platforms. No minimum deposit.
             </p>
             <div className="reference-actions">
               {!signedIn && (

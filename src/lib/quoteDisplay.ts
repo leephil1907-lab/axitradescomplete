@@ -17,6 +17,8 @@ export type QuoteLike = {
   changeAvailable?: boolean;
   bookAvailable?: boolean;
   spread?: number | null;
+  bid?: number | null;
+  ask?: number | null;
   bidDiff?: number | null;
   askDiff?: number | null;
   stale?: boolean;
@@ -30,6 +32,36 @@ export function hasPrice(quote: QuoteLike): boolean {
 
 export function isStale(quote: QuoteLike): boolean {
   return Boolean(quote) && (quote?.stale === true || quote?.status === 'stale' || !hasPrice(quote));
+}
+
+export type QuoteBook = { bid: number | null; ask: number | null; spread: number | null };
+
+const NO_BOOK: QuoteBook = { bid: null, ask: null, spread: null };
+
+/**
+ * Return a book only when the provider actually published one. Price-only
+ * endpoints (including CoinGecko and Yahoo) have no bid, ask, or spread; their
+ * numeric zero sentinels must not become a synthetic executable market.
+ */
+export function quoteBook(quote: QuoteLike): QuoteBook {
+  if (!quote || !hasPrice(quote) || quote.bookAvailable !== true) return { ...NO_BOOK };
+  const price = quote.price as number;
+  const directBid = typeof quote.bid === 'number' && Number.isFinite(quote.bid) && quote.bid > 0
+    ? quote.bid
+    : null;
+  const directAsk = typeof quote.ask === 'number' && Number.isFinite(quote.ask) && quote.ask > 0
+    ? quote.ask
+    : null;
+  const bid = directBid ?? (typeof quote.bidDiff === 'number' && Number.isFinite(quote.bidDiff)
+    ? price + quote.bidDiff
+    : null);
+  const ask = directAsk ?? (typeof quote.askDiff === 'number' && Number.isFinite(quote.askDiff)
+    ? price + quote.askDiff
+    : null);
+  if (bid === null || ask === null || !Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask <= bid) {
+    return { ...NO_BOOK };
+  }
+  return { bid, ask, spread: ask - bid };
 }
 
 /**

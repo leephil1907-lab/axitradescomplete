@@ -14,9 +14,11 @@ describe('canonical market asset catalogue and live quotes', () => {
     const symbols = CANONICAL_INSTRUMENTS.map(instrument => instrument.symbol);
     expect(CANONICAL_INSTRUMENTS.length).toBeGreaterThanOrEqual(85);
     expect(new Set(symbols).size).toBe(symbols.length);
-    expect(CANONICAL_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Crypto')).toHaveLength(41);
-    expect(CANONICAL_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Forex')).toHaveLength(18);
-    expect(CANONICAL_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Shares')).toHaveLength(20);
+    expect(CANONICAL_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Crypto')).toHaveLength(67);
+    expect(CANONICAL_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Forex')).toHaveLength(26);
+    expect(CANONICAL_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Commodities')).toHaveLength(15);
+    expect(CANONICAL_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Indices')).toHaveLength(12);
+    expect(CANONICAL_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Shares')).toHaveLength(32);
     expect(symbols).toContain('BCHUSD');
     expect(symbols).toContain('XLMUSD');
     expect(symbols).toContain('AUDJPY');
@@ -101,13 +103,13 @@ describe('canonical market asset catalogue and live quotes', () => {
       expect(existsSync(resolve(root, `public/market-icons/${ticker}.svg`)), `${ticker} share mark`).toBe(true);
     }
 
+    expect(CANONICAL_INSTRUMENTS.find(instrument => instrument.symbol === 'US500')).toMatchObject({ providerSymbol: '^GSPC' });
+    expect(CANONICAL_INSTRUMENTS.find(instrument => instrument.symbol === 'AVGO')).toMatchObject({ providerSymbol: 'AVGO' });
+    expect(CANONICAL_INSTRUMENTS.find(instrument => instrument.symbol === 'AUDJPY')).toMatchObject({ providerSymbol: 'AUDJPY=X' });
+    expect(CANONICAL_INSTRUMENTS.find(instrument => instrument.symbol === 'BCHUSD')).toMatchObject({ providerSymbol: 'BCHUSD' });
+    expect(CANONICAL_INSTRUMENTS.find(instrument => instrument.symbol === 'POLUSD')).toMatchObject({ displaySymbol: 'POL/USD', provider: 'Kraken', providerSymbol: 'POLUSD' });
+    expect(CANONICAL_INSTRUMENTS.some(instrument => instrument.symbol === 'MATICUSD')).toBe(false);
     const server = readFileSync(resolve(root, 'server.ts'), 'utf8');
-    expect(server).toContain("'US500': '^GSPC'");
-    expect(server).toContain("'AVGO': 'AVGO'");
-    expect(server).toContain("'AUDJPY': 'AUDJPY=X'");
-    expect(server).toContain("'BCHUSD': 'BCHUSD'");
-    expect(server).toContain("'POLUSD': 'MATICUSD'");
-    expect(CANONICAL_INSTRUMENTS.find(instrument => instrument.symbol === 'MATICUSD')).toMatchObject({ displaySymbol: 'POL/USD', provider: 'Kraken', providerSymbol: 'POLUSD' });
     expect(server).toContain("LIVE_MARKETS[sym].bookAvailable = bid > 0 && ask > bid");
     expect(server).toContain("LIVE_MARKETS[internalSymbol].bookAvailable = false");
     expect(server).not.toContain('applySpread(');

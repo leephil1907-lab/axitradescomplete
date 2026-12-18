@@ -4,6 +4,7 @@ import { requireAdmin, requireAuth } from './adminAuth';
 import crypto from 'node:crypto';
 import { verifyCryptoTransfer } from './chainVerify';
 import pg from 'pg';
+import { postgresSsl } from './postgresConfig';
 
 const { Pool } = pg;
 let pool: pg.Pool | null = null;
@@ -11,7 +12,7 @@ let schemaReady: Promise<void> | null = null;
 
 function db() {
   if (!process.env.DATABASE_URL) return null;
-  if (!pool) pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined, max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
+  if (!pool) pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: postgresSsl(), max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
   return pool;
 }
 

@@ -24,7 +24,6 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ViewType } from '../types';
-import { sendTelegramAlert } from '../utils/telegram';
 import { safeStorage } from '../utils/storage';
 
 interface PartnersViewProps {
@@ -65,10 +64,9 @@ export default function PartnersView({ setView, showToast, openSignUp }: Partner
     }
 
     setIsSubmitting(true);
-    const appId = `IB-AXI-${Math.floor(100000 + Math.random() * 900000)}`;
-
+    let appId = '';
+    let savedApplication: any = null;
     const applicationData = {
-      appId,
       partnerType,
       fullName,
       email,
@@ -79,8 +77,7 @@ export default function PartnersView({ setView, showToast, openSignUp }: Partner
       estimatedMonthlyLots,
       marketingChannels,
       payoutMethod,
-      additionalNotes,
-      createdAt: new Date().toISOString()
+      additionalNotes
     };
 
     // 1. Persist server-side FIRST — the application only succeeds when the
@@ -93,6 +90,9 @@ export default function PartnersView({ setView, showToast, openSignUp }: Partner
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.success === false) throw new Error(data.error || 'The application could not be submitted.');
+      savedApplication = data.application;
+      appId = String(data.application?.appId || '');
+      if (!appId) throw new Error('The server did not return an application reference.');
     } catch (err: any) {
       setIsSubmitting(false);
       showToast(err?.message || 'The application could not be submitted — please try again.', 'error');
@@ -102,41 +102,11 @@ export default function PartnersView({ setView, showToast, openSignUp }: Partner
     // 2. Local mirror for the applicant's own records.
     try {
       const existing = JSON.parse(safeStorage.getItem('axi_partner_applications') || '[]');
-      existing.unshift(applicationData);
+      existing.unshift(savedApplication || applicationData);
       safeStorage.setItem('axi_partner_applications', JSON.stringify(existing));
     } catch (err) {
       console.warn('Storage save error:', err);
     }
-
-    // 2. Dispatch real transactional notification via Google SMTP server
-    try {
-      fetch('/api/email/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          recipientEmail: email,
-          recipientName: fullName,
-          type: 'Custom',
-          subject: `🤝 Axi Partner Application Received [Ref: ${appId}]`,
-          customBody: `Dear ${fullName},\n\nThank you for applying to the official Axi Partner Program as an ${partnerType === 'IB' ? 'Introducing Broker (IB)' : partnerType === 'CPA' ? 'CPA Affiliate' : partnerType === 'Hybrid' ? 'Hybrid Partner' : 'White Label Institution'}.\n\nYour application reference is: ${appId}\n\nOur Institutional Institutional Partnerships Desk has received your profile. Your dedicated Institutional Account Manager will contact you within 24 hours via email (${email}) or Telegram (${telegramHandle || 'phone'}) to finalize your custom rebate schedule and launch your tracking links.\n\nBest regards,\nAxi Institutional Partnerships Team\naxitrades.com`
-        })
-      }).catch(err => console.warn('Email dispatch warning:', err));
-    } catch (e) {
-      // non-blocking
-    }
-
-    // 3. Dispatch real Telegram security alert
-    sendTelegramAlert('PARTNER_APPLICATION', `🤝 New Axi Partner Application [${partnerType}]`, {
-      'App ID': appId,
-      'Partner Name': fullName,
-      'Email': email,
-      'Phone': phone,
-      'Country': country,
-      'Telegram': telegramHandle || 'N/A',
-      'Expected Volume': estimatedMonthlyLots,
-      'Marketing Channels': marketingChannels,
-      'Payout Method': payoutMethod
-    });
 
     setIsSubmitting(false);
     setSubmittedRef(appId);
@@ -145,7 +115,7 @@ export default function PartnersView({ setView, showToast, openSignUp }: Partner
 
   return (
     <>
-      <PageHero label="Partnerships" title="Build your partnership with AxiTrades" description="Explore introducing broker, affiliate and other partnership options. Compare program details before applying.">
+      <PageHero label="Partnerships" title="Build your partnership with Axi" description="Explore introducing broker, affiliate and other partnership options. Compare program details before applying.">
         <a href="#partner-form" className="home-button home-button-primary">Become a partner</a>
         <a href="#rebate-calculator" className="home-button reference-outline">Estimate rebates</a>
       </PageHero>

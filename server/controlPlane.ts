@@ -1,7 +1,9 @@
 import pg from 'pg';
+import { postgresSsl } from './postgresConfig';
 import type { Express, NextFunction, Request, Response } from 'express';
 import { requireAuth, requireAdmin } from './adminAuth';
 import { sendAxiBrandedEmail } from '../emailService';
+import { sanitizeUserRecord } from './security';
 
 const { Pool } = pg;
 let pool: pg.Pool | null = null;
@@ -9,7 +11,7 @@ let schemaReady: Promise<void> | null = null;
 
 function db() {
   if (!process.env.DATABASE_URL) return null;
-  if (!pool) pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined, max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
+  if (!pool) pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: postgresSsl(), max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
   return pool;
 }
 
@@ -148,7 +150,7 @@ export function registerControlPlane(app: Express) {
 
   app.get('/api/admin/users/:id', adminMiddleware, async (req, res) => {
       // ADMIN_USER_DETAIL_AUDIT_V1
-    try { await ensureSchema(); const user = await findUser(String(req.params.id)); if (!user) return res.status(404).json({ success: false, error: 'User not found' }); const d = db()!; const [ledger, withdrawals, audit] = await Promise.all([d.query('SELECT * FROM axi_balance_ledger WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200',[user.id]), d.query('SELECT * FROM axi_withdrawal_records WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100',[user.id]), d.query('SELECT * FROM axi_audit_logs WHERE target_user_id=$1 ORDER BY created_at DESC LIMIT 200',[user.id])]); const { password_hash, google_subject, ...safeUser } = user; return res.json({ success:true, user: safeUser, ledger: ledger.rows, withdrawals: withdrawals.rows }); }
+    try { await ensureSchema(); const user = await findUser(String(req.params.id)); if (!user) return res.status(404).json({ success: false, error: 'User not found' }); const d = db()!; const [ledger, withdrawals, audit] = await Promise.all([d.query('SELECT * FROM axi_balance_ledger WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200',[user.id]), d.query('SELECT * FROM axi_withdrawal_records WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100',[user.id]), d.query('SELECT * FROM axi_audit_logs WHERE target_user_id=$1 ORDER BY created_at DESC LIMIT 200',[user.id])]); const safeUser = sanitizeUserRecord(user); return res.json({ success:true, user: safeUser, ledger: ledger.rows, withdrawals: withdrawals.rows }); }
     catch(e){ return res.status(503).json({success:false,error:'User control data unavailable'}); }
   });
 
@@ -234,7 +236,7 @@ export function registerControlPlane(app: Express) {
         }).catch(error => console.error('[Axi account] restriction email failed:', error));
       }
 
-      return res.json({ success: true, user: after, sessionsRevoked: Boolean(revokeSessions) });
+      return res.json({ success: true, user: sanitizeUserRecord(after), sessionsRevoked: Boolean(revokeSessions) });
     } catch (e: any) {
       return res.status(400).json({ success: false, error: e?.message || 'Account controls could not be updated' });
     }

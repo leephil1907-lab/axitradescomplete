@@ -38,7 +38,7 @@ export interface CanonicalInstrument {
   displaySymbol: string;
   name: string;
   assetClass: 'Forex' | 'Crypto' | 'Commodities' | 'Indices' | 'Shares';
-  provider: 'Finnhub' | 'Binance' | 'Kraken' | 'Coinbase' | 'Alpha Vantage' | 'Yahoo Finance';
+  provider: 'Finnhub' | 'Binance' | 'Kraken' | 'Coinbase' | 'CoinGecko' | 'Alpha Vantage' | 'Yahoo Finance';
   providerSymbol: string;
   currency: string;
   exchange: string;
@@ -75,6 +75,11 @@ export interface MarketQuote {
   name: string;
   category: 'Forex' | 'Crypto' | 'Commodities' | 'Indices' | 'Shares';
   price: number;
+  /** Optional exchange fields; absent values are never treated as live book data. */
+  bid?: number;
+  ask?: number;
+  high?: number;
+  low?: number;
   change: number;
   changeAvailable?: boolean;
   bookAvailable?: boolean;
@@ -86,6 +91,8 @@ export interface MarketQuote {
   status?: 'live' | 'stale' | 'delayed' | 'closed' | 'unavailable';
   lastUpdated?: number;
   source?: string;
+  /** Provider-specific freshness window, in milliseconds. */
+  maxAgeMs?: number;
 }
 
 export interface MasterTrader {

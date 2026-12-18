@@ -267,7 +267,7 @@ export default function AssetBrandLogo({ symbol, size = 'md', className = '' }: 
     );
   }
 
-  if (baseSym === 'MATIC' || baseSym === 'POL' || cleanSym === 'MATICUSD') {
+  if (baseSym === 'MATIC' || baseSym === 'POL' || cleanSym === 'MATICUSD' || cleanSym === 'POLUSD') {
     return (
       <div className={`${sizeClasses} rounded-full bg-[#8247E5] text-white font-black flex items-center justify-center shadow-sm shrink-0 ${className}`} title="Polygon">
         <span className="font-mono font-black text-xs">POL</span>
@@ -396,14 +396,14 @@ export default function AssetBrandLogo({ symbol, size = 'md', className = '' }: 
       </div>
     );
   }
-  if (cleanSym === 'US500' || cleanSym === 'SP500') {
+  if (cleanSym === 'US500' || cleanSym === 'SP500' || cleanSym === 'SPX500') {
     return (
       <div className={`${sizeClasses} rounded-full bg-white border border-slate-200 text-lg leading-none flex items-center justify-center shadow-sm shrink-0 ${className}`} title="S&P 500">
         <span aria-hidden="true">🇺🇸</span>
       </div>
     );
   }
-  if (cleanSym === 'NAS100' || cleanSym === 'USTEC' || cleanSym === 'NASDAQ') {
+  if (cleanSym === 'NAS100' || cleanSym === 'USTEC' || cleanSym === 'USTECH' || cleanSym === 'NDX') {
     return (
       <div className={`${sizeClasses} rounded-full bg-white border border-slate-200 text-lg leading-none flex items-center justify-center shadow-sm shrink-0 ${className}`} title="Nasdaq 100">
         <span aria-hidden="true">🇺🇸</span>

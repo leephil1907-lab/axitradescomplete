@@ -4,9 +4,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Axi Saans', 'Inter Variable', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
-        mono: ['JetBrains Mono', 'Fira Code', 'SF Mono', 'Consolas', 'monospace'],
-        display: ['Axi Saans', 'Inter Variable', 'system-ui', 'sans-serif'],
+        sans: ['Axi Saans', 'sans-serif'],
+        mono: ['Axi Saans', 'sans-serif'],
+        display: ['Axi Saans', 'sans-serif'],
       },
       colors: {
         brand: {

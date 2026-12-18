@@ -12,9 +12,9 @@ import ai from '../../assets/images/axi_ai_signals_1784835914680.jpg';
 import type { ViewType } from '../../types';
 
 const products = [
-  { label: 'CFDs', title: 'FX. Indices. Shares. One account.', body: 'One account across forex, indices, shares, commodities and ETFs. The instrument list, spreads and trading hours shown on this site are the ones this deployment actually has configured.', art: 'element_3_8a05f7dba7.webp', fallback: indices, button: 'Trade CFDs', view: 'cfds' as const },
-  { label: 'Crypto perpetuals', title: 'Crypto futures that never expire.', body: 'Trade Bitcoin, Ethereum and altcoins with perpetual crypto futures: no expiry date and no wallet required. Up to 125:1 leverage with taker fees from 0.035%, using your existing Axi account.', art: 'element_4_9f6eba74a7.webp', fallback: perps, button: 'Trade Perpetuals', view: 'perpetuals' as const },
-  { label: 'Spot crypto', title: 'Spot it. Buy it. Own it.', body: 'Buy, sell and hold real cryptocurrencies directly on the spot market with the Axi Trading Platform. No hidden charges, secure custody, 24/7 market access.', art: 'element_5_a097bc1fa7.webp', fallback: watchlist, button: 'Buy Crypto', view: 'spot' as const },
+  { label: 'CFDs', title: 'FX. Indices. Shares. One destination.', body: 'Explore forex, indices, shares, commodities and crypto reference markets. Review contract details and available account terms before trading.', art: 'element_3_8a05f7dba7.webp', fallback: indices, button: 'Explore CFDs', view: 'cfds' as const },
+  { label: 'Crypto perpetuals', title: 'Crypto futures that never expire.', body: 'Learn how perpetual futures work and explore reference prices. Product availability and account terms depend on your region.', art: 'element_4_9f6eba74a7.webp', fallback: perps, button: 'Learn about perpetuals', view: 'perpetuals' as const },
+  { label: 'Spot crypto', title: 'Understand spot crypto.', body: 'Learn the difference between owning an asset and trading a CFD. Market references are informational, not execution offers.', art: 'element_5_a097bc1fa7.webp', fallback: watchlist, button: 'Learn about spot crypto', view: 'spot' as const },
 ];
 
 const platforms = [
@@ -75,8 +75,8 @@ export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }:
     <section className="reference-band reference-products" aria-labelledby="products-title">
       <div className="home-shell">
         <p className="home-kicker" data-reveal="wipe">///Trading products</p>
-        <h2 id="products-title" className="home-heading" data-reveal="wipe">CFDs, Crypto Perpetuals and <em>Spot Trading.</em> All in one account.</h2>
-        <p className="reference-lede">CFDs and two ways to trade crypto under one roof. Trade perpetual futures or spot markets without switching accounts.</p>
+        <h2 id="products-title" className="home-heading" data-reveal="wipe">Explore CFDs, crypto perpetuals and <em>spot markets.</em></h2>
+        <p className="reference-lede">Compare product types, review market references and find the information that fits your strategy.</p>
         {!signedIn && <button type="button" className="home-button home-button-primary" onClick={openSignUp}>Open account <ArrowUpRight size={17} aria-hidden="true" /></button>}
         <div className="reference-product-grid" data-active={product}>
           {products.map((item, i) => <article key={item.label} data-reveal="scale" data-tilt="4" data-tone={['rose', 'slate', 'taupe'][i]} className={i === product ? 'is-active' : undefined}>
@@ -105,7 +105,7 @@ export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }:
         </div>
         <div aria-live="polite"><AnimatePresence initial={false} mode="wait">
         <motion.div key={active.name} className="reference-platform-panel" initial={reducedMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={reducedMotion ? undefined : { opacity: 0 }} transition={{ duration: reducedMotion ? 0 : .24 }}>
-          <ReferenceArt asset={active.art} fallback={active.image} alt={`${active.name} preview`} />
+          <ReferenceArt asset={active.art} fallback={active.image} alt={active.name} />
           <div><h3>{active.name}</h3><p>{active.text}</p><ul>{active.features.map(item => <li key={item}>{item}</li>)}</ul>
             <button type="button" onClick={() => setView('platforms')} className="home-button home-button-primary">{active.cta} <ArrowUpRight size={17} aria-hidden="true" /></button>
           </div>

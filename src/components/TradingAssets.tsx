@@ -3,6 +3,7 @@ import { Search, TrendingUp, TrendingDown, Star, Radio, ArrowUpRight } from 'luc
 import { CANONICAL_INSTRUMENTS } from '../data';
 import type { CanonicalInstrument, MarketQuote } from '../types';
 import AssetBrandLogo from './AssetBrandLogo';
+import MarketDataAttribution from './MarketDataAttribution';
 import { formatChange, formatPrice, hasPrice } from '../lib/quoteDisplay';
 
 const CATEGORIES = [
@@ -127,6 +128,7 @@ export default function TradingAssets({
         </div>
 
         <div className="space-y-4 p-4 sm:p-5">
+          <MarketDataAttribution quotes={quotes} symbols={assets.map(asset => asset.symbol)} />
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
             <label className="relative block min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -178,7 +180,7 @@ export default function TradingAssets({
                 const priceAvailable = Boolean(quote && hasPrice(quote) && quote.lastUpdated && quote.status !== 'unavailable');
                 const freshness = quoteFreshness(quote);
                 const change = priceAvailable ? formatChange(quote) : '—';
-                const changePositive = quote?.change !== undefined && quote.change >= 0;
+                const changePositive = quote?.changeAvailable !== false && quote?.change !== undefined && quote.change >= 0;
                 return (
                   <article key={asset.symbol} className="p-3.5">
                     <div className="flex items-center gap-3">
@@ -237,7 +239,7 @@ export default function TradingAssets({
                     const priceAvailable = Boolean(quote && hasPrice(quote) && quote.lastUpdated && quote.status !== 'unavailable');
                     const freshness = quoteFreshness(quote);
                     const change = priceAvailable ? formatChange(quote) : '—';
-                    const changePositive = quote?.change !== undefined && quote.change >= 0;
+                    const changePositive = quote?.changeAvailable !== false && quote?.change !== undefined && quote.change >= 0;
                     const updatedAt = priceAvailable ? new Date(Number(quote?.lastUpdated)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
                     return (
                       <tr key={asset.symbol} className="group transition hover:bg-slate-50/80">

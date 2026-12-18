@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contractSizeFor, positionPnl, swapRateFor, swapAccruedFor, triggeredExit, limitIsFillable } from '../../server/tradeControlPlane';
+import { contractSizeFor, positionPnl, swapRateFor, swapAccruedFor, triggeredExit, limitIsFillable, stopIsFillable } from '../../server/tradeControlPlane';
 
 /**
  * These two functions decide what a position is worth when real balances move,
@@ -81,6 +81,20 @@ describe('stop loss and take profit triggers', () => {
 
   it('handles a position with no stop or target', () => {
     expect(triggeredExit('BUY', 1.0, null, null)).toBeNull();
+  });
+});
+
+describe('stop order fillability', () => {
+  it('fills a buy stop only after price trades up through the trigger', () => {
+    expect(stopIsFillable('BUY', 1.10, 1.09)).toBe(false);
+    expect(stopIsFillable('BUY', 1.10, 1.10)).toBe(true);
+    expect(stopIsFillable('BUY', 1.10, 1.11)).toBe(true);
+  });
+
+  it('mirrors the trigger for a sell stop', () => {
+    expect(stopIsFillable('SELL', 1.10, 1.11)).toBe(false);
+    expect(stopIsFillable('SELL', 1.10, 1.10)).toBe(true);
+    expect(stopIsFillable('SELL', 1.10, 1.09)).toBe(true);
   });
 });
 

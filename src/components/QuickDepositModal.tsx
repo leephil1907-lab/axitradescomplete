@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { DisplayCurrency } from '../types';
 import { copyToClipboard } from '../utils/copy';
-import { sendTelegramAlert } from '../utils/telegram';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements } from '@stripe/react-stripe-js';
 import { StripeCheckoutForm } from './StripeCheckoutForm';
@@ -253,13 +252,13 @@ export default function QuickDepositModal({
       const newTx = {
         id: data.funding.id, type: 'Deposit', amount: numAmount,
         method: `Crypto (${assetTitle})`, date: new Date().toISOString(),
-        status: 'Awaiting Admin Verification', account: 'Live Account',
+        status: 'Pending verification', account: 'Live Account',
         refCode: reference, proofNote: `Transfer declaration submitted • ${currentCrypto.network}`
       };
       if (addTransaction) addTransaction(newTx);
       setTxReceipt(newTx);
       setStep('receipt');
-      if (showToast) showToast('Transfer declaration submitted. Your balance will change only after an administrator verifies the payment and credits it.', 'info');
+      if (showToast) showToast('Transfer declaration submitted. Your balance will change after our team verifies the payment and credits it.', 'info');
     } catch (error: any) {
       if (showToast) showToast(error.message || 'Deposit declaration could not be saved. Your balance has not changed.', 'error');
     } finally { setIsProcessing(false); }
@@ -289,13 +288,13 @@ export default function QuickDepositModal({
       const newTx = {
         id: data.funding.id, type: 'Deposit', amount: numAmount,
         method: `Bank Wire (${bankSettings.bankName})`, date: new Date().toISOString(),
-        status: 'Awaiting Admin Verification', account: 'Live Account',
+        status: 'Pending verification', account: 'Live Account',
         proofNote: 'Transfer declaration submitted for manual bank receipt verification.'
       };
       if (addTransaction) addTransaction(newTx);
       setTxReceipt(newTx);
       setStep('receipt');
-      if (showToast) showToast('Transfer declaration submitted. Your balance will change only after an administrator verifies the payment and credits it.', 'info');
+      if (showToast) showToast('Transfer declaration submitted. Your balance will change after our team verifies the payment and credits it.', 'info');
     } catch (error: any) {
       if (showToast) showToast(error.message || 'Deposit declaration could not be saved. Your balance has not changed.', 'error');
     } finally { setIsProcessing(false); }
@@ -338,9 +337,9 @@ export default function QuickDepositModal({
       amount: numAmount,
       method: 'Credit/Debit Card (Stripe)',
       date: String(txResult.date || new Date().toISOString().replace('T', ' ').substring(0, 19)),
-      status: verified ? 'Payment Received — Awaiting Admin Credit' : 'Payment Processing — Awaiting Confirmation',
+      status: verified ? 'Payment Received — Pending Balance Review' : 'Payment Processing — Awaiting Confirmation',
       refCode,
-      proofNote: 'Stripe payment verified by the server. Administrator must manually credit the user balance.',
+      proofNote: 'Payment verified. Your trading balance will be updated after review.',
       stripeCard: true
     };
 
@@ -352,7 +351,7 @@ export default function QuickDepositModal({
     setStep('receipt');
     if (showToast) {
       showToast(
-        `Payment verified by Stripe: ${numAmount.toLocaleString()} USD (Ref: ${refCode}). Balance credit still requires administrator approval.`,
+        `Payment verified by Stripe: ${numAmount.toLocaleString()} USD (Ref: ${refCode}). Balance credit is pending review.`,
         'success'
       );
     }
@@ -371,11 +370,6 @@ export default function QuickDepositModal({
       if (showToast) showToast('Minimum deposit amount is $10 USD', 'error');
       return;
     }
-
-    sendTelegramAlert('DEPOSIT_BUTTON_CLICKED', `💳 User Initiated Deposit: ${numAmount.toLocaleString()} USD`, {
-      'Amount': `${numAmount.toLocaleString()} USD`,
-      'Payment Method': selectedMethod.toUpperCase(),
-    });
 
     if (selectedMethod === 'crypto') {
       if (!currentCrypto?.address) {
@@ -871,7 +865,7 @@ export default function QuickDepositModal({
                 className="w-full bg-[#FDD758] hover:bg-[#F5CB3B] active:bg-[#F5CB3B] text-[#16161A] font-semibold py-4 rounded-xl flex items-center justify-center gap-2 text-sm transition cursor-pointer shadow-md"
               >
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span>Submit Transfer for Admin Verification</span>
+                <span>Submit transfer for verification</span>
               </button>
             </div>
           )}
@@ -931,7 +925,7 @@ export default function QuickDepositModal({
                   <input value={bankSenderName} onChange={e => setBankSenderName(e.target.value)} placeholder="Name on sending account" className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm font-normal" />
                 </label>
               </div>
-              <p className="text-xs leading-5 text-slate-500">Submitting this declaration does not confirm receipt or credit your balance. An administrator will verify the transfer against the receiving bank account.</p>
+              <p className="text-xs leading-5 text-slate-500">Submitting this declaration does not confirm receipt or credit your balance. Our team will verify the transfer against the receiving bank account.</p>
               <button
                 type="button"
                 onClick={handleConfirmBankWire}
@@ -952,7 +946,7 @@ export default function QuickDepositModal({
                     <AlertCircle className="w-8 h-8" />
                   </div>
                   <h4 className="text-lg font-black text-slate-900 dark:text-white">Stripe Not Initialized</h4>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">The Stripe publishable key (VITE_STRIPE_PUBLISHABLE_KEY) is missing, so the secure card form cannot be displayed. Please use Bank Wire or Crypto deposit, or ask an admin to configure Stripe.</p>
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto">Card payments are temporarily unavailable. Please use Bank Wire or Crypto, or contact support for another funding option.</p>
                   <button onClick={() => setStep('amount_method')} className="bg-slate-900 hover:bg-slate-800 text-white font-extrabold px-4 py-3 rounded-lg text-xs cursor-pointer">Choose Another Method</button>
                 </div>
               ) : (
@@ -1018,7 +1012,7 @@ export default function QuickDepositModal({
                   {txReceipt.status === 'Completed'
                     ? 'Deposit Completed Successfully'
                     : txReceipt.stripeCard && String(txReceipt.status || '').startsWith('Payment Received')
-                      ? 'Payment Received — Admin Credit Pending'
+                      ? 'Payment received — balance review pending'
                       : txReceipt.stripeCard
                         ? 'Card Payment Recorded'
                         : 'Deposit Transfer Recorded'}

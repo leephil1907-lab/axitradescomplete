@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import AssetBrandLogo from './AssetBrandLogo';
 import MarketSessionsPanel from './MarketSessionsPanel';
+import MarketDataAttribution from './MarketDataAttribution';
 import { MarketQuote, TradeOrder, ClosedPosition, PriceAlert, ViewType } from '../types';
 import { CANONICAL_INSTRUMENTS } from '../data';
 import { subscribePaymentConfig } from '../services/paymentConfigService';
@@ -9,6 +10,7 @@ import RechartsCandlestickChart from './RechartsCandlestickChart';
 import TradingViewWidget from './TradingViewWidget';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatPrice, formatChange, changeDirection, formatSpread, quoteStatusLabel, feedState, hasPrice, priceDigits } from '../lib/quoteDisplay';
+import { contractSizeFor } from '../lib/market';
 import { Search, Bell, AlertTriangle, X, Plus, ShieldAlert, ShieldCheck, CheckCircle2, RefreshCw, Zap, ArrowRight, CreditCard, Lock, Info, AlertOctagon, Send, ArrowLeftRight, Repeat, TrendingUp, TrendingDown, DollarSign, Wallet, PlayCircle, Sparkles, Gem, Building2, Cpu } from 'lucide-react';
 
 /** Real history sparkline for the marketing overview (uses q.history, not synthetic points). */
@@ -796,6 +798,11 @@ export default function MarketsView({
   const currentQuote = quotes[selectedSymbol] || quotes['BTCUSD'];
   const state = feedState(quotes as any, OVERVIEW_SYMBOLS);
   const liveQuoteCount = Object.values(quotes).filter(q => hasPrice(q) && q.status === 'live' && !q.stale).length;
+  const hasQuotedPrices = Object.values(quotes).some(q => hasPrice(q));
+  const feedStatusLabel = !hasQuotedPrices ? 'Unavailable'
+    : state === 'live' ? 'Live'
+      : state === 'partial' ? 'Partial'
+        : 'Stale';
   const activeBalance = accountType === 'live' ? liveBalance : balance;
 
   // Real-time market position P&L tracking based on strictly real quotes
@@ -811,7 +818,7 @@ export default function MarketsView({
           ? (liveQuote.price - pos.openPrice) 
           : (pos.openPrice - liveQuote.price);
         
-        const contractMultiplier = pos.symbol.includes('BTC') ? 1 : pos.symbol.includes('XAU') ? 100 : pos.symbol.includes('US30') || pos.symbol.includes('SPX') ? 1 : 100000;
+        const contractMultiplier = contractSizeFor(pos.symbol);
         const realProfit = priceDiff * pos.volume * contractMultiplier;
         
         return {
@@ -848,6 +855,17 @@ export default function MarketsView({
           tp: p.takeProfit ?? undefined
         }));
         setOpenPositions(mapped);
+        if (Array.isArray(payload.pendingOrders)) {
+          setPendingOrders(payload.pendingOrders.map((p: any) => ({
+            id: p.id,
+            symbol: p.symbol,
+            side: p.side,
+            type: String(p.orderType || 'LIMIT').toUpperCase() === 'STOP' ? 'Stop' as const : 'Limit' as const,
+            price: Number(p.openPrice || 0),
+            lotSize: Number(p.volume || 0),
+            leverage: Number(p.leverage || 100),
+          })));
+        }
       } catch {
         // A failed refresh leaves whatever the server last confirmed in place.
       }
@@ -882,7 +900,7 @@ export default function MarketsView({
   
   // Margin Used
   const marginUsed = openPositions.reduce((acc, pos) => {
-    const mult = pos.symbol === 'BTCUSD' ? 1 : (pos.symbol === 'XAUUSD' ? 100 : 100000);
+    const mult = contractSizeFor(pos.symbol);
     const notional = pos.entryPrice * pos.volume * mult;
     return acc + (notional / 100);
   }, 0);
@@ -908,9 +926,18 @@ export default function MarketsView({
     if (tab !== 'Market' && currentQuote) setEntryPrice(String(currentQuote.price));
   };
 
-  const cancelPending = (id: string) => {
-    setPendingOrders(prev => prev.filter(o => o.id !== id));
-    showToast('Pending order cancelled', 'info');
+  const cancelPending = async (id: string) => {
+    try {
+      const response = await fetch(`/api/trades/${encodeURIComponent(id)}/cancel`, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.success) throw new Error(payload?.error || 'The pending order could not be cancelled.');
+      setPendingOrders(prev => prev.filter(order => order.id !== id));
+      showToast('Pending order cancelled', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'The pending order could not be cancelled.', 'error');
+    }
   };
 
   // Pending orders are not stored or filled in the browser. A broker must acknowledge and manage them.
@@ -927,12 +954,17 @@ export default function MarketsView({
       return;
     }
     if (accountType === 'demo') {
-      if (showToast) showToast('Demo orders are not simulated here. Switch to the live account to place a real order.', 'info');
+      if (showToast) showToast('Demo orders are for practice only and are not sent to the market. Switch to a live account to place a real order.', 'info');
       return;
     }
     if (isPlacingOrder) return;
     if (!currentQuote || !Number.isFinite(currentQuote.price) || currentQuote.price <= 0) {
       if (showToast) showToast('No live price is available for this instrument. No order was placed.', 'error');
+      return;
+    }
+    const triggerPrice = entryType === 'Market' ? null : Number(entryPrice);
+    if (entryType !== 'Market' && (!Number.isFinite(triggerPrice) || Number(triggerPrice) <= 0)) {
+      if (showToast) showToast(`Enter a valid ${entryType.toLowerCase()} price. No order was placed.`, 'error');
       return;
     }
     setIsPlacingOrder(true);
@@ -948,8 +980,9 @@ export default function MarketsView({
           leverage,
           // LIMIT parks the order until the market reaches entryPrice; the server
           // decides whether it can fill straight away.
-          orderType: entryType === 'Limit' ? 'LIMIT' : 'MARKET',
-          limitPrice: entryType === 'Limit' && entryPrice !== '' ? Number(entryPrice) : null,
+          orderType: entryType.toUpperCase(),
+          limitPrice: entryType === 'Limit' ? triggerPrice : null,
+          stopPrice: entryType === 'Stop' ? triggerPrice : null,
           stopLoss: stopLoss === '' ? null : Number(stopLoss),
           takeProfit: takeProfit === '' ? null : Number(takeProfit)
         })
@@ -978,7 +1011,7 @@ export default function MarketsView({
       const isWorking = position.status === 'PENDING';
       if (showToast) showToast(
         String(payload?.message || (isWorking
-          ? `${type} limit order placed at ${Number(position.openPrice).toFixed(5)}. It fills when the market reaches your price.`
+          ? `${type} ${entryType.toLowerCase()} order placed at ${Number(position.openPrice).toFixed(5)}. It fills when the market reaches your price.`
           : `${type} ${lotSize} lots ${selectedSymbol} opened at ${Number(position.openPrice).toFixed(5)}.`)),
         'success'
       );
@@ -986,6 +1019,16 @@ export default function MarketsView({
         setOpenPositions(prev => prev.some(p => p.id === mapped.id) ? prev : [mapped, ...prev]);
         setTradeSuccess(type);
         setTimeout(() => setTradeSuccess(null), 1400);
+      } else if (entryType !== 'Market') {
+        setPendingOrders(prev => prev.some(order => order.id === position.id) ? prev : [{
+          id: position.id,
+          symbol: position.symbol,
+          side: position.side,
+          type: entryType,
+          price: Number(position.openPrice),
+          lotSize: Number(position.volume),
+          leverage: Number(position.leverage),
+        }, ...prev]);
       }
     } catch {
       if (showToast) showToast('The order could not be sent. Check your connection and try again.', 'error');
@@ -1092,7 +1135,7 @@ export default function MarketsView({
               { value: String(CANONICAL_INSTRUMENTS.length), label: 'Listed instruments' },
               { value: String(liveQuoteCount), label: 'Fresh live quotes' },
               { value: String(OVERVIEW_CATEGORIES.length), label: 'Asset classes' },
-              { value: 'Live', label: 'Source and freshness shown' },
+              { value: state === 'live' ? 'Live' : state === 'partial' ? 'Partial' : state === 'stale' ? 'Stale' : 'Unavailable', label: 'Feed status' },
             ].map(stat => (
               <div key={stat.label} className="rounded-2xl bg-white/5 border border-white/10 p-4">
                 <dt className="text-[10px] font-black uppercase tracking-widest text-white/50">{stat.label}</dt>
@@ -1153,6 +1196,7 @@ export default function MarketsView({
             {state === 'live' ? 'Feed live' : state === 'partial' ? 'Feed partial' : state === 'stale' ? 'Feed stale' : 'Feed unavailable'}
           </div>
         </div>
+        <MarketDataAttribution quotes={quotes} symbols={filteredMarkets.map(quote => quote.symbol)} className="mt-3" />
         <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {OVERVIEW_SYMBOLS.map(sym => {
             const q = quotes[sym];
@@ -1217,7 +1261,7 @@ export default function MarketsView({
                   className="absolute top-full left-0 mt-2 w-48 bg-white border border-slate-200 shadow-xl rounded-xl overflow-hidden z-50 flex flex-col"
                 >
                   <button onClick={() => { setIsSessionMenuOpen(false); setView && setView('dashboard'); }} className="text-left px-4 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 border-b border-slate-100 cursor-pointer">Dashboard</button>
-                  <button onClick={() => { setIsSessionMenuOpen(false); setView && setView('markets'); }} className="text-left px-4 py-3 text-sm font-bold text-brand-red hover:bg-slate-50 border-b border-slate-100 bg-brand-red/5 cursor-pointer">Trade (Markets)</button>
+                  <button onClick={() => { setIsSessionMenuOpen(false); setView && setView('markets'); }} className="text-left px-4 py-3 text-sm font-bold text-brand-red hover:bg-slate-50 border-b border-slate-100 bg-brand-red/5 cursor-pointer">Market directory</button>
                   <button onClick={() => { setIsSessionMenuOpen(false); setView && setView('funds'); }} className="text-left px-4 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 border-b border-slate-100 cursor-pointer">Funds & Deposit</button>
                   <button onClick={() => { setIsSessionMenuOpen(false); setView && setView('settings'); }} className="text-left px-4 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 cursor-pointer">Settings</button>
                 </motion.div>
@@ -1575,7 +1619,7 @@ export default function MarketsView({
 
               {/* Pre-Trade Risk Indicator Bar */}
               {currentQuote && (() => {
-                const mult = currentQuote.symbol === 'BTCUSD' ? 1 : (currentQuote.symbol === 'XAUUSD' ? 100 : 100000);
+                const mult = contractSizeFor(currentQuote.symbol);
                 const reqMargin = (currentQuote.price * lotSize * mult) / leverage;
                 const availMargin = Math.max(0, activeBalance - marginUsed);
                 const marginRatio = availMargin > 0 ? (reqMargin / availMargin) * 100 : 100;
@@ -1663,9 +1707,7 @@ export default function MarketsView({
                   <span className="font-bold text-slate-500 uppercase tracking-wider">Est. daily swap</span>
                   <span className="font-mono font-bold text-slate-700">
                     {(() => {
-                      const mult = currentQuote.symbol?.includes('BTC') || currentQuote.symbol?.includes('ETH') ? 1
-                        : currentQuote.symbol?.includes('XAU') || currentQuote.symbol?.includes('XAG') ? 100
-                        : currentQuote.symbol?.includes('US30') || currentQuote.symbol?.includes('SPX') ? 1 : 100000;
+                      const mult = contractSizeFor(currentQuote.symbol);
                       const base = currentQuote.symbol?.includes('BTC') || currentQuote.symbol?.includes('ETH') ? 0.00035
                         : currentQuote.symbol?.includes('XAU') || currentQuote.symbol?.includes('XAG') ? -0.00018 : -0.00012;
                       const notional = currentQuote.price * lotSize * mult;
@@ -1703,7 +1745,7 @@ export default function MarketsView({
                 // same rule applies to anything derived from a missing price.
                 const spreadDisplay = formatSpread(currentQuote.symbol, currentQuote);
                 const priceKnown = hasPrice(currentQuote);
-                const contractSize = currentQuote.symbol === 'BTCUSD' ? 1 : currentQuote.symbol === 'XAUUSD' ? 100 : 100000;
+                const contractSize = contractSizeFor(currentQuote.symbol);
                 const margin = priceKnown ? (currentQuote.price * lotSize * contractSize) / leverage : null;
                 return (
                   <div className="pt-4" style={{ borderTop: '1px solid var(--term-line)' }}>

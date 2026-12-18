@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, Moon, Sun, Monitor, Bell, Shield, Key, CheckCircle2, Lock, Smartphone, Copy, Check, QrCode, X, FileText, UploadCloud, Clock, AlertTriangle, ShieldCheck, BadgeCheck, FileCheck, ArrowRight, Upload, Info, RefreshCw, ChevronRight, User as UserIcon, Mail, CreditCard, Plus, Trash2, Landmark, Building2, Fingerprint, ScanFace, Laptop, Globe, Hash, ShieldAlert, Send } from 'lucide-react';
+import { Settings, Moon, Sun, Monitor, Bell, Shield, Key, CheckCircle2, Lock, Smartphone, Copy, Check, QrCode, X, FileText, UploadCloud, Clock, AlertTriangle, ShieldCheck, BadgeCheck, FileCheck, ArrowRight, Upload, Info, RefreshCw, ChevronRight, User as UserIcon, Mail, CreditCard, Plus, Trash2, Landmark, Building2, Fingerprint, ScanFace, Laptop, Globe, Hash, ShieldAlert } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ViewType, KYCDocument } from '../types';
 
@@ -19,7 +19,6 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
   const [activeTab, setActiveTab] = useState<'profile' | 'payment_accounts' | 'appearance' | 'notifications' | 'security' | 'kyc' | 'api'>('profile');
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [smsAlerts, setSmsAlerts] = useState(false);
-  const [telegramAlerts, setTelegramAlerts] = useState(() => localStorage.getItem('axi_telegram_alerts') === 'true');
 
   // Registered Individual Financial Payment Accounts State
   const [paymentAccounts, setPaymentAccounts] = useState<any[]>([]);
@@ -542,7 +541,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
         userEmail:String(user?.email || '').toLowerCase(), type:selectedDocType,
         fileName:file.name, fileSize:actualFileSize, submittedAt,
         status:'Under Review', reviewStep:2,
-        adminNote:uploadNote ? `User Note: "${uploadNote}". Submitted for manual admin review.` : 'Submitted and queued for manual compliance admin review.',
+        adminNote:uploadNote ? `User Note: "${uploadNote}". Submitted for compliance review.` : 'Submitted for compliance review.',
         refCode:newRef, fileId:storedFileId, fileType:file.type, level:1
       };
       const response = await fetch('/api/kyc/submit', {
@@ -954,7 +953,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                     <div>
                       <h4 className="font-extrabold text-slate-900 text-base">New KYC Document Request Submission</h4>
                       <p className="text-xs text-slate-500 font-medium">
-                        Submit official identity or residency documents for manual Axi Compliance Admin review and tier approval.
+                        Submit official identity or residency documents for compliance review.
                       </p>
                     </div>
                   </div>
@@ -1019,11 +1018,11 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                     >
                       {isSubmittingDoc ? (
                         <>
-                          <RefreshCw className="w-4 h-4 animate-spin" /> Transmitting to Admin Queue...
+                          <RefreshCw className="w-4 h-4 animate-spin" /> Submitting securely...
                         </>
                       ) : (
                         <>
-                          <UploadCloud className="w-4 h-4" /> Submit KYC Request for Admin Approval
+                          <UploadCloud className="w-4 h-4" /> Submit documents for review
                         </>
                       )}
                     </button>
@@ -1250,7 +1249,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                           2. OCR Scan
                         </div>
                         <div className={`p-1.5 rounded ${doc.reviewStep === 3 ? 'bg-amber-100 text-amber-800 border border-amber-300 animate-pulse' : doc.reviewStep >= 4 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-500'}`}>
-                          3. Admin Audit
+                          3. Compliance review
                         </div>
                         <div className={`p-1.5 rounded ${doc.reviewStep >= 4 ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-200 text-slate-500'}`}>
                           4. Final Approved
@@ -1263,7 +1262,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                       <div className="bg-slate-50 text-slate-700 p-3 rounded-lg text-xs font-mono border border-slate-200 flex items-start gap-2">
                         <Info className="w-4 h-4 text-brand-yellow shrink-0 mt-0.5" />
                         <div>
-                          <span className="font-bold text-brand-yellow block text-[10px] uppercase">Compliance Admin Review Note:</span>
+                          <span className="font-bold text-brand-yellow block text-[10px] uppercase">Compliance review note:</span>
                           <span className="text-slate-600">{doc.adminNote}</span>
                         </div>
                       </div>
@@ -1303,7 +1302,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                         </span>
                       </div>
                       <p className="text-xs text-slate-600 font-medium mt-1 leading-relaxed">
-                        Receive instant automated email notifications whenever an Admin approves or rejects your deposit or withdrawal transactions. Contains receipt breakdown, transaction hash, and updated balance links.
+                        Receive email notifications when your deposit or withdrawal transactions are reviewed. Messages include the receipt breakdown, transaction reference, and updated balance links.
                       </p>
                     </div>
                   </div>
@@ -1358,47 +1357,6 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                     <motion.div 
                       className="absolute top-1 w-4 h-4 rounded-full bg-white shadow"
                       animate={{ left: smsAlerts ? '1.75rem' : '0.25rem' }}
-                      transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                    />
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between p-4 bg-blue-50/50 border border-blue-100 rounded-lg">
-                  <div className="flex items-start gap-3">
-                    <div className="p-2.5 bg-blue-500 text-white rounded-xl shrink-0">
-                      <Send className="w-5 h-5" />
-                    </div>
-                    <div className="flex flex-col">
-                      <span className="font-bold text-slate-900 text-sm">Telegram Bot Notifications</span>
-                      <span className="text-xs text-slate-600 font-medium mt-1">Get instant alerts sent directly to your Telegram for trades, price targets, deposits, and account activity.</span>
-                      <div className="mt-2 text-[10px] font-bold text-blue-700 bg-blue-100/50 inline-block px-2 py-1 rounded w-fit cursor-pointer hover:bg-blue-100 transition">
-                        Connect @AxiTradesBot
-                      </div>
-                    </div>
-                  </div>
-                  <button 
-                    onClick={() => {
-                      const enabled = !telegramAlerts;
-                      setTelegramAlerts(enabled);
-                      localStorage.setItem('axi_telegram_alerts', enabled.toString());
-                      showToast(`Telegram alerts ${enabled ? 'enabled' : 'disabled'}.`, 'success');
-
-                      if (enabled) {
-                        fetch('/api/telegram/notify', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            type: 'TELEGRAM_BOT_CONNECTED',
-                            message: '🤖 Telegram notifications connected successfully to your Axi account!'
-                          })
-                        }).catch(() => {});
-                      }
-                    }}
-                    className={`relative w-12 h-6 rounded-full transition-colors cursor-pointer shrink-0 mt-1 ${telegramAlerts ? 'bg-blue-500' : 'bg-slate-300'}`}
-                  >
-                    <motion.div 
-                      className="absolute top-1 w-4 h-4 rounded-full bg-white shadow"
-                      animate={{ left: telegramAlerts ? '1.75rem' : '0.25rem' }}
                       transition={{ type: "spring", stiffness: 500, damping: 30 }}
                     />
                   </button>
@@ -1949,7 +1907,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-800 flex items-start gap-2">
                   <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <span>
-                    Uploaded files undergo OCR scan followed by Compliance Admin verification.
+                    Uploaded files undergo an automated scan followed by compliance review.
                   </span>
                 </div>
 

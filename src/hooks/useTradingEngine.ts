@@ -17,8 +17,9 @@ export interface OpenOrderRequest {
   side: 'BUY' | 'SELL';
   volume: number;
   leverage?: number;
-  orderType?: 'MARKET' | 'LIMIT';
+  orderType?: 'MARKET' | 'LIMIT' | 'STOP';
   limitPrice?: number;
+  stopPrice?: number;
   stopLoss?: number;
   takeProfit?: number;
 }
@@ -53,6 +54,7 @@ async function readJson(res: Response): Promise<any> {
 
 export function useTradingEngine(enabled: boolean, mode: TradingMode = 'live') {
   const [positions, setPositions] = useState<any[]>([]);
+  const [pendingOrders, setPendingOrders] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
   const [unavailable, setUnavailable] = useState<string | null>(null);
   const demo = mode === 'demo';
@@ -65,6 +67,7 @@ export function useTradingEngine(enabled: boolean, mode: TradingMode = 'live') {
       if (res.status === 401 || res.status === 403) {
         // Not signed in (or trading disabled): fall back to whatever the shell holds.
         setPositions([]);
+        setPendingOrders([]);
         setUnavailable(null);
         return;
       }
@@ -73,6 +76,7 @@ export function useTradingEngine(enabled: boolean, mode: TradingMode = 'live') {
         return;
       }
       setPositions(Array.isArray(data.positions) ? data.positions : []);
+      setPendingOrders(Array.isArray(data.pendingOrders) ? data.pendingOrders : []);
       setUnavailable(null);
     } catch {
       /* transient network blip — the next tick retries */
@@ -99,8 +103,12 @@ export function useTradingEngine(enabled: boolean, mode: TradingMode = 'live') {
     const volume = Number(req.volume);
     if (!(volume > 0)) return { ok: false, message: 'Enter an order volume greater than zero.' };
     const orderType = req.orderType || 'MARKET';
-    if (orderType === 'LIMIT' && !(Number(req.limitPrice) > 0)) {
-      return { ok: false, message: 'A limit order needs a limit price.' };
+    if (!['MARKET', 'LIMIT', 'STOP'].includes(orderType)) {
+      return { ok: false, message: 'Order type must be MARKET, LIMIT or STOP.' };
+    }
+    const triggerPrice = orderType === 'STOP' ? (req.stopPrice ?? req.limitPrice) : req.limitPrice;
+    if (orderType !== 'MARKET' && !(Number(triggerPrice) > 0)) {
+      return { ok: false, message: `A ${orderType.toLowerCase()} order needs a ${orderType === 'STOP' ? 'stop' : 'limit'} price.` };
     }
 
     setBusy(true);
@@ -116,6 +124,7 @@ export function useTradingEngine(enabled: boolean, mode: TradingMode = 'live') {
           leverage: req.leverage ?? 100,
           orderType,
           limitPrice: orderType === 'LIMIT' ? Number(req.limitPrice) : undefined,
+          stopPrice: orderType === 'STOP' ? Number(triggerPrice) : undefined,
           stopLoss: req.stopLoss && req.stopLoss > 0 ? Number(req.stopLoss) : undefined,
           takeProfit: req.takeProfit && req.takeProfit > 0 ? Number(req.takeProfit) : undefined,
           demo,
@@ -160,5 +169,24 @@ export function useTradingEngine(enabled: boolean, mode: TradingMode = 'live') {
     }
   }, [refresh]);
 
-  return { positions, busy, unavailable, refresh, openOrder, closePosition };
+  const cancelPendingOrder = useCallback(async (id: string): Promise<OpenOrderResult> => {
+    if (!id) return { ok: false, message: 'That pending order is no longer available.' };
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/trades/${encodeURIComponent(id)}/cancel`, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+      });
+      const data = await readJson(res);
+      if (!res.ok || !data.success) {
+        return { ok: false, message: typeof data.error === 'string' ? data.error : 'The pending order could not be cancelled.' };
+      }
+      await refresh();
+      window.dispatchEvent(new Event('axi_session_changed'));
+      return { ok: true, message: 'Pending order cancelled.' };
+    } catch {
+      return { ok: false, message: 'The pending order could not be cancelled. Check your connection.' };
+    } finally { setBusy(false); }
+  }, [refresh]);
+
+  return { positions, pendingOrders, busy, unavailable, refresh, openOrder, closePosition, cancelPendingOrder };
 }

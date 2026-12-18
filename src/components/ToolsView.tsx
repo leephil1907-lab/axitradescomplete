@@ -32,10 +32,12 @@ import {
   Sliders
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ACADEMY_COURSES, DEFAULT_MARKET_QUOTES } from '../data';
+import { ACADEMY_COURSES, CANONICAL_INSTRUMENTS } from '../data';
+import { availableQuotePrice, contractSizeFor, marketInstrument, usdConversionRate } from '../lib/market';
 import { MarketQuote } from '../types';
 
 import PositionSizeCalculator from './PositionSizeCalculator';
+import MarketDataAttribution from './MarketDataAttribution';
 import { TOOL_PAGES, type ToolSlug } from '../config/sectionRoutes';
 import { ArrowUpRight } from 'lucide-react';
 
@@ -134,6 +136,51 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
   const [currencyFilter, setCurrencyFilter] = useState<string>('ALL');
   const [activeAlerts, setActiveAlerts] = useState<Record<string, boolean>>({});
   const [calendarToast, setCalendarToast] = useState<string | null>(null);
+  const [economicEvents, setEconomicEvents] = useState<EconomicEvent[]>([]);
+  const [economicCalendarStatus, setEconomicCalendarStatus] = useState<'loading' | 'live' | 'unavailable'>('loading');
+
+  // The tools calendar uses the same live-only endpoint as the standalone
+  // calendar page. Never fall back to the old baseline events: an unavailable
+  // provider must produce an empty, explicitly labelled table instead.
+  React.useEffect(() => {
+    const controller = new AbortController();
+    const loadEvents = async () => {
+      try {
+        const response = await fetch('/api/economic-calendar', { signal: controller.signal });
+        if (!response.ok) throw new Error(`Economic calendar returned ${response.status}`);
+        const payload = await response.json();
+        const rawEvents = payload?.live === true && Array.isArray(payload?.events) ? payload.events : [];
+        const nextEvents: EconomicEvent[] = rawEvents.map((event: any, index: number) => {
+          const impact = String(event?.impact || '').toUpperCase();
+          const eventName = String(event?.title || event?.eventName || event?.event || 'Economic release');
+          return {
+            id: String(event?.id || `economic-${index}`),
+            date: String(event?.date || '—'),
+            time: String(event?.time || 'All Day'),
+            currency: String(event?.currency || event?.country || '').toUpperCase(),
+            eventName,
+            impact: impact === 'HIGH' || impact === 'MEDIUM' ? impact : 'LOW',
+            forecast: event?.forecast == null ? '—' : String(event.forecast),
+            previous: event?.previous == null ? (event?.prev == null ? '—' : String(event.prev)) : String(event.previous),
+            desc: String(event?.description || event?.desc || eventName),
+          };
+        });
+        setEconomicEvents(nextEvents);
+        setEconomicCalendarStatus(nextEvents.length > 0 ? 'live' : 'unavailable');
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setEconomicEvents([]);
+        setEconomicCalendarStatus('unavailable');
+      }
+    };
+    void loadEvents();
+    return () => controller.abort();
+  }, []);
+
+  const filteredEconomicEvents = economicEvents.filter(event =>
+    (impactFilter === 'ALL' || event.impact === impactFilter) &&
+    (currencyFilter === 'ALL' || event.currency === currencyFilter)
+  );
 
   const triggerCalendarToast = (msg: string) => {
     setCalendarToast(msg);
@@ -142,25 +189,30 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
 
   const activeCourse = ACADEMY_COURSES.find(c => c.id === selectedCourseId) || ACADEMY_COURSES[0];
 
-  // Standalone Currency Converter Calculations
+  // Standalone Currency Converter Calculations. Only catalogue-backed rates
+  // are used; an unavailable quote produces an unavailable result, not a
+  // hard-coded exchange rate.
+  const liveRate = (symbol: string, inverse = false): number | null => {
+    const price = availableQuotePrice(quotes, symbol);
+    if (price === null || price <= 0) return null;
+    const rate = inverse ? 1 / price : price;
+    return Number.isFinite(rate) && rate > 0 ? rate : null;
+  };
   const CURRENCY_LIST = [
-    { code: 'USD', name: 'US Dollar', flag: '🇺🇸', symbol: '$', rateInUSD: 1.0 },
-    { code: 'EUR', name: 'Euro', flag: '🇪🇺', symbol: '€', rateInUSD: quotes?.['EURUSD']?.price || DEFAULT_MARKET_QUOTES['EURUSD']?.price || 1.0482 },
-    { code: 'GBP', name: 'British Pound', flag: '🇬🇧', symbol: '£', rateInUSD: quotes?.['GBPUSD']?.price || DEFAULT_MARKET_QUOTES['GBPUSD']?.price || 1.2590 },
-    { code: 'JPY', name: 'Japanese Yen', flag: '🇯🇵', symbol: '¥', rateInUSD: quotes?.['USDJPY'] ? (1 / quotes['USDJPY'].price) : (1 / (DEFAULT_MARKET_QUOTES['USDJPY']?.price || 154.60)) },
-    { code: 'AUD', name: 'Australian Dollar', flag: '🇦🇺', symbol: 'A$', rateInUSD: quotes?.['AUDUSD']?.price || DEFAULT_MARKET_QUOTES['AUDUSD']?.price || 0.6385 },
-    { code: 'CAD', name: 'Canadian Dollar', flag: '🇨🇦', symbol: 'C$', rateInUSD: quotes?.['USDCAD'] ? (1 / quotes['USDCAD'].price) : 0.7050 },
-    { code: 'CHF', name: 'Swiss Franc', flag: '🇨🇭', symbol: 'Fr', rateInUSD: quotes?.['USDCHF'] ? (1 / quotes['USDCHF'].price) : 1.1080 },
-    { code: 'NZD', name: 'New Zealand Dollar', flag: '🇳🇿', symbol: 'NZ$', rateInUSD: quotes?.['NZDUSD']?.price || DEFAULT_MARKET_QUOTES['NZDUSD']?.price || 0.5730 },
-    { code: 'CNH', name: 'Chinese Yuan', flag: '🇨🇳', symbol: '¥', rateInUSD: 0.1380 },
-    { code: 'SGD', name: 'Singapore Dollar', flag: '🇸🇬', symbol: 'S$', rateInUSD: 0.7420 },
-    { code: 'XAU', name: 'Gold Spot (1 oz)', flag: '🥇', symbol: 'oz', rateInUSD: quotes?.['XAUUSD']?.price || DEFAULT_MARKET_QUOTES['XAUUSD']?.price || 2915.40 },
-    { code: 'BTC', name: 'Bitcoin (Spot)', flag: '₿', symbol: '₿', rateInUSD: quotes?.['BTCUSD']?.price || DEFAULT_MARKET_QUOTES['BTCUSD']?.price || 96450.00 },
+    { code: 'USD', name: 'US Dollar', flag: '🇺🇸', symbol: '$', rateInUSD: 1 as number | null },
+    { code: 'EUR', name: 'Euro', flag: '🇪🇺', symbol: '€', rateInUSD: liveRate('EURUSD') },
+    { code: 'GBP', name: 'British Pound', flag: '🇬🇧', symbol: '£', rateInUSD: liveRate('GBPUSD') },
+    { code: 'JPY', name: 'Japanese Yen', flag: '🇯🇵', symbol: '¥', rateInUSD: liveRate('USDJPY', true) },
+    { code: 'AUD', name: 'Australian Dollar', flag: '🇦🇺', symbol: 'A$', rateInUSD: liveRate('AUDUSD') },
+    { code: 'CAD', name: 'Canadian Dollar', flag: '🇨🇦', symbol: 'C$', rateInUSD: liveRate('USDCAD', true) },
+    { code: 'CHF', name: 'Swiss Franc', flag: '🇨🇭', symbol: 'Fr', rateInUSD: liveRate('USDCHF', true) },
+    { code: 'NZD', name: 'New Zealand Dollar', flag: '🇳🇿', symbol: 'NZ$', rateInUSD: liveRate('NZDUSD') },
+    { code: 'XAU', name: 'Gold Spot (1 oz)', flag: '🥇', symbol: 'oz', rateInUSD: liveRate('XAUUSD') },
+    { code: 'BTC', name: 'Bitcoin (Spot)', flag: '₿', symbol: '₿', rateInUSD: liveRate('BTCUSD') },
   ];
 
-  const getRateInUSD = (code: string): number => {
-    const found = CURRENCY_LIST.find(c => c.code === code);
-    return found ? found.rateInUSD : 1.0;
+  const getRateInUSD = (code: string): number | null => {
+    return CURRENCY_LIST.find(c => c.code === code)?.rateInUSD ?? null;
   };
 
   const getCurrencySymbol = (code: string): string => {
@@ -175,13 +227,14 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
 
   const fromRateInUSD = getRateInUSD(fromCurr);
   const toRateInUSD = getRateInUSD(toCurr);
-
-  // 1 FROM = X TO
-  const unitExchangeRate = fromRateInUSD / toRateInUSD;
-  // 1 TO = Y FROM
-  const inverseExchangeRate = toRateInUSD / fromRateInUSD;
-
-  const totalConverted = (convAmount || 0) * unitExchangeRate;
+  const ratesAvailable = fromRateInUSD !== null && toRateInUSD !== null && fromRateInUSD > 0 && toRateInUSD > 0;
+  const unitExchangeRate = ratesAvailable ? fromRateInUSD / toRateInUSD : null;
+  const inverseExchangeRate = ratesAvailable ? toRateInUSD / fromRateInUSD : null;
+  const validConversion = ratesAvailable
+    && unitExchangeRate !== null && Number.isFinite(unitExchangeRate) && unitExchangeRate > 0
+    && inverseExchangeRate !== null && Number.isFinite(inverseExchangeRate) && inverseExchangeRate > 0
+    && Number.isFinite(convAmount) && convAmount >= 0;
+  const totalConverted = validConversion ? convAmount * unitExchangeRate! : null;
 
   const handleSwapCurrencies = () => {
     const temp = fromCurr;
@@ -190,6 +243,10 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
   };
 
   const handleCopyResult = () => {
+    if (totalConverted === null) {
+      showToast?.('A live rate is not available for this conversion yet.', 'error');
+      return;
+    }
     const text = `${convAmount.toLocaleString()} ${fromCurr} = ${totalConverted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${toCurr}`;
     if (navigator?.clipboard) {
       navigator.clipboard.writeText(text);
@@ -199,28 +256,29 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
     setTimeout(() => setCopiedConv(false), 2500);
   };
 
-  // Live calculator math
-  const getSymbolBasePrice = (sym: string): number => {
-    return DEFAULT_MARKET_QUOTES[sym]?.price || 1.0482;
+  // Live calculator math, delegated to the same catalogue as the terminal.
+  const calculateMargin = (): number | null => {
+    const instrument = marketInstrument(calcSymbol);
+    const price = availableQuotePrice(quotes, calcSymbol);
+    if (!instrument || price === null || calcLeverage <= 0 || calcLots < 0) return null;
+    let margin = price * calcLots * contractSizeFor(calcSymbol) / calcLeverage;
+    const conversion = usdConversionRate(quotes, instrument.currency);
+    if (conversion === null) return null;
+    margin *= conversion;
+    return Number.isFinite(margin) ? Number(margin.toFixed(2)) : null;
   };
 
-  const getContractMultiplier = (sym: string): number => {
-    if (sym === 'BTCUSD') return 1;
-    if (sym === 'XAUUSD') return 100;
-    return 100000; // Standard FX Lot
+  const calculatePipValue = (): number | null => {
+    const instrument = marketInstrument(calcSymbol);
+    const price = availableQuotePrice(quotes, calcSymbol);
+    if (!instrument || price === null || calcLots < 0) return null;
+    let pipValue = calcLots * contractSizeFor(calcSymbol) * instrument.pipSize;
+    const conversion = usdConversionRate(quotes, instrument.currency);
+    if (conversion === null) return null;
+    pipValue *= conversion;
+    return Number.isFinite(pipValue) ? Number(pipValue.toFixed(4)) : null;
   };
-
-  const calculateMargin = (): number => {
-    const price = getSymbolBasePrice(calcSymbol);
-    const multiplier = getContractMultiplier(calcSymbol);
-    return Number(((price * calcLots * multiplier) / calcLeverage).toFixed(2));
-  };
-
-  const calculatePipValue = (): number => {
-    const multiplier = getContractMultiplier(calcSymbol);
-    const pipSize = calcSymbol === 'USDJPY' ? 0.01 : 0.0001;
-    return Number((calcLots * multiplier * pipSize).toFixed(2));
-  };
+  const calculatorResult = calcType === 'margin' ? calculateMargin() : calculatePipValue();
 
   const handleQuizAnswer = (idx: number) => {
     if (quizSubmitted) return;
@@ -296,6 +354,7 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
       </div>
 
       <div className="home-shell flex flex-col gap-12 py-12 md:py-16">
+      <MarketDataAttribution quotes={quotes || {}} symbols={['BTCUSD']} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
@@ -336,7 +395,7 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
           </div>
 
           {calcType === 'position' ? (
-            <PositionSizeCalculator />
+            <PositionSizeCalculator quotes={quotes} />
           ) : (
             <>
           <div className="flex flex-col gap-4 text-xs font-bold text-slate-600">
@@ -349,11 +408,11 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
                 onChange={(e) => setCalcSymbol(e.target.value)}
                 className="bg-slate-50 border border-slate-200 focus:border-brand-red focus:bg-white rounded-lg px-3.5 py-2.5 text-slate-800 font-extrabold focus:outline-none transition shadow-sm"
               >
-                <option value="EURUSD">EUR/USD (Euro Dollar)</option>
-                <option value="GBPUSD">GBP/USD (Pound Dollar)</option>
-                <option value="USDJPY">USD/JPY (Dollar Yen)</option>
-                <option value="BTCUSD">BTC/USD (Bitcoin CFD)</option>
-                <option value="XAUUSD">XAU/USD (Gold CFD)</option>
+                {CANONICAL_INSTRUMENTS.map(instrument => (
+                  <option key={instrument.symbol} value={instrument.symbol}>
+                    {instrument.displaySymbol} — {instrument.name}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -396,7 +455,7 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
                 {calcType === 'margin' ? 'ESTIMATED MARGIN REQUIREMENT' : 'ESTIMATED PIP VALUE IN USD'}
               </span>
               <span className="text-brand-red text-3xl font-mono font-black mt-1">
-                USD ${calcType === 'margin' ? calculateMargin().toLocaleString() : calculatePipValue().toLocaleString()}
+                {calculatorResult === null ? 'Unavailable — waiting for a live quote' : `USD $${calculatorResult.toLocaleString()}`}
               </span>
             </div>
             <div className="w-12 h-12 rounded-xl bg-brand-red/5 text-brand-red border border-brand-red/10 flex items-center justify-center shadow-sm">
@@ -405,7 +464,7 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
           </div>
 
           <div className="text-[10px] text-slate-500 font-semibold leading-relaxed bg-brand-red/5 border border-brand-red/10 p-3.5 rounded-xl">
-            Calculations are based on live market index variables (EURUSD = 1.0845). Spreads or trade fees are not integrated into basic reserve calculations. Always size trades responsibly.
+            Calculations use current catalogue quotes and contract sizes when available. Spreads or trade fees are not integrated into basic reserve calculations. Always size trades responsibly.
           </div>
             </>
           )}
@@ -716,19 +775,19 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
           <div className="flex flex-col gap-1 z-10">
             <span className="text-[11px] font-semibold uppercase tracking-widest text-slate-500 flex items-center gap-2">
               <span>{convAmount.toLocaleString()} {fromCurr} =</span>
-              <span className="text-[#E3000F] font-mono font-bold">Live ECN Rate</span>
+              <span className="text-[#E3000F] font-mono font-bold">{ratesAvailable ? 'Live reference rate' : 'Rate unavailable'}</span>
             </span>
 
             <div className="text-3xl sm:text-4xl font-mono font-black text-slate-900 tracking-tight mt-0.5">
-              {getCurrencySymbol(toCurr)} {totalConverted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} <span className="text-xl text-[#E3000F] font-sans">{toCurr}</span>
+              {totalConverted === null || unitExchangeRate === null || inverseExchangeRate === null ? 'Unavailable — waiting for live rates' : <>{getCurrencySymbol(toCurr)} {totalConverted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} <span className="text-xl text-[#E3000F] font-sans">{toCurr}</span></>}
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-slate-500 mt-2">
               <span className="bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200">
-                1 {fromCurr} = <strong className="text-emerald-600">{unitExchangeRate.toFixed(5)}</strong> {toCurr}
+                1 {fromCurr} = <strong className="text-emerald-600">{unitExchangeRate === null ? '—' : unitExchangeRate.toFixed(5)}</strong> {toCurr}
               </span>
               <span className="bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200">
-                1 {toCurr} = <strong className="text-amber-600">{inverseExchangeRate.toFixed(5)}</strong> {fromCurr}
+                1 {toCurr} = <strong className="text-amber-600">{inverseExchangeRate === null ? '—' : inverseExchangeRate.toFixed(5)}</strong> {fromCurr}
               </span>
             </div>
           </div>
@@ -753,15 +812,20 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
           <div className="flex items-center justify-between mb-3">
             <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider flex items-center gap-1.5">
               <Globe className="w-3.5 h-3.5 text-brand-red" />
-              Live Cross-Rates Matrix for {convAmount.toLocaleString()} {fromCurr}
+              Cross-Rates Matrix for {convAmount.toLocaleString()} {fromCurr}
             </span>
-            <span className="text-[10px] text-slate-400 font-semibold">Updated Real-Time</span>
+            <span className="text-[10px] text-slate-400 font-semibold">Catalogue reference rates</span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
             {CURRENCY_LIST.filter(c => c.code !== fromCurr).slice(0, 6).map((item) => {
-              const itemRate = fromRateInUSD / item.rateInUSD;
-              const convertedVal = convAmount * itemRate;
+              const itemRate = fromRateInUSD !== null && item.rateInUSD !== null
+                && fromRateInUSD > 0 && item.rateInUSD > 0
+                ? fromRateInUSD / item.rateInUSD
+                : null;
+              const convertedVal = itemRate !== null && Number.isFinite(itemRate) && Number.isFinite(convAmount)
+                ? convAmount * itemRate
+                : null;
               return (
                 <div 
                   key={item.code} 
@@ -777,10 +841,10 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
                       <span>{item.flag}</span>
                       <span>{item.code}</span>
                     </span>
-                    <span className="text-[9px] font-mono text-slate-400 font-bold">{itemRate.toFixed(4)}</span>
+                    <span className="text-[9px] font-mono text-slate-400 font-bold">{itemRate === null ? '—' : itemRate.toFixed(4)}</span>
                   </div>
                   <div className="text-sm font-mono font-black truncate">
-                    {item.symbol} {convertedVal.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                    {convertedVal === null ? '—' : <>{item.symbol} {convertedVal.toLocaleString(undefined, { maximumFractionDigits: 2 })}</>}
                   </div>
                 </div>
               );
@@ -1334,10 +1398,14 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
             </div>
             <div>
               <h3 className="text-sm font-black text-brand-dark uppercase tracking-wider flex items-center gap-2">
-                Axi Live Economic Calendar
+                Axi Economic Calendar
               </h3>
               <p className="text-slate-500 text-[11px] font-semibold leading-relaxed">
-                Real-time tracking of premium global macroeconomic indices and scheduled central bank announcements.
+                {economicCalendarStatus === 'live'
+                  ? 'Live provider data for global macroeconomic releases and central bank announcements.'
+                  : economicCalendarStatus === 'loading'
+                    ? 'Loading the live economic calendar.'
+                    : 'The economic calendar is temporarily unavailable. Please try again later.'}
               </p>
             </div>
           </div>
@@ -1398,11 +1466,10 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-150 bg-white">
-                {ECONOMIC_EVENTS.filter(e => {
-                  const matchesImpact = impactFilter === 'ALL' || e.impact === impactFilter;
-                  const matchesCurrency = currencyFilter === 'ALL' || e.currency === currencyFilter;
-                  return matchesImpact && matchesCurrency;
-                }).map((e) => {
+                {economicCalendarStatus === 'loading' && (
+                  <tr><td colSpan={7} className="py-8 text-center text-slate-400 font-bold uppercase tracking-wider">Loading live economic calendar…</td></tr>
+                )}
+                {filteredEconomicEvents.map((e) => {
                   const alertSet = activeAlerts[e.id];
                   return (
                     <tr key={e.id} className="hover:bg-slate-50/60 transition-colors group">
@@ -1485,14 +1552,12 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
                   );
                 })}
 
-                {ECONOMIC_EVENTS.filter(e => {
-                  const matchesImpact = impactFilter === 'ALL' || e.impact === impactFilter;
-                  const matchesCurrency = currencyFilter === 'ALL' || e.currency === currencyFilter;
-                  return matchesImpact && matchesCurrency;
-                }).length === 0 && (
+                {economicCalendarStatus !== 'loading' && filteredEconomicEvents.length === 0 && (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-slate-400 font-bold uppercase tracking-wider">
-                      No matching financial events scheduled for selection filters.
+                      {economicCalendarStatus === 'unavailable'
+                        ? 'The economic calendar is temporarily unavailable. Please try again later.'
+                        : 'No matching financial events scheduled for selection filters.'}
                     </td>
                   </tr>
                 )}
@@ -1534,7 +1599,7 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
   );
 }
 
-// Economic Calendar Baseline Data
+// Economic events are supplied only by the live-only server endpoint.
 interface EconomicEvent {
   id: string;
   time: string;
@@ -1546,14 +1611,3 @@ interface EconomicEvent {
   previous: string;
   desc: string;
 }
-
-const ECONOMIC_EVENTS: EconomicEvent[] = [
-  { id: 'ev-1', date: 'Today', time: '08:30 AM', currency: 'USD', eventName: 'Non-Farm Employment Change (NFP)', impact: 'HIGH', forecast: '+185K', previous: '+210K', desc: 'Measures the change in the number of employed people during the previous month, excluding the farming industry.' },
-  { id: 'ev-2', date: 'Today', time: '08:30 AM', currency: 'USD', eventName: 'Unemployment Rate', impact: 'HIGH', forecast: '4.0%', previous: '4.1%', desc: 'Measures the percentage of the total workforce that is unemployed and actively seeking employment during the previous month.' },
-  { id: 'ev-3', date: 'Tomorrow', time: '05:00 AM', currency: 'EUR', eventName: 'German ZEW Economic Sentiment', impact: 'MEDIUM', forecast: '42.5', previous: '41.3', desc: 'Measures German institutional investor sentiment, reflecting optimism on economic growth projections.' },
-  { id: 'ev-4', date: 'Tomorrow', time: '08:30 AM', currency: 'CAD', eventName: 'Core CPI MoM', impact: 'HIGH', forecast: '0.3%', previous: '0.2%', desc: 'Measures the change in the price of goods and services purchased by consumers, excluding volatile food and energy.' },
-  { id: 'ev-5', date: 'July 15, 2026', time: '02:00 PM', currency: 'USD', eventName: 'FOMC Interest Rate Decision', impact: 'HIGH', forecast: '5.25%', previous: '5.25%', desc: 'Federal Open Market Committee announcement regarding the short-term interest rate target.' },
-  { id: 'ev-6', date: 'July 16, 2026', time: '07:45 AM', currency: 'EUR', eventName: 'ECB Interest Rate Decision', impact: 'HIGH', forecast: '4.00%', previous: '4.25%', desc: 'Governing Council of the ECB decision regarding the main refinancing rate.' },
-  { id: 'ev-7', date: 'July 17, 2026', time: '04:30 AM', currency: 'GBP', eventName: 'GDP MoM', impact: 'MEDIUM', forecast: '0.1%', previous: '0.2%', desc: 'Measures the change in the inflation-adjusted value of all goods and services produced by the economy.' },
-  { id: 'ev-8', date: 'July 17, 2026', time: '09:30 PM', currency: 'AUD', eventName: 'Retail Sales MoM', impact: 'LOW', forecast: '0.4%', previous: '0.1%', desc: 'Measures the change in the total value of sales at the retail level, a primary gauge of consumer spending.' }
-];

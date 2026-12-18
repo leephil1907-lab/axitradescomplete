@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import App from '../App';
+import Header from '../components/Header';
 import { COUNTRIES } from '../data';
 import { pathForView } from '../config/publicRoutes';
 import type { ViewType } from '../types';
@@ -36,7 +37,7 @@ const mainText = () => main()?.textContent ?? '';
 
 describe('every routable page renders cleanly', () => {
   const ROUTABLE: ViewType[] = [
-    'home', 'login', 'accounts', 'markets', 'assets', 'platforms', 'tools', 'about', 'select',
+    'home', 'login', 'accounts', 'markets', 'trading', 'assets', 'platforms', 'tools', 'about', 'select',
     'blog', 'support', 'legal', 'academy', 'partners', 'promotions', 'forex_vps',
     'economic_calendar', 'dashboard', 'funds', 'settings', 'admin', 'deposit',
     'quick_deposit', 'profile', 'funding_history', 'mt4', 'mt5', 'webtrade',
@@ -62,7 +63,7 @@ describe('navigation (desktop + URL integrity)', () => {
     const nav = document.querySelector('nav[aria-label="Primary"]')!;
     const cases: Array<[string, string, string]> = [
       ['Markets', 'Market explorer', '/market-explorer'],
-      ['Markets', 'Trading terminal', '/markets'],
+      ['Markets', 'Trading terminal', '/trading'],
       ['Platforms', 'Platform overview', '/platforms'],
       ['Accounts', 'Account types', '/signup'],
       ['Funds', 'Funding overview', '/funds'],
@@ -91,6 +92,25 @@ describe('navigation (desktop + URL integrity)', () => {
       await new Promise(resolve => setTimeout(resolve, 250));
       previousContent = mainText();
     }
+  });
+
+  it('honours explicit deep links and account history destinations', () => {
+    go('/');
+    const setView = vi.fn();
+    const navigate = vi.fn();
+    const header = render(<Header currentView="home" setView={setView} openSignUp={vi.fn()} navigate={navigate} />);
+    const nav = document.querySelector('nav[aria-label="Primary"]')!;
+    const marketsButton = Array.from(nav.querySelectorAll('button')).find(button => button.textContent?.startsWith('Markets'))!;
+    fireEvent.click(marketsButton);
+    fireEvent.click(screen.getByRole('button', { name: /Live gold prices/ }));
+    expect(navigate).toHaveBeenCalledWith('/live-prices/gold');
+    header.unmount();
+
+    const accountHeader = render(<Header currentView="dashboard" setView={setView} openSignUp={vi.fn()} user={{ email: 'trader@example.com', name: 'Trader' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Transaction history' }));
+    expect(setView).toHaveBeenCalledWith('funding_history');
+    accountHeader.unmount();
   });
 
   it('logo returns home from a subpage', async () => {

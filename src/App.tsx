@@ -416,7 +416,7 @@ function App() {
       case 'copy_trading':
         return <CopyTradingView setView={setView} />;
       case 'fees':
-        return <FeesView setView={setView} />;
+        return <FeesView setView={setView} quotes={quotes} />;
       case 'getting_started':
         return <GettingStartedView setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
       case 'promotions':
@@ -448,7 +448,7 @@ function App() {
       case 'webtrade':
         return <WebTrade showToast={showToast} setView={setView} />;
       case 'assets':
-        return <TradingAssets quotes={quotes} showToast={showToast} onOpenTerminal={(symbol) => { setMarketEntrySymbol(symbol); setView('markets'); }} />;
+        return <TradingAssets quotes={quotes} showToast={showToast} onOpenTerminal={(symbol) => { setMarketEntrySymbol(symbol); setView('trading'); }} />;
       default:
         if (productView) {
           return <ProductLanding product={productView as ProductView} quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;

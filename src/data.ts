@@ -1,4 +1,5 @@
 import { MarketQuote, MasterTrader, CanonicalInstrument } from './types';
+import { EXPANDED_INSTRUMENTS } from './data/expandedMarkets';
 
 export const CANONICAL_INSTRUMENTS: CanonicalInstrument[] = [
   // Crypto (Kraken Spot / Coinbase fallback)
@@ -40,14 +41,16 @@ export const CANONICAL_INSTRUMENTS: CanonicalInstrument[] = [
   { id: 'algo-usd', symbol: 'ALGOUSD', displaySymbol: 'ALGO/USD', name: 'Algorand CFD', assetClass: 'Crypto', provider: 'Kraken', providerSymbol: 'ALGOUSD', currency: 'USD', exchange: 'Kraken Spot', pipSize: 0.00001, lotSize: 100, minVolume: 10, maxLeverage: '1:20' },
   { id: 'aave-usd', symbol: 'AAVEUSD', displaySymbol: 'AAVE/USD', name: 'Aave CFD', assetClass: 'Crypto', provider: 'Kraken', providerSymbol: 'AAVEUSD', currency: 'USD', exchange: 'Kraken Spot', pipSize: 0.01, lotSize: 1, minVolume: 0.01, maxLeverage: '1:20' },
   { id: 'uni-usd', symbol: 'UNIUSD', displaySymbol: 'UNI/USD', name: 'Uniswap CFD', assetClass: 'Crypto', provider: 'Kraken', providerSymbol: 'UNIUSD', currency: 'USD', exchange: 'Kraken Spot', pipSize: 0.001, lotSize: 1, minVolume: 0.1, maxLeverage: '1:20' },
-  { id: 'matic-usd', symbol: 'MATICUSD', displaySymbol: 'POL/USD', name: 'Polygon (POL) CFD', assetClass: 'Crypto', provider: 'Kraken', providerSymbol: 'POLUSD', currency: 'USD', exchange: 'Kraken Spot', pipSize: 0.0001, lotSize: 100, minVolume: 1, maxLeverage: '1:50' },
+  { id: 'pol-usd', symbol: 'POLUSD', displaySymbol: 'POL/USD', name: 'Polygon (POL) CFD', assetClass: 'Crypto', provider: 'Kraken', providerSymbol: 'POLUSD', currency: 'USD', exchange: 'Kraken Spot', pipSize: 0.0001, lotSize: 100, minVolume: 1, maxLeverage: '1:50' },
   { id: 'bch-usd', symbol: 'BCHUSD', displaySymbol: 'BCH/USD', name: 'Bitcoin Cash CFD', assetClass: 'Crypto', provider: 'Kraken', providerSymbol: 'BCHUSD', currency: 'USD', exchange: 'Kraken Spot', pipSize: 0.01, lotSize: 1, minVolume: 0.01, maxLeverage: '1:20' },
   { id: 'xlm-usd', symbol: 'XLMUSD', displaySymbol: 'XLM/USD', name: 'Stellar Lumens CFD', assetClass: 'Crypto', provider: 'Kraken', providerSymbol: 'XLMUSD', currency: 'USD', exchange: 'Kraken Spot', pipSize: 0.0001, lotSize: 100, minVolume: 1, maxLeverage: '1:20' },
   { id: 'etc-usd', symbol: 'ETCUSD', displaySymbol: 'ETC/USD', name: 'Ethereum Classic CFD', assetClass: 'Crypto', provider: 'Kraken', providerSymbol: 'ETCUSD', currency: 'USD', exchange: 'Kraken Spot', pipSize: 0.01, lotSize: 1, minVolume: 0.1, maxLeverage: '1:20' },
   { id: 'xmr-usd', symbol: 'XMRUSD', displaySymbol: 'XMR/USD', name: 'Monero CFD', assetClass: 'Crypto', provider: 'Kraken', providerSymbol: 'XMRUSD', currency: 'USD', exchange: 'Kraken Spot', pipSize: 0.01, lotSize: 1, minVolume: 0.1, maxLeverage: '1:20' },
   { id: 'zec-usd', symbol: 'ZECUSD', displaySymbol: 'ZEC/USD', name: 'Zcash CFD', assetClass: 'Crypto', provider: 'Kraken', providerSymbol: 'ZECUSD', currency: 'USD', exchange: 'Kraken Spot', pipSize: 0.01, lotSize: 1, minVolume: 0.1, maxLeverage: '1:20' },
   { id: 'dash-usd', symbol: 'DASHUSD', displaySymbol: 'DASH/USD', name: 'Dash CFD', assetClass: 'Crypto', provider: 'Kraken', providerSymbol: 'DASHUSD', currency: 'USD', exchange: 'Kraken Spot', pipSize: 0.01, lotSize: 1, minVolume: 0.1, maxLeverage: '1:20' },
-    // Forex (Finnhub / Yahoo Finance / Interbank)
+  ...EXPANDED_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Crypto'),
+
+  // Forex (Finnhub / Yahoo Finance / Interbank)
   { id: 'eur-usd', symbol: 'EURUSD', displaySymbol: 'EUR/USD', name: 'Euro / US Dollar', assetClass: 'Forex', provider: 'Finnhub', providerSymbol: 'OANDA:EUR_USD', currency: 'USD', exchange: 'Interbank ECN', pipSize: 0.0001, lotSize: 100000, minVolume: 0.01, maxLeverage: '1:500' },
   { id: 'gbp-usd', symbol: 'GBPUSD', displaySymbol: 'GBP/USD', name: 'British Pound / US Dollar', assetClass: 'Forex', provider: 'Finnhub', providerSymbol: 'OANDA:GBP_USD', currency: 'USD', exchange: 'Interbank ECN', pipSize: 0.0001, lotSize: 100000, minVolume: 0.01, maxLeverage: '1:500' },
   { id: 'usd-jpy', symbol: 'USDJPY', displaySymbol: 'USD/JPY', name: 'US Dollar / Japanese Yen', assetClass: 'Forex', provider: 'Finnhub', providerSymbol: 'OANDA:USD_JPY', currency: 'JPY', exchange: 'Interbank ECN', pipSize: 0.01, lotSize: 100000, minVolume: 0.01, maxLeverage: '1:500' },
@@ -67,19 +70,27 @@ export const CANONICAL_INSTRUMENTS: CanonicalInstrument[] = [
   { id: 'chf-jpy', symbol: 'CHFJPY', displaySymbol: 'CHF/JPY', name: 'Swiss Franc / Japanese Yen', assetClass: 'Forex', provider: 'Yahoo Finance', providerSymbol: 'CHFJPY=X', currency: 'JPY', exchange: 'FX Spot', pipSize: 0.01, lotSize: 100000, minVolume: 0.01, maxLeverage: '1:200' },
   { id: 'nzd-jpy', symbol: 'NZDJPY', displaySymbol: 'NZD/JPY', name: 'New Zealand Dollar / Japanese Yen', assetClass: 'Forex', provider: 'Yahoo Finance', providerSymbol: 'NZDJPY=X', currency: 'JPY', exchange: 'FX Spot', pipSize: 0.01, lotSize: 100000, minVolume: 0.01, maxLeverage: '1:200' },
 
+  ...EXPANDED_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Forex'),
+
   // Commodities & Precious Metals
   { id: 'xau-usd', symbol: 'XAUUSD', displaySymbol: 'XAU/USD', name: 'Gold Spot USD', assetClass: 'Commodities', provider: 'Finnhub', providerSymbol: 'OANDA:XAU_USD', currency: 'USD', exchange: 'COMEX/London Bullion', pipSize: 0.01, lotSize: 100, minVolume: 0.01, maxLeverage: '1:200' },
   { id: 'xag-usd', symbol: 'XAGUSD', displaySymbol: 'XAG/USD', name: 'Silver Spot USD', assetClass: 'Commodities', provider: 'Finnhub', providerSymbol: 'OANDA:XAG_USD', currency: 'USD', exchange: 'London Bullion', pipSize: 0.001, lotSize: 5000, minVolume: 0.01, maxLeverage: '1:100' },
-  { id: 'uso-usd', symbol: 'USOUSD', displaySymbol: 'WTI/USD', name: 'WTI Crude Oil Spot', assetClass: 'Commodities', provider: 'Yahoo Finance', providerSymbol: 'CL=F', currency: 'USD', exchange: 'NYMEX', pipSize: 0.01, lotSize: 1000, minVolume: 0.1, maxLeverage: '1:100' },
-  { id: 'brent-usd', symbol: 'BRENTUSD', displaySymbol: 'BRENT/USD', name: 'Brent Crude Oil Spot', assetClass: 'Commodities', provider: 'Yahoo Finance', providerSymbol: 'BZ=F', currency: 'USD', exchange: 'ICE', pipSize: 0.01, lotSize: 1000, minVolume: 0.1, maxLeverage: '1:100' },
-  { id: 'natgas-usd', symbol: 'NATGAS', displaySymbol: 'NATGAS/USD', name: 'Natural Gas Spot', assetClass: 'Commodities', provider: 'Yahoo Finance', providerSymbol: 'NG=F', currency: 'USD', exchange: 'NYMEX', pipSize: 0.001, lotSize: 10000, minVolume: 0.1, maxLeverage: '1:50' },
+  { id: 'xau-eur', symbol: 'XAUEUR', displaySymbol: 'XAU/EUR', name: 'Gold Spot EUR', assetClass: 'Commodities', provider: 'Finnhub', providerSymbol: 'OANDA:XAU_EUR', currency: 'EUR', exchange: 'London Bullion', pipSize: 0.01, lotSize: 100, minVolume: 0.01, maxLeverage: '1:200' },
+  { id: 'xau-aud', symbol: 'XAUAUD', displaySymbol: 'XAU/AUD', name: 'Gold Spot AUD', assetClass: 'Commodities', provider: 'Finnhub', providerSymbol: 'OANDA:XAU_AUD', currency: 'AUD', exchange: 'London Bullion', pipSize: 0.01, lotSize: 100, minVolume: 0.01, maxLeverage: '1:200' },
+  { id: 'uso-usd', symbol: 'USOUSD', displaySymbol: 'WTI/USD', name: 'WTI Crude Oil CFD (front-month futures)', assetClass: 'Commodities', provider: 'Yahoo Finance', providerSymbol: 'CL=F', currency: 'USD', exchange: 'NYMEX', pipSize: 0.01, lotSize: 1000, minVolume: 0.1, maxLeverage: '1:100' },
+  { id: 'brent-usd', symbol: 'BRENTUSD', displaySymbol: 'BRENT/USD', name: 'Brent Crude Oil CFD (front-month futures)', assetClass: 'Commodities', provider: 'Yahoo Finance', providerSymbol: 'BZ=F', currency: 'USD', exchange: 'ICE', pipSize: 0.01, lotSize: 1000, minVolume: 0.1, maxLeverage: '1:100' },
+  { id: 'natgas-usd', symbol: 'NATGAS', displaySymbol: 'NATGAS/USD', name: 'Natural Gas CFD (Henry Hub futures)', assetClass: 'Commodities', provider: 'Yahoo Finance', providerSymbol: 'NG=F', currency: 'USD', exchange: 'NYMEX', pipSize: 0.001, lotSize: 10000, minVolume: 0.1, maxLeverage: '1:50' },
+
+  ...EXPANDED_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Commodities'),
 
   // Indices
   { id: 'us-30', symbol: 'US30', displaySymbol: 'US30 (Dow)', name: 'Dow Jones Industrial Average CFD', assetClass: 'Indices', provider: 'Yahoo Finance', providerSymbol: '^DJI', currency: 'USD', exchange: 'CME Globex', pipSize: 1, lotSize: 1, minVolume: 0.1, maxLeverage: '1:200' },
   { id: 'spx-500', symbol: 'US500', displaySymbol: 'US500 (S&P)', name: 'S&P 500 Index CFD', assetClass: 'Indices', provider: 'Yahoo Finance', providerSymbol: '^GSPC', currency: 'USD', exchange: 'CME Globex', pipSize: 0.1, lotSize: 1, minVolume: 0.1, maxLeverage: '1:200' },
-  { id: 'nas-100', symbol: 'NAS100', displaySymbol: 'NAS100 (Nasdaq)', name: 'Nasdaq 100 Index CFD', assetClass: 'Indices', provider: 'Yahoo Finance', providerSymbol: '^IXIC', currency: 'USD', exchange: 'NASDAQ', pipSize: 0.1, lotSize: 1, minVolume: 0.1, maxLeverage: '1:200' },
+  { id: 'nas-100', symbol: 'NAS100', displaySymbol: 'NAS100 (Nasdaq)', name: 'Nasdaq 100 Index CFD', assetClass: 'Indices', provider: 'Yahoo Finance', providerSymbol: '^NDX', currency: 'USD', exchange: 'Nasdaq-100 Index', pipSize: 0.1, lotSize: 1, minVolume: 0.1, maxLeverage: '1:200' },
   { id: 'uk-100', symbol: 'UK100', displaySymbol: 'UK100 (FTSE)', name: 'FTSE 100 Index CFD', assetClass: 'Indices', provider: 'Yahoo Finance', providerSymbol: '^FTSE', currency: 'GBP', exchange: 'LSE', pipSize: 0.5, lotSize: 1, minVolume: 0.1, maxLeverage: '1:200' },
   { id: 'ger-40', symbol: 'GER40', displaySymbol: 'GER40 (DAX)', name: 'DAX 40 Index CFD', assetClass: 'Indices', provider: 'Yahoo Finance', providerSymbol: '^GDAXI', currency: 'EUR', exchange: 'XETRA', pipSize: 0.5, lotSize: 1, minVolume: 0.1, maxLeverage: '1:200' },
+
+  ...EXPANDED_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Indices'),
 
   // Equities (Finnhub real-time quotes)
   { id: 'aapl', symbol: 'AAPL', displaySymbol: 'AAPL', name: 'Apple Inc. Share CFD', assetClass: 'Shares', provider: 'Finnhub', providerSymbol: 'AAPL', currency: 'USD', exchange: 'NASDAQ', pipSize: 0.01, lotSize: 1, minVolume: 1, maxLeverage: '1:20' },
@@ -101,68 +112,16 @@ export const CANONICAL_INSTRUMENTS: CanonicalInstrument[] = [
   { id: 'ko', symbol: 'KO', displaySymbol: 'KO', name: 'The Coca-Cola Company Share CFD', assetClass: 'Shares', provider: 'Yahoo Finance', providerSymbol: 'KO', currency: 'USD', exchange: 'NYSE', pipSize: 0.01, lotSize: 1, minVolume: 1, maxLeverage: '1:20' },
   { id: 'mcd', symbol: 'MCD', displaySymbol: 'MCD', name: "McDonald's Corp. Share CFD", assetClass: 'Shares', provider: 'Yahoo Finance', providerSymbol: 'MCD', currency: 'USD', exchange: 'NYSE', pipSize: 0.01, lotSize: 1, minVolume: 1, maxLeverage: '1:20' },
   { id: 'nke', symbol: 'NKE', displaySymbol: 'NKE', name: 'NIKE Inc. Share CFD', assetClass: 'Shares', provider: 'Yahoo Finance', providerSymbol: 'NKE', currency: 'USD', exchange: 'NYSE', pipSize: 0.01, lotSize: 1, minVolume: 1, maxLeverage: '1:20' },
-  { id: 'pltr', symbol: 'PLTR', displaySymbol: 'PLTR', name: 'Palantir Technologies Inc. Share CFD', assetClass: 'Shares', provider: 'Yahoo Finance', providerSymbol: 'PLTR', currency: 'USD', exchange: 'NASDAQ', pipSize: 0.01, lotSize: 1, minVolume: 1, maxLeverage: '1:20' }
+  { id: 'pltr', symbol: 'PLTR', displaySymbol: 'PLTR', name: 'Palantir Technologies Inc. Share CFD', assetClass: 'Shares', provider: 'Yahoo Finance', providerSymbol: 'PLTR', currency: 'USD', exchange: 'NASDAQ', pipSize: 0.01, lotSize: 1, minVolume: 1, maxLeverage: '1:20' },
+  ...EXPANDED_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Shares'),
 ];
 
-export const ASSET_METADATA: Record<string, { name: string; category: MarketQuote['category'] }> = {
-  // Forex
-  'EURUSD': { name: 'EUR vs USD (Euro Dollar)', category: 'Forex' },
-  'GBPUSD': { name: 'GBP vs USD (Pound Dollar)', category: 'Forex' },
-  'USDJPY': { name: 'USD vs JPY (Dollar Yen)', category: 'Forex' },
-  'AUDUSD': { name: 'AUD vs USD (Aussie Dollar)', category: 'Forex' },
-  'USDCAD': { name: 'USD vs CAD (Dollar Loonie)', category: 'Forex' },
-  'USDCHF': { name: 'USD vs CHF (Dollar Swiss)', category: 'Forex' },
-  'NZDUSD': { name: 'NZD vs USD (Kiwi Dollar)', category: 'Forex' },
-  'EURGBP': { name: 'EUR vs GBP (Euro Sterling)', category: 'Forex' },
-  'EURJPY': { name: 'EUR vs JPY (Euro Yen)', category: 'Forex' },
-  'GBPJPY': { name: 'GBP vs JPY (Pound Yen)', category: 'Forex' },
-
-  // Crypto
-  'BTCUSD': { name: 'Bitcoin CFD', category: 'Crypto' },
-  'ETHUSD': { name: 'Ethereum CFD', category: 'Crypto' },
-  'SOLUSD': { name: 'Solana CFD', category: 'Crypto' },
-  'XRPUSD': { name: 'XRP Ripple CFD', category: 'Crypto' },
-  'DOGEUSD': { name: 'Dogecoin CFD', category: 'Crypto' },
-  'ADAUSD': { name: 'Cardano CFD', category: 'Crypto' },
-  'AVAXUSD': { name: 'Avalanche CFD', category: 'Crypto' },
-  'DOTUSD': { name: 'Polkadot CFD', category: 'Crypto' },
-  'LINKUSD': { name: 'Chainlink CFD', category: 'Crypto' },
-  'BNBUSD': { name: 'BNB Binance Coin CFD', category: 'Crypto' },
-  'LTCUSD': { name: 'Litecoin CFD', category: 'Crypto' },
-  'TRXUSD': { name: 'TRON CFD', category: 'Crypto' },
-  'TONUSD': { name: 'Toncoin CFD', category: 'Crypto' },
-  'NEARUSD': { name: 'NEAR Protocol CFD', category: 'Crypto' },
-  'SUIUSD': { name: 'Sui Network CFD', category: 'Crypto' },
-  'SHIBUSD': { name: 'Shiba Inu CFD', category: 'Crypto' },
-  'PEPEUSD': { name: 'Pepe CFD', category: 'Crypto' },
-  'MATICUSD': { name: 'Polygon (POL) CFD', category: 'Crypto' },
-
-  // Commodities & Metals
-  'XAUUSD': { name: 'Gold Spot USD', category: 'Commodities' },
-  'XAGUSD': { name: 'Silver Spot USD', category: 'Commodities' },
-  'USOUSD': { name: 'WTI Crude Oil', category: 'Commodities' },
-  'BRENTUSD': { name: 'Brent Crude Oil', category: 'Commodities' },
-  'NATGAS': { name: 'Natural Gas Spot', category: 'Commodities' },
-
-  // Indices
-  'US30': { name: 'Dow Jones Index CFD', category: 'Indices' },
-  'US500': { name: 'S&P 500 Index CFD', category: 'Indices' },
-  'NAS100': { name: 'Nasdaq 100 Index CFD', category: 'Indices' },
-  'UK100': { name: 'FTSE 100 Index CFD', category: 'Indices' },
-  'GER40': { name: 'DAX 40 Index CFD', category: 'Indices' },
-
-  // Shares / Stocks
-  'AAPL': { name: 'Apple Inc. Share CFD', category: 'Shares' },
-  'TSLA': { name: 'Tesla Inc. Share CFD', category: 'Shares' },
-  'NVDA': { name: 'NVIDIA Corp. Share CFD', category: 'Shares' },
-  'MSFT': { name: 'Microsoft Corp. Share CFD', category: 'Shares' },
-  'AMZN': { name: 'Amazon.com Inc. Share CFD', category: 'Shares' },
-  'GOOGL': { name: 'Alphabet / Google Share CFD', category: 'Shares' },
-  'META': { name: 'Meta Platforms Share CFD', category: 'Shares' },
-  'AMD': { name: 'Advanced Micro Devices Share CFD', category: 'Shares' },
-  'NFLX': { name: 'Netflix Inc. Share CFD', category: 'Shares' },
-  'COIN': { name: 'Coinbase Global Share CFD', category: 'Shares' }
-};
+export const ASSET_METADATA: Record<string, { name: string; category: MarketQuote['category'] }> = Object.fromEntries(
+  CANONICAL_INSTRUMENTS.map(instrument => [instrument.symbol, {
+    name: instrument.name,
+    category: instrument.assetClass,
+  }]),
+);
 
 export const DEFAULT_MARKET_QUOTES: Record<string, MarketQuote> = {
   // Forex
@@ -195,7 +154,7 @@ export const DEFAULT_MARKET_QUOTES: Record<string, MarketQuote> = {
   SUIUSD: { symbol: 'SUIUSD', name: 'Sui Network CFD', category: 'Crypto', price: 3.15, change: 6.40, bidDiff: -0.005, askDiff: 0.005, spread: 0.01, history: [2.95, 3.02, 3.09, 3.15] },
   SHIBUSD: { symbol: 'SHIBUSD', name: 'Shiba Inu CFD', category: 'Crypto', price: 0.0000185, change: 2.40, bidDiff: -0.00000002, askDiff: 0.00000002, spread: 0.00000004, history: [0.0000178, 0.0000181, 0.0000183, 0.0000185] },
   PEPEUSD: { symbol: 'PEPEUSD', name: 'Pepe CFD', category: 'Crypto', price: 0.0000115, change: 4.80, bidDiff: -0.00000002, askDiff: 0.00000002, spread: 0.00000004, history: [0.0000108, 0.0000111, 0.0000113, 0.0000115] },
-  MATICUSD: { symbol: 'MATICUSD', name: 'Polygon (POL) CFD', category: 'Crypto', price: 0.4450, change: 1.20, bidDiff: -0.0005, askDiff: 0.0005, spread: 0.001, history: [0.438, 0.441, 0.443, 0.445] },
+  POLUSD: { symbol: 'POLUSD', name: 'Polygon (POL) CFD', category: 'Crypto', price: 0.4450, change: 1.20, bidDiff: -0.0005, askDiff: 0.0005, spread: 0.001, history: [0.438, 0.441, 0.443, 0.445] },
 
   // Commodities & Metals
   XAUUSD: { symbol: 'XAUUSD', name: 'Gold Spot USD', category: 'Commodities', price: 2915.40, change: 0.95, bidDiff: -0.18, askDiff: 0.18, spread: 0.36, history: [2885, 2895, 2908, 2915.4] },
@@ -483,9 +442,8 @@ export const COUNTRIES = [
  * Account types.
  *
  * Spread and commission values are deliberately NOT quoted here: no execution
- * venue is connected on this deployment, so there is no authoritative spread to
- * publish. The UI renders these fields as "Set by your broker" until a venue
- * supplies them, which is what the platform gate already says elsewhere.
+ * venue is connected, so there is no authoritative spread to publish. The UI
+ * renders these fields as "Set by your broker" until a venue supplies them.
  */
 export const ACCOUNT_TYPES = [
   {

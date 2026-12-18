@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ViewType } from '../types';
-import { sendTelegramAlert } from '../utils/telegram';
 import { safeStorage } from '../utils/storage';
 
 interface ForexVpsViewProps {
@@ -51,18 +50,16 @@ export default function ForexVpsView({ setView, showToast, openSignUp }: ForexVp
     }
 
     setIsSubmitting(true);
-    const vpsRef = `VPS-AXI-${Math.floor(100000 + Math.random() * 900000)}`;
-
+    let vpsRef = '';
+    let savedRequest: any = null;
     const vpsData = {
-      vpsRef,
       selectedTier,
       accountNumber,
       clientName,
       clientEmail,
       serverLocation,
       platform,
-      eaStrategyName,
-      createdAt: new Date().toISOString()
+      eaStrategyName
     };
 
     // Persist server-side FIRST — the request only succeeds when the backend
@@ -75,6 +72,9 @@ export default function ForexVpsView({ setView, showToast, openSignUp }: ForexVp
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.success === false) throw new Error(data.error || 'The VPS request could not be submitted.');
+      savedRequest = data.request;
+      vpsRef = String(data.request?.reqId || data.request?.vpsRef || '');
+      if (!vpsRef) throw new Error('The server did not return a VPS reference.');
     } catch (err: any) {
       setIsSubmitting(false);
       showToast(err?.message || 'The VPS request could not be submitted — please try again.', 'error');
@@ -84,37 +84,11 @@ export default function ForexVpsView({ setView, showToast, openSignUp }: ForexVp
     // Local mirror for the requester's own records.
     try {
       const existing = JSON.parse(safeStorage.getItem('axi_vps_requests') || '[]');
-      existing.unshift(vpsData);
+      existing.unshift(savedRequest || vpsData);
       safeStorage.setItem('axi_vps_requests', JSON.stringify(existing));
     } catch (err) {
       console.warn('Storage save warning:', err);
     }
-
-    // Dispatch real email via Google SMTP
-    try {
-      fetch('/api/email/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          recipientEmail: clientEmail,
-          recipientName: clientName,
-          type: 'Custom',
-          subject: `⚡ Axi Forex VPS Provisioning Request Logged [Ref: ${vpsRef}]`,
-          customBody: `Dear ${clientName},\n\nWe have received your request for an Axi ${selectedTier} Forex VPS hosted at ${serverLocation}.\n\nYour request reference ID is: ${vpsRef}\n\nOur Systems Engineering Desk is preparing your virtual server instance with pre-configured ${platform} and Your request has been logged and is queued for review. Access credentials and IP allocation are issued by our engineering desk once the hosting provider assignment is confirmed — no connection details have been created yet.\n\nBest regards,\nAxi Server Engineering Team\naxitrades.com`
-        })
-      }).catch(e => console.warn('Email notice:', e));
-    } catch (e) {}
-
-    // Dispatch real Telegram alert
-    sendTelegramAlert('VPS_REQUEST', `⚡ New Forex VPS Provisioning Request [${selectedTier}]`, {
-      'VPS Ref': vpsRef,
-      'Trader': clientName,
-      'Email': clientEmail,
-      'Account #': accountNumber,
-      'Location': serverLocation,
-      'Platform': platform,
-      'EA Description': eaStrategyName
-    });
 
     setIsSubmitting(false);
     setSubmittedRef(vpsRef);

@@ -110,8 +110,8 @@
         {
           "@type": "Organization",
           "@id": "https://axitrades.com/#organization",
-          "name": "Axi Trades",
-          "alternateName": "Axi",
+          "name": "Axi",
+          "alternateName": "Axi Trades",
           "url": "https://axitrades.com/",
           "logo": {
             "@type": "ImageObject",
@@ -125,9 +125,11 @@
     </script>
   </head>
   <body class="h-full font-sans antialiased bg-white text-slate-900 selection:bg-[#E3000F] selection:text-white">
-    <!-- The app ships its own DOM-safe translator (text-node only). The page-level
-         "google notranslate" meta above blocks Chrome/Google from structurally
-         rewriting this live React DOM (the old crash source). -->
+    <!-- Browser auto-translation is disabled for this live React SPA. The
+         page-level "google notranslate" meta above blocks Chrome/Google from
+         structurally rewriting React's DOM (the old crash source). Any future
+         in-app translator must preserve React ownership and exclude private
+         account/workspace content. -->
     <div id="root" class="h-full"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

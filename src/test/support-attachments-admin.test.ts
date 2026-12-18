@@ -32,7 +32,7 @@ describe('support attachments — server', () => {
     expect(src).toContain("=== 'OggS'");
     expect(src).toContain("=== 'fLaC'");
     // and rejects anything it cannot identify
-    expect(src).toContain("return null;\n}");
+    expect(src).toContain('return textAttachment(d, mime, extension)');
     expect(src).toContain('That file type is not supported');
   });
 

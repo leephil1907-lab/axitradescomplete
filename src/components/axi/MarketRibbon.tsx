@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, Minus, Pause, Play } from 'lucide-react';
 import type { MarketQuote } from '../../types';
+import MarketDataAttribution from '../MarketDataAttribution';
+import { marketQuote } from '../../lib/market';
 import gold from '../../assets/axi-symbols/XAUUSD_a4af4f0890.svg';
 import bitcoin from '../../assets/axi-symbols/BTCUSD_ef26763aad.svg';
 import forex from '../../assets/axi-symbols/EURUSD_c9ddb4d7fe.svg';
@@ -21,7 +23,7 @@ const instruments: Array<{ symbol: string; name: string; icon: string; quoteSymb
   { symbol: 'EURUSD', name: 'EUR/USD', icon: forex },
   { symbol: 'BTCUSD', name: 'Bitcoin', icon: bitcoin },
   { symbol: 'XAUUSD', name: 'Gold', icon: gold },
-  { symbol: 'USTECH', name: 'Nasdaq 100', icon: cdnIcon('mig_08_26_USTECH_371db815ab.svg'), quoteSymbol: 'NAS100' },
+  { symbol: 'NAS100', name: 'Nasdaq 100', icon: cdnIcon('mig_08_26_USTECH_371db815ab.svg') },
   { symbol: 'USDJPY', name: 'USD / JPY', icon: yen },
   { symbol: 'ETHUSD', name: 'Ethereum', icon: ethereum },
   { symbol: 'XAUEUR', name: 'Gold / EUR', icon: euroGold },
@@ -36,8 +38,8 @@ const instruments: Array<{ symbol: string; name: string; icon: string; quoteSymb
 ];
 
 function QuoteTile({ instrument, quote }: { key?: string; instrument: (typeof instruments)[number]; quote?: MarketQuote }) {
-  // quoteSymbol lets CDN-only index marks (USTECH/US500) read NAS100/US500 quotes.
-  const available = !!quote && Number.isFinite(quote.price) && quote.status !== 'unavailable';
+  // Quote lookup is normalized at the component boundary for legacy bookmarks.
+  const available = !!quote && Number.isFinite(quote.price) && quote.price > 0 && quote.status !== 'unavailable';
   const fresh = available && quote.status === 'live' && !quote.stale;
   const price = available ? quote.price : null;
   const previous = useRef<number | null>(null);
@@ -52,15 +54,8 @@ function QuoteTile({ instrument, quote }: { key?: string; instrument: (typeof in
   }, [fresh, price]);
   const change = quote?.change;
   const ChangeIcon = change === 0 ? Minus : Number(change) < 0 ? ArrowDownRight : ArrowUpRight;
-  /*
-   * The reference ribbon shows the symbol, a live price and a green/red change
-   * — nothing else. This build stamped a "DELAYED" / "UNAVAILABLE" / "INDICATIVE"
-   * chip on every tile and printed an em dash for missing quotes, which made a
-   * working ribbon look like a broken data feed. The chip is now only shown
-   * when the price is genuinely live (a small dot), and instruments with no
-   * quote simply fall back to their last spread without shouting about it.
-   */
-  const showChange = available && typeof change === 'number' && Number.isFinite(change);
+  /* Missing prices and changes stay blank; only a real quote can be live. */
+  const showChange = available && quote?.changeAvailable === true && typeof change === 'number' && Number.isFinite(change);
   return <div className="market-ribbon-cell" data-state={fresh ? 'live' : available ? 'indicative' : 'empty'}>
     <img src={instrument.icon} alt="" width="28" height="28" className="market-instrument-icon" onError={event => { event.currentTarget.style.visibility = 'hidden'; }} />
     <div className="market-instrument-data">
@@ -75,7 +70,7 @@ function QuoteTile({ instrument, quote }: { key?: string; instrument: (typeof in
 
 export default function MarketRibbon({ quotes, onViewMarkets }: { quotes: Record<string, MarketQuote>; onViewMarkets: () => void }) {
   const [paused, setPaused] = useState(false);
-  const renderTiles = () => instruments.map(instrument => <QuoteTile key={instrument.symbol} instrument={instrument} quote={quotes[instrument.quoteSymbol ?? instrument.symbol]} />);
+  const renderTiles = () => instruments.map(instrument => <QuoteTile key={instrument.symbol} instrument={instrument} quote={marketQuote(quotes, instrument.symbol)} />);
   return <section className="market-ribbon" aria-label="Market snapshot">
     <div className="market-ribbon-toolbar home-shell">
       <button type="button" className="market-ribbon-link" onClick={onViewMarkets}>Market snapshot <ArrowUpRight size={15} aria-hidden="true" /></button>
@@ -87,5 +82,6 @@ export default function MarketRibbon({ quotes, onViewMarkets }: { quotes: Record
         <div className="market-ribbon-strip market-ribbon-repeat" aria-hidden="true">{renderTiles()}</div>
       </div>
     </div>
+    <div className="home-shell"><MarketDataAttribution quotes={quotes} symbols={instruments.map(instrument => instrument.quoteSymbol || instrument.symbol)} className="mt-2" /></div>
   </section>;
 }

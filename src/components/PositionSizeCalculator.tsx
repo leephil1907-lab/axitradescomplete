@@ -1,51 +1,48 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Calculator } from 'lucide-react';
-import { DEFAULT_MARKET_QUOTES } from '../data';
+import { availableQuotePrice, marketInstrument, usdConversionRate } from '../lib/market';
+import { CANONICAL_INSTRUMENTS } from '../data';
+import type { MarketQuote } from '../types';
 
-export default function PositionSizeCalculator() {
-  const [balance, setBalance] = useState<number>(10000);
-  const [leverage, setLeverage] = useState<number>(500);
-  const [riskPercent, setRiskPercent] = useState<number>(1.0);
-  const [stopLossPips, setStopLossPips] = useState<number>(50);
+/** Position sizing uses live catalogue quotes and contract specifications only. */
+export default function PositionSizeCalculator({ quotes }: { quotes?: Record<string, MarketQuote> }) {
+  const [balance, setBalance] = useState(10000);
+  const [leverage, setLeverage] = useState(500);
+  const [riskPercent, setRiskPercent] = useState(1);
+  const [stopLossPips, setStopLossPips] = useState(50);
   const [asset, setAsset] = useState<string>('EURUSD');
-  
-  const getPipValue = (sym: string): number => {
-    switch(sym) {
-      case 'EURUSD': case 'GBPUSD': case 'AUDUSD': case 'NZDUSD': return 10;
-      case 'USDJPY': return 1000 / 154.60;
-      case 'XAUUSD': return 10;
-      case 'BTCUSD': return 1;
-      default: return 10;
-    }
-  };
-  
-  const getAssetPrice = (sym: string): number => {
-    return DEFAULT_MARKET_QUOTES[sym]?.price || 1.0482;
-  };
-  
-  const getContractMultiplier = (sym: string): number => {
-    if (sym === 'BTCUSD') return 1;
-    if (sym === 'XAUUSD') return 100;
-    return 100000;
-  };
 
-  const calculateRecommendedLots = () => {
-    const riskAmount = balance * (riskPercent / 100);
-    const pipVal = getPipValue(asset);
-    if (stopLossPips <= 0 || pipVal <= 0) return 0;
-    
-    let lots = riskAmount / (stopLossPips * pipVal);
-    
-    // Leverage check: ensure required margin doesn't exceed balance
-    const marginRequiredPerLot = (getAssetPrice(asset) * getContractMultiplier(asset)) / leverage;
-    const maxLotsByMargin = balance / marginRequiredPerLot;
-    
-    if (lots > maxLotsByMargin) {
-      lots = maxLotsByMargin;
+  const instrument = marketInstrument(asset);
+  const price = availableQuotePrice(quotes, asset);
+  const riskAmount = Math.max(0, balance) * (Math.max(0, riskPercent) / 100);
+
+  let recommendedLots: number | null = null;
+  let pipValuePerLot: number | null = null;
+  if (instrument && price && leverage > 0 && stopLossPips > 0) {
+    const contract = instrument.lotSize;
+    const quoteCurrency = instrument.currency;
+    let pipValue: number | null = contract * instrument.pipSize;
+    let margin: number | null = price * contract / leverage;
+
+    // Convert quote-currency pip values and margin into the USD account currency.
+    // Direct and inverse pairs both work, including non-USD crosses such as EUR/JPY.
+    const conversion = usdConversionRate(quotes, quoteCurrency);
+    if (conversion === null) {
+      pipValue = null;
+      margin = null;
+    } else {
+      pipValue = pipValue === null ? null : pipValue * conversion;
+      margin = margin === null ? null : margin * conversion;
     }
-    
-    return Number(lots.toFixed(2));
-  };
+
+    if (pipValue !== null && pipValue > 0 && margin !== null && margin > 0) {
+      pipValuePerLot = pipValue;
+      recommendedLots = Math.min(riskAmount / (stopLossPips * pipValue), balance / margin);
+    }
+  }
+
+  const validInputs = Number.isFinite(balance) && balance >= 0 && Number.isFinite(leverage) && leverage > 0
+    && Number.isFinite(riskPercent) && riskPercent >= 0 && Number.isFinite(stopLossPips) && stopLossPips > 0;
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col gap-4 w-full">
@@ -53,69 +50,47 @@ export default function PositionSizeCalculator() {
         <Calculator className="w-5 h-5 text-brand-red" />
         <h3 className="font-bold text-slate-800">Position Size Calculator</h3>
       </div>
-      
+
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Account Balance (USD)</label>
-          <input 
-            type="number"
-            value={balance}
-            onChange={(e) => setBalance(Number(e.target.value))}
-            className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-mono outline-none focus:border-brand-red"
-          />
-        </div>
-        
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Account Leverage (1:X)</label>
-          <input 
-            type="number"
-            value={leverage}
-            onChange={(e) => setLeverage(Number(e.target.value))}
-            className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-mono outline-none focus:border-brand-red"
-          />
-        </div>
-        
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Risk Percentage (%)</label>
-          <input 
-            type="number"
-            value={riskPercent}
-            onChange={(e) => setRiskPercent(Number(e.target.value))}
-            step="0.1"
-            className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-mono outline-none focus:border-brand-red"
-          />
-        </div>
-        
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Stop Loss (Pips)</label>
-          <input 
-            type="number"
-            value={stopLossPips}
-            onChange={(e) => setStopLossPips(Number(e.target.value))}
-            className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-mono outline-none focus:border-brand-red"
-          />
-        </div>
-        
+        {[
+          { label: 'Account Balance (USD)', value: balance, setter: setBalance, step: '0.01' },
+          { label: 'Account Leverage (1:X)', value: leverage, setter: setLeverage, step: '1' },
+          { label: 'Risk Percentage (%)', value: riskPercent, setter: setRiskPercent, step: '0.1' },
+          { label: 'Stop Loss (Pips)', value: stopLossPips, setter: setStopLossPips, step: '0.1' },
+        ].map(field => (
+          <div key={field.label} className="flex flex-col gap-1.5">
+            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{field.label}</label>
+            <input
+              type="number"
+              min="0"
+              step={field.step}
+              value={field.value}
+              onChange={event => field.setter(Number(event.target.value))}
+              className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-mono outline-none focus:border-brand-red"
+            />
+          </div>
+        ))}
         <div className="flex flex-col gap-1.5 md:col-span-2">
           <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Asset</label>
-          <select 
-            value={asset}
-            onChange={(e) => setAsset(e.target.value)}
-            className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 outline-none focus:border-brand-red"
-          >
-            <option value="EURUSD">EUR/USD</option>
-            <option value="GBPUSD">GBP/USD</option>
-            <option value="USDJPY">USD/JPY</option>
-            <option value="XAUUSD">GOLD (XAU/USD)</option>
-            <option value="BTCUSD">Bitcoin (BTC/USD)</option>
+          <select value={asset} onChange={event => setAsset(event.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 outline-none focus:border-brand-red">
+            {CANONICAL_INSTRUMENTS.map(item => (
+              <option key={item.symbol} value={item.symbol}>{item.displaySymbol} — {item.name}</option>
+            ))}
           </select>
         </div>
       </div>
-      
+
       <div className="mt-2 bg-slate-50 border border-slate-200 rounded-lg p-4 flex flex-col items-center justify-center text-center">
         <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Recommended Trade Volume</span>
-        <span className="text-3xl font-black text-slate-900 font-mono">{calculateRecommendedLots()} <span className="text-sm font-bold text-slate-500">Lots</span></span>
-        <span className="text-xs font-semibold text-emerald-600 mt-2 bg-emerald-50 px-2 py-1 rounded">Risk Amount: ${(balance * (riskPercent / 100)).toFixed(2)}</span>
+        {recommendedLots !== null && validInputs ? (
+          <>
+            <span className="text-3xl font-black text-slate-900 font-mono">{recommendedLots.toFixed(2)} <span className="text-sm font-bold text-slate-500">Lots</span></span>
+            <span className="text-xs font-semibold text-emerald-600 mt-2 bg-emerald-50 px-2 py-1 rounded">Risk Amount: ${riskAmount.toFixed(2)}</span>
+            <span className="text-[10px] text-slate-500 mt-2">Indicative pip value: ${pipValuePerLot?.toFixed(4)} per lot</span>
+          </>
+        ) : (
+          <p className="text-sm font-semibold text-slate-500">{price ? 'Check the balance, risk, leverage and stop-loss values.' : `Waiting for a live ${instrument?.displaySymbol || asset} quote.`}</p>
+        )}
       </div>
     </div>
   );

@@ -1,10 +1,12 @@
 import pg from 'pg';
+import { postgresSsl } from './postgresConfig';
 import express from 'express';
 import crypto from 'node:crypto';
 import { requireAdminForOperational } from './adminAuth';
 import { validateKycDocumentReferences } from './kycValidation';
 import { resolveCustomerSession } from './customerAuth';
 import { sendAxiBrandedEmail } from '../emailService';
+import { escapeHtml } from './security';
 import type { Express, NextFunction, Request, Response } from 'express';
 
 const { Pool } = pg;
@@ -14,7 +16,7 @@ export function isOperationalPostgresReady() { return initialized; }
 
 function getPool() {
   if (!process.env.DATABASE_URL) return null;
-  if (!pool) pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined, max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
+  if (!pool) pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: postgresSsl(), max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
   return pool;
 }
 
@@ -53,14 +55,14 @@ async function telegramNotifyOperational(kind: string, fields: Record<string, st
   const chatId = String(process.env.TELEGRAM_CHAT_ID || '').trim();
   if (!token || !chatId) return;
   try {
-    const head = kind === 'KYC_SUBMISSION_ALERT' ? '📋 *New KYC submission — action required*'
-      : kind === 'KYC_APPROVED' ? '✅ *KYC approved*'
-      : kind === 'KYC_REJECTED' ? '❌ *KYC rejected*'
-      : `*${kind}*`;
-    const lines = Object.entries(fields).map(([k, v]) => `*${k}:* ${String(v)}`).join('\n');
+    const head = kind === 'KYC_SUBMISSION_ALERT' ? '📋 <b>New KYC submission — action required</b>'
+      : kind === 'KYC_APPROVED' ? '✅ <b>KYC approved</b>'
+      : kind === 'KYC_REJECTED' ? '❌ <b>KYC rejected</b>'
+      : `<b>${escapeHtml(kind)}</b>`;
+    const lines = Object.entries(fields).map(([k, v]) => `<b>${escapeHtml(k)}:</b> ${escapeHtml(v)}`).join('\n');
     const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: `${head}\n\n${lines}`, parse_mode: 'Markdown' })
+      body: JSON.stringify({ chat_id: chatId, text: `${head}\n\n${lines}`, parse_mode: 'HTML' })
     });
     if (!res.ok) console.warn('Telegram KYC alert failed:', String(await res.text()).slice(0, 200));
   } catch (error: any) { console.warn('Telegram KYC alert error:', error?.message); }

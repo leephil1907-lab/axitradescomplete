@@ -115,7 +115,10 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
           method: 'POST',
           credentials: 'include',
           headers: {
-            'Content-Type': pendingFile.type || 'application/octet-stream',
+            // A single raw-body content type lets the server read every accepted
+            // format; X-File-Type retains the browser's original MIME hint.
+            'Content-Type': 'application/octet-stream',
+            'X-File-Type': pendingFile.type || 'application/octet-stream',
             'X-File-Name': encodeURIComponent(pendingFile.name),
             'X-Message': encodeURIComponent(text.slice(0, 3000)),
           },
@@ -132,7 +135,7 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
       const data = await response.json().catch(() => ({}));
       if (response.status === 401) {
         setAuthenticated(false);
-        throw new Error('Sign in to your Axi Trades account before sending a message.');
+        throw new Error('Sign in to your Axi account before sending a message.');
       }
       if (!response.ok || data.success !== true) throw new Error(data.error || 'Your message was not saved.');
       setMessage('');
@@ -147,7 +150,7 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-[80] flex flex-col items-end pointer-events-auto">
+    <div className="axi-support-launcher fixed bottom-5 right-5 z-[80] flex flex-col items-end pointer-events-auto">
       {(!isOpen || isMinimized) && (
         /* The reference has ONE small red circular launcher bottom-right, not a
            labelled pill stacked with a second WhatsApp disc. The label is kept
@@ -183,14 +186,14 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
               <div className="mx-auto mt-10 max-w-[270px] text-center">
                 <LogIn className="mx-auto mb-3 text-slate-400" size={28}/>
                 <h4 className="font-semibold">Sign in to contact support</h4>
-                <p className="mt-2 text-xs leading-5 text-slate-400">Your conversation will be linked to your registered Axi Trades account so the support team can see your account record.</p>
+                <p className="mt-2 text-xs leading-5 text-slate-400">Your conversation will be linked to your registered Axi account so the support team can see your account record.</p>
                 <button type="button" onClick={() => setView('login')} className="mt-4 rounded-lg bg-[#E3000F] px-4 py-2 text-xs font-bold text-white">Sign in</button>
               </div>
             ) : messages.length === 0 ? (
               <div className="mx-auto mt-12 max-w-[260px] text-center text-sm text-slate-400">
                 <MessageCircle className="mx-auto mb-3 opacity-60" size={28}/>
                 <p className="font-semibold text-slate-200">Start a support conversation</p>
-                <p className="mt-2 text-xs leading-5">Send your question. Your message will appear in the AXI administrator inbox and replies will appear here.</p>
+                <p className="mt-2 text-xs leading-5">Send a question, screenshot, file or audio clip. Your message will appear in the Axi support inbox and replies will appear here.</p>
               </div>
             ) : messages.map((item) => (
               <div key={item.id} className={item.sender_role === 'CUSTOMER' ? 'flex justify-end' : 'flex justify-start'}>
@@ -247,7 +250,7 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*,audio/*,.pdf,.txt,.csv,.zip,.doc,.docx,.xls,.xlsx"
+                  accept="image/png,image/jpeg,image/webp,image/gif,audio/*,.pdf,.txt,.csv,.md,.zip,.doc,.docx,.xls,.xlsx"
                   className="hidden"
                   onChange={(e) => {
                     const file = e.target.files?.[0] || null;
@@ -256,8 +259,15 @@ export default function FloatingLiveSupportWidget({ setView, showToast }: Floati
                       e.target.value = '';
                       return;
                     }
+                    if (file && file.size === 0) {
+                      setError('Empty files cannot be attached.');
+                      e.target.value = '';
+                      return;
+                    }
                     setError('');
                     setPendingFile(file);
+                    // Allow selecting the same file again after removing it.
+                    e.target.value = '';
                   }}
                 />
                 <button

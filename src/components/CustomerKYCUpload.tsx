@@ -106,7 +106,7 @@ export default function CustomerKYCUpload({ docType, fullName, docNumber, dob=''
   return <div className="space-y-5">
     <div className="bg-slate-900/90 text-white p-4 rounded-2xl border border-slate-800 flex items-center gap-3 text-xs font-semibold">
       <ShieldCheck className="w-5 h-5 text-emerald-400" />
-      <div><div className="font-extrabold">Secure identity document upload</div><div className="text-slate-400 mt-0.5">Documents are stored privately in the AXI PostgreSQL account store. Only authorized compliance administrators can retrieve them.</div></div>
+      <div><div className="font-extrabold">Secure identity document upload</div><div className="text-slate-400 mt-0.5">Documents are stored privately in the AXI account store. Access is restricted to authorized compliance staff.</div></div>
     </div>
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
       {(['idFront','idBack','proofRes'] as SlotKey[]).map(key => {
