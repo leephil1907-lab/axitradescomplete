@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Menu, X, User, ChevronDown, ChevronRight, ChevronLeft, ArrowUpRight, Search } from 'lucide-react';
 import AxiLogo from './AxiLogo';
+import { LanguageSelector, T } from '../i18n/LanguageContext';
 
 interface HeaderProps {
   currentView: string;
@@ -38,7 +39,7 @@ const NAV_ITEMS: NavItem[] = [
     feature: { title: 'Explore available markets', body: 'Browse supported instruments and current market quotes.', cta: 'View all markets', view: 'markets' },
     children: [
       { label: 'Market explorer', view: 'assets', desc: 'Search and filter all instruments' },
-      { label: 'Trading terminal', view: 'markets', desc: 'Chart, watchlist and order ticket' },
+      { label: 'Trading terminal', view: 'trading', desc: 'Chart, watchlist and order ticket' },
       { label: 'CFDs', view: 'cfds', desc: 'Forex, indices, commodities' },
       { label: 'Perpetuals', view: 'perpetuals', desc: '24/7 perps, no expiry' },
       { label: 'Spot crypto', view: 'spot', desc: 'BTC, ETH and top tokens' },
@@ -176,7 +177,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
             <AxiLogo variant="red" size="md" />
           </button>
 
-          <nav className="hidden lg:flex items-center gap-1" aria-label="Primary">
+          <nav className="hidden xl:flex items-center gap-1" aria-label="Primary">
             {NAV_ITEMS.map((item, i) => (
               <div
                 key={item.label}
@@ -193,7 +194,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                   aria-controls={openMenu === i ? `nav-panel-${i}` : undefined}
                   className={`nav-trigger px-3 py-2 text-[0.9rem] font-medium transition-colors inline-flex items-center gap-1 ${currentView === item.view ? 'text-white' : 'text-white/80 hover:text-white'}`}
                 >
-                  {item.label}
+                  {<T>{item.label}</T>}
                   <ChevronDown size={13} aria-hidden="true" className={`transition-transform duration-200 ${openMenu === i ? 'rotate-180' : ''}`} />
                 </button>
               </div>
@@ -220,7 +221,11 @@ export default function Header({ currentView, setView, openSignUp, user, session
                         <button
                           key={`${child.view}-${child.label}`}
                           type="button"
-                          onClick={() => { setView(child.view); setOpenMenu(null); }}
+                          onClick={() => {
+                            if (child.path && navigate) navigate(child.path);
+                            else setView(child.view);
+                            setOpenMenu(null);
+                          }}
                           className="site-nav-panel-link"
                         >
                           <span className="site-nav-panel-title">{child.label}</span>
@@ -244,6 +249,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
           })()}
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <LanguageSelector className="hidden min-[1440px]:block max-w-[132px] rounded-full border border-white/20 bg-white/10 px-2 py-1.5 text-xs font-semibold text-white outline-none [&>option]:text-slate-900" />
             {openCommand && (
               <button
                 onClick={openCommand}
@@ -259,7 +265,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
               <>
                 <button onClick={() => setView('dashboard')} className="hidden sm:inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold text-white hover:bg-white/10 transition-colors">
                   <User className="w-4 h-4" />
-                  <span className="hidden md:inline">Dashboard</span>
+                  <span className="hidden md:inline"><T>Dashboard</T></span>
                 </button>
                 {/*
                   One place for everything personal. Previously the only way to
@@ -289,7 +295,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                         { label: 'Profile and preferences', view: 'profile' },
                         { label: 'Funding', view: 'funds' },
                         { label: 'Trading accounts', view: 'accounts' },
-                        { label: 'Transaction history', view: 'history' },
+                        { label: 'Transaction history', view: 'funding_history' },
                         { label: 'Help and support', view: 'support' },
                       ].map(item => (
                         <button
@@ -298,7 +304,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                           onClick={() => { setView(item.view); setAccountOpen(false); }}
                           className="block w-full px-4 py-2.5 text-left text-[0.82rem] text-[#3D3D42] hover:bg-[#F9F9F9]"
                         >
-                          {item.label}
+                          <T>{item.label}</T>
                         </button>
                       ))}
                       {toggleDarkMode && (
@@ -307,7 +313,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                           onClick={() => { toggleDarkMode(); }}
                           className="flex w-full items-center justify-between border-t border-[#EEF0F1] px-4 py-2.5 text-left text-[0.82rem] text-[#3D3D42] hover:bg-[#F9F9F9]"
                         >
-                          Dark mode
+                          <T>Dark mode</T>
                           <span className={`h-4 w-7 rounded-full transition-colors ${isDarkMode ? 'bg-[#E3000F]' : 'bg-[#DCDCE0]'}`} aria-hidden="true" />
                         </button>
                       )}
@@ -317,14 +323,14 @@ export default function Header({ currentView, setView, openSignUp, user, session
                           onClick={() => { setAccountOpen(false); void logout(); }}
                           className="block w-full border-t border-[#EEF0F1] px-4 py-2.5 text-left text-[0.82rem] text-[#A01B1B] hover:bg-[#FDF2F2]"
                         >
-                          Sign out
+                          <T>Sign out</T>
                         </button>
                       )}
                     </div>
                   )}
                 </div>
                 <button onClick={() => setView('deposit')} className="hidden sm:inline-flex px-5 py-2.5 rounded-full text-sm font-semibold bg-[#E3000F] text-white hover:bg-[#B5000B] transition-colors">
-                  Deposit
+                  <T>Deposit</T>
                 </button>
               </>
             ) : sessionChecked === false ? (
@@ -341,16 +347,16 @@ export default function Header({ currentView, setView, openSignUp, user, session
                 {/* Reference treatment: "Log in" is a white ghost button with dark
                     text beside the red "Open Account" pill, not bare white text. */}
                 <button onClick={() => setView('login')} className="hidden whitespace-nowrap rounded-md border border-white/70 bg-white px-4 py-2 text-sm font-semibold text-[#131316] transition-colors hover:bg-white/90 sm:inline-flex">
-                  Log in
+                  <T>Log in</T>
                 </button>
                 <button onClick={openSignUp} className="inline-flex whitespace-nowrap rounded-md bg-[#E3000F] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#B5000B] sm:px-5">
-                  Open account
+                  <T>Open account</T>
                 </button>
               </>
             )}
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
-              className="lg:hidden p-2 rounded-full text-white hover:bg-white/10 transition-colors"
+              className="xl:hidden p-2 rounded-full text-white hover:bg-white/10 transition-colors"
               aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={mobileOpen}
               aria-controls="mobile-menu"
@@ -362,8 +368,9 @@ export default function Header({ currentView, setView, openSignUp, user, session
       </div>
 
       {mobileOpen && (
-        <nav id="mobile-menu" aria-label="Mobile" className="lg:hidden mobile-menu-panel border-t border-white/10 overflow-y-auto max-h-[calc(100vh-4.5rem)]">
+        <nav id="mobile-menu" aria-label="Mobile" className="xl:hidden mobile-menu-panel border-t border-white/10 overflow-y-auto max-h-[calc(100vh-4.5rem)]">
           <div className="home-shell py-5">
+            <LanguageSelector className="mb-4 w-full rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold text-white [&>option]:text-slate-900 xl:hidden" />
             {mobileGroup === null ? (
               <>
                 {/* Reference order: top-level rows first, then search, then the
@@ -375,7 +382,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                       onClick={() => setMobileGroup(i)}
                       className="w-full flex items-center justify-between px-2 py-[1.15rem] text-[1.2rem] font-medium text-white/90 hover:text-white border-b border-white/[0.08] transition-colors"
                     >
-                      {item.label}
+                      {<T>{item.label}</T>}
                       <ChevronRight className="w-5 h-5 text-white/40" aria-hidden="true" />
                     </button>
                   ))}
@@ -385,7 +392,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                     onClick={() => { setMobileOpen(false); openCommand(); }}
                     className="w-full mt-5 text-left px-4 py-3.5 rounded-2xl text-sm font-semibold text-white/80 hover:text-white bg-white/[0.06] hover:bg-white/10 border border-white/10 flex items-center justify-between transition-colors"
                   >
-                    <span className="flex items-center gap-2.5"><Search className="w-4 h-4" aria-hidden="true" /> Search</span>
+                    <span className="flex items-center gap-2.5"><Search className="w-4 h-4" aria-hidden="true" /> <T>Search</T></span>
                     <kbd className="font-sans text-[10px] text-white/40 border border-white/15 rounded px-1.5 py-0.5">⌘K</kbd>
                   </button>
                 )}
@@ -396,13 +403,13 @@ export default function Header({ currentView, setView, openSignUp, user, session
                   onClick={() => setMobileGroup(null)}
                   className="flex items-center gap-1.5 px-2 mb-3 text-sm font-bold text-white/70 hover:text-white transition-colors"
                 >
-                  <ChevronLeft className="w-4 h-4" aria-hidden="true" /> Back
+                  <ChevronLeft className="w-4 h-4" aria-hidden="true" /> <T>Back</T>
                 </button>
                 <div className="flex items-center justify-between px-2 mb-1">
                   <span className="mobile-menu-kicker">///{NAV_ITEMS[mobileGroup].kicker}</span>
                   <span className="mobile-menu-count" aria-hidden="true">{String(visibleChildren(NAV_ITEMS[mobileGroup], Boolean(user)).length).padStart(2, '0')}</span>
                 </div>
-                <h2 className="px-2 text-[1.6rem] font-bold text-white tracking-tight mb-3">{NAV_ITEMS[mobileGroup].label}</h2>
+                <h2 className="px-2 text-[1.6rem] font-bold text-white tracking-tight mb-3"><T>{NAV_ITEMS[mobileGroup].label}</T></h2>
                 <div className="space-y-1">
                   {visibleChildren(NAV_ITEMS[mobileGroup], Boolean(user)).map((child, childIdx) => (
                     <button
@@ -415,7 +422,7 @@ export default function Header({ currentView, setView, openSignUp, user, session
                       className={`w-full text-left px-3 py-3.5 rounded-xl text-[15px] font-medium transition-colors flex items-center gap-3 ${currentView === child.view ? 'text-[#FF5A66] bg-white/[0.06]' : 'text-white/70 hover:text-white hover:bg-white/5'}`}
                     >
                       <span className="mobile-menu-index" aria-hidden="true">{String(childIdx + 1).padStart(2, '0')}</span>
-                      {child.label}
+                      <T>{child.label}</T>
                     </button>
                   ))}
                 </div>
@@ -433,29 +440,29 @@ export default function Header({ currentView, setView, openSignUp, user, session
                     { label: 'Profile and preferences', view: 'profile' },
                     { label: 'Funding', view: 'funds' },
                     { label: 'Trading accounts', view: 'accounts' },
-                    { label: 'Transaction history', view: 'history' },
+                    { label: 'Transaction history', view: 'funding_history' },
                     { label: 'Help and support', view: 'support' },
                   ].map(item => (
-                    <button key={item.view} onClick={() => { setView(item.view); setMobileOpen(false); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-white/85 hover:text-white hover:bg-white/5">{item.label}</button>
+                    <button key={item.view} onClick={() => { setView(item.view); setMobileOpen(false); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-white/85 hover:text-white hover:bg-white/5"><T>{item.label}</T></button>
                   ))}
                   {toggleDarkMode && (
                     <button onClick={toggleDarkMode} className="flex w-full items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold text-white/85 hover:text-white hover:bg-white/5">
-                      Dark mode
+                      <T>Dark mode</T>
                       <span className={`h-4 w-7 rounded-full ${isDarkMode ? 'bg-[#E3000F]' : 'bg-white/25'}`} aria-hidden="true" />
                     </button>
                   )}
                   {logout && (
-                    <button onClick={() => { setMobileOpen(false); void logout(); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-[#FF8A8A] hover:bg-white/5">Sign out</button>
+                    <button onClick={() => { setMobileOpen(false); void logout(); }} className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-[#FF8A8A] hover:bg-white/5"><T>Sign out</T></button>
                   )}
-                  <button onClick={() => { setView('deposit'); setMobileOpen(false); }} className="mt-2 w-full text-left px-4 py-3.5 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center">Deposit</button>
+                  <button onClick={() => { setView('deposit'); setMobileOpen(false); }} className="mt-2 w-full text-left px-4 py-3.5 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center"><T>Deposit</T></button>
                 </>
               ) : sessionChecked === false ? (
                 <div className="px-4 py-6 text-center text-sm text-white/50">Checking your session…</div>
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-3">
-                    <button onClick={() => { setView('login'); setMobileOpen(false); }} className="px-4 h-12 rounded-xl text-sm font-bold text-[#16161A] bg-white hover:bg-slate-100 transition-colors flex items-center justify-center">Log in</button>
-                    <button onClick={() => { openSignUp(); setMobileOpen(false); }} className="px-4 h-12 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center shadow-[0_12px_30px_-14px_rgba(227,0,15,0.9)] flex items-center justify-center">Open account</button>
+                    <button onClick={() => { setView('login'); setMobileOpen(false); }} className="px-4 h-12 rounded-xl text-sm font-bold text-[#16161A] bg-white hover:bg-slate-100 transition-colors flex items-center justify-center"><T>Log in</T></button>
+                    <button onClick={() => { openSignUp(); setMobileOpen(false); }} className="px-4 h-12 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center shadow-[0_12px_30px_-14px_rgba(227,0,15,0.9)] flex items-center justify-center"><T>Open account</T></button>
                   </div>
                 </>
               )}

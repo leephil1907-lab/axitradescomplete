@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import pg from 'pg';
+import { postgresSsl } from './postgresConfig';
 import express, { type Express, type Request, type Response } from 'express';
 import { requireAuth, requireAdmin } from './adminAuth';
 import { sendAxiEmail } from '../emailService';
@@ -12,7 +13,7 @@ function db() {
   if (!process.env.DATABASE_URL) return null;
   if (!pool) pool = new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
+    ssl: postgresSsl(),
     max: 5,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 5000
@@ -116,12 +117,46 @@ function safeText(value: unknown, max: number) { return String(value || '').trim
  * X-Content-Type-Options: nosniff, so the browser cannot be talked into treating
  * an image as a document.
  */
-const ATTACHMENT_LIMIT_BYTES = 5 * 1024 * 1024;
+export const ATTACHMENT_LIMIT_BYTES = 5 * 1024 * 1024;
+
+// Clients send file bytes as application/octet-stream and preserve the original
+// MIME type in X-File-Type. This list also keeps older API clients working.
+const RAW_ATTACHMENT_TYPES = [
+  'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf',
+  'audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/mp4', 'audio/x-m4a',
+  'audio/webm', 'audio/flac', 'audio/aac', 'application/zip', 'application/octet-stream',
+  'application/msword', 'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/plain', 'text/csv', 'text/markdown',
+];
 
 type Sniffed = { contentType: string; kind: 'image' | 'audio' | 'file' } | null;
 
-function sniffAttachment(data: Buffer, declared: string): Sniffed {
+function fileExtension(fileName: string) {
+  const parts = String(fileName || '').toLowerCase().split('.');
+  return parts.length > 1 ? parts.pop() || '' : '';
+}
+
+function textAttachment(data: Buffer, declared: string, extension: string): Sniffed {
+  const textExtensions = new Set(['txt', 'csv', 'md']);
+  if (!textExtensions.has(extension) && !declared.startsWith('text/')) return null;
+  // Never turn an HTML/JSON/binary payload into an inline-looking text file.
+  if (declared.includes('html') || data.includes(0)) return null;
+  const text = data.toString('utf8');
+  if (text.includes('\uFFFD') || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) return null;
+  if (/<(?:!doctype|html|script|iframe|object|embed)\b/i.test(text)) return null;
+  const contentType = extension === 'csv' || declared.includes('csv')
+    ? 'text/csv'
+    : extension === 'md' || declared.includes('markdown') ? 'text/markdown' : 'text/plain';
+  return { contentType, kind: 'file' };
+}
+
+/** Inspect magic bytes and a safe extension; declared MIME types are never trusted alone. */
+export function sniffAttachment(data: Buffer, declared = '', fileName = ''): Sniffed {
   const d = data;
+  const mime = declared.toLowerCase().split(';')[0].trim();
+  const extension = fileExtension(fileName);
   const start = (n: number) => d.subarray(0, n).toString('ascii');
   if (d.length >= 8 && d.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return { contentType: 'image/png', kind: 'image' };
   if (d.length >= 3 && d[0] === 0xff && d[1] === 0xd8 && d[2] === 0xff) return { contentType: 'image/jpeg', kind: 'image' };
@@ -134,25 +169,29 @@ function sniffAttachment(data: Buffer, declared: string): Sniffed {
   // MP4/M4A and WebM share an ISO-BMFF / EBML container header.
   if (d.length >= 12 && d.subarray(4, 8).toString('ascii') === 'ftyp') {
     const brand = d.subarray(8, 12).toString('ascii');
-    if (brand.startsWith('M4A')) return { contentType: 'audio/mp4', kind: 'audio' };
-    return { contentType: 'video/mp4', kind: 'file' };
+    const audio = brand.startsWith('M4A') || mime.startsWith('audio/') || extension === 'm4a';
+    return audio ? { contentType: 'audio/mp4', kind: 'audio' } : { contentType: 'video/mp4', kind: 'file' };
   }
   if (d.length >= 4 && d.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) {
-    return { contentType: declared.startsWith('audio/') ? 'audio/webm' : 'video/webm', kind: declared.startsWith('audio/') ? 'audio' : 'file' };
+    const audio = mime.startsWith('audio/');
+    return { contentType: audio ? 'audio/webm' : 'video/webm', kind: audio ? 'audio' : 'file' };
   }
-  if (d.length >= 2 && d[0] === 0x49 && d[1] === 0x44 && d.length >= 10 && d.subarray(4, 10).toString('ascii').startsWith('3')) {
-    return { contentType: 'audio/mpeg', kind: 'audio' };
+  const id3 = d.length >= 3 && d[0] === 0x49 && d[1] === 0x44 && d[2] === 0x33;
+  const mpegFrame = d.length >= 2 && d[0] === 0xff && (d[1] & 0xe0) === 0xe0;
+  const adtsFrame = d.length >= 2 && d[0] === 0xff && (d[1] & 0xf6) === 0xf0;
+  if (id3 || (mpegFrame && (mime.startsWith('audio/') || extension === 'mp3'))) return { contentType: 'audio/mpeg', kind: 'audio' };
+  if (adtsFrame && (mime.startsWith('audio/') || extension === 'aac')) return { contentType: 'audio/aac', kind: 'audio' };
+  // OLE office documents are downloads only; do not accept an arbitrary OLE
+  // payload merely because it has a document-looking filename.
+  if (d.length >= 8 && d.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))) {
+    if (extension === 'xls' || mime.includes('excel')) return { contentType: 'application/vnd.ms-excel', kind: 'file' };
+    if (extension === 'doc' || mime.includes('msword')) return { contentType: 'application/msword', kind: 'file' };
+    return null;
   }
-  // ZIP-based office formats are served as opaque downloads, never rendered inline.
-  if (d.length >= 4 && d[0] === 0x50 && d[1] === 0x4b) return { contentType: 'application/octet-stream', kind: 'file' };
-  return null;
+  // ZIP-based office formats and zip archives are opaque downloads, never inline.
+  if (d.length >= 4 && d[0] === 0x50 && d[1] === 0x4b) return { contentType: 'application/zip', kind: 'file' };
+  return textAttachment(d, mime, extension);
 }
-
-const ATTACHMENT_KIND_BY_EXT: Record<string, 'image' | 'audio' | 'file'> = {
-  png: 'image', jpg: 'image', jpeg: 'image', webp: 'image', gif: 'image',
-  mp3: 'audio', wav: 'audio', ogg: 'audio', m4a: 'audio', webm: 'audio', flac: 'audio',
-  pdf: 'file', txt: 'file', csv: 'file', zip: 'file', doc: 'file', docx: 'file', xls: 'file', xlsx: 'file',
-};
 
 export function attachmentKind(contentType: string): 'image' | 'audio' | 'file' {
   if (contentType.startsWith('image/')) return 'image';
@@ -172,6 +211,14 @@ function readUpload(req: Request): Buffer | null {
   if (!Buffer.isBuffer(body)) return null;
   if (!body.length || body.length > ATTACHMENT_LIMIT_BYTES) return null;
   return body;
+}
+
+function sniffRequestAttachment(req: Request, upload: Buffer): Sniffed {
+  return sniffAttachment(
+    upload,
+    String(req.headers['x-file-type'] || req.headers['content-type'] || ''),
+    safeFileName(req.headers['x-file-name']),
+  );
 }
 
 async function attachToList(d: pg.Pool, messages: any[]) {
@@ -238,16 +285,22 @@ export function registerSupportControlPlane(app: Express) {
   });
 
   app.post('/api/support/messages', requireAuth, express.raw({
-    type: ['image/png','image/jpeg','image/webp','image/gif','application/pdf','audio/mpeg','audio/wav','audio/ogg','audio/mp4','audio/webm','audio/flac','audio/x-m4a','application/zip','application/octet-stream','text/plain','text/csv'],
-    limit: '6mb'
+    type: RAW_ATTACHMENT_TYPES,
+    limit: ATTACHMENT_LIMIT_BYTES
   }), async (req, res) => {
     const headerText = (() => {
       const raw = String(req.headers['x-message'] || '');
       if (!raw) return '';
       try { return decodeURIComponent(raw); } catch { return raw; }
     })();
+    const rawBody = (req as any).body;
+    if (Buffer.isBuffer(rawBody) && rawBody.length > ATTACHMENT_LIMIT_BYTES) {
+      return res.status(413).json({ success: false, error: 'Attachments must be 5 MB or smaller.' });
+    }
+    const hasRawBody = Buffer.isBuffer(rawBody) && rawBody.length > 0;
     const body = safeText(req.body?.message, 3000) || safeText(headerText, 3000);
     const upload = readUpload(req);
+    if (hasRawBody && !upload) return res.status(400).json({ success: false, error: 'The attachment could not be read.' });
     if (!body && !upload) return res.status(400).json({ success: false, error: 'Enter a message before sending.' });
     const me = customer(req);
     if (!me.id || !me.email) return res.status(401).json({ success: false, error: 'Authentication required' });
@@ -277,7 +330,7 @@ export function registerSupportControlPlane(app: Express) {
           [messageId, conversationId, me.id, account.rows[0].email, body]
         );
         if (upload) {
-          const sniffed = sniffAttachment(upload, String(req.headers['content-type'] || ''));
+          const sniffed = sniffRequestAttachment(req, upload);
           if (!sniffed) { await client.query('ROLLBACK'); return res.status(415).json({ success: false, error: 'That file type is not supported. Attach an image, PDF, audio clip or document.' }); }
           await client.query(
             "INSERT INTO axi_support_attachments(id,conversation_id,message_id,uploader_role,file_name,content_type,file_size,file_data) VALUES($1,$2,$3,'CUSTOMER',$4,$5,$6,$7)",
@@ -354,7 +407,12 @@ export function registerSupportControlPlane(app: Express) {
         SELECT c.id,c.user_id,c.user_email,c.subject,c.status,c.unread_admin,c.last_message_at,c.created_at,
           COALESCE(u.name,'') AS user_name,
           (SELECT m.body FROM axi_support_messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message,
-          (SELECT m.sender_role FROM axi_support_messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) AS last_sender
+          (SELECT m.sender_role FROM axi_support_messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) AS last_sender,
+          EXISTS (
+            SELECT 1 FROM axi_support_messages m
+            JOIN axi_support_attachments a ON a.message_id=m.id
+            WHERE m.conversation_id=c.id
+          ) AS has_attachments
         FROM axi_support_conversations c
         LEFT JOIN axi_users u ON u.id=c.user_id
         ORDER BY c.last_message_at DESC
@@ -392,16 +450,22 @@ export function registerSupportControlPlane(app: Express) {
   });
 
   app.post('/api/admin/support/conversations/:id/reply', requireAdmin, express.raw({
-    type: ['image/png','image/jpeg','image/webp','image/gif','application/pdf','audio/mpeg','audio/wav','audio/ogg','audio/mp4','audio/webm','audio/flac','audio/x-m4a','application/zip','application/octet-stream','text/plain','text/csv'],
-    limit: '6mb'
+    type: RAW_ATTACHMENT_TYPES,
+    limit: ATTACHMENT_LIMIT_BYTES
   }), async (req, res) => {
     const headerText = (() => {
       const raw = String(req.headers['x-message'] || '');
       if (!raw) return '';
       try { return decodeURIComponent(raw); } catch { return raw; }
     })();
+    const rawBody = (req as any).body;
+    if (Buffer.isBuffer(rawBody) && rawBody.length > ATTACHMENT_LIMIT_BYTES) {
+      return res.status(413).json({ success: false, error: 'Attachments must be 5 MB or smaller.' });
+    }
+    const hasRawBody = Buffer.isBuffer(rawBody) && rawBody.length > 0;
     const message = safeText(req.body?.message, 3000) || safeText(headerText, 3000);
     const upload = readUpload(req);
+    if (hasRawBody && !upload) return res.status(400).json({ success: false, error: 'The attachment could not be read.' });
     if (!message && !upload) return res.status(400).json({ success: false, error: 'Reply text is required.' });
     try {
       await ensureSchema();
@@ -417,7 +481,7 @@ export function registerSupportControlPlane(app: Express) {
         [adminMessageId, id, actor, message]
       );
       if (upload) {
-        const sniffed = sniffAttachment(upload, String(req.headers['content-type'] || ''));
+        const sniffed = sniffRequestAttachment(req, upload);
         if (!sniffed) { await d.query('DELETE FROM axi_support_messages WHERE id=$1', [adminMessageId]); return res.status(415).json({ success: false, error: 'That file type is not supported. Attach an image, PDF, audio clip or document.' }); }
         await d.query(
           "INSERT INTO axi_support_attachments(id,conversation_id,message_id,uploader_role,file_name,content_type,file_size,file_data) VALUES($1,$2,$3,'ADMIN',$4,$5,$6,$7)",

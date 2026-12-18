@@ -53,8 +53,8 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
     const params = new URLSearchParams(window.location.search);
     const code = params.get('error');
     const messages: Record<string, string> = {
-      google_unavailable: 'Google sign-in is not configured on this deployment. Use email and password, or contact support.',
-      google_redirect_mismatch: "Google rejected this site's sign-in callback address. An administrator must add it under Authorized redirect URIs in the Google Cloud console. Use email and password in the meantime.",
+      google_unavailable: 'Google sign-in is not currently available. Use email and password, or contact support.',
+      google_redirect_mismatch: "Google sign-in could not be completed because this site's callback address is not authorized. Use email and password, or contact support.",
       google_cancelled: 'Google sign-in was cancelled.',
       google_state: 'The Google sign-in session expired. Please try again.',
       google_exchange: 'Google could not complete the sign-in exchange.',

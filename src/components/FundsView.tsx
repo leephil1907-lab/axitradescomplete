@@ -108,28 +108,28 @@ export function PaymentMethodBrandIcon({ id, className = "w-6 h-6" }: { id: stri
       return (
         <svg className={className} viewBox="0 0 36 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <rect width="36" height="24" rx="4" fill="#811243"/>
-          <text x="18" y="16" fill="white" fontSize="11" fontWeight="900" fontFamily="sans-serif" textAnchor="middle">SKRILL</text>
+          <text x="18" y="16" fill="white" fontSize="11" fontWeight="900" fontFamily="Axi Saans, sans-serif" textAnchor="middle">SKRILL</text>
         </svg>
       );
     case 'neteller':
       return (
         <svg className={className} viewBox="0 0 36 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <rect width="36" height="24" rx="4" fill="#86B817"/>
-          <text x="18" y="16" fill="white" fontSize="9" fontWeight="900" fontFamily="sans-serif" textAnchor="middle">NETELLER</text>
+          <text x="18" y="16" fill="white" fontSize="9" fontWeight="900" fontFamily="Axi Saans, sans-serif" textAnchor="middle">NETELLER</text>
         </svg>
       );
     case 'perfectmoney':
       return (
         <svg className={className} viewBox="0 0 36 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <rect width="36" height="24" rx="4" fill="#ED1C24"/>
-          <text x="18" y="16" fill="white" fontSize="13" fontWeight="900" fontFamily="sans-serif" textAnchor="middle">PM</text>
+          <text x="18" y="16" fill="white" fontSize="13" fontWeight="900" fontFamily="Axi Saans, sans-serif" textAnchor="middle">PM</text>
         </svg>
       );
     case 'astropay':
       return (
         <svg className={className} viewBox="0 0 36 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <rect width="36" height="24" rx="4" fill="#E62529"/>
-          <text x="18" y="15" fill="white" fontSize="8" fontWeight="900" fontFamily="sans-serif" textAnchor="middle">ASTROPAY</text>
+          <text x="18" y="15" fill="white" fontSize="8" fontWeight="900" fontFamily="Axi Saans, sans-serif" textAnchor="middle">ASTROPAY</text>
         </svg>
       );
     case 'bank':
@@ -639,13 +639,13 @@ export default function FundsView({
             amount: paidAmount,
             method: 'Credit/Debit Card (Stripe)',
             date: new Date().toISOString(),
-            status: 'Payment Received — Awaiting Admin Credit',
+            status: 'Payment Received — Pending Balance Review',
             refCode,
             stripeCard: true,
-            proofNote: 'Stripe payment confirmed by the server. An administrator must review and credit the balance.',
+            proofNote: 'Payment confirmed. Your trading balance will be updated after review.',
           });
           showToast(
-            `Payment received${paidAmount > 0 ? `: $${paidAmount.toFixed(2)} USD` : ''}${refCode ? ` (Ref: ${refCode})` : ''}. It is queued for administrator review — your balance changes once it is credited.`,
+            `Payment received${paidAmount > 0 ? `: $${paidAmount.toFixed(2)} USD` : ''}${refCode ? ` (Ref: ${refCode})` : ''}. It is queued for review — your balance changes once it is credited.`,
             'success'
           );
           setActiveTab('history');
@@ -771,7 +771,7 @@ export default function FundsView({
       showToast(
         data.request?.status === 'issued'
           ? 'Your details are ready below.'
-          : 'Request sent. An administrator will issue your transfer details shortly.',
+          : 'Request sent. Our support team will provide your transfer details shortly.',
         'success',
       );
     } catch (error: any) {
@@ -866,7 +866,7 @@ export default function FundsView({
       type: 'Deposit',
       amount: amountNum,
       date: new Date().toISOString(),
-      status: 'Awaiting Admin Verification',
+      status: 'Pending verification',
       method: methodName,
       network: activeCryptoWallet?.network || activeMethod?.name || selectedMethodId,
       recipient: activeCryptoWallet?.address || bankSettings.accountNumber,
@@ -898,7 +898,7 @@ export default function FundsView({
       if (!response.ok || !data.success || !data.funding?.id) throw new Error(data.error || 'Deposit request could not be submitted.');
       newTx.id = data.funding.id;
       addTransaction(newTx);
-      showToast('Deposit declaration submitted for manual administrator verification. Your balance has not changed.', 'success');
+      showToast('Deposit declaration submitted for review. Your balance has not changed.', 'success');
       setTxHashOrRef('');
       setSenderAccountName('');
       setProofFile(null);
@@ -1384,7 +1384,7 @@ export default function FundsView({
                         <CreditCard className="w-4 h-4 text-brand-red" />
                         Direct Card Gateway
                       </div>
-                      Card payments are taken by the payment provider, not on this site. When the provider confirms the payment an administrator credits it after review, so your balance does not change at the moment you pay.
+                      Card payments are taken by the payment provider. After the provider confirms the payment, our team reviews and credits it, so your balance does not change at the moment you pay.
                     </div>
 
                     <button
@@ -1482,8 +1482,8 @@ export default function FundsView({
                         ) : detailRequest?.status === 'requested' ? (
                           /* ---- waiting on an operator ---- */
                           <div className="bg-[#F9F9F9] border border-[#EEF0F1] rounded-[4px] p-3 text-[0.75rem] leading-5 text-[#54595E]">
-                            <span className="font-medium text-[#131315]">Details requested.</span> An administrator
-                            will issue the account to transfer to. This page updates by itself, so you can leave it
+                            <span className="font-medium text-[#131315]">Details requested.</span> Our support team
+                            will provide the account to transfer to. This page updates automatically, so you can leave it
                             open and come back.
                           </div>
                         ) : detailRequest?.status === 'declined' ? (
@@ -1495,7 +1495,7 @@ export default function FundsView({
                           /* ---- nothing requested yet ---- */
                           <div className="space-y-2">
                             <p className="text-[0.75rem] leading-5 text-[#54595E]">
-                              This method has no standing account. Ask us and an administrator will issue the
+                              This method has no standing account. Contact support to request the
                               details for your transfer.
                             </p>
                             <button
@@ -1603,12 +1603,11 @@ export default function FundsView({
                           Bank Wire Settlement Account Not Configured
                         </div>
                         <p className="text-slate-700 leading-relaxed">
-                          Official corporate bank wire settlement accounts have not yet been configured or activated by the platform administrator.
+                          Bank wire settlement details are not currently available.
                         </p>
-                        <div className="bg-white p-3 rounded-lg border border-amber-200/80 text-[11px] text-slate-700 space-y-1">
-                          <div className="font-bold text-slate-900">Administrator Access Required:</div>
-                          <div>To enable direct bank wire deposits, please log in to the <strong className="text-slate-900">Admin Panel &gt; Wallet &amp; Bank Settings</strong> to enter and activate your official bank wire settlement details.</div>
-                        </div>
+                        <p className="text-slate-700 leading-relaxed">
+                          Please contact support for an alternative funding method.
+                        </p>
                         <p className="text-slate-600 text-[11px]">
                           For immediate balance funding, please select <strong>Credit/Debit Card (Instant Gateway)</strong> or <strong>Cryptocurrency (USDT, BTC, ETH)</strong>.
                         </p>

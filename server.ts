@@ -1,10 +1,13 @@
 import { initOperationalPostgres, isOperationalPostgresReady, postgresOperationalRoutes } from './server/postgresOperational';
 import { PAYMENT_CATALOG, GLOBAL_FIRST_ORDER, type PaymentMethodCatalogEntry } from './src/data/paymentCatalog';
 import { resolveCryptoAsset, cryptoAssetTitle, displayCryptoNetwork } from './src/data/cryptoAssets';
+import { CANONICAL_INSTRUMENTS } from './src/data';
+import { normalizeMarketSymbol } from './src/data/marketSymbols';
 import { buildSitemap, buildRobots } from './server/seoRoutes';
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
@@ -13,7 +16,7 @@ import nodemailer from 'nodemailer';
 import { sendAxiEmail, sendAxiBrandedEmail, emailDeliveryConfigError } from './emailService';
 import { hasPostgres, checkPostgres, initPostgres, dbUsers, dbFindUser, dbUpsertUser, dbUpdateUser, dbAdjustBalance, dbBalanceLedger, audit, dbAuditLogs, dbPaymentMethods, dbSavePaymentMethods, dbCreateFunding } from './server/postgres';
 import YahooFinanceRaw from 'yahoo-finance2';
-import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured, verifyAdminSession } from './server/adminAuth';
+import { requireAuth, requireAdmin, authenticateAdminCredentials, adminLoginConfigured } from './server/adminAuth';
 import { registerCustomerAuthRoutes, initCustomerAuth, isCustomerAuthReady, resolveCustomerSession } from './server/customerAuth';
 import { registerMfaRoutes } from './server/mfa';
 import { initControlPlane, registerControlPlane } from './server/controlPlane';
@@ -22,6 +25,9 @@ import { registerDepositDetails } from './server/depositDetails';
 import { registerSupportControlPlane } from './server/supportControlPlane';
 import { initTradeControlPlane, registerTradeControlPlane } from './server/tradeControlPlane';
 import { canonicalStripeRef, checkoutSessionIsPaid, isSupportedStripeCurrency, parseCatalogUsdLimit, stripeAmountToUsd, stripePaymentBelongsToUser, validateStripeDepositAmount } from './server/stripePayment';
+import { clientIp as trustedClientIp, escapeHtml, sanitizeUserRecord, sameOriginMutationGuard } from './server/security';
+import { CoinGeckoApiError, coinGeckoBackoffMs, coinGeckoMarketState, fetchCoinGeckoQuotes, resolveCoinGeckoAuthMode } from './server/coinGecko';
+import { yahooPriceInDisplayCurrency } from './server/yahoo';
 
 function createYahooFinanceClient() {
   try {
@@ -61,6 +67,24 @@ try {
 
 const app = express();
 
+// Render terminates TLS at one reverse proxy. Do not trust an arbitrary
+// x-forwarded-for header from a direct client; TRUST_PROXY can be set explicitly
+// for a different deployment topology.
+const trustProxySetting = process.env.TRUST_PROXY;
+app.set('trust proxy', trustProxySetting === undefined
+  ? (process.env.NODE_ENV === 'production' ? 1 : false)
+  : trustProxySetting === 'true' ? true
+    : trustProxySetting === 'false' ? false
+      : Number(trustProxySetting) || trustProxySetting);
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
 async function requireDepositAccess(req: any, res: any, next: any) {
   const user = req.user || {};
   if (user.allow_deposits === false) return res.status(403).json({ success: false, code: 'DEPOSITS_DISABLED', error: 'Deposits are disabled for this account. Contact Axi support.' });
@@ -87,7 +111,10 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type');
+    // The admin console uploads attachments with these metadata headers in
+    // addition to its Bearer token. They must be allowed during preflight or
+    // image/audio/file replies fail only when the console is cross-origin.
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type,X-File-Name,X-File-Type,X-Message,X-Admin-Api-Key');
     res.setHeader('Access-Control-Max-Age', '600');
   }
   if (req.method === 'OPTIONS') {
@@ -176,11 +203,17 @@ function hitRateLimit(key: string, max: number, windowMs: number): boolean {
   return false;
 }
 function clientIp(req: any): string {
-  const fwd = String(req.headers?.['x-forwarded-for'] || '');
-  const first = fwd.split(',')[0] || '';
-  return (first || req.ip || req.socket?.remoteAddress || 'unknown').trim();
+  return trustedClientIp(req);
 }
 const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function leadReference(prefix: string): string {
+  return `${prefix}-${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`;
+}
+
+function leadText(value: unknown, maxLength: number): string {
+  return String(value ?? '').trim().slice(0, maxLength);
+}
 
 // Recent frontend crashes reported by the UI boundary (capped ring, in-memory)
 // — used as a diagnostic trail alongside the Telegram alert.
@@ -291,12 +324,16 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
   const chatId = process.env.TELEGRAM_CHAT_ID;
   const notifyTelegram = (message: string) => {
     if (botToken && chatId) {
+      // The message body is data, not markup. The fixed header and timestamp
+      // below carry the intentional formatting; never re-enable tags supplied
+      // by a payment provider or customer metadata.
+      const safeMessage = escapeHtml(message);
       fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: chatId,
-          text: `<b>[Axi Trading Alert - STRIPE_PAYMENT]</b>\n\n${message}\n\n<i>Sent: ${new Date().toUTCString()}</i>`,
+          text: `<b>[Axi Trading Alert - STRIPE_PAYMENT]</b>\n\n${safeMessage}\n\n<i>Sent: ${new Date().toUTCString()}</i>`,
           parse_mode: 'HTML'
         })
       }).catch(e => console.error('Error sending telegram alert:', e));
@@ -321,7 +358,7 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
     const amountUsd = stripeAmountToUsd(amountMinor);
     if (!safeEmail || amountUsd <= 0) return;
     if (!isSupportedStripeCurrency(currency)) {
-      notifyTelegram(`⚠️ <b>STRIPE PAYMENT IN NON-USD CURRENCY</b>\nAmount: ${(Number(amountMinor || 0) / 100).toFixed(2)} ${String(currency || '').toUpperCase()}\nMethod: ${method}\nUser: ${safeEmail || 'unknown'}\nRef: ${refCode}\n\nThis payment was NOT added to the funding queue because the queue records USD. Credit it manually after checking the Stripe dashboard.`);
+      notifyTelegram(`⚠️ STRIPE PAYMENT IN NON-USD CURRENCY\nAmount: ${(Number(amountMinor || 0) / 100).toFixed(2)} ${String(currency || '').toUpperCase()}\nMethod: ${method}\nUser: ${safeEmail || 'unknown'}\nRef: ${refCode}\n\nThis payment was NOT added to the funding queue because the queue records USD. Credit it manually after checking the Stripe dashboard.`);
       return;
     }
     let user = appUsersStore.find(u => u.id === userIdHint || u.email.toLowerCase() === safeEmail);
@@ -365,7 +402,7 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
       console.log(`[Axi] Stripe webhook: funding record ${refCode} already exists; skipping duplicate alert.`);
       return;
     }
-    notifyTelegram(`💰 <b>STRIPE PAYMENT RECEIVED</b>\nAmount: $${amountUsd.toFixed(2)} USD\nMethod: ${method}\nUser: ${safeEmail}\nRef: ${refCode}\n\n✅ Funds received into Stripe balance.\n⚠️ ACTION REQUIRED: Admin must manually credit this amount to the user's account balance from the Admin Dashboard.`);
+    notifyTelegram(`💰 STRIPE PAYMENT RECEIVED\nAmount: $${amountUsd.toFixed(2)} USD\nMethod: ${method}\nUser: ${safeEmail}\nRef: ${refCode}\n\n✅ Funds received into Stripe balance.\n⚠️ ACTION REQUIRED: Admin must manually credit this amount to the user's account balance from the Admin Dashboard.`);
   };
 
   try {
@@ -384,7 +421,7 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
         const memUser = piUserId ? appUsersStore.find(u => u.id === piUserId || u.email.toLowerCase() === piUserId.toLowerCase()) : null;
         const piEmail = String(dbUser?.email || memUser?.email || paymentIntent.receipt_email || paymentIntent.metadata?.userEmail || '').toLowerCase();
         if (piEmail) await recordPaymentForAdmin(piEmail, piUserId, paymentIntent.amount || 0, paymentIntent.currency || 'usd', piRef, 'Card (PaymentIntent)');
-        else notifyTelegram(`💰 <b>STRIPE PAYMENT RECEIVED</b>\nAmount: $${stripeAmountToUsd(paymentIntent.amount).toFixed(2)} ${String(paymentIntent.currency || 'usd').toUpperCase()}\nRef: ${piRef}\n\n⚠️ No matching user found — admin must verify manually and credit the correct account.`);
+        else notifyTelegram(`💰 STRIPE PAYMENT RECEIVED\nAmount: $${stripeAmountToUsd(paymentIntent.amount).toFixed(2)} ${String(paymentIntent.currency || 'usd').toUpperCase()}\nRef: ${piRef}\n\n⚠️ No matching user found — admin must verify manually and credit the correct account.`);
       }
       break;
     case 'checkout.session.completed':
@@ -407,7 +444,7 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
         const csUser = csUserId ? appUsersStore.find(u => u.id === csUserId || u.email.toLowerCase() === csUserId.toLowerCase()) : null;
         const finalEmail = String(dbUser?.email || csUser?.email || csEmail || '').toLowerCase();
         if (finalEmail) await recordPaymentForAdmin(finalEmail, csUserId, session.amount_total || 0, session.currency || 'usd', csRef, 'Card (Checkout)');
-        else notifyTelegram(`💰 <b>STRIPE CHECKOUT COMPLETED</b>\nAmount: $${stripeAmountToUsd(session.amount_total).toFixed(2)} ${String(session.currency || 'usd').toUpperCase()}\nRef: ${csRef}\n\n⚠️ No matching user found — admin must verify manually and credit the correct account.`);
+        else notifyTelegram(`💰 STRIPE CHECKOUT COMPLETED\nAmount: $${stripeAmountToUsd(session.amount_total).toFixed(2)} ${String(session.currency || 'usd').toUpperCase()}\nRef: ${csRef}\n\n⚠️ No matching user found — admin must verify manually and credit the correct account.`);
       }
       break;
     default:
@@ -422,6 +459,12 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
 
   res.json({ received: true });
 });
+
+// Parse JSON and reject cross-site mutations before any customer or admin
+// route is registered. The Stripe webhook above intentionally stays outside
+// this middleware because it verifies Stripe's signature instead.
+app.use(express.json({ limit: '1mb' }));
+app.use('/api', sameOriginMutationGuard(() => adminConsoleOrigins));
 
 // Welcome mail originates from completed authenticated registration only.
 app.post('/api/email/registration', (_req, res) => res.status(410).json({ error: 'Registration notifications are sent after account submission.' }));
@@ -470,9 +513,6 @@ app.use((req, res, next) => {
   next();
 });
 
-// General Express JSON middleware for all other API routes
-app.use(express.json());
-
 // Axi-Trader customer identity, Google OAuth and revocable PostgreSQL sessions.
 registerCustomerAuthRoutes(app, requireAuth);
 registerMfaRoutes(app, requireAuth);
@@ -484,7 +524,7 @@ registerDepositDetails(app);
 registerSupportControlPlane(app);
 // Orders are matched against the same LIVE_MARKETS feed the terminal displays, so a
 // client can never nominate its own fill price.
-registerTradeControlPlane(app, (symbol) => LIVE_MARKETS[String(symbol || '').toUpperCase()]);
+registerTradeControlPlane(app, (symbol) => LIVE_MARKETS[normalizeMarketSymbol(symbol)]);
 // The control-plane schema helpers run lazily inside every route, so registering
 // routes above is safe immediately. Deferring the eager init until after the base
 // tables exist avoids noisy startup failures on the first boot with a fresh DB.
@@ -861,25 +901,11 @@ interface MarketState {
   /* 'closed' and 'delayed' distinguish a shut market from a quiet feed. */
   status: 'live' | 'stale' | 'delayed' | 'closed' | 'unavailable';
   source?: string;
+  /** Provider-specific freshness window; CoinGecko keyless updates are slower. */
+  maxAgeMs?: number;
 }
 
-const SUPPORTED_SYMBOLS = [
-  'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY',
-  'BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'DOGEUSD', 'ADAUSD', 'AVAXUSD', 'DOTUSD', 'LINKUSD', 'BNBUSD',
-  'LTCUSD', 'TRXUSD', 'TONUSD', 'NEARUSD', 'SUIUSD', 'SHIBUSD', 'PEPEUSD', 'MATICUSD',
-  // Additional crypto coverage. Registering them here is what makes the Kraken
-  // pass able to write a price: an unlisted symbol is dropped silently.
-  'APTUSD', 'ARBUSD', 'OPUSD', 'INJUSD', 'ICPUSD', 'RENDERUSD', 'FILUSD', 'ATOMUSD',
-  'HBARUSD', 'STXUSD', 'GRTUSD', 'IMXUSD', 'LDOUSD', 'SEIUSD', 'ALGOUSD', 'AAVEUSD', 'UNIUSD',
-  'XAUUSD', 'XAGUSD', 'USOUSD', 'BRENTUSD', 'NATGAS',
-  'US30', 'SPX500', 'NAS100', 'UK100', 'GER40',
-  'AAPL', 'TSLA', 'NVDA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'AMD', 'NFLX', 'COIN',
-  'AVGO', 'CSCO', 'INTC', 'QCOM', 'V', 'MA', 'KO', 'MCD', 'NKE', 'PLTR',
-  'AUDJPY', 'AUDNZD', 'EURAUD', 'EURCAD', 'GBPAUD', 'CADJPY', 'CHFJPY', 'NZDJPY',
-  'BCHUSD', 'XLMUSD', 'ETCUSD', 'XMRUSD', 'ZECUSD', 'DASHUSD',
-  // Canonical directory ticker for the S&P 500; SPX500 remains as a legacy alias.
-  'US500'
-];
+const SUPPORTED_SYMBOLS = CANONICAL_INSTRUMENTS.map(instrument => instrument.symbol);
 
 // Baseline reference prices updated to current live market levels
 const INITIAL_BASELINE_PRICES: Record<string, { price: number; change: number }> = {};
@@ -896,94 +922,76 @@ const LIVE_MARKETS: Record<string, MarketState> = SUPPORTED_SYMBOLS.reduce((acc,
     askDiff: 0,
     spread: 0,
     lastUpdated: Date.now(),
-    stale: false,
+    stale: true,
     status: 'unavailable',
     source: 'No verified market feed available'
   };
   return acc;
 }, {} as Record<string, MarketState>);
 
-const YAHOO_CHART_SYMBOLS: Record<string, string> = {
-  'XAUUSD': 'GC=F',
-  'XAGUSD': 'SI=F',
-  'USOUSD': 'CL=F',
-  'BRENTUSD': 'BZ=F',
-  'NATGAS': 'NG=F',
-  'US30': '^DJI',
-  'SPX500': '^GSPC',
-  'US500': '^GSPC',
-  'NAS100': '^IXIC',
-  'UK100': '^FTSE',
-  'GER40': '^GDAXI',
-  'AAPL': 'AAPL',
-  'TSLA': 'TSLA',
-  'NVDA': 'NVDA',
-  'MSFT': 'MSFT',
-  'AMZN': 'AMZN',
-  'GOOGL': 'GOOGL',
-  'META': 'META',
-  'AMD': 'AMD',
-  'NFLX': 'NFLX',
-  'COIN': 'COIN',
-  'EURUSD': 'EURUSD=X',
-  'GBPUSD': 'GBPUSD=X',
-  'USDJPY': 'JPY=X',
-  'AUDUSD': 'AUDUSD=X',
-  'USDCAD': 'CAD=X',
-  'USDCHF': 'CHF=X',
-  'NZDUSD': 'NZDUSD=X',
-  'EURGBP': 'EURGBP=X',
-  'EURJPY': 'EURJPY=X',
-  'GBPJPY': 'GBPJPY=X',
-  'AUDJPY': 'AUDJPY=X',
-  'AUDNZD': 'AUDNZD=X',
-  'EURAUD': 'EURAUD=X',
-  'EURCAD': 'EURCAD=X',
-  'GBPAUD': 'GBPAUD=X',
-  'CADJPY': 'CADJPY=X',
-  'CHFJPY': 'CHFJPY=X',
-  'NZDJPY': 'NZDJPY=X',
-  'AVGO': 'AVGO',
-  'CSCO': 'CSCO',
-  'INTC': 'INTC',
-  'QCOM': 'QCOM',
-  'V': 'V',
-  'MA': 'MA',
-  'KO': 'KO',
-  'MCD': 'MCD',
-  'NKE': 'NKE',
-  'PLTR': 'PLTR'
-};
+const YAHOO_CHART_SYMBOLS: Record<string, string> = Object.fromEntries(
+  CANONICAL_INSTRUMENTS
+    .filter(instrument => instrument.provider === 'Yahoo Finance')
+    .map(instrument => [instrument.symbol, instrument.providerSymbol]),
+);
 
-const FINNHUB_MAPPING: Record<string, string> = {
-  'AAPL': 'AAPL',
-  'TSLA': 'TSLA',
-  'NVDA': 'NVDA',
-  'MSFT': 'MSFT',
-  'AMZN': 'AMZN',
-  'GOOGL': 'GOOGL',
-  'META': 'META',
-  'AMD': 'AMD',
-  'NFLX': 'NFLX',
-  'COIN': 'COIN',
-  'EURUSD': 'OANDA:EUR_USD',
-  'GBPUSD': 'OANDA:GBP_USD',
-  'USDJPY': 'OANDA:USD_JPY',
-  'AUDUSD': 'OANDA:AUD_USD',
-  'USDCAD': 'OANDA:USD_CAD',
-  'USDCHF': 'OANDA:USD_CHF',
-  'NZDUSD': 'OANDA:NZD_USD',
-  'EURGBP': 'OANDA:EUR_GBP',
-  'EURJPY': 'OANDA:EUR_JPY',
-  'GBPJPY': 'OANDA:GBP_JPY',
-  'XAUUSD': 'OANDA:XAU_USD'
-};
+const KRAKEN_INSTRUMENTS = CANONICAL_INSTRUMENTS.filter(instrument => instrument.provider === 'Kraken');
+const KRAKEN_PAIRS = KRAKEN_INSTRUMENTS.map(instrument => instrument.providerSymbol).join(',');
+const KRAKEN_TO_INTERNAL: Record<string, string> = Object.fromEntries(
+  KRAKEN_INSTRUMENTS.flatMap(instrument => [
+    [instrument.providerSymbol, instrument.symbol],
+    [instrument.symbol, instrument.symbol],
+  ]),
+);
+// Kraken uses several legacy ISO pair keys in its response envelope.
+Object.assign(KRAKEN_TO_INTERNAL, {
+  XXBTZUSD: 'BTCUSD', XETHZUSD: 'ETHUSD', XXRPZUSD: 'XRPUSD',
+  XDGUSD: 'DOGEUSD', XLTCZUSD: 'LTCUSD', XXLMZUSD: 'XLMUSD',
+  XETCZUSD: 'ETCUSD', XXMRZUSD: 'XMRUSD', XZECZUSD: 'ZECUSD',
+  DASHZUSD: 'DASHUSD',
+});
+
+const FINNHUB_MAPPING: Record<string, string> = Object.fromEntries(
+  CANONICAL_INSTRUMENTS
+    .filter(instrument => instrument.provider === 'Finnhub')
+    .map(instrument => [instrument.symbol, instrument.providerSymbol]),
+);
 
 let lastFinnhubFetchTime = 0;
 let lastFinnhubFetchIndex = 0;
 let activeMarketProviders: string[] = [];
 const lastYahooSymbolFetchAt = new Map<string, number>();
 const lastCoinbaseSymbolFetchAt = new Map<string, number>();
+// CoinGecko is a batched fallback for crypto rows that Kraken/Coinbase could
+// not refresh. Paid plans use the 20-second cadence; demo and keyless plans use
+// the slower 60-second provider cadence. Keyless access also shares an IP pool.
+let lastCoinGeckoFetchAt = 0;
+let coinGeckoRateLimitedUntil = 0;
+let coinGeckoRateLimitAttempts = 0;
+let coinGeckoLastErrorStatus: number | null = null;
+let coinGeckoLastErrorAt = 0;
+// simple/price updates every 20 seconds on paid plans and every 60 seconds on
+// demo/keyless plans. Keep those cadences distinct: a demo key is not a paid
+// key merely because it is configured.
+const COINGECKO_PRO_REFRESH_MS = 20_000;
+const COINGECKO_DEMO_REFRESH_MS = 65_000;
+const COINGECKO_KEYLESS_REFRESH_MS = 65_000;
+const COINGECKO_PRO_MAX_AGE_MS = 30_000;
+const COINGECKO_SLOW_MAX_AGE_MS = 70_000;
+function coinGeckoAuthMode() {
+  return resolveCoinGeckoAuthMode();
+}
+function coinGeckoKeyConfigured() {
+  return coinGeckoAuthMode() !== 'keyless';
+}
+function coinGeckoRefreshMs(mode = coinGeckoAuthMode()) {
+  return mode === 'pro' ? COINGECKO_PRO_REFRESH_MS
+    : mode === 'demo' ? COINGECKO_DEMO_REFRESH_MS
+      : COINGECKO_KEYLESS_REFRESH_MS;
+}
+function coinGeckoMaxAgeMs(mode = coinGeckoAuthMode()) {
+  return mode === 'pro' ? COINGECKO_PRO_MAX_AGE_MS : COINGECKO_SLOW_MAX_AGE_MS;
+}
 
 async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
   // Avoid hammering Yahoo when the server's quote loop runs every two seconds.
@@ -1015,7 +1023,8 @@ async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
        * UI show a real price with an honest freshness marker instead of nothing.
        */
       const age = providerTimestamp > 0 ? Date.now() - providerTimestamp : Infinity;
-      const hasRealPrice = meta && typeof meta.regularMarketPrice === 'number' && meta.regularMarketPrice > 0;
+      const price = yahooPriceInDisplayCurrency(meta?.regularMarketPrice, meta?.currency) || 0;
+      const hasRealPrice = price > 0;
 
       /*
        * Accept a last traded price across a closed market.
@@ -1030,8 +1039,10 @@ async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
       const MAX_QUOTE_AGE = 4 * 24 * 60 * 60 * 1000;
 
       if (hasRealPrice && age <= MAX_QUOTE_AGE) {
-        const price = meta.regularMarketPrice;
-        const prevClose = meta.chartPreviousClose || meta.previousClose || price;
+        const prevClose = yahooPriceInDisplayCurrency(
+          meta.chartPreviousClose || meta.previousClose || meta.regularMarketPrice,
+          meta.currency,
+        ) || price;
         const change = prevClose > 0 ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : 0;
         const fresh = age <= 60000;
         /*
@@ -1056,12 +1067,69 @@ async function fetchYahooChartQuote(internalSymbol: string, yfTicker: string) {
           LIVE_MARKETS[internalSymbol].stale = !fresh;
           LIVE_MARKETS[internalSymbol].status = fresh ? 'live' : (outsideHours ? 'closed' : 'delayed');
           LIVE_MARKETS[internalSymbol].source = 'Yahoo Finance market quote';
+          LIVE_MARKETS[internalSymbol].maxAgeMs = undefined;
           if (!activeMarketProviders.includes('Yahoo Finance')) activeMarketProviders.push('Yahoo Finance');
         }
       }
     }
   } catch (e) {
     // skip individual ticker timeout
+  }
+}
+
+/**
+ * Use CoinGecko only for crypto rows that need a quote. Kraken and Coinbase
+ * remain the higher-frequency primary sources; this batched fallback fills
+ * gaps without exceeding CoinGecko's public rate limits or hiding a provider
+ * failure behind a fabricated price.
+ */
+async function updateCoinGeckoFallback(cryptoUpdated: Set<string>, now: number) {
+  const mode = coinGeckoAuthMode();
+  const refreshMs = coinGeckoRefreshMs(mode);
+  // The normal cadence and a 429 backoff are independent gates. In particular,
+  // never retry a shared keyless IP pool every two seconds after a 429.
+  const nextAllowedAt = Math.max(lastCoinGeckoFetchAt + refreshMs, coinGeckoRateLimitedUntil);
+  if (now < nextAllowedAt) return;
+  const candidates = CANONICAL_INSTRUMENTS
+    .filter(instrument => {
+      if (instrument.assetClass !== 'Crypto' || cryptoUpdated.has(instrument.symbol)) return false;
+      const current = LIVE_MARKETS[instrument.symbol];
+      const fromCoinGecko = current?.source?.toLowerCase().includes('coingecko') === true;
+      // A CoinGecko quote must be refreshed on its own cadence even while it
+      // is still labelled live. Primary-source quotes remain higher priority.
+      return fromCoinGecko || !current || current.price <= 0 || current.stale || ['unavailable', 'stale', 'delayed', 'closed'].includes(current.status);
+    })
+    .map(instrument => instrument.symbol);
+  if (!candidates.length) return;
+
+  lastCoinGeckoFetchAt = now;
+  try {
+    const quotes = await fetchCoinGeckoQuotes(candidates);
+    for (const [symbol, quote] of Object.entries(quotes)) {
+      const current = LIVE_MARKETS[symbol];
+      if (!current) continue;
+      // Never replace a newer primary-source print with an older fallback print.
+      if (current.price > 0 && current.lastUpdated > quote.lastUpdated) continue;
+      Object.assign(current, coinGeckoMarketState(quote, now, coinGeckoMaxAgeMs(mode)));
+      cryptoUpdated.add(symbol);
+    }
+    coinGeckoRateLimitAttempts = 0;
+    coinGeckoRateLimitedUntil = 0;
+    coinGeckoLastErrorStatus = null;
+    coinGeckoLastErrorAt = 0;
+    if ([...cryptoUpdated].some(symbol => LIVE_MARKETS[symbol]?.source === 'CoinGecko Live Spot') && !activeMarketProviders.includes('CoinGecko Live Spot')) {
+      activeMarketProviders.push('CoinGecko Live Spot');
+    }
+  } catch (error) {
+    coinGeckoLastErrorAt = Date.now();
+    coinGeckoLastErrorStatus = error instanceof CoinGeckoApiError ? error.status : null;
+    if (error instanceof CoinGeckoApiError && error.status === 429) {
+      coinGeckoRateLimitAttempts += 1;
+      const backoffMs = coinGeckoBackoffMs(error.retryAfterMs, coinGeckoRateLimitAttempts, refreshMs);
+      coinGeckoRateLimitedUntil = Date.now() + backoffMs;
+    }
+    // A rate-limit/network failure leaves the existing honest unavailable or
+    // stale state in place. The next refresh can try again after the backoff.
   }
 }
 
@@ -1075,7 +1143,7 @@ async function updateLiveMarkets() {
   //    for all major USD pairs in a single request.
   const cryptoUpdated = new Set<string>();
   try {
-    const krakenPairs = 'XBTUSD,ETHUSD,SOLUSD,XRPUSD,ADAUSD,DOGEUSD,LTCUSD,LINKUSD,DOTUSD,AVAXUSD,BNBUSD,TRXUSD,TONUSD,NEARUSD,SUIUSD,SHIBUSD,PEPEUSD,POLUSD,APTUSD,ARBUSD,INJUSD,ICPUSD,RENDERUSD,FILUSD,ATOMUSD,OPUSD,HBARUSD,STXUSD,GRTUSD,IMXUSD,LDOUSD,SEIUSD,ALGOUSD,AAVEUSD,UNIUSD,BCHUSD,XLMUSD,ETCUSD,XMRUSD,ZECUSD,DASHUSD';
+    const krakenPairs = KRAKEN_PAIRS;
     const res = await fetch(`https://api.kraken.com/0/public/Ticker?pair=${krakenPairs}`, {
       headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
       signal: AbortSignal.timeout(4000)
@@ -1084,27 +1152,7 @@ async function updateLiveMarkets() {
       const data: any = await res.json();
       const result = data?.result || {};
       // Kraken returns mangled pair names (XXBTZUSD etc.) — map by normalising
-      const krakenToInternal: Record<string, string> = {
-        'XXBTZUSD': 'BTCUSD', 'XBTUSD': 'BTCUSD',
-        'XETHZUSD': 'ETHUSD', 'ETHUSD': 'ETHUSD',
-        'SOLUSD': 'SOLUSD', 'XXRPZUSD': 'XRPUSD', 'XRPUSD': 'XRPUSD',
-        'ADAUSD': 'ADAUSD', 'XDGUSD': 'DOGEUSD', 'DOGEUSD': 'DOGEUSD',
-        'XLTCZUSD': 'LTCUSD', 'LTCUSD': 'LTCUSD', 'LINKUSD': 'LINKUSD',
-        'DOTUSD': 'DOTUSD', 'AVAXUSD': 'AVAXUSD', 'BNBUSD': 'BNBUSD',
-        'TRXUSD': 'TRXUSD', 'TONUSD': 'TONUSD', 'NEARUSD': 'NEARUSD',
-        'SUIUSD': 'SUIUSD', 'SHIBUSD': 'SHIBUSD', 'PEPEUSD': 'PEPEUSD', 'POLUSD': 'MATICUSD',
-        'APTUSD': 'APTUSD', 'ARBUSD': 'ARBUSD', 'INJUSD': 'INJUSD',
-        'ICPUSD': 'ICPUSD', 'RENDERUSD': 'RENDERUSD', 'FILUSD': 'FILUSD',
-        'ATOMUSD': 'ATOMUSD', 'OPUSD': 'OPUSD', 'HBARUSD': 'HBARUSD',
-        'STXUSD': 'STXUSD', 'GRTUSD': 'GRTUSD', 'IMXUSD': 'IMXUSD',
-        'LDOUSD': 'LDOUSD', 'SEIUSD': 'SEIUSD', 'ALGOUSD': 'ALGOUSD',
-        'AAVEUSD': 'AAVEUSD', 'UNIUSD': 'UNIUSD',
-        'BCHUSD': 'BCHUSD', 'XXLMZUSD': 'XLMUSD', 'XLMUSD': 'XLMUSD',
-        'XETCZUSD': 'ETCUSD', 'ETCUSD': 'ETCUSD',
-        'XXMRZUSD': 'XMRUSD', 'XMRUSD': 'XMRUSD',
-        'XZECZUSD': 'ZECUSD', 'ZECUSD': 'ZECUSD',
-        'DASHUSD': 'DASHUSD', 'DASHZUSD': 'DASHUSD'
-      };
+      const krakenToInternal = KRAKEN_TO_INTERNAL;
       for (const [krakenSym, ticker] of Object.entries(result)) {
         const sym = krakenToInternal[krakenSym];
         if (sym && LIVE_MARKETS[sym] && ticker) {
@@ -1126,6 +1174,7 @@ async function updateLiveMarkets() {
             LIVE_MARKETS[sym].stale = false;
             LIVE_MARKETS[sym].status = 'live';
             LIVE_MARKETS[sym].source = 'Kraken Live Spot';
+            LIVE_MARKETS[sym].maxAgeMs = undefined;
             cryptoUpdated.add(sym);
           }
         }
@@ -1142,7 +1191,7 @@ async function updateLiveMarkets() {
     BTCUSD: 'BTC-USD', ETHUSD: 'ETH-USD', SOLUSD: 'SOL-USD', XRPUSD: 'XRP-USD',
     ADAUSD: 'ADA-USD', DOGEUSD: 'DOGE-USD', LTCUSD: 'LTC-USD', LINKUSD: 'LINK-USD',
     DOTUSD: 'DOT-USD', AVAXUSD: 'AVAX-USD', BNBUSD: 'BNB-USD', TRXUSD: 'TRX-USD',
-    TONUSD: 'TON-USD', NEARUSD: 'NEAR-USD', SUIUSD: 'SUI-USD', MATICUSD: 'POL-USD',
+    TONUSD: 'TON-USD', NEARUSD: 'NEAR-USD', SUIUSD: 'SUI-USD', POLUSD: 'POL-USD',
     BCHUSD: 'BCH-USD', XLMUSD: 'XLM-USD', ETCUSD: 'ETC-USD'
   };
   const coinbaseFallbacks = Object.entries(coinbasePairs).filter(([symbol]) => {
@@ -1169,6 +1218,7 @@ async function updateLiveMarkets() {
       LIVE_MARKETS[internalSym].stale = false;
       LIVE_MARKETS[internalSym].status = 'live';
       LIVE_MARKETS[internalSym].source = 'Coinbase Live Spot';
+      LIVE_MARKETS[internalSym].maxAgeMs = undefined;
       cryptoUpdated.add(internalSym);
     } catch { /* skip an unavailable Coinbase product */ }
   }));
@@ -1178,6 +1228,9 @@ async function updateLiveMarkets() {
   if ([...cryptoUpdated].some(symbol => LIVE_MARKETS[symbol]?.source === 'Coinbase Live Spot') && !activeMarketProviders.includes('Coinbase Live Spot')) {
     activeMarketProviders.push('Coinbase Live Spot');
   }
+
+  // Fill any remaining crypto gaps from CoinGecko's batched simple-price API.
+  await updateCoinGeckoFallback(cryptoUpdated, Date.now());
 
   // Yahoo provides timestamped reference FX quotes; a configured Finnhub
   // account can refresh the primary majors with its own timestamped feed.
@@ -1228,6 +1281,7 @@ async function updateLiveMarkets() {
               LIVE_MARKETS[sym].stale = false;
               LIVE_MARKETS[sym].status = 'live';
               LIVE_MARKETS[sym].source = 'Finnhub API';
+              LIVE_MARKETS[sym].maxAgeMs = undefined;
             }
           }
         } catch (e) {}
@@ -1238,13 +1292,17 @@ async function updateLiveMarkets() {
     } catch (e) {}
   }
 
-  // 5. Update stale states (30 second grace window)
+  // 5. Update stale states. A keyless CoinGecko print can legitimately be
+  // almost a minute old; do not label it stale before its next scheduled update.
   const STALE_THRESHOLD_MS = 30000;
+  const staleNow = Date.now();
   for (const sym of SUPPORTED_SYMBOLS) {
     const item = LIVE_MARKETS[sym];
-    if (!item.lastUpdated || now - item.lastUpdated > STALE_THRESHOLD_MS) {
+    const coingecko = item.source?.toLowerCase().includes('coingecko') === true;
+    const threshold = coingecko ? (item.maxAgeMs || coinGeckoMaxAgeMs()) : STALE_THRESHOLD_MS;
+    if (!item.lastUpdated || staleNow - item.lastUpdated > threshold) {
       item.stale = true;
-      item.status = item.price > 0 ? 'stale' : 'unavailable';
+      item.status = item.price > 0 ? (coingecko ? 'delayed' : 'stale') : 'unavailable';
     }
   }
 }
@@ -1263,7 +1321,7 @@ app.get('/api/markets/quotes', async (req, res) => {
     try {
       // Set cache headers to minimize function invocations and ensure high responsiveness
       res.setHeader('Cache-Control', 's-maxage=2, stale-while-revalidate=5');
-      if (Object.keys(LIVE_MARKETS).length === 0 || !LIVE_MARKETS['EUR/USD']?.price) {
+      if (Object.keys(LIVE_MARKETS).length === 0 || !LIVE_MARKETS['EURUSD']?.price) {
         await updateLiveMarkets();
       }
     } catch (e) {
@@ -1276,13 +1334,23 @@ app.get('/api/markets/quotes', async (req, res) => {
 
 // Endpoint for market data provider status
 app.get('/api/markets/status', (req, res) => {
+  const now = Date.now();
+  const coinGeckoRateLimited = now < coinGeckoRateLimitedUntil;
   res.json({
     status: SUPPORTED_SYMBOLS.some(symbol => LIVE_MARKETS[symbol]?.status === 'live' && !LIVE_MARKETS[symbol]?.stale) ? 'online' : 'unavailable',
     activeProviders: Array.from(new Set(activeMarketProviders)),
     finnhubConfigured: Boolean(process.env.FINNHUB_API_KEY),
     alphaVantageConfigured: Boolean(process.env.ALPHA_VANTAGE_API_KEY),
+    coinGeckoConfigured: coinGeckoKeyConfigured(),
+    coinGeckoKeyless: coinGeckoAuthMode() === 'keyless',
+    coinGeckoAuthMode: coinGeckoAuthMode(),
+    coinGeckoStatus: coinGeckoRateLimited ? 'rate_limited' : coinGeckoLastErrorAt ? 'error' : 'ready',
+    coinGeckoRateLimited,
+    coinGeckoRetryAfterMs: coinGeckoRateLimited ? coinGeckoRateLimitedUntil - now : 0,
+    coinGeckoLastErrorStatus,
+    coinGeckoLastErrorAt: coinGeckoLastErrorAt ? new Date(coinGeckoLastErrorAt).toISOString() : null,
     totalLiveInstruments: Object.keys(LIVE_MARKETS).length,
-    timestamp: new Date().toISOString()
+    timestamp: new Date(now).toISOString()
   });
 });
 
@@ -1473,7 +1541,7 @@ app.get('/api/leaderboard', (req, res) => {
 
 
 app.get('/api/markets/history', async (req, res) => {
-  const symbol = req.query.symbol as string;
+  const symbol = normalizeMarketSymbol(req.query.symbol);
   const tf = ((req.query.timeframe as string) || '1H').toUpperCase();
   if (!symbol || !LIVE_MARKETS[symbol]) {
     return res.status(404).json({ error: 'Instrument not found' });
@@ -1489,14 +1557,10 @@ app.get('/api/markets/history', async (req, res) => {
   else if (tf === '5M') { krakenInterval = 5; krakenLimit = 40; }
   else if (tf === '1M') { krakenInterval = 1; krakenLimit = 40; }
 
-  // For Crypto: Use Kraken live OHLC API (Binance is geo-blocked in many regions)
-  const isCrypto = symbol === 'BTCUSD' || symbol === 'ETHUSD' || symbol === 'SOLUSD' || symbol === 'XRPUSD';
-  if (isCrypto) {
+  // Use the instrument's registered Kraken pair for every crypto asset.
+  const krakenSym = KRAKEN_INSTRUMENTS.find(instrument => instrument.symbol === symbol)?.providerSymbol;
+  if (krakenSym) {
     try {
-      const krakenSym = symbol === 'BTCUSD' ? 'XBTUSD'
-        : symbol === 'ETHUSD' ? 'ETHUSD'
-        : symbol === 'SOLUSD' ? 'SOLUSD'
-        : 'XRPUSD';
       const kRes = await fetch(`https://api.kraken.com/0/public/OHLC?pair=${krakenSym}&interval=${krakenInterval}`);
       if (kRes.ok) {
         const kData: any = await kRes.json();
@@ -1522,8 +1586,8 @@ app.get('/api/markets/history', async (req, res) => {
   }
 
   // For Forex/Equities/Indices: Use Yahoo Finance
-  const yfSymbol = YAHOO_CHART_SYMBOLS[symbol] || symbol;
-  if (yahooFinance && typeof yahooFinance.chart === 'function') {
+  const yfSymbol = YAHOO_CHART_SYMBOLS[symbol];
+  if (yfSymbol && yahooFinance && typeof yahooFinance.chart === 'function') {
     try {
       const period1 = new Date();
       const period2 = new Date();
@@ -1546,12 +1610,13 @@ app.get('/api/markets/history', async (req, res) => {
       const result = await yahooFinance.chart(yfSymbol, queryOptions);
       
       if (result && result.quotes && Array.isArray(result.quotes) && result.quotes.length > 0) {
+        const providerCurrency = result.meta?.currency;
         const formatted = result.quotes.map((quote: any) => ({
           time: Math.floor(new Date(quote.date).getTime() / 1000),
-          open: quote.open,
-          high: quote.high,
-          low: quote.low,
-          close: quote.close
+          open: yahooPriceInDisplayCurrency(quote.open, providerCurrency),
+          high: yahooPriceInDisplayCurrency(quote.high, providerCurrency),
+          low: yahooPriceInDisplayCurrency(quote.low, providerCurrency),
+          close: yahooPriceInDisplayCurrency(quote.close, providerCurrency)
         })).filter((q: any) => q.open !== null && q.open !== undefined);
         
         return res.json(formatted);
@@ -1567,7 +1632,7 @@ app.get('/api/markets/history', async (req, res) => {
 
 // Endpoint for a single market quote with live STP metrics
 app.get('/api/markets/quote', (req, res) => {
-  const symbol = req.query.symbol as string;
+  const symbol = normalizeMarketSymbol(req.query.symbol);
   if (!symbol || !LIVE_MARKETS[symbol]) {
     return res.status(404).json({ error: 'Instrument not found' });
   }
@@ -1577,7 +1642,14 @@ app.get('/api/markets/quote', (req, res) => {
 // Axi AI Trading Assistant with Search Grounding
 app.post('/api/gemini/assistant', async (req, res) => {
   try {
-    const { message, history } = req.body;
+    const body = req.body || {};
+    const message = String(body.message || '').trim();
+    if (!message || message.length > 4000) {
+      return res.status(400).json({ error: 'Message must be between 1 and 4000 characters.' });
+    }
+    if (hitRateLimit(`assistant-ip:${clientIp(req)}`, 10, 60000) || hitRateLimit('assistant-global', 100, 600000)) {
+      return res.status(429).json({ error: 'The assistant is temporarily busy. Please try again later.' });
+    }
     const ai = getGenAI();
     if (!ai) {
       return res.status(503).json({ error: 'Axi AI Assistant is temporarily unavailable. No simulated market guidance is provided.' });
@@ -1900,7 +1972,7 @@ app.post('/api/stripe/verify-deposit', requireAuth, requireDepositAccess, async 
           chat_id: chatId2,
           text: `<b>[Axi Trading Alert - DEPOSIT_VERIFIED]</b>\n\n` + 
                 `\ud83d\udcb0 <b>STRIPE PAYMENT CONFIRMED</b>\n` +
-                `User: ${email}\nAmount: $${verifiedAmount.toFixed(2)} USD\nRef: ${refCode}\n\n` +
+                `User: ${escapeHtml(email)}\nAmount: $${verifiedAmount.toFixed(2)} USD\nRef: ${escapeHtml(refCode)}\n\n` +
                 `\u2705 Funds received into Stripe balance.\n` +
                 `\u26a0\ufe0f ACTION REQUIRED: Admin must manually credit this amount to the user's account from the Admin Dashboard.\n\n` +
                 `<i>Sent: ${new Date().toUTCString()}</i>`,
@@ -1922,7 +1994,7 @@ app.post('/api/stripe/verify-deposit', requireAuth, requireDepositAccess, async 
 
 // User action handlers with Telegram dispatch
 
-app.get('/api/stripe/status', (req, res) => {
+app.get('/api/stripe/status', requireAdmin, (req, res) => {
   const isRecentlyActive = webhookPingState.lastPingTimestamp 
     ? (Date.now() - webhookPingState.lastPingTimestamp < 1000 * 60 * 60)
     : false;
@@ -1950,7 +2022,7 @@ app.get('/api/stripe/status', (req, res) => {
 });
 
 // Endpoint to trigger a direct webhook Ping test
-app.post('/api/stripe/webhook/ping', (req, res) => {
+app.post('/api/stripe/webhook/ping', requireAdmin, (req, res) => {
   if (process.env.NODE_ENV === 'production') return res.status(404).json({ error: 'Test endpoint disabled in production.' });
   const startTime = Date.now();
   const calculatedLatency = Math.max(1, Date.now() - startTime + 5);
@@ -1984,7 +2056,7 @@ app.post('/api/stripe/webhook/ping', (req, res) => {
 });
 
 // Endpoint to toggle network state for testing
-app.post('/api/stripe/webhook/toggle-disconnect', (req, res) => {
+app.post('/api/stripe/webhook/toggle-disconnect', requireAdmin, (req, res) => {
   if (process.env.NODE_ENV === 'production') return res.status(404).json({ error: 'Test endpoint disabled in production.' });
   const newStatus = webhookPingState.lastPingStatus === 'Active' ? 'Disconnected' : 'Active';
   webhookPingState.lastPingStatus = newStatus;
@@ -2018,7 +2090,7 @@ app.get('/api/stripe/payment-intent/:id', requireAuth, async (req, res) => {
   const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
   const userEmail = String(((req as any).user?.email) || '').toLowerCase();
   try {
-    const paymentIntent = await stripe.paymentIntents.retrieve(req.params.id);
+    const paymentIntent = await stripe.paymentIntents.retrieve(String(req.params.id));
     // Only the account that created the PaymentIntent may read its status.
     if (!stripePaymentBelongsToUser(paymentIntent.metadata?.userId, userId, userEmail)) {
       return res.status(403).json({ error: 'This payment does not belong to the signed-in account.' });
@@ -2033,7 +2105,16 @@ app.get('/api/stripe/payment-intent/:id', requireAuth, async (req, res) => {
 });
 
 app.post('/api/contact', (req, res) => {
-  const { name, email, message } = req.body;
+  const body = req.body || {};
+  const name = String(body.name || '').trim().slice(0, 120);
+  const email = String(body.email || '').trim().toLowerCase();
+  const message = String(body.message || '').trim().slice(0, 4000);
+  if (!name || !BASIC_EMAIL_RE.test(email) || !message) {
+    return res.status(400).json({ error: 'Name, a valid email address and message are required.' });
+  }
+  if (hitRateLimit(`contact-ip:${clientIp(req)}`, 5, 60000)) {
+    return res.status(429).json({ error: 'Too many messages. Please try again later.' });
+  }
 
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
@@ -2043,7 +2124,7 @@ app.post('/api/contact', (req, res) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
-        text: `<b>[Axi Trading Alert - SUPPORT_MESSAGE]</b>\n\n📩 New Support / Contact Request\n• <b>Name</b>: ${name || 'Anonymous'}\n• <b>Email</b>: ${email || 'N/A'}\n• <b>Message</b>: ${message || 'No details provided'}\n\n<i>Sent: ${new Date().toUTCString()}</i>`,
+        text: `<b>[Axi Trading Alert - SUPPORT_MESSAGE]</b>\n\n📩 New Support / Contact Request\n• <b>Name</b>: ${escapeHtml(name || 'Anonymous')}\n• <b>Email</b>: ${escapeHtml(email || 'N/A')}\n• <b>Message</b>: ${escapeHtml(message || 'No details provided')}\n\n<i>Sent: ${new Date().toUTCString()}</i>`,
         parse_mode: 'HTML'
       })
     }).catch(e => console.error(e));
@@ -2053,7 +2134,13 @@ app.post('/api/contact', (req, res) => {
 });
 
 app.post('/api/newsletter', (req, res) => {
-  const { email } = req.body;
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!BASIC_EMAIL_RE.test(email)) {
+    return res.status(400).json({ error: 'A valid email address is required.' });
+  }
+  if (hitRateLimit(`newsletter-ip:${clientIp(req)}`, 5, 60000)) {
+    return res.status(429).json({ error: 'Too many subscriptions. Please try again later.' });
+  }
 
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
@@ -2063,7 +2150,7 @@ app.post('/api/newsletter', (req, res) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
-        text: `<b>[Axi Trading Alert - NEWSLETTER_SUBSCRIBE]</b>\n\n📰 New Daily Market Analysis Subscriber!\n• <b>Email</b>: ${email}\n\n<i>Sent: ${new Date().toUTCString()}</i>`,
+        text: `<b>[Axi Trading Alert - NEWSLETTER_SUBSCRIBE]</b>\n\n📰 New Daily Market Analysis Subscriber!\n• <b>Email</b>: ${escapeHtml(email)}\n\n<i>Sent: ${new Date().toUTCString()}</i>`,
         parse_mode: 'HTML'
       })
     }).catch(e => console.error(e));
@@ -2186,6 +2273,29 @@ let appAdminPasswordStore: any = readDataFile('adminPassword.json', {
   updatedAt: ''
 });
 
+// Lead confirmations are sent by the server after a request is persisted. The
+// browser must not be able to use our mail provider as an arbitrary open relay.
+async function sendLeadConfirmation(to: string, name: string, subject: string, body: string, reference: string) {
+  try {
+    await sendAxiBrandedEmail(to, subject, {
+      event: 'admin_notification',
+      eyebrow: 'Request received',
+      title: subject,
+      preheader: subject,
+      intro: `Hello ${name || 'there'},`,
+      body,
+      firstName: String(name || '').trim().split(/\s+/)[0] || null,
+      rows: [['Reference', reference]],
+      cta: { label: 'Contact our support team', path: '/support' },
+      note: 'This is a confirmation of your request. No trading or payout action has been completed.'
+    });
+  } catch (error: any) {
+    // The request is already safely stored; email failure must not undo it or
+    // expose provider credentials/details to the browser.
+    console.warn('[Axi lead] confirmation email failed:', error?.message || error);
+  }
+}
+
 // Helper to notify Telegram
 function notifyTelegram(title: string, fields: Record<string, any>) {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -2193,10 +2303,10 @@ function notifyTelegram(title: string, fields: Record<string, any>) {
   if (!botToken || !chatId) return;
 
   const lines = Object.entries(fields)
-    .map(([k, v]) => `• <b>${k}</b>: ${v}`)
+    .map(([k, v]) => `• <b>${escapeHtml(k)}</b>: ${escapeHtml(v)}`)
     .join('\n');
 
-  const text = `<b>[Axi Trades - ${title}]</b>\n\n${lines}\n\n<i>Timestamp: ${new Date().toUTCString()}</i>`;
+  const text = `<b>[Axi Trades - ${escapeHtml(title)}]</b>\n\n${lines}\n\n<i>Timestamp: ${new Date().toUTCString()}</i>`;
 
   fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: 'POST',
@@ -2291,92 +2401,69 @@ app.post('/api/client/error-report', async (req, res) => {
 });
 
 // ----------------------------------------------------
-// IN-APP TRANSLATION PROXY (safe, server-side)
+// IN-APP TRANSLATION (non-Google, server-side)
 // ----------------------------------------------------
-// Powers the site's own language selector. The client translates ONLY text
-// inside existing text nodes (never restructuring React's DOM), batching the
-// phrases to this endpoint. We proxy through the server so:
-//  - the translation provider key (if any) never ships to the browser,
-//  - responses are cached (memory) to avoid repeat upstream calls,
-//  - abuse is rate-limited per IP + globally.
-// Provider: official Google Cloud Translation when GOOGLE_TRANSLATE_API_KEY is
-// set, otherwise Google's standard public translate endpoint.
-const AXI_TRANSLATE_TO_ALLOW = new Set(['ar', 'zh-CN', 'es', 'fr', 'id', 'it', 'ja', 'ko', 'pt', 'th', 'vi']);
+// Public UI copy only. The browser sends short strings, never DOM or private
+// account content. MyMemory needs no user credential and keeps the provider
+// secret server-side; caching and rate limits bound third-party use.
+const AXI_TRANSLATE_TO_ALLOW = new Set(['de', 'en', 'es', 'fr', 'it', 'ja', 'pt', 'ar', 'zh-CN']);
 const axiTranslateCache = new Map<string, string>();
 
-function decodeTranslateText(s: string): string {
-  return String(s)
-    .replace(/&#39;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
-    .replace(/\u200b/g, '')
-    .trim();
-}
-
-async function axiTranslateBatch(texts: string[], to: string): Promise<string[]> {
+async function axiTranslateBatch(texts: string[], to: string, rateKey: string): Promise<string[]> {
   const out: string[] = new Array(texts.length);
-  const missing: string[] = [];
-  const missingIdx: number[] = [];
-  texts.forEach((t, i) => {
-    const hit = axiTranslateCache.get(`${to}\u0001${t}`);
-    if (hit !== undefined) out[i] = hit;
-    else { missing.push(t); missingIdx.push(i); }
+  const jobs: Promise<void>[] = [];
+  texts.forEach((text, index) => {
+    const hit = axiTranslateCache.get(`${to}\u0001${text}`);
+    if (hit !== undefined) { out[index] = hit; return; }
+    jobs.push((async () => {
+      if (hitRateLimit(`tr-upstream-ip:${rateKey}`, 60, 60000) || hitRateLimit('tr-upstream-global', 600, 600000)) {
+        throw new Error('Translation upstream rate limit reached');
+      }
+      const params = new URLSearchParams({ q: text, langpair: `en|${to}` });
+      const response = await fetch(`https://api.mymemory.translated.net/get?${params}`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!response.ok) throw new Error(`Translation provider returned HTTP ${response.status}`);
+      const data = await response.json();
+      const value = data?.responseData?.translatedText;
+      if (data?.responseStatus !== 200 || typeof value !== 'string' || !value.trim()) {
+        throw new Error('Invalid translation provider response');
+      }
+      out[index] = value.trim();
+      if (axiTranslateCache.size > 10000) axiTranslateCache.clear();
+      axiTranslateCache.set(`${to}\u0001${text}`, value.trim());
+    })());
   });
-  if (missing.length) {
-    const officialKey = process.env.GOOGLE_TRANSLATE_API_KEY?.trim();
-    if (!officialKey) throw new Error('Translation provider not configured');
-    const response = await fetch('https://translation.googleapis.com/language/translate/v2', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': officialKey },
-      signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({ q: missing, target: to, format: 'text', source: 'en' }),
-    });
-    if (!response.ok) throw new Error(`Translation provider returned HTTP ${response.status}`);
-    const data = await response.json();
-    const items = data?.data?.translations;
-    if (!Array.isArray(items) || items.length !== missing.length || items.some(item => typeof item?.translatedText !== 'string' || !item.translatedText.trim())) {
-      throw new Error('Invalid translation provider response');
-    }
-    const translated = items.map(item => decodeTranslateText(item.translatedText));
-    translated.forEach((tr, k) => {
-      const text = missing[k];
-      const idx = missingIdx[k];
-      const safe = tr && tr.trim() ? tr : text;
-      out[idx] = safe;
-      if (axiTranslateCache.size > 40000) axiTranslateCache.clear();
-      axiTranslateCache.set(`${to}\u0001${text}`, safe);
-    });
-  }
+  await Promise.all(jobs);
   return out;
 }
 
 app.post('/api/translate', async (req, res) => {
   try {
     const to = String(req.body?.to || '').trim();
-    if (!AXI_TRANSLATE_TO_ALLOW.has(to)) return res.status(400).json({ success: false, error: 'Unsupported target language' });
+    if (!AXI_TRANSLATE_TO_ALLOW.has(to) || to === 'en') return res.status(400).json({ success: false, error: 'Unsupported target language' });
     const raw: unknown[] = Array.isArray(req.body?.texts) ? req.body.texts : [];
-    const texts: string[] = raw
+    const texts: string[] = raw.map(value => String(value || '').replace(/\s+/g, ' ').trim())
       .slice(0, 30)
-      .map((t) => String(t || '').replace(/\s+/g, ' ').trim())
-      .filter((t) => t && t.length <= 400);
+      .filter(text => text.length <= 400 && !/[<>]/.test(text));
     if (!texts.length) return res.status(400).json({ success: false, error: 'No texts to translate' });
-    const totalChars = texts.reduce((sum, t) => sum + t.length, 0);
+    const totalChars = texts.reduce((sum, text) => sum + text.length, 0);
     if (totalChars > 6000) return res.status(400).json({ success: false, error: 'Payload too large' });
-    if (hitRateLimit(`tr-ip:${clientIp(req)}`, 120, 60000)) return res.status(429).json({ success: false, error: 'Too many translation requests' });
-    if (hitRateLimit('tr-global', 3000, 600000)) return res.status(429).json({ success: false, error: 'Translation temporarily unavailable' });
+    const rateKey = clientIp(req);
+    if (hitRateLimit(`tr-ip:${rateKey}`, 60, 60000)) return res.status(429).json({ success: false, error: 'Too many translation requests' });
+    if (hitRateLimit('tr-global', 600, 600000)) return res.status(429).json({ success: false, error: 'Translation temporarily unavailable' });
 
-    const translated = await axiTranslateBatch(texts, to);
+    const translated = await axiTranslateBatch(texts, to, rateKey);
     return res.json({ success: true, to, translated });
   } catch (e: any) {
     console.error('[translate] handler error:', e?.message || e);
-    return res.status(503).json({ success: false, translated: [], error: 'Translation temporarily unavailable' });
+    const raw: unknown[] = Array.isArray(req.body?.texts) ? req.body.texts : [];
+    const english = raw.slice(0, 30).map(value => String(value || '').replace(/\s+/g, ' ').trim());
+    return res.json({ success: true, to: String(req.body?.to || 'en'), translated: english, fallback: true });
   }
 });
 
-// ----------------------------------------------------
 // USER ACCOUNTS & REGISTRATION API
 // ----------------------------------------------------
 
@@ -2384,9 +2471,15 @@ app.post('/api/translate', async (req, res) => {
 app.get('/api/users', requireAdmin,  async (req, res) => {
   try {
     const persisted = await dbUsers();
-    if (persisted) return res.json({ success: true, users: persisted.map((u) => { const { password_hash, google_subject, ...safe } = u; return { ...safe, verificationStatus: u.verification_status, kycStatus: u.kyc_status, demoBalance: Number(u.demo_balance), balance: Number(u.balance) }; }), total: persisted.length, source: 'postgres' });
+    if (persisted) return res.json({ success: true, users: persisted.map((u) => sanitizeUserRecord({
+      ...u,
+      verificationStatus: u.verification_status,
+      kycStatus: u.kyc_status,
+      demoBalance: Number(u.demo_balance),
+      balance: Number(u.balance)
+    })), total: persisted.length, source: 'postgres' });
   } catch (error) { console.error('Postgres users read failed:', error); }
-  res.json({ success: true, users: appUsersStore, total: appUsersStore.length, source: 'fallback' });
+  res.json({ success: true, users: appUsersStore.map(user => sanitizeUserRecord(user)), total: appUsersStore.length, source: 'fallback' });
 });
 
 // The registration identity comes from the authenticated AXI session, not the form.
@@ -2456,7 +2549,7 @@ app.post('/api/users/register', requireAuth, async (req, res) => {
     await audit('USER_LOGIN_SYNC', { userId: merged.id, email: merged.email }).catch(() => {});
     // Return the MERGED record (with preserved admin fields) so the client
     // never sees a downgraded status in the response.
-    res.json({ success: true, user: merged, totalUsers: appUsersStore.length });
+    res.json({ success: true, user: sanitizeUserRecord(merged), totalUsers: appUsersStore.length });
     return;
   }
 
@@ -2477,13 +2570,13 @@ app.post('/api/users/register', requireAuth, async (req, res) => {
   await dbUpsertUser(userData).catch((error) => console.error('Postgres new user sync failed:', error));
   await audit('USER_REGISTERED', { userId: userData.id, email: userData.email, metadata: { provider: userData.provider } }).catch(() => {});
   // Registration email delivery is handled by the PostgreSQL-backed customer auth service.
-  res.json({ success: true, user: userData, totalUsers: appUsersStore.length });
+  res.json({ success: true, user: sanitizeUserRecord(userData), totalUsers: appUsersStore.length });
 });
 
 app.get('/api/admin/balance-ledger/:userId', requireAdmin, async (req,res)=>{try{const rows=await dbBalanceLedger(String(req.params.userId||''));return res.json({success:true,entries:rows||[]});}catch(error){console.error('Balance ledger load failed:',error);return res.status(500).json({success:false,error:'Unable to load balance ledger'});}});
 // Update specific user balance
 app.put('/api/users/:id/balance', requireAdmin,  async (req, res) => {
-  const userId = req.params.id;
+  const userId = String(req.params.id);
   const { balance, demoBalance, reason } = req.body;
 
   const user = appUsersStore.find(u => u.id === userId || u.email.toLowerCase() === userId.toLowerCase());
@@ -2505,12 +2598,12 @@ app.put('/api/users/:id/balance', requireAdmin,  async (req, res) => {
     'Reason': reason || 'Admin balance adjustment'
   });
 
-  res.json({ success: true, user });
+  res.json({ success: true, user: sanitizeUserRecord(user) });
 });
 
 // Update user verification status (Admin action)
 app.put('/api/users/:id/status', requireAdmin,  async (req, res) => {
-  const userId = req.params.id;
+  const userId = String(req.params.id);
   const { status, verificationStatus, kycStatus } = req.body;
 
   const user = appUsersStore.find(u => u.id === userId || u.email.toLowerCase() === userId.toLowerCase());
@@ -2526,12 +2619,12 @@ app.put('/api/users/:id/status', requireAdmin,  async (req, res) => {
   writeDataFile('users.json', appUsersStore);
   await dbUpdateUser(userId, { status: user.status, verificationStatus: user.verificationStatus, kycStatus: user.kycStatus }).catch((error) => console.error('Postgres status sync failed:', error));
   await audit('ADMIN_USER_STATUS_UPDATE', { userId: user.id, email: user.email, metadata: { status: user.status, verificationStatus: user.verificationStatus, kycStatus: user.kycStatus } }).catch(() => {});
-  res.json({ success: true, user });
+  res.json({ success: true, user: sanitizeUserRecord(user) });
 });
 
 // Update user PnL override configuration
 app.put('/api/users/:id/pnl', requireAdmin,  (req, res) => {
-  const userId = req.params.id;
+  const userId = String(req.params.id);
   const { pnlOverride, pnlPercentage } = req.body;
 
   const user = appUsersStore.find(u => u.id === userId || u.email.toLowerCase() === userId.toLowerCase());
@@ -2544,12 +2637,12 @@ app.put('/api/users/:id/pnl', requireAdmin,  (req, res) => {
   user.updatedAt = new Date().toISOString();
 
   writeDataFile('users.json', appUsersStore);
-  res.json({ success: true, user });
+  res.json({ success: true, user: sanitizeUserRecord(user) });
 });
 
 // Admin change user password
 app.put('/api/users/:id/password', requireAdmin,  (req, res) => {
-  const userId = req.params.id;
+  const userId = String(req.params.id);
   const { newPassword } = req.body;
 
   const user = appUsersStore.find(u => u.id === userId || u.email.toLowerCase() === userId.toLowerCase());
@@ -2566,7 +2659,7 @@ app.put('/api/users/:id/password', requireAdmin,  (req, res) => {
 
 // Delete user
 app.delete('/api/users/:id', requireAdmin, (req, res) => {
-  const userId = req.params.id;
+  const userId = String(req.params.id);
   const initialLen = appUsersStore.length;
   appUsersStore = appUsersStore.filter(u => u.id !== userId && u.email.toLowerCase() !== userId.toLowerCase());
 
@@ -2613,10 +2706,12 @@ app.post('/api/support/tickets', (req, res) => {
     return res.status(429).json({ success: false, error: 'Too many tickets from this network — please try again later.' });
   }
   const ticket = {
-    ...body,
+    id: leadReference('AXI-SR'),
+    name: leadText(body.name, 120) || 'Visitor',
     email,
-    message,
-    id: String(body.ticketId || `AXI-SR-${Math.floor(100000 + Math.random() * 900000)}`),
+    topic: leadText(body.topic, 120) || 'General',
+    priority: ['Normal', 'High', 'Urgent'].includes(String(body.priority)) ? String(body.priority) : 'Normal',
+    message: message.slice(0, 4000),
     status: 'Open',
     createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC',
   };
@@ -2639,17 +2734,34 @@ app.get('/api/support/tickets', requireAdmin, (_req, res) => {
 // PARTNERS, VPS, & PROMO APPLICATIONS API
 // ----------------------------------------------------
 
-app.get('/api/partners/list', (req, res) => {
+app.get('/api/partners/list', requireAdmin, (_req, res) => {
   res.json({ success: true, applications: appPartnersStore });
 });
 
 app.post('/api/partners/apply', (req, res) => {
+  const body = req.body || {};
   const appItem = {
-    ...req.body,
-    appId: req.body.appId || `IB-AXI-${Math.floor(100000 + Math.random() * 900000)}`,
+    appId: leadReference('IB-AXI'),
+    partnerType: leadText(body.partnerType, 80),
+    fullName: leadText(body.fullName, 120),
+    email: leadText(body.email, 254).toLowerCase(),
+    phone: leadText(body.phone, 60),
+    country: leadText(body.country, 100),
+    companyName: leadText(body.companyName, 160),
+    telegramHandle: leadText(body.telegramHandle, 100),
+    estimatedMonthlyLots: leadText(body.estimatedMonthlyLots, 60),
+    marketingChannels: leadText(body.marketingChannels, 500),
+    payoutMethod: leadText(body.payoutMethod, 100),
+    additionalNotes: leadText(body.additionalNotes, 2000),
     status: 'Pending Review',
     createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC'
   };
+  if (!String(appItem.fullName || '').trim() || !BASIC_EMAIL_RE.test(String(appItem.email || '').trim()) || !String(appItem.phone || '').trim()) {
+    return res.status(400).json({ error: 'Name, a valid email address and phone number are required.' });
+  }
+  if (hitRateLimit(`partners-ip:${clientIp(req)}`, 10, 60000)) {
+    return res.status(429).json({ error: 'Too many applications. Please try again later.' });
+  }
   appPartnersStore.unshift(appItem);
   writeDataFile('partners.json', appPartnersStore);
 
@@ -2661,20 +2773,45 @@ app.post('/api/partners/apply', (req, res) => {
     'Est Monthly Lots': appItem.estimatedMonthlyLots || 'N/A'
   });
 
+  void sendLeadConfirmation(
+    appItem.email,
+    appItem.fullName,
+    `Axi partner application received [Ref: ${appItem.appId}]`,
+    `Thank you for applying to the Axi Partner Program. Our partnerships desk will review your application and contact you about the next steps.`,
+    appItem.appId,
+  );
   res.json({ success: true, application: appItem });
 });
 
-app.get('/api/vps/list', (req, res) => {
+app.get('/api/vps/list', requireAdmin, (_req, res) => {
   res.json({ success: true, requests: appVpsStore });
 });
 
 app.post('/api/vps/request', (req, res) => {
+  const body = req.body || {};
+  const reqId = leadReference('VPS');
   const vpsItem = {
-    ...req.body,
-    reqId: req.body.reqId || `VPS-${Math.floor(100000 + Math.random() * 900000)}`,
+    // The public form uses clientName/clientEmail/serverLocation while older
+    // API clients use traderName/email/location. Normalize both contracts so
+    // the stored request and admin notification never lose the visitor identity.
+    reqId,
+    vpsRef: reqId,
+    traderName: leadText(body.traderName || body.clientName || body.name, 120),
+    email: leadText(body.email || body.clientEmail, 254).toLowerCase(),
+    location: leadText(body.location || body.serverLocation, 160),
+    selectedTier: ['Bronze', 'Silver', 'Gold'].includes(String(body.selectedTier)) ? String(body.selectedTier) : 'Silver',
+    accountNumber: leadText(body.accountNumber, 80),
+    platform: leadText(body.platform, 100) || 'MetaTrader 4 (MT4)',
+    eaStrategyName: leadText(body.eaStrategyName, 160),
     status: 'Provisioning Pending',
     createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC'
   };
+  if (!vpsItem.traderName || !BASIC_EMAIL_RE.test(vpsItem.email)) {
+    return res.status(400).json({ error: 'Trader name and a valid email address are required.' });
+  }
+  if (hitRateLimit(`vps-ip:${clientIp(req)}`, 10, 60000)) {
+    return res.status(429).json({ error: 'Too many VPS requests. Please try again later.' });
+  }
   appVpsStore.unshift(vpsItem);
   writeDataFile('vps.json', appVpsStore);
 
@@ -2685,20 +2822,54 @@ app.post('/api/vps/request', (req, res) => {
     'Platform': vpsItem.platform || 'MT5'
   });
 
+  void sendLeadConfirmation(
+    vpsItem.email,
+    vpsItem.traderName,
+    `Axi Forex VPS request logged [Ref: ${vpsItem.reqId}]`,
+    `We have received your VPS request for ${vpsItem.location || 'the selected location'} on ${vpsItem.platform || 'your selected platform'}. Our engineering desk will confirm hosting and credentials separately.`,
+    vpsItem.reqId,
+  );
   res.json({ success: true, request: vpsItem });
 });
 
-app.get('/api/promos/list', (req, res) => {
+app.get('/api/promos/list', requireAdmin, (_req, res) => {
   res.json({ success: true, claims: appPromosStore });
 });
 
 app.post('/api/promos/claim', (req, res) => {
+  const body = req.body || {};
+  const promoTitle = leadText(body.promoTitle || body.selectedPromo, 160);
+  const allowedPromotions = new Set([
+    '100% Deposit Bonus',
+    'Axi $100K Global Championship',
+    'Manchester City VIP Experience',
+    '$50 Refer-A-Friend Dual Bonus',
+  ]);
+  if (!allowedPromotions.has(promoTitle)) return res.status(400).json({ error: 'Select a valid promotion.' });
+  const depositAmount = Number(body.depositAmount || 0);
+  if (!Number.isFinite(depositAmount) || depositAmount < 0 || depositAmount > 10000000) {
+    return res.status(400).json({ error: 'Enter a valid deposit amount.' });
+  }
+  const claimId = leadReference('PRM');
   const claimItem = {
-    ...req.body,
-    claimId: req.body.claimId || `PRM-${Math.floor(100000 + Math.random() * 900000)}`,
+    claimId,
+    claimRef: claimId,
+    traderName: leadText(body.traderName || body.clientName, 120),
+    email: leadText(body.email || body.clientEmail, 254).toLowerCase(),
+    accountNo: leadText(body.accountNo || body.accountNumber, 80),
+    promoTitle,
+    // Bonus eligibility and amount require server/payment verification. Never
+    // persist a browser-calculated bonus as though it were an approved credit.
+    depositAmount,
     status: 'Pending Approval',
     createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC'
   };
+  if (!claimItem.traderName || !BASIC_EMAIL_RE.test(claimItem.email) || !claimItem.accountNo) {
+    return res.status(400).json({ error: 'Name, a valid email address and trading account number are required.' });
+  }
+  if (hitRateLimit(`promos-ip:${clientIp(req)}`, 10, 60000)) {
+    return res.status(429).json({ error: 'Too many promotion claims. Please try again later.' });
+  }
   appPromosStore.unshift(claimItem);
   writeDataFile('promos.json', appPromosStore);
 
@@ -2708,6 +2879,13 @@ app.post('/api/promos/claim', (req, res) => {
     'Account': claimItem.accountNo
   });
 
+  void sendLeadConfirmation(
+    claimItem.email,
+    claimItem.traderName,
+    `Axi promotion claim received [Ref: ${claimItem.claimId}]`,
+    `Your claim for ${claimItem.promoTitle || 'the selected promotion'} has been recorded. Activation remains subject to eligibility review and qualifying deposit verification.`,
+    claimItem.claimId,
+  );
   res.json({ success: true, claim: claimItem });
 });
 
@@ -2894,8 +3072,10 @@ function createSmtpTransporter() {
       port,
       secure: isSecure,
       auth: { user, pass },
+      // Keep certificate and hostname verification enabled. Disabling this
+      // would let a network attacker intercept credentials and customer mail.
       tls: {
-        rejectUnauthorized: false
+        rejectUnauthorized: true
       }
     });
   }
@@ -2909,7 +3089,7 @@ function createSmtpTransporter() {
       user: user || 'axicustomersupport@gmail.com',
       pass: pass || ''
     },
-    tls: { rejectUnauthorized: false }
+    tls: { rejectUnauthorized: true }
   });
 }
 
@@ -3364,8 +3544,10 @@ app.post('/api/email/test', requireAdmin, async (req, res) => {
   }
 });
 
-// Official Transactional Email Dispatch Endpoint
-app.post('/api/email/send', async (req, res) => {
+// Official transactional email dispatch is administrator-only. Customer and
+// lead confirmations are initiated by their authenticated/server workflows,
+// never by an arbitrary browser-supplied recipient and message.
+app.post('/api/email/send', requireAdmin, async (req, res) => {
   const {
     recipientEmail: bodyRecipientEmail,
     recipientName,
@@ -3407,28 +3589,9 @@ app.post('/api/email/send', async (req, res) => {
   const customBody = bodyCustomBody;
 
   // ---- anti-abuse guard ----
-  const typeStr = String(type || '').toLowerCase();
   const recipientStr = String(recipientEmail || '').trim().toLowerCase();
   if (!BASIC_EMAIL_RE.test(recipientStr)) {
     return res.status(400).json({ success: false, message: 'A valid recipient email is required' });
-  }
-  const bearerToken = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  const adminSession = bearerToken ? verifyAdminSession(bearerToken) : null;
-
-  /*
-   * Only the transactional templates the app itself raises may go out without
-   * an admin session. Everything else — broadcasts, custom bodies, and the
-   * 'Custom' type the admin dashboard posts — must be authenticated, otherwise
-   * this endpoint is an open relay that will send branded mail from our domain
-   * to any address a stranger supplies.
-   */
-  const ADMIN_ONLY_TYPES = new Set(['broadcast', 'custom', 'admin', 'manual']);
-  const ADMIN_ONLY_KEYS = new Set(['customBody', 'body', 'template', 'templateId']);
-  const looksAdminAuthored =
-    ADMIN_ONLY_TYPES.has(typeStr) ||
-    (req.body && Object.keys(req.body).some(key => ADMIN_ONLY_KEYS.has(key)));
-  if ((typeStr === 'broadcast' || looksAdminAuthored) && !adminSession) {
-    return res.status(403).json({ success: false, message: 'This email requires administrator access' });
   }
   if (hitRateLimit(`email-ip:${clientIp(req)}`, 40, 60000)) {
     return res.status(429).json({ success: false, message: 'Too many email requests from this network. Please try again later.' });
@@ -3436,19 +3599,6 @@ app.post('/api/email/send', async (req, res) => {
   if (hitRateLimit(`email-recipient:${recipientStr}`, 8, 600000)) {
     return res.status(429).json({ success: false, message: 'Too many emails to this address. Please try again later.' });
   }
-  // Non-Custom transactional templates may only go to the authenticated user's own address
-  // (or be sent by an admin). Custom self-service confirmations stay rate-limited above.
-  if (typeStr !== 'custom' && !adminSession) {
-    let authedEmail = '';
-    try {
-      const session = await resolveCustomerSession(req);
-      authedEmail = String(session?.email || '').toLowerCase();
-    } catch { authedEmail = ''; }
-    if (!authedEmail || authedEmail !== recipientStr) {
-      return res.status(403).json({ success: false, message: 'Not authorized to email this recipient. Sign in to the matching account or contact support.' });
-    }
-  }
-
   const emailSubject = subject || (
     type === 'Registration'
       ? '🎉 Welcome to Axi Trades - Account Registration Successful!'
@@ -3496,7 +3646,7 @@ app.post('/api/email/send', async (req, res) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
-        text: `<b>[AXI EMAIL DISPATCH]</b>\\n\\n📩 <b>To</b>: ${safeName} &lt;${recipientStr}&gt;\\n<b>Subject</b>: ${emailSubject}\\n<b>Type</b>: ${type || 'Custom'}\\n<b>Delivery</b>: Accepted by Axi branded email service\\n\\n<i>Sent via Axi Server Engine at ${new Date().toUTCString()}</i>`,
+        text: `<b>[AXI EMAIL DISPATCH]</b>\\n\\n📩 <b>To</b>: ${escapeHtml(safeName)} &lt;${escapeHtml(recipientStr)}&gt;\\n<b>Subject</b>: ${escapeHtml(emailSubject)}\\n<b>Type</b>: ${escapeHtml(type || 'Custom')}\\n<b>Delivery</b>: Accepted by Axi branded email service\\n\\n<i>Sent via Axi Server Engine at ${new Date().toUTCString()}</i>`,
         parse_mode: 'HTML'
       })
     }).catch(e => console.error('[Axi email] Telegram audit notification failed:', e));
@@ -3661,60 +3811,15 @@ app.get('/api/telegram/status', requireAdmin, (_req, res) => {
     botTokenSet,
     chatIdSet,
     mode: botTokenSet && chatIdSet ? 'live' : 'standby',
-    endpoint: '/api/telegram/notify',
     timestamp: new Date().toISOString()
   });
 });
 
 // Telegram Notification Handler Endpoint
-app.get('/api/telegram/config', (_req, res) => {
+app.get('/api/telegram/config', requireAdmin, (_req, res) => {
   const botTokenSet = Boolean(process.env.TELEGRAM_BOT_TOKEN);
   const chatIdSet = Boolean(process.env.TELEGRAM_CHAT_ID);
   res.json({ success: true, configured: botTokenSet && chatIdSet, botTokenSet, chatIdSet, mode: botTokenSet && chatIdSet ? 'live' : 'standby' });
-});
-
-app.post('/api/telegram/notify', async (req, res) => {
-  const { message, chatId: customChatId, type = 'ALERT' } = req.body || {};
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = customChatId || process.env.TELEGRAM_CHAT_ID;
-
-  if (!message) {
-    return res.status(400).json({ error: 'Message content is required' });
-  }
-
-  const formattedMessage = `<b>[Axi Trading Alert - ${type}]</b>\n\n${message}\n\n<i>Sent: ${new Date().toUTCString()}</i>`;
-
-  if (botToken && chatId) {
-    try {
-      const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text: formattedMessage,
-          parse_mode: 'HTML'
-        })
-      });
-
-      const tgData = await tgRes.json();
-      if (tgRes.ok && tgData.ok) {
-        return res.json({ success: true, delivered: true, message: 'Telegram notification sent successfully' });
-      } else {
-        console.warn('Telegram API response error:', tgData);
-      }
-    } catch (err: any) {
-      console.error('Telegram dispatch error:', err);
-    }
-  }
-
-  // Graceful response when credentials aren't set or in development
-  console.log(`📱 [Telegram Notification Dispatch]: ${type} -> ${message}`);
-  res.json({
-    success: true,
-    delivered: false,
-    standby: true,
-    message: 'Telegram notification processed (Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to enable live telegram bot delivery)'
-  });
 });
 
 // Vite server handler and start listener

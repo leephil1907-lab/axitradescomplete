@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ViewType } from '../types';
-import { sendTelegramAlert } from '../utils/telegram';
 import { safeStorage } from '../utils/storage';
 
 interface PromotionsViewProps {
@@ -62,9 +61,10 @@ export default function PromotionsView({ setView, showToast, openSignUp, openQui
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedClaim, setSubmittedClaim] = useState<string | null>(null);
 
-  const calculatedBonus = selectedPromo.includes('50%') 
-    ? (Number(depositAmount) * 0.5) 
-    : selectedPromo.includes('Dual') ? 50 : 0;
+  const numericDeposit = Number(depositAmount);
+  const calculatedBonus = selectedPromo === '100% Deposit Bonus'
+    ? (Number.isFinite(numericDeposit) ? Math.min(Math.max(0, numericDeposit), 5000) : 0)
+    : selectedPromo === '$50 Refer-A-Friend Dual Bonus' ? 50 : 0;
 
   const handleClaimPromo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,12 +77,15 @@ export default function PromotionsView({ setView, showToast, openSignUp, openQui
       return;
     }
 
-    setIsSubmitting(true);
-    const claimRef = `PROMO-AXI-${Math.floor(100000 + Math.random() * 900000)}`;
+    if (!Number.isFinite(numericDeposit) || numericDeposit < 0) {
+      showToast('Enter a valid deposit amount.', 'error');
+      return;
+    }
 
+    setIsSubmitting(true);
+    let claimRef = '';
+    let savedClaim: any = null;
     const claimData = {
-      claimRef,
-      claimId: claimRef,
       selectedPromo,
       promoTitle: selectedPromo,
       accountNumber,
@@ -91,9 +94,7 @@ export default function PromotionsView({ setView, showToast, openSignUp, openQui
       traderName: clientName,
       clientEmail,
       email: clientEmail,
-      depositAmount: Number(depositAmount),
-      calculatedBonus,
-      createdAt: new Date().toISOString()
+      depositAmount: numericDeposit,
     };
 
     // Persist the claim server-side FIRST — the claim only succeeds when the
@@ -106,46 +107,24 @@ export default function PromotionsView({ setView, showToast, openSignUp, openQui
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.success === false) throw new Error(data.error || 'The claim could not be submitted.');
+      savedClaim = data.claim;
+      claimRef = String(data.claim?.claimId || data.claim?.claimRef || '');
+      if (!claimRef) throw new Error('The server did not return a claim reference.');
     } catch (err: any) {
       setIsSubmitting(false);
       showToast(err?.message || 'The claim could not be submitted — please try again.', 'error');
       return;
     }
 
-    // Local mirror for the visitor's own records.
+    // Local mirror for the visitor's own records. Use the server record so the
+    // confirmed reference and validated fields are the ones displayed later.
     try {
       const existing = JSON.parse(safeStorage.getItem('axi_promo_claims') || '[]');
-      existing.unshift(claimData);
+      existing.unshift(savedClaim || claimData);
       safeStorage.setItem('axi_promo_claims', JSON.stringify(existing));
     } catch (err) {
       console.warn('Storage save warning:', err);
     }
-
-    // Best-effort confirmation email (the claim itself is already stored).
-    try {
-      fetch('/api/email/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          recipientEmail: clientEmail,
-          recipientName: clientName,
-          type: 'Custom',
-          subject: `Promotion claim received [Ref: ${claimRef}]`,
-          customBody: `Dear ${clientName},\n\nWe have received your claim for the \"${selectedPromo}\" on Axi Trading Account #${accountNumber}.\n\nClaim Reference: ${claimRef}\nRequested bonus: $${calculatedBonus.toLocaleString()} USD (subject to the promotion's eligibility terms).\n\nOur team will review the claim and confirm activation after your qualifying deposit is verified.\n\nBest regards,\nAxi Promotions & Client Rewards Team\naxitrades.com`
-        })
-      }).catch(e => console.warn('Email notice:', e));
-    } catch (e) {}
-
-    // Telegram alert to the ops team.
-    sendTelegramAlert('PROMO_CLAIM', `🎁 New Promotion Claim [${selectedPromo}]`, {
-      'Claim ID': claimRef,
-      'Promotion': selectedPromo,
-      'Client Name': clientName,
-      'Email': clientEmail,
-      'Account #': accountNumber,
-      'Planned Deposit': `$${depositAmount} USD`,
-      'Bonus Projected': `$${calculatedBonus} USD`
-    });
 
     setIsSubmitting(false);
     setSubmittedClaim(claimRef);
@@ -520,10 +499,10 @@ export default function PromotionsView({ setView, showToast, openSignUp, openQui
             </div>
 
             {/* Projected Bonus Box */}
-            {selectedPromo.includes('50%') && (
+            {calculatedBonus > 0 && (
               <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-center justify-between">
                 <div>
-                  <span className="text-xs font-extrabold text-red-950 block">Projected 50% Trading Credit:</span>
+                  <span className="text-xs font-extrabold text-red-950 block">{selectedPromo === '100% Deposit Bonus' ? 'Projected 100% Trading Credit (up to $5,000):' : 'Projected referral reward:'}</span>
                   <span className="text-[11px] text-red-700">Added to usable margin equity upon deposit clearance</span>
                 </div>
                 <div className="text-2xl font-black text-brand-red font-mono">

@@ -41,11 +41,11 @@ export interface ResolvedCryptoAsset {
 /** Generic mark used only when a coin cannot be identified at all. */
 export const CRYPTO_FALLBACK_ICON = '/payment-methods/crypto.svg';
 
-function coin(ticker: string, name: string, extraAliases: string[] = []): CryptoAssetInfo {
+function coin(ticker: string, name: string, extraAliases: string[] = [], iconPath?: string): CryptoAssetInfo {
   return {
     ticker,
     name,
-    icon: `/crypto-icons/${ticker.toLowerCase()}.svg`,
+    icon: iconPath || `/crypto-icons/${ticker.toLowerCase()}.svg`,
     aliases: [ticker, name, ...extraAliases],
   };
 }
@@ -66,7 +66,8 @@ export const CRYPTO_ASSETS: CryptoAssetInfo[] = [
   coin('BCH', 'Bitcoin Cash', ['BITCOINCASH']),
   coin('ADA', 'Cardano'),
   coin('AVAX', 'Avalanche'),
-  coin('MATIC', 'Polygon', ['POLYGON', 'POL']),
+  coin('POL', 'Polygon', ['POLYGON', 'MATIC', 'MATICUSD']),
+  coin('INJ', 'Injective'),
   coin('DOT', 'Polkadot'),
   coin('LINK', 'Chainlink'),
   coin('UNI', 'Uniswap'),
@@ -96,10 +97,36 @@ export const CRYPTO_ASSETS: CryptoAssetInfo[] = [
   coin('SUI', 'Sui'),
   coin('SHIB', 'Shiba Inu', ['SHIBA INU']),
   coin('PEPE', 'Pepe'),
+  coin('CRV', 'Curve DAO'),
+  coin('SUSHI', 'SushiSwap', ['SUSHI SWAP']),
+  coin('MKR', 'Maker', ['MAKER DAO']),
+  coin('SNX', 'Synthetix', ['SYNTHETIX NETWORK TOKEN']),
+  coin('SAND', 'The Sandbox'),
+  coin('MANA', 'Decentraland'),
+  coin('VET', 'VeChain', ['VECHAIN']),
+  coin('EOS', 'EOS'),
+  coin('NEO', 'NEO'),
+  coin('XTZ', 'Tezos'),
+  coin('ONE', 'Harmony', ['HARMONY ONE']),
+  coin('HOT', 'Holo', ['HOLO TOKEN']),
+  coin('CHZ', 'Chiliz', ['CHILIZ']),
+  coin('ENJ', 'Enjin Coin', ['ENJIN']),
+  coin('BAT', 'Basic Attention Token'),
+  coin('ZIL', 'Zilliqa'),
+  coin('WAVES', 'Waves'),
+  coin('KSM', 'Kusama'),
+  coin('AXS', 'Axie Infinity'),
+  coin('FTM', 'Fantom'),
+  coin('IOTA', 'IOTA'),
+  coin('KAVA', 'Kava'),
+  coin('RUNE', 'THORChain', ['THOR CHAIN']),
 ];
 
 const ASSET_BY_TICKER: Record<string, CryptoAssetInfo> = Object.fromEntries(
-  CRYPTO_ASSETS.map(asset => [asset.ticker, asset]),
+  CRYPTO_ASSETS.flatMap(asset => [asset.ticker, ...asset.aliases]
+    .map(alias => alias.toUpperCase())
+    .filter(alias => /^[A-Z0-9]+$/.test(alias))
+    .map(alias => [alias, asset])),
 );
 
 /** Uppercase, punctuation collapsed to single spaces. */
@@ -187,7 +214,8 @@ export function resolveCryptoAsset(input: CryptoAssetInput): ResolvedCryptoAsset
 
 /** The asset registry entry for an exact ticker, if it is known. */
 export function cryptoAssetByTicker(ticker: unknown): CryptoAssetInfo | undefined {
-  return ASSET_BY_TICKER[String(ticker ?? '').trim().toUpperCase()];
+  const normalized = String(ticker ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return ASSET_BY_TICKER[normalized];
 }
 
 /** "trc20" / "Trc20" / "TRC-20" → "TRC20"; "BTC" → "BTC"; long names kept. */

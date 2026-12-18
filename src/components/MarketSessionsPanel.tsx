@@ -16,7 +16,7 @@ import {
  * have left. Nothing is hard-coded to "look right" at one time of day.
  *
  * Styling comes from the .term-* classes so this panel reads as part of the
- * same product as the homepage (Manrope display type, cream paper, hairline
+ * same product as the homepage (Axi Saans display type, cream paper, hairline
  * rules) rather than as a generic dashboard widget.
  */
 

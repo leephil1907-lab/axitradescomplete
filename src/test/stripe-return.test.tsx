@@ -84,10 +84,10 @@ describe('Stripe Checkout return (?deposit_success&session_id)', () => {
     expect(tx).toMatchObject({
       type: 'Deposit',
       amount: 250,
-      status: 'Payment Received — Awaiting Admin Credit',
+      status: 'Payment Received — Pending Balance Review',
       refCode: 'STRIPE-PI-12345678',
     });
-    expect(showToast.mock.calls[0][0]).toMatch(/queued for administrator review/i);
+    expect(showToast.mock.calls[0][0]).toMatch(/queued for review/i);
     expect(showToast.mock.calls[0][1]).toBe('success');
     expect(window.location.search).toBe('');
     expect(window.location.pathname).toBe('/funds');

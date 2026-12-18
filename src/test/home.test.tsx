@@ -24,16 +24,20 @@ describe('Axi homepage (reference-matched)', () => {
       'Tight spreads. Real prices. Unmatched execution.'
     );
 
-    // 4. Market ribbon band with the snapshot header.
+    // 4. Market ribbon band with the snapshot header. The decorative US500
+    // card must use the feed too, never a remembered/sample price.
     expect(document.querySelector('.market-ribbon')).toBeTruthy();
     expect(screen.getByText('Market snapshot')).toBeTruthy();
+    const ticker = document.querySelector('.reference-ticker-card');
+    expect(ticker?.textContent).not.toContain('$25,238.6');
+    expect(ticker?.textContent).toContain('—');
 
     // 5. Reference product heading + Trustpilot rating block.
     // (Content-parity checks use container textContent: headings split text
     // across <em>/<span> children, which testing-library's default matcher
     // does not join.)
     const productsTitle = document.getElementById('products-title');
-    expect(productsTitle?.textContent).toContain('CFDs, Crypto Perpetuals and Spot Trading.');
+    expect(productsTitle?.textContent).toContain('Explore CFDs, crypto perpetuals and spot markets.');
     const intro = document.querySelector('.reference-intro');
     expect(intro?.textContent).toContain('4.1');
     expect(intro?.textContent).toContain('8,540 reviews');

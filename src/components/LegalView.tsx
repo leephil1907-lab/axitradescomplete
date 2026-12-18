@@ -280,7 +280,7 @@ export default function LegalView({ showToast }: LegalProps) {
               </div>
             </div>
             <div className="mt-6 text-[11px] leading-5 text-slate-400">
-              These website documents do not replace a service-specific customer agreement, product disclosure or jurisdictional notice. AXI Trades must identify the correct contracting entity and applicable regulatory information in those documents before offering regulated services.
+              These website documents do not replace your service-specific customer agreement, product disclosure or jurisdictional notice. Read the documents that apply to your account before trading.
             </div>
           </article>
         </div>

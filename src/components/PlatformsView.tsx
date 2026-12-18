@@ -103,7 +103,7 @@ export default function PlatformsView({ onViewMarkets, setView, navigate }: { on
 
       <section className="mx-auto max-w-7xl px-5 pb-16 sm:px-8 lg:px-10">
         <motion.div initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} className="rounded-[28px] bg-[#090b0f] p-8 text-white sm:p-10">
-          <div className="max-w-3xl"><span className="text-[10px] font-black tracking-[.18em] text-[#FFD250]">LIVE ACCOUNT ACCESS</span><h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Production means no simulated execution.</h2><p className="mt-4 text-sm leading-6 text-slate-300">AxiTrades will only display orders, fills, positions and prices returned by configured production services. Until a real execution integration is connected, this page remains a platform launcher rather than pretending that local orders are live.</p></div>
+          <div className="max-w-3xl"><span className="text-[10px] font-black tracking-[.18em] text-[#FFD250]">LIVE ACCOUNT ACCESS</span><h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Production means no simulated execution.</h2><p className="mt-4 text-sm leading-6 text-slate-300">Axi will only display orders, fills, positions and prices returned by configured production services. Until a real execution integration is connected, this page remains a platform launcher rather than pretending that local orders are live.</p></div>
         </motion.div>
       </section>
     </div>

@@ -24,6 +24,7 @@ import { requireAdmin, requireAuth } from './adminAuth';
 import { sendAxiBrandedEmail } from '../emailService';
 import crypto from 'node:crypto';
 import pg from 'pg';
+import { postgresSsl } from './postgresConfig';
 
 const { Pool } = pg;
 let pool: pg.Pool | null = null;
@@ -33,7 +34,7 @@ function db() {
   if (!process.env.DATABASE_URL) return null;
   if (!pool) pool = new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
+    ssl: postgresSsl(),
     max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000,
   });
   return pool;

@@ -362,9 +362,8 @@ export default function DepositPage({
           <div>
             <p className="text-[0.9rem] font-medium text-[#5C4A12]">No funding method is available yet.</p>
             <p className="mt-1 text-[0.8rem] leading-6 text-[#7A6A3A]">
-              Our team has not enabled a deposit method for this deployment. Nothing is being
-              offered rather than showing a method that would not work. Contact support to arrange
-              a funding option.
+              No funding method is currently available. Please contact support to arrange a
+              funding option for your account.
             </p>
           </div>
         </div>
@@ -587,8 +586,8 @@ export default function DepositPage({
         {selectedMethod.type === 'card' && (
           <div className="rounded-[0.25rem] border border-[#DCDCE0] bg-[#F9F9F9] p-4">
             <p className="text-[0.85rem] leading-6 text-[#3D3D42]">
-              Card payments are taken by the payment provider, not on this site. Enter no card numbers
-              here. Once the provider confirms the payment, an administrator credits it after review.
+              Card payments are taken by the payment provider. Enter no card numbers
+              here. Once the provider confirms the payment, our team reviews and credits it.
             </p>
           </div>
         )}

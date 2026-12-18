@@ -1,5 +1,6 @@
 import type { ViewType } from '../types';
 import { isSectionPath } from './sectionRoutes';
+import { normalizeMarketSymbol } from '../data/marketSymbols';
 
 export const productRoutes = {
   cfds: '/int/trade/cfds',
@@ -14,7 +15,7 @@ export function productFromPath(path: string): ProductView | undefined {
 
 const pageRoutes: Partial<Record<ViewType, string>> = {
   home: '/', login: '/login', accounts: '/signup', admin: '/admin',
-  markets: '/markets', assets: '/market-explorer', platforms: '/platforms', tools: '/tools', about: '/about',
+  markets: '/markets', trading: '/trading', assets: '/market-explorer', platforms: '/platforms', tools: '/tools', about: '/about',
   select: '/select', blog: '/insights', support: '/support', legal: '/legal',
   academy: '/academy', partners: '/partners', promotions: '/promotions',
   forex_vps: '/forex-vps', economic_calendar: '/economic-calendar',
@@ -52,7 +53,6 @@ const aliasRoutes: Record<string, ViewType> = {
   '/account': 'dashboard',
   '/wallet': 'funds',
   '/withdraw': 'funds',
-  '/trading': 'webtrade',
   '/platforms/mt4': 'mt4',
   '/platforms/mt5': 'mt5',
 };
@@ -105,7 +105,7 @@ export type MarketCategorySlug = keyof typeof MARKET_CATEGORY_SLUGS;
 const MARKET_BASE = '/markets/';
 export const marketCategoryPath = (slug: MarketCategorySlug) => `${MARKET_BASE}${slug}`;
 export const marketInstrumentPath = (slug: MarketCategorySlug, symbol: string) =>
-  `${MARKET_BASE}${slug}/${symbol.toLowerCase()}`;
+  `${MARKET_BASE}${slug}/${normalizeMarketSymbol(symbol).toLowerCase()}`;
 
 export interface MarketPath {
   category: MarketCategorySlug;
@@ -123,7 +123,7 @@ export function marketFromPath(path: string): MarketPath | undefined {
   if (parts.length === 0 || parts.length > 2) return undefined;
   const category = parts[0] as MarketCategorySlug;
   if (!Object.prototype.hasOwnProperty.call(MARKET_CATEGORY_SLUGS, category)) return undefined;
-  return { category, symbol: parts[1]?.toUpperCase() };
+  return { category, symbol: parts[1] ? normalizeMarketSymbol(parts[1]) : undefined };
 }
 export function isMarketPath(path: string): boolean {
   return !!marketFromPath(path);

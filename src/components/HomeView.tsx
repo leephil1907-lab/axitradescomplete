@@ -8,6 +8,8 @@ import HeroSlideshow from './axi/HeroSlideshow';
 import MarketRibbon from './axi/MarketRibbon';
 import { ReferenceHomeSections } from './axi/ReferenceHomeSections';
 import AssetBrandLogo from './AssetBrandLogo';
+import { marketInstrument, marketQuote } from '../lib/market';
+import { formatChange, formatPrice } from '../lib/quoteDisplay';
 import portrait from '../assets/axi-official/campaign-portrait.jpg';
 
 const insights = [
@@ -40,6 +42,8 @@ export default function HomeView({ quotes, setView, openSignUp, signedIn = false
   const [selectedInsight, setSelectedInsight] = useState<number | null>(null);
   const reducedMotion = useReducedMotion();
   const { cmsContent } = useSiteCMS();
+  const us500Quote = marketQuote(quotes, 'US500');
+  const us500Instrument = marketInstrument('US500');
   const navigate = (view: ViewType) => { setView(view); window.scrollTo(0, 0); };
   return (
     <div className="axi-home flex flex-col bg-white">
@@ -69,11 +73,11 @@ export default function HomeView({ quotes, setView, openSignUp, signedIn = false
           </div>
           <div className="reference-get-started-art">
             <img src={portrait} alt="" loading="lazy" />
-            <div className="reference-ticker-card" aria-hidden="true">
+            <div className="reference-ticker-card" aria-label="S&amp;P 500 market quote">
               <AssetBrandLogo symbol="US500" size="md" />
               <div className="reference-ticker-id"><strong>US500</strong><span>S&amp;P 500</span></div>
-              <span className="reference-ticker-lev">100:1</span>
-              <div className="reference-ticker-price"><b>$25,238.6</b><em>▲ 2.90%</em></div>
+              <span className="reference-ticker-lev">{us500Instrument?.maxLeverage ?? '—'}</span>
+              <div className="reference-ticker-price"><b>{formatPrice('US500', us500Quote)}</b><em>{formatChange(us500Quote)}</em></div>
             </div>
           </div>
         </div>

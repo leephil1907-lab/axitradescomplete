@@ -909,7 +909,7 @@ export default function RechartsCandlestickChart({
                   position: line.type === 'resistance' ? 'insideTopLeft' : 'insideBottomLeft',
                   fontSize: 10,
                   fontWeight: 800,
-                  fontFamily: 'monospace'
+                  fontFamily: 'Axi Saans, sans-serif'
                 }}
               />
             ))}

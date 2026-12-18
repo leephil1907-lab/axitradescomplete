@@ -68,7 +68,7 @@ const FAQ_ENTRIES: FAQItem[] = [
     id: 'faq-7',
     category: 'Leverage & Risk Control',
     question: 'What are the trading fees, spreads, and commissions across Axi account types?',
-    answer: 'Account pricing depends on the execution venue connected to your account. This deployment does not quote spread or commission figures until a venue is configured, so the numbers you see in your client area are the ones that actually apply. There are no account maintenance fees.'
+    answer: 'Spread and commission figures depend on your account type and execution venue. Review the current terms in your client area before trading, or contact support if you need help locating them.'
   },
   {
     id: 'faq-8',
@@ -201,7 +201,6 @@ export default function SupportView({ showToast, openVoiceModal }: SupportProps)
     }
 
     setSubmittingTicket(true);
-    const ticketId = `AXI-SR-${Math.floor(100000 + Math.random() * 900000)}`;
     // Submit through the server's notification channel and only report success
     // when the backend confirms delivery — never a simulated "ticket created".
     try {
@@ -209,7 +208,6 @@ export default function SupportView({ showToast, openVoiceModal }: SupportProps)
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ticketId,
           name: ticketData.name,
           email: ticketData.email,
           topic: ticketData.topic,
@@ -219,7 +217,9 @@ export default function SupportView({ showToast, openVoiceModal }: SupportProps)
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.success !== true) throw new Error(data.error || 'not accepted');
-      setGeneratedTicketId(ticketId);
+      const confirmedTicketId = String(data.ticket?.id || '');
+      if (!confirmedTicketId) throw new Error('The server did not return a ticket reference.');
+      setGeneratedTicketId(confirmedTicketId);
       setTicketData({
         name: '',
         email: '',
@@ -227,7 +227,7 @@ export default function SupportView({ showToast, openVoiceModal }: SupportProps)
         priority: 'Normal',
         message: ''
       });
-      showToast(`Support Ticket ${ticketId} submitted to the Axi support team.`, 'success');
+      showToast(`Support Ticket ${confirmedTicketId} submitted to the Axi support team.`, 'success');
     } catch {
       showToast('Could not submit your ticket right now — please try again shortly.', 'error');
     } finally {

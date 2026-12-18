@@ -55,7 +55,7 @@ describe('authentication gates on money surfaces', () => {
 
 describe('order ticket entry types', () => {
   it('Market, Limit and Stop are all selectable with a price field for pending types', async () => {
-    window.history.pushState({}, '', '/markets');
+    window.history.pushState({}, '', '/trading');
     render(<App />);
 
     // MarketsView clears its skeleton on a 0ms timer — wait for the ticket.

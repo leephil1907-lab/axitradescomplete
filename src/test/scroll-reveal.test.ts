@@ -15,6 +15,7 @@ const read = (p: string) => fs.readFileSync(path.resolve(process.cwd(), p), 'utf
 describe('scroll reveal', () => {
   const hook = read('src/hooks/useScrollReveal.ts');
   const css = read('src/index.css');
+  const main = read('src/main.tsx');
 
   it('observes at threshold 0 so clipped wipe headings can reveal', () => {
     expect(hook).toMatch(/threshold:\s*0\s*\}/);
@@ -43,6 +44,10 @@ describe('scroll reveal', () => {
     expect(css).toContain('[data-reveal="wipe"]');
     expect(css).toContain('clip-path: inset(0 100% 0 0)');
     expect(css).toContain('[data-reveal].is-revealed');
+  });
+
+  it('applies the visitor motion preference to animated views outside the homepage', () => {
+    expect(main).toContain('<MotionConfig reducedMotion="user">');
   });
 
   it('reveals a target that is already on screen when it registers', () => {

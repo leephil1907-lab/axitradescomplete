@@ -6,7 +6,6 @@ import {
   RefreshCw, Check, X, ShieldAlert, Play, StopCircle, Eye, Layers, ChevronRight, Loader2
 } from 'lucide-react';
 import { TradeOrder, DisplayCurrency } from '../types';
-import { sendTelegramAlert } from '../utils/telegram';
 
 export interface LeaderboardTrader {
   id: string;
@@ -58,7 +57,6 @@ interface CopyTradeSectionProps {
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
   quotes?: Record<string, any>;
   formatCurrency?: (usdAmount: number, targetCurrency?: DisplayCurrency, decimals?: number) => string;
-  userEmail?: string;
 }
 
 export default function CopyTradeSection({
@@ -69,8 +67,7 @@ export default function CopyTradeSection({
   setOpenPositions,
   showToast,
   quotes,
-  formatCurrency = (amt) => `$${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-  userEmail = 'trader@axi.com'
+  formatCurrency = (amt) => `$${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }: CopyTradeSectionProps) {
   const [selectedAssetFilter, setSelectedAssetFilter] = useState<'ALL' | 'Forex' | 'Gold/Commodities' | 'Crypto'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -202,18 +199,6 @@ export default function CopyTradeSection({
 
     setCopiedTraders(prev => [...prev.filter(c => c.traderId !== trader.id), newRecord]);
 
-    // Send Telegram Notification Alert
-    sendTelegramAlert('COPY_TRADE_ACTIVATED', `🚀 Copy-Trading Activated: User Mirrored Trader ${trader.name}`, {
-      'User Email': userEmail,
-      'Copied Master Trader': `${trader.name} (${trader.handle})`,
-      'Trader Country': `${trader.countryFlag} ${trader.country}`,
-      'Allocated Capital': `$${allocationAmount.toLocaleString()} USD`,
-      'Lot Size Multiplier': `${lotMultiplier}x`,
-      'Positions Mirrored': `${trader.openPositions.length} active CFD positions`,
-      'Account Mode': accountMode.toUpperCase(),
-      'Timestamp': new Date().toUTCString()
-    });
-
     showToast(`🚀 Copy-Trading Active! Mirrored ${trader.openPositions.length} positions from ${trader.name} into your active ${accountMode.toUpperCase()} terminal.`, 'success');
     setSelectedTraderForModal(null);
   };
@@ -227,13 +212,6 @@ export default function CopyTradeSection({
     }
 
     setCopiedTraders(prev => prev.filter(c => c.traderId !== traderId));
-
-    sendTelegramAlert('COPY_TRADE_STOPPED', `⏹️ Copy-Trading Detached: User Stopped Mirroring ${traderName}`, {
-      'User Email': userEmail,
-      'Stopped Trader': traderName,
-      'Account Mode': accountMode.toUpperCase(),
-      'Timestamp': new Date().toUTCString()
-    });
 
     showToast(`⏹️ Detached Copy-Trader ${traderName}. Mirrored positions closed.`, 'info');
   };
@@ -380,7 +358,7 @@ export default function CopyTradeSection({
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
             {traders.length === 0
-              ? 'The Axi copy-trading leaderboard is populated only with real, compliance-verified master traders. Once verified traders are onboarded and approved by the admin team, they will appear here with their live track records for you to mirror.'
+              ? 'The Axi copy-trading leaderboard is populated only with real, compliance-verified master traders. Once verified traders are onboarded and approved by the compliance team, they will appear here with their live track records for you to mirror.'
               : 'Try selecting "All" categories or clearing your search term to see all available verified traders.'}
           </p>
         </div>

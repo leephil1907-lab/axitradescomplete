@@ -16,9 +16,13 @@ import TradingViewWidget from './TradingViewWidget';
 import RechartsCandlestickChart from './RechartsCandlestickChart';
 import AssetBrandLogo from './AssetBrandLogo';
 import MarketSessionsPanel from './MarketSessionsPanel';
+import MarketDataAttribution from './MarketDataAttribution';
 import { marketStatus } from '../lib/marketSessions';
 import CopyTradeSection from './CopyTradeSection';
 import IdentityVerificationModal from './IdentityVerificationModal';
+import { availableQuotePrice, contractSizeFor, marketInstrument, marketQuote, usdConversionRate } from '../lib/market';
+import { CANONICAL_INSTRUMENTS } from '../data';
+import { formatPrice, quoteBook } from '../lib/quoteDisplay';
 
 
 interface DashboardViewProps {
@@ -59,24 +63,15 @@ interface PendingOrder {
   tp?: number;
 }
 
-const INSTRUMENTS = [
-  { symbol: 'EURUSD', name: 'EUR / USD', full: 'Euro / US Dollar', cat: 'Forex', baseSpread: 0.2, digits: 5, leverage: 500 },
-  { symbol: 'GBPUSD', name: 'GBP / USD', full: 'British Pound / US Dollar', cat: 'Forex', baseSpread: 0.4, digits: 5, leverage: 500 },
-  { symbol: 'USDJPY', name: 'USD / JPY', full: 'US Dollar / Japanese Yen', cat: 'Forex', baseSpread: 0.3, digits: 3, leverage: 500 },
-  { symbol: 'AUDUSD', name: 'AUD / USD', full: 'Australian Dollar / US Dollar', cat: 'Forex', baseSpread: 0.4, digits: 5, leverage: 500 },
-  { symbol: 'USDCAD', name: 'USD / CAD', full: 'US Dollar / Canadian Dollar', cat: 'Forex', baseSpread: 0.5, digits: 5, leverage: 500 },
-  { symbol: 'USDCHF', name: 'USD / CHF', full: 'US Dollar / Swiss Franc', cat: 'Forex', baseSpread: 0.6, digits: 5, leverage: 500 },
-  { symbol: 'BTCUSD', name: 'BTC / USD', full: 'Bitcoin / US Dollar', cat: 'Crypto', baseSpread: 2.5, digits: 2, leverage: 100 },
-  { symbol: 'ETHUSD', name: 'ETH / USD', full: 'Ethereum / US Dollar', cat: 'Crypto', baseSpread: 1.2, digits: 2, leverage: 100 },
-  { symbol: 'SOLUSD', name: 'SOL / USD', full: 'Solana / US Dollar', cat: 'Crypto', baseSpread: 0.8, digits: 2, leverage: 50 },
-  { symbol: 'XAUUSD', name: 'XAU / USD (Gold)', full: 'Spot Gold / US Dollar', cat: 'Commodities', baseSpread: 1.2, digits: 2, leverage: 200 },
-  { symbol: 'USOUSD', name: 'WTI Crude Oil', full: 'US West Texas Intermediate', cat: 'Commodities', baseSpread: 0.8, digits: 2, leverage: 100 },
-  { symbol: 'US500', name: 'S&P 500 Index', full: 'US Wall Street 500 Index', cat: 'Indices', baseSpread: 0.6, digits: 1, leverage: 200 },
-  { symbol: 'NAS100', name: 'Nasdaq 100', full: 'US Tech 100 Index', cat: 'Indices', baseSpread: 1.0, digits: 1, leverage: 200 },
-  { symbol: 'NVDA', name: 'Nvidia Corp', full: 'Nvidia Corporation CFD', cat: 'Shares', baseSpread: 0.3, digits: 2, leverage: 20 },
-  { symbol: 'AAPL', name: 'Apple Inc', full: 'Apple Inc CFD', cat: 'Shares', baseSpread: 0.2, digits: 2, leverage: 20 },
-  { symbol: 'TSLA', name: 'Tesla Inc', full: 'Tesla Motors CFD', cat: 'Shares', baseSpread: 0.4, digits: 2, leverage: 20 }
-];
+const INSTRUMENTS = CANONICAL_INSTRUMENTS.map(instrument => ({
+  symbol: instrument.symbol,
+  name: instrument.displaySymbol,
+  full: instrument.name,
+  cat: instrument.assetClass,
+  baseSpread: instrument.pipSize * 2,
+  digits: Math.min(8, Math.max(2, Math.ceil(-Math.log10(instrument.pipSize)))),
+  leverage: Number(instrument.maxLeverage.split(':')[1]) || 100,
+}));
 
 export default function DashboardView({
   balance,
@@ -146,8 +141,8 @@ export default function DashboardView({
   const [enableTakeProfit, setEnableTakeProfit] = useState<boolean>(false);
   const [takeProfitPrice, setTakeProfitPrice] = useState<string>('');
   
-  // Pending Orders State
-  const [pendingOrders, setPendingOrders] = useState<PendingOrder[]>([]);
+  // Pending orders are read from the server; they are never reconstructed as
+  // browser-only rows that could disappear on refresh or cancel nothing.
   const [priceAlerts, setPriceAlerts] = useState<PriceAlert[]>([]);
   const [alertTargetPrice, setAlertTargetPrice] = useState<string>('');
 
@@ -157,6 +152,17 @@ export default function DashboardView({
   const [editTp, setEditTp] = useState<string>('');
 
   const engine = useTradingEngine(Boolean(user?.id), accountMode);
+  const pendingOrders = useMemo<PendingOrder[]>(() => engine.pendingOrders.map((pos) => ({
+    id: String(pos.id || ''),
+    symbol: String(pos.symbol || ''),
+    type: `${pos.side === 'SELL' ? 'SELL' : 'BUY'}_${String(pos.orderType || 'LIMIT').toUpperCase() === 'STOP' ? 'STOP' : 'LIMIT'}` as PendingOrder['type'],
+    volume: Number(pos.volume || 0),
+    targetPrice: Number(pos.openPrice || 0),
+    currentPrice: Number(pos.markPrice || quotes?.[String(pos.symbol)]?.price || 0),
+    timestamp: String(pos.openedAt || ''),
+    sl: pos.stopLoss ?? undefined,
+    tp: pos.takeProfit ?? undefined,
+  })), [engine.pendingOrders, quotes]);
   const tradingUnavailable = engine.unavailable;
   const isExecutingTrade = engine.busy;
 
@@ -187,44 +193,34 @@ export default function DashboardView({
 
   // Find active instrument definition
   const activeInstrument = useMemo(() => {
-    return INSTRUMENTS.find(i => i.symbol === selectedSymbol) || INSTRUMENTS[0];
+    const canonical = marketInstrument(selectedSymbol);
+    return INSTRUMENTS.find(i => i.symbol === canonical?.symbol) || INSTRUMENTS[0];
   }, [selectedSymbol]);
   const selectedMarketStatus = useMemo(() => marketStatus(selectedSymbol), [selectedSymbol]);
 
   // Live Quote for selected symbol
   const activeQuote = useMemo(() => {
-    const raw = quotes[selectedSymbol];
+    const raw = marketQuote(quotes, selectedSymbol);
     if (raw && Number.isFinite(Number(raw.price)) && Number(raw.price) > 0) {
-      /*
-       * The market feed sends `price` plus `bidDiff`/`askDiff`/`spread`, not
-       * ready-made bid and ask. Reading raw.bid here produced undefined -> 0, so
-       * the order ticket quoted 0.00000 while the watchlist beside it showed the
-       * real price. Derive them exactly the way the watchlist does, and only fall
-       * back to a stored bid/ask when the feed actually supplies one.
-       */
-      const spreadDiff = Number.isFinite(Number(raw.askDiff)) && Number(raw.askDiff) > 0
-        ? Number(raw.askDiff)
-        : Number.isFinite(Number(raw.spread)) && Number(raw.spread) > 0
-          ? Number(raw.spread) / 2
-          : 0;
       const price = Number(raw.price);
-      const bid = Number.isFinite(Number(raw.bid)) && Number(raw.bid) > 0
-        ? Number(raw.bid)
-        : Number((price - spreadDiff).toFixed(6));
-      const ask = Number.isFinite(Number(raw.ask)) && Number(raw.ask) > 0
-        ? Number(raw.ask)
-        : Number((price + spreadDiff).toFixed(6));
+      // A last-price response is not an order book. Keep bid/ask and spread
+      // nullable so price-only CoinGecko/Yahoo rows render an honest dash.
+      const book = quoteBook(raw);
+      const pipSize = marketInstrument(selectedSymbol)?.pipSize || 0.0001;
       return {
-        price: Number(raw.price),
-        bid,
-        ask,
-        spreadPips: bid > 0 && ask > 0 ? Number(((ask - bid) * (selectedSymbol.includes('JPY') ? 100 : selectedSymbol.includes('BTC') ? 1 : 10000)).toFixed(1)) : 0,
-        change: Number.isFinite(Number(raw.change)) ? Number(raw.change) : 0,
-        high: Number.isFinite(Number(raw.high)) ? Number(raw.high) : 0,
-        low: Number.isFinite(Number(raw.low)) ? Number(raw.low) : 0
+        price,
+        bid: book.bid,
+        ask: book.ask,
+        spreadPips: book.spread !== null && pipSize > 0
+          ? Number((book.spread / pipSize).toFixed(1))
+          : null,
+        change: typeof raw.change === 'number' && Number.isFinite(raw.change) ? raw.change : 0,
+        changeAvailable: raw.changeAvailable === true && typeof raw.change === 'number' && Number.isFinite(raw.change),
+        high: Number.isFinite(Number(raw.high)) && Number(raw.high) > 0 ? Number(raw.high) : null,
+        low: Number.isFinite(Number(raw.low)) && Number(raw.low) > 0 ? Number(raw.low) : null
       };
     }
-    return { price: 0, bid: 0, ask: 0, spreadPips: 0, change: 0, high: 0, low: 0 };
+    return { price: 0, bid: null, ask: null, spreadPips: null, change: 0, changeAvailable: false, high: null, low: null };
   }, [quotes, selectedSymbol]);
  
   // Filtered Instruments List
@@ -241,9 +237,9 @@ export default function DashboardView({
   // Calculated Real-Time Metrics
   const currentFloatingProfit = useMemo(() => {
     return openPositions.reduce((acc, pos) => {
-      const currentQ = quotes[pos.symbol];
+      const currentQ = marketQuote(quotes, pos.symbol);
       const curPrice = currentQ?.price || pos.currentPrice || pos.entryPrice;
-      const mult = pos.symbol.includes('BTC') ? 1 : pos.symbol.includes('XAU') ? 100 : pos.symbol.includes('JPY') ? 1000 : 100000;
+      const mult = contractSizeFor(pos.symbol);
       const diff = pos.type === 'BUY' ? (curPrice - pos.entryPrice) : (pos.entryPrice - curPrice);
       return acc + (diff * pos.volume * mult);
     }, 0);
@@ -251,23 +247,32 @@ export default function DashboardView({
 
   const activeEquity = Math.max(0, ledger + currentFloatingProfit);
   const usedMargin = openPositions.reduce((acc, pos) => {
-    const inst = INSTRUMENTS.find(i => i.symbol === pos.symbol) || { leverage: 500 };
-    return acc + ((pos.volume * 100000) / inst.leverage);
+    const instrument = marketInstrument(pos.symbol);
+    const leverage = INSTRUMENTS.find(i => i.symbol === instrument?.symbol)?.leverage
+      || (instrument ? Number(instrument.maxLeverage.split(':')[1]) : 500);
+    const price = marketQuote(quotes, pos.symbol)?.price || pos.currentPrice || pos.entryPrice || 0;
+    return acc + ((price * pos.volume * contractSizeFor(pos.symbol)) / leverage);
   }, 0);
   const freeMargin = Math.max(0, activeEquity - usedMargin);
   const marginLevel = usedMargin > 0 ? ((activeEquity / usedMargin) * 100).toFixed(1) : '999.9';
 
   // Contract Value & Margin Calculator for current order ticket
   const calculatedMarginRequired = useMemo(() => {
-    const notional = tradeVolume * (selectedSymbol.includes('BTC') ? activeQuote.price : 100000);
-    return notional / activeInstrument.leverage;
-  }, [tradeVolume, selectedSymbol, activeQuote.price, activeInstrument.leverage]);
+    const instrument = marketInstrument(selectedSymbol);
+    const price = availableQuotePrice(quotes, selectedSymbol);
+    const conversion = instrument ? usdConversionRate(quotes, instrument.currency) : null;
+    if (!instrument || price === null || conversion === null || tradeVolume < 0 || activeInstrument.leverage <= 0) return null;
+    const margin = price * tradeVolume * instrument.lotSize * conversion / activeInstrument.leverage;
+    return Number.isFinite(margin) ? margin : null;
+  }, [quotes, tradeVolume, selectedSymbol, activeInstrument.leverage]);
 
   const pipValueEst = useMemo(() => {
-    if (selectedSymbol.includes('BTC')) return tradeVolume * 1;
-    if (selectedSymbol.includes('XAU')) return tradeVolume * 10;
-    return tradeVolume * 10;
-  }, [tradeVolume, selectedSymbol]);
+    const instrument = marketInstrument(selectedSymbol);
+    const conversion = instrument ? usdConversionRate(quotes, instrument.currency) : null;
+    if (!instrument || conversion === null || tradeVolume < 0) return null;
+    const value = tradeVolume * instrument.pipSize * instrument.lotSize * conversion;
+    return Number.isFinite(value) ? value : null;
+  }, [quotes, tradeVolume, selectedSymbol]);
 
   /*
    * Execution runs on the server.
@@ -287,8 +292,12 @@ export default function DashboardView({
    * A signed-out demo ticket is the one case that stays in this tab: there is no
    * account to own it, and it must never touch the server or a real ledger.
    */
-  const submitOrder = async (type: 'BUY' | 'SELL', options: { orderType?: 'MARKET' | 'LIMIT'; limitPrice?: number } = {}): Promise<boolean> => {
+  const submitOrder = async (type: 'BUY' | 'SELL', options: { orderType?: 'MARKET' | 'LIMIT' | 'STOP'; limitPrice?: number; stopPrice?: number } = {}): Promise<boolean> => {
     if (accountMode === 'demo' && !user?.id) {
+      if (options.orderType && options.orderType !== 'MARKET') {
+        if (showToast) showToast('Sign in to a demo account to place pending orders. No order was created.', 'info');
+        return false;
+      }
       const price = Number(activeQuote?.price || 0);
       if (!Number.isFinite(price) || price <= 0) {
         if (showToast) showToast('No live price is available for this instrument. No demo order was placed.', 'error');
@@ -316,6 +325,7 @@ export default function DashboardView({
       leverage: 100,
       orderType: options.orderType,
       limitPrice: options.limitPrice,
+      stopPrice: options.stopPrice,
       stopLoss: enableStopLoss ? Number(stopLossPrice) : undefined,
       takeProfit: enableTakeProfit ? Number(takeProfitPrice) : undefined,
     });
@@ -363,24 +373,33 @@ export default function DashboardView({
     })();
   };
 
-  /** Parks a LIMIT order; the server fills it when the market reaches the price. */
+  /** Parks a LIMIT or STOP order with its own trigger semantics. */
   const handlePlacePendingOrder = (e: React.FormEvent) => {
     e.preventDefault();
-    const limit = Number(pendingPrice) || 0;
-    void submitOrder(pendingType.startsWith('SELL') ? 'SELL' : 'BUY', { orderType: 'LIMIT', limitPrice: limit });
+    const trigger = Number(pendingPrice);
+    if (!Number.isFinite(trigger) || trigger <= 0) {
+      if (showToast) showToast('Enter a valid trigger price. No order was created.', 'error');
+      return;
+    }
+    const isStop = pendingType.endsWith('_STOP');
+    void submitOrder(pendingType.startsWith('SELL') ? 'SELL' : 'BUY', {
+      orderType: isStop ? 'STOP' : 'LIMIT',
+      limitPrice: isStop ? undefined : trigger,
+      stopPrice: isStop ? trigger : undefined,
+    });
   };
 
   const triggerPendingFill = (_pending: PendingOrder) => {
-    if (showToast) showToast('Limit orders fill on the server when the market reaches the price.', 'info');
+    if (showToast) showToast('Pending orders fill on the server when the market reaches their trigger.', 'info');
   };
 
   // Pending triggers, stop-loss exits and margin liquidation must be broker-side.
   // No browser timer is permitted to create fills or settle positions.
 
   // Cancel Pending Order
-  const handleCancelPendingOrder = (id: string) => {
-    setPendingOrders((prev) => prev.filter((p) => p.id !== id));
-    if (showToast) showToast(`Pending order #${id} cancelled.`, 'info');
+  const handleCancelPendingOrder = async (id: string) => {
+    const result = await engine.cancelPendingOrder(id);
+    if (showToast) showToast(result.message, result.ok ? 'success' : 'error');
   };
 
   // Position changes must be acknowledged by the broker, never edited locally.
@@ -651,17 +670,18 @@ export default function DashboardView({
             <div className="col-span-1 text-right">Spread</div>
           </div>
 
+          <MarketDataAttribution quotes={quotes} symbols={filteredInstruments.map(instrument => instrument.symbol)} className="px-3 pb-2" />
+
           {/* Quotes Scrollable List */}
           <div className="flex-1 overflow-y-auto divide-y divide-slate-800/40">
             {filteredInstruments.map((inst) => {
-              const raw = quotes[inst.symbol];
-              const price = raw?.price || 0;
-              const spreadVal = typeof raw?.askDiff === 'number' ? raw.askDiff : 0;
-              const bid = typeof raw?.bid === 'number' ? raw.bid : (price > 0 ? price - spreadVal / 2 : 0);
-              const ask = typeof raw?.ask === 'number' ? raw.ask : (price > 0 ? price + spreadVal / 2 : 0);
-              const change = typeof raw?.change === 'number' ? raw.change : 0;
-              const spreadPips = bid > 0 && ask > 0
-                ? Number(((ask - bid) * (inst.symbol.includes('JPY') ? 100 : inst.symbol.includes('BTC') ? 1 : 10000)).toFixed(1))
+              const raw = marketQuote(quotes, inst.symbol);
+              const book = quoteBook(raw);
+              const bid = book.bid;
+              const ask = book.ask;
+              const pipSize = marketInstrument(inst.symbol)?.pipSize || inst.baseSpread / 2;
+              const spreadPips = book.spread !== null && pipSize > 0
+                ? Number((book.spread / pipSize).toFixed(1))
                 : null;
               const isSelected = selectedSymbol === inst.symbol;
 
@@ -679,16 +699,17 @@ export default function DashboardView({
                     <AssetBrandLogo symbol={inst.symbol} size="sm" />
                     <div>
                       <div className="font-extrabold text-slate-700">{inst.symbol}</div>
+                      <div className="text-[10px] font-mono font-bold text-slate-600">{raw && Number(raw.price) > 0 ? formatPrice(inst.symbol, raw) : '—'}</div>
                       <div className="text-[9px] text-slate-500 truncate max-w-[90px]">{inst.cat}</div>
                     </div>
                   </div>
 
                   <div className="col-span-3 text-right font-mono font-bold text-slate-700">
-                    {bid.toFixed(inst.digits)}
+                    {bid === null ? '—' : bid.toFixed(inst.digits)}
                   </div>
 
                   <div className="col-span-3 text-right font-mono font-bold text-slate-700">
-                    {ask.toFixed(inst.digits)}
+                    {ask === null ? '—' : ask.toFixed(inst.digits)}
                   </div>
 
                   <div className="col-span-1 text-right">
@@ -719,16 +740,16 @@ export default function DashboardView({
                     {activeInstrument.cat}
                   </span>
                   <span className={`text-xs font-mono font-black ${
-                    activeQuote.change >= 0 ? 'text-emerald-400' : 'text-[#E4002E]'
+                    activeQuote.changeAvailable && activeQuote.change >= 0 ? 'text-emerald-400' : 'text-[#E4002E]'
                   }`}>
-                    {activeQuote.change >= 0 ? '+' : ''}{activeQuote.change.toFixed(2)}%
+                    {activeQuote.changeAvailable ? `${activeQuote.change >= 0 ? '+' : ''}${activeQuote.change.toFixed(2)}%` : '—'}
                   </span>
                   <span title={selectedMarketStatus.reason} className={`rounded px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${selectedMarketStatus.open ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}>
                     {selectedMarketStatus.open ? 'Market open' : 'Market closed'}
                   </span>
                 </div>
                 <div className="text-[10px] text-slate-500">
-                  {activeInstrument.full} • 24h High: <strong className="text-slate-600 font-mono">{activeQuote.high.toFixed(activeInstrument.digits)}</strong> • Low: <strong className="text-slate-600 font-mono">{activeQuote.low.toFixed(activeInstrument.digits)}</strong>
+                  {activeInstrument.full} • 24h High: <strong className="text-slate-600 font-mono">{activeQuote.high === null ? '—' : activeQuote.high.toFixed(activeInstrument.digits)}</strong> • Low: <strong className="text-slate-600 font-mono">{activeQuote.low === null ? '—' : activeQuote.low.toFixed(activeInstrument.digits)}</strong>
                 </div>
               </div>
             </div>
@@ -874,7 +895,7 @@ export default function DashboardView({
                       <TrendingDown className="w-3.5 h-3.5" />
                     </div>
                     <div className="font-mono font-black text-lg text-slate-900 mt-1 group-hover:text-[#E4002E] transition">
-                      {activeQuote.bid.toFixed(activeInstrument.digits)}
+                      {activeQuote.bid === null ? '—' : activeQuote.bid.toFixed(activeInstrument.digits)}
                     </div>
                     <div className="text-[9px] text-slate-500 font-medium">Indicative bid</div>
                   </button>
@@ -891,7 +912,7 @@ export default function DashboardView({
                       <TrendingUp className="w-3.5 h-3.5" />
                     </div>
                     <div className="font-mono font-black text-lg text-slate-900 mt-1 group-hover:text-emerald-400 transition">
-                      {activeQuote.ask.toFixed(activeInstrument.digits)}
+                      {activeQuote.ask === null ? '—' : activeQuote.ask.toFixed(activeInstrument.digits)}
                     </div>
                     <div className="text-[9px] text-slate-500 font-medium">Indicative ask</div>
                   </button>
@@ -901,7 +922,7 @@ export default function DashboardView({
                 {/* Central Spread Badge */}
                 <div className="text-center">
                   <span className="text-[10px] font-mono text-slate-500 bg-slate-50 border border-slate-200 px-2.5 py-0.5 rounded-full">
-                    Spread: <strong className="text-amber-400">{activeQuote.spreadPips} pips</strong>
+                    Spread: <strong className="text-amber-400">{activeQuote.spreadPips === null ? '—' : `${activeQuote.spreadPips} pips`}</strong>
                   </span>
                 </div>
               </div>
@@ -941,7 +962,7 @@ export default function DashboardView({
             <div>
               <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 mb-1">
                 <span>Volume (Lots):</span>
-                <span className="font-mono text-slate-500">{tradeVolume.toFixed(2)} Lot ({tradeVolume * 100000} Units)</span>
+                <span className="font-mono text-slate-500">{tradeVolume.toFixed(2)} Lot ({tradeVolume * contractSizeFor(selectedSymbol)} Units)</span>
               </div>
               
               <div className="flex items-center gap-1.5">
@@ -1045,11 +1066,11 @@ export default function DashboardView({
             <div className="bg-slate-50 p-2 rounded-lg border border-slate-200 space-y-1 text-slate-500 font-mono">
               <div className="flex justify-between">
                 <span>Req. Margin:</span>
-                <span className="text-slate-700 font-bold">${calculatedMarginRequired.toFixed(2)} USD</span>
+                <span className="text-slate-700 font-bold">{calculatedMarginRequired === null ? '—' : `$${calculatedMarginRequired.toFixed(2)} USD`}</span>
               </div>
               <div className="flex justify-between">
                 <span>Pip Value:</span>
-                <span className="text-slate-700 font-bold">${pipValueEst.toFixed(2)} / pip</span>
+                <span className="text-slate-700 font-bold">{pipValueEst === null ? '—' : `$${pipValueEst.toFixed(2)} / pip`}</span>
               </div>
             </div>
 
@@ -1199,9 +1220,9 @@ export default function DashboardView({
                   <tbody className="divide-y divide-slate-800/60 font-medium">
                     {openPositions.map((pos) => {
                       const isDemoTicket = accountMode === 'demo';
-                      const curQuote = quotes[pos.symbol];
+                      const curQuote = marketQuote(quotes, pos.symbol);
                       const curPrice = curQuote?.price || pos.currentPrice || pos.entryPrice;
-                      const mult = pos.symbol.includes('BTC') ? 1 : pos.symbol.includes('XAU') ? 100 : pos.symbol.includes('JPY') ? 1000 : 100000;
+                      const mult = contractSizeFor(pos.symbol);
                       const diff = pos.type === 'BUY' ? (curPrice - pos.entryPrice) : (pos.entryPrice - curPrice);
                       const pnl = diff * pos.volume * mult;
 
@@ -1430,7 +1451,6 @@ export default function DashboardView({
                 showToast={showToast}
                 quotes={quotes}
                 formatCurrency={formatCurrency}
-                userEmail={user?.email || 'trader@axi.com'}
               />
             </div>
           )}

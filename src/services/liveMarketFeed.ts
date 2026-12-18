@@ -1,4 +1,5 @@
 import { CanonicalInstrument, MarketQuote } from '../types';
+import { normalizeMarketSymbol } from '../data/marketSymbols';
 
 type LiveQuoteListener = (quotes: Record<string, MarketQuote>) => void;
 
@@ -11,6 +12,13 @@ export function buildMarketQuoteSeed(
   initialQuotes: Record<string, MarketQuote>,
   instruments: CanonicalInstrument[] = []
 ): Record<string, MarketQuote> {
+  const instrumentBySymbol = new Map(instruments.map(instrument => [instrument.symbol, instrument]));
+  // Normalize aliases before merging. Otherwise an old MATICUSD/SPX500 entry
+  // can survive beside POLUSD/US500 and produce two conflicting quote rows.
+  const normalizedInitial = Object.fromEntries(Object.entries(initialQuotes).map(([symbol, quote]) => {
+    const canonical = normalizeMarketSymbol(symbol);
+    return [canonical, { ...quote, symbol: canonical }];
+  }));
   const catalogQuotes = Object.fromEntries(instruments.map(instrument => [instrument.symbol, {
     symbol: instrument.symbol,
     name: instrument.name,
@@ -24,20 +32,36 @@ export function buildMarketQuoteSeed(
     spread: 0,
     history: [],
   } as MarketQuote]));
-  return Object.fromEntries(Object.entries({ ...catalogQuotes, ...initialQuotes }).map(([symbol, quote]) => [symbol, {
-    ...quote,
-    price: 0,
-    change: 0,
-    changeAvailable: false,
-    bookAvailable: false,
-    bidDiff: 0,
-    askDiff: 0,
-    spread: 0,
-    history: [],
-    lastUpdated: 0,
-    stale: true,
-    status: 'unavailable',
-  }]));
+  const merged = instruments.length
+    ? Object.fromEntries(instruments.map(instrument => [instrument.symbol, {
+      ...(normalizedInitial[instrument.symbol] || {}),
+      ...catalogQuotes[instrument.symbol],
+      // The catalogue owns identity; legacy sample rows may only supply numbers.
+      name: instrument.name,
+      category: instrument.assetClass,
+    }]))
+    : { ...catalogQuotes, ...normalizedInitial };
+
+  return Object.fromEntries(Object.entries(merged).map(([symbol, quote]) => {
+    const instrument = instrumentBySymbol.get(symbol);
+    return [symbol, {
+      ...quote,
+      symbol,
+      name: instrument?.name || quote.name,
+      category: instrument?.assetClass || quote.category,
+      price: 0,
+      change: 0,
+      changeAvailable: false,
+      bookAvailable: false,
+      bidDiff: 0,
+      askDiff: 0,
+      spread: 0,
+      history: [],
+      lastUpdated: 0,
+      stale: true,
+      status: 'unavailable',
+    }];
+  }));
 }
 
 /** The API server is the sole quote authority; browser-side reference rates and duplicate sockets are excluded. */
@@ -66,6 +90,18 @@ class LiveMarketFeedService {
   public getQuotes(): Record<string, MarketQuote> { return { ...this.currentQuotes }; }
   public getFlash(symbol: string): 'up' | 'down' | null { return this.flashStates[symbol] || null; }
 
+  private isCoinGecko(quote?: { source?: string }) {
+    return String(quote?.source || '').toLowerCase().includes('coingecko');
+  }
+
+  private maxAgeFor(quote?: { source?: string; maxAgeMs?: number }) {
+    // Demo/keyless simple/price updates roughly once a minute. Do not mark a
+    // valid print stale after the normal primary-feed window.
+    if (!this.isCoinGecko(quote)) return this.maxQuoteAgeMs;
+    const configured = Number(quote?.maxAgeMs);
+    return Number.isFinite(configured) && configured > 0 ? configured : 70_000;
+  }
+
   private start() {
     this.isRunning = true;
     void this.fetchServerQuotes();
@@ -77,8 +113,8 @@ class LiveMarketFeedService {
     const now = Date.now();
     let changed = false;
     for (const [symbol, quote] of Object.entries(this.currentQuotes)) {
-      if (quote.status === 'live' && (!quote.lastUpdated || now - quote.lastUpdated > this.maxQuoteAgeMs)) {
-        this.currentQuotes[symbol] = { ...quote, stale: true, status: 'stale' };
+      if (quote.status === 'live' && (!quote.lastUpdated || now - quote.lastUpdated > this.maxAgeFor(quote))) {
+        this.currentQuotes[symbol] = { ...quote, stale: true, status: this.isCoinGecko(quote) ? 'delayed' : 'stale' };
         changed = true;
       }
     }
@@ -115,19 +151,22 @@ class LiveMarketFeedService {
 
         if (!hasRealPrice) {
           const existing = this.currentQuotes[symbol];
-          if (existing.status === 'live' && (!timestamp || receivedAt - timestamp > this.maxQuoteAgeMs)) {
-            this.currentQuotes[symbol] = { ...existing, stale: true, status: 'stale' };
+          if (existing.status === 'live' && (!timestamp || receivedAt - timestamp > this.maxAgeFor(existing))) {
+            this.currentQuotes[symbol] = { ...existing, stale: true, status: this.isCoinGecko(existing) ? 'delayed' : 'stale' };
             changed = true;
           }
           continue;
         }
 
+        const maxAgeMs = this.maxAgeFor(item);
         const sourceStatus = ['closed', 'delayed'].includes(String(item.status))
           ? item.status as 'closed' | 'delayed'
           : undefined;
+        const missingTimestamp = !Number.isFinite(timestamp) || timestamp <= 0;
+        const ageExceeded = !missingTimestamp && receivedAt - timestamp > maxAgeMs;
         const upstreamStale = item.stale === true || item.status === 'stale' || Boolean(sourceStatus)
-          || !Number.isFinite(timestamp) || timestamp <= 0
-          || receivedAt - timestamp > this.maxQuoteAgeMs;
+          || missingTimestamp || ageExceeded;
+        const hasNumericChange = typeof item.change === 'number' && Number.isFinite(item.change);
 
         const existing = this.currentQuotes[symbol];
         const history = [...(existing.history || [])];
@@ -140,15 +179,18 @@ class LiveMarketFeedService {
 
         this.currentQuotes[symbol] = {
           ...existing, price: item.price,
-          change: Number.isFinite(item.change) ? item.change : existing.change,
-          changeAvailable: item.changeAvailable === true || (item.changeAvailable !== false && Number.isFinite(item.change)),
+          change: hasNumericChange ? item.change : 0,
+          changeAvailable: hasNumericChange && item.changeAvailable !== false,
           bookAvailable: item.bookAvailable === true && Number.isFinite(item.spread) && item.spread > 0,
           bidDiff: item.bookAvailable === true && Number.isFinite(item.bidDiff) ? item.bidDiff : 0,
           askDiff: item.bookAvailable === true && Number.isFinite(item.askDiff) ? item.askDiff : 0,
           spread: item.bookAvailable === true && Number.isFinite(item.spread) ? item.spread : 0,
-          history, lastUpdated: timestamp || existing.lastUpdated,
+          history, lastUpdated: timestamp,
+          maxAgeMs: this.isCoinGecko(item) ? maxAgeMs : undefined,
           stale: upstreamStale,
-          status: sourceStatus || (upstreamStale ? 'stale' : 'live'),
+          status: sourceStatus || (upstreamStale
+            ? ((missingTimestamp || ageExceeded) && this.isCoinGecko(item) ? 'delayed' : 'stale')
+            : 'live'),
           source: item.source || 'Verified upstream feed'
         } as MarketQuote;
         changed = true;

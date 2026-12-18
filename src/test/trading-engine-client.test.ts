@@ -97,6 +97,38 @@ describe('trading engine client', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it('sends STOP with a stop price instead of degrading to a market order', async () => {
+    const calls: any[] = [];
+    globalThis.fetch = mockFetch((url, init) => {
+      calls.push({ url, init });
+      if (url === '/api/trades/open') return { status: 201, body: { success: true, message: 'Stop working.', position: { id: 'p-stop' } } };
+      return { status: 200, body: { success: true, positions: [], pendingOrders: [] } };
+    }) as any;
+
+    const { openOrder } = await mountHook();
+    const result = await (openOrder as any)({
+      symbol: 'EURUSD', side: 'BUY', volume: 0.1, orderType: 'STOP', stopPrice: 1.12,
+    });
+    expect(result.ok).toBe(true);
+    const post = calls.find((call) => call.url === '/api/trades/open');
+    const payload = JSON.parse(String(post.init.body));
+    expect(payload).toMatchObject({ orderType: 'STOP', stopPrice: 1.12 });
+    expect(payload.limitPrice).toBeUndefined();
+  });
+
+  it('cancels a working order through the authenticated server route', async () => {
+    const calls: any[] = [];
+    globalThis.fetch = mockFetch((url, init) => {
+      calls.push({ url, init });
+      if (url.endsWith('/cancel')) return { status: 200, body: { success: true } };
+      return { status: 200, body: { success: true, positions: [], pendingOrders: [] } };
+    }) as any;
+    const { cancelPendingOrder } = await mountHook();
+    const result = await (cancelPendingOrder as any)('pending-1');
+    expect(result.ok).toBe(true);
+    expect(calls.some((call) => call.url === '/api/trades/pending-1/cancel' && call.init.method === 'POST')).toBe(true);
+  });
+
   it('closes through /api/trades/:id/close and reports the realised P&L', async () => {
     const calls: any[] = [];
     globalThis.fetch = mockFetch((url, init) => {

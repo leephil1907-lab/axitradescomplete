@@ -1,10 +1,9 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { MotionConfig } from 'motion/react';
 import App from './App';
 import AppErrorBoundary from './AppErrorBoundary';
-import '@fontsource-variable/inter';
-import '@fontsource-variable/manrope';
-import '@fontsource/jetbrains-mono';
+import { LanguageProvider } from './i18n/LanguageContext';
 import './index.css';
 
 const root = document.getElementById('root');
@@ -47,7 +46,11 @@ window.addEventListener('unhandledrejection', (event) => {
 });
 
 createRoot(root).render(
-  <AppErrorBoundary>
-    <App />
-  </AppErrorBoundary>,
+  <MotionConfig reducedMotion="user">
+    <LanguageProvider>
+      <AppErrorBoundary>
+        <App />
+      </AppErrorBoundary>
+    </LanguageProvider>
+  </MotionConfig>,
 );

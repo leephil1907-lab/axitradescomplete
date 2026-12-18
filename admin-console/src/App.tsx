@@ -40,11 +40,13 @@ async function apiUpload(path: string, token: string, file: File, message = '') 
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
-      'Content-Type': file.type || 'application/octet-stream',
+      'Content-Type': 'application/octet-stream',
+      'X-File-Type': file.type || 'application/octet-stream',
       'X-File-Name': encodeURIComponent(file.name),
       'X-Message': encodeURIComponent(message),
     },
     body: file,
+    cache: 'no-store',
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || `Upload failed (${response.status})`);
@@ -577,11 +579,11 @@ export default function App() {
         </section>}
 
         {active === 'chat' && <section className="content">
-          <div className="page-intro"><div><h2>Customer live chat</h2><p>Authenticated conversations saved in PostgreSQL. Replies are delivered to the customer's signed-in support widget.</p></div><span className={conversations.source==='postgres'?'source-good':'source-warn'}>{conversations.source}</span></div>
+          <div className="page-intro"><div><h2>Customer live chat</h2><p>Authenticated conversations saved in PostgreSQL. Screenshots, files and audio clips are delivered to this inbox; replies reach the customer's signed-in support widget.</p></div><span className={conversations.source==='postgres'?'source-good':'source-warn'}>{conversations.source}</span></div>
           {sourceNotice(conversations)}
           <div className="two-col">
             <article className="panel"><div className="panel-head"><div><h3>Inbox</h3><p>{conversations.data.filter(r=>Number(r.unread_admin)>0).length} conversations with unread customer messages</p></div></div>
-              <div className="record-list">{conversations.data.map(r=><button type="button" key={r.id} className="record-row inbox-row" onClick={()=>void openConversation(r)}><div><b>{r.user_name || r.user_email}</b><small>{r.user_email} · {date(r.last_message_at)}</small><small>{String(r.last_message||'No message').slice(0,100)}</small></div><strong>{Number(r.unread_admin)>0?<span className="status warning">{r.unread_admin} new</span>:<span className={`status ${stateClass(r.status)}`}>{r.status}</span>}</strong></button>)}
+              <div className="record-list">{conversations.data.map(r=><button type="button" key={r.id} className="record-row inbox-row" onClick={()=>void openConversation(r)}><div><b>{r.user_name || r.user_email}</b><small>{r.user_email} · {date(r.last_message_at)}</small><small>{String(r.last_message || (r.has_attachments ? 'Attachment shared' : 'No message')).slice(0,100)}</small></div><strong>{Number(r.unread_admin)>0?<span className="status warning">{r.unread_admin} new</span>:<span className={`status ${stateClass(r.status)}`}>{r.status}</span>}</strong></button>)}
               {conversations.data.length===0 && <p className="empty-inline">{conversations.error || 'No customer conversations yet.'}</p>}</div>
             </article>
             <article className="panel"><div className="panel-head"><div><h3>{selectedConversation ? (selectedConversation.user_name || selectedConversation.user_email) : 'Conversation'}</h3><p>{selectedConversation ? selectedConversation.user_email : 'Select a conversation from the inbox.'}</p></div>
@@ -599,7 +601,7 @@ export default function App() {
                   <div className="chat-attachment-pending"><Paperclip size={13}/> <span>{chatFile.name}</span><button type="button" onClick={()=>setChatFile(null)}>×</button></div>
                 )}
                 <textarea rows={3} value={chatReply} onChange={e=>setChatReply(e.target.value)} placeholder="Write a reply to this customer…" className="form-textarea"/>
-                <input ref={chatFileRef} type="file" accept="image/*,audio/*,.pdf,.txt,.csv,.zip,.doc,.docx,.xls,.xlsx" className="hidden" style={{display:'none'}} onChange={(e)=>{const f=e.target.files?.[0]||null;if(f&&f.size>5*1024*1024){setNotice('Attachments must be 5 MB or smaller.');e.target.value='';return;}setChatFile(f);}}/>
+                <input ref={chatFileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,audio/*,.pdf,.txt,.csv,.md,.zip,.doc,.docx,.xls,.xlsx" className="hidden" style={{display:'none'}} onChange={(e)=>{const f=e.target.files?.[0]||null;if(f&&f.size>5*1024*1024){setNotice('Attachments must be 5 MB or smaller.');e.target.value='';return;}if(f&&f.size===0){setNotice('Empty files cannot be attached.');e.target.value='';return;}setChatFile(f);e.target.value='';}}/>
                 <div className="inline-actions">
                   <button type="button" className="row-button" onClick={()=>chatFileRef.current?.click()}><Paperclip size={14}/> Attach screenshot, file or audio</button>
                   <button className="primary" disabled={(!chatReply.trim()&&!chatFile)||busyAction==='chat-reply'||selectedConversation.status!=='OPEN'} onClick={()=>void sendChatReply()}><Send size={14}/> Send reply</button>

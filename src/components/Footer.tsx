@@ -228,7 +228,7 @@ export default function Footer({ setView, openSignUp, showCallout, signedIn = fa
         */}
         <div className="mt-8 pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-slate-500">
-            <span>© 2026 AxiTrades. All rights reserved.</span>
+            <span>© 2026 Axi. All rights reserved.</span>
             <button onClick={() => { setView('legal'); window.location.hash = '#privacy-policy'; }} className="hover:text-white transition-colors">Privacy Policy</button>
             <button onClick={() => { setView('legal'); window.location.hash = '#terms-and-conditions'; }} className="hover:text-white transition-colors">Terms & Conditions</button>
           </div>

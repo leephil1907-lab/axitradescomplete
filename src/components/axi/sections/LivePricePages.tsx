@@ -1,6 +1,8 @@
 import { ArrowRight, ArrowUpRight, TrendingUp, TrendingDown } from 'lucide-react';
 import PageHero from '../PageHero';
-import { DEFAULT_MARKET_QUOTES } from '../../../data';
+import MarketDataAttribution from '../../MarketDataAttribution';
+import { CANONICAL_INSTRUMENTS } from '../../../data';
+import { marketInstrument, marketQuote } from '../../../lib/market';
 import { LIVE_PRICE_PAGES, type LiveSlug } from '../../../config/sectionRoutes';
 import { marketInstrumentPath } from '../../../config/publicRoutes';
 import type { MarketQuote } from '../../../types';
@@ -21,7 +23,7 @@ const LIVE_SYMBOLS: Record<LiveSlug, string[]> = {
   'live-gold-prices': ['XAUUSD', 'XAGUSD'],
   'live-oil-prices': ['USOUSD', 'BRENTUSD', 'NATGAS'],
   'live-forex-prices': ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY'],
-  'live-spreads': Object.keys(DEFAULT_MARKET_QUOTES),
+  'live-spreads': CANONICAL_INSTRUMENTS.map(instrument => instrument.symbol),
 };
 
 const LIVE_CATEGORY: Record<LiveSlug, 'commodities' | 'forex' | 'mixed'> = {
@@ -67,9 +69,15 @@ export default function LivePricePage({
   const category = LIVE_CATEGORY[slug];
   const others = (Object.keys(LIVE_PRICE_PAGES) as LiveSlug[]).filter(s => s !== slug);
 
-  const rows = symbols
-    .map(sym => ({ sym, q: quotes[sym] ?? DEFAULT_MARKET_QUOTES[sym], spec: DEFAULT_MARKET_QUOTES[sym] }))
-    .filter(r => r.q);
+  const rows = symbols.flatMap(sym => {
+    const spec = marketInstrument(sym);
+    if (!spec) return [];
+    const q = marketQuote(quotes, sym) || {
+      symbol: sym, name: spec.name, category: spec.assetClass,
+      price: 0, change: 0, changeAvailable: false, bookAvailable: false,
+    } as MarketQuote;
+    return [{ sym, spec, q }];
+  });
 
   const go = (path: string) => (event: React.MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -86,7 +94,7 @@ export default function LivePricePage({
           ? 'Indicative spreads on every instrument on the platform, updated continuously from the live feed.'
           : `Indicative price, bid, ask and spread for ${page.title.replace('Live ', '')}, updated continuously from the live feed.`}
       >
-        <button type="button" className="home-button home-button-primary" onClick={() => setView('markets')}>
+        <button type="button" className="home-button home-button-primary" onClick={() => setView('trading')}>
           Open the terminal <ArrowRight size={17} aria-hidden="true" />
         </button>
         {!signedIn && (
@@ -106,20 +114,23 @@ export default function LivePricePage({
 
         {!isSpreads && (
           <div className="live-tiles">
-            {rows.slice(0, 4).map(({ sym, q }) => {
+            {rows.filter(({ q }) => q.price > 0).slice(0, 4).map(({ sym, q }) => {
               const d = digitsFor(sym, q.price);
-              const up = q.change >= 0;
-              const spec = DEFAULT_MARKET_QUOTES[sym];
+              const hasChange = q.changeAvailable !== false && Number.isFinite(q.change);
+              const up = hasChange && q.change >= 0;
+              const spec = marketInstrument(sym);
               return (
                 <div key={sym} className="live-tile reference-cut">
                   <div className="live-tile-top">
-                    <span className="live-tile-symbol">{spec?.name ?? sym}</span>
-                    <span className={`live-tile-change ${up ? 'market-stat-up' : 'market-stat-down'}`}>
-                      {up ? <TrendingUp size={13} aria-hidden="true" /> : <TrendingDown size={13} aria-hidden="true" />} {up ? '+' : ''}{q.change.toFixed(2)}%
+                    <span className="live-tile-symbol">{spec?.displaySymbol ?? sym}</span>
+                    <span className={`live-tile-change ${hasChange && up ? 'market-stat-up' : 'market-stat-down'}`}>
+                      {hasChange
+                        ? <>{up ? <TrendingUp size={13} aria-hidden="true" /> : <TrendingDown size={13} aria-hidden="true" />} {up ? '+' : ''}{q.change.toFixed(2)}%</>
+                        : '—'}
                     </span>
                   </div>
                   <div className="live-tile-price">{fmt(q.price, d)}</div>
-                  <div className="live-tile-sub">{spec?.symbol ?? sym} · USD</div>
+                  <div className="live-tile-sub">{spec?.name ?? sym} · {spec?.currency ?? 'USD'}</div>
                 </div>
               );
             })}
@@ -131,6 +142,7 @@ export default function LivePricePage({
             <thead>
               <tr>
                 <th scope="col">Instrument</th>
+                <th scope="col" className="st-right">Last</th>
                 <th scope="col" className="st-right">Bid</th>
                 <th scope="col" className="st-right">Ask</th>
                 <th scope="col" className="st-right">Spread</th>
@@ -139,29 +151,33 @@ export default function LivePricePage({
             </thead>
             <tbody>
               {rows.map(({ sym, q }) => {
-                const d = digitsFor(sym, q.price);
-                const bid = q.price + (q.bidDiff ?? 0);
-                const ask = q.price + (q.askDiff ?? 0);
-                const spec = DEFAULT_MARKET_QUOTES[sym];
+                const hasPrice = Number.isFinite(q.price) && q.price > 0;
+                const d = digitsFor(sym, hasPrice ? q.price : 1);
+                const hasBook = hasPrice && q.bookAvailable === true && q.spread > 0;
+                const hasChange = hasPrice && q.changeAvailable !== false;
+                const bid = hasBook ? q.price + (q.bidDiff ?? 0) : null;
+                const ask = hasBook ? q.price + (q.askDiff ?? 0) : null;
+                const spec = marketInstrument(sym);
                 const up = q.change >= 0;
                 return (
-                  <tr key={sym}>
+                  <tr key={sym} data-symbol={sym}>
                     <td>
                       <a
                         className="market-row-link"
                         data-spa="true"
-                        href={marketInstrumentPath(category === 'mixed' ? (spec?.category.toLowerCase() as 'forex' | 'crypto' | 'commodities' | 'indices' | 'shares') : category, sym)}
-                        onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(marketInstrumentPath(category === 'mixed' ? (spec?.category.toLowerCase() as 'forex' | 'crypto' | 'commodities' | 'indices' | 'shares') : category, sym)); }}
+                        href={marketInstrumentPath(category === 'mixed' ? (spec.assetClass.toLowerCase() as 'forex' | 'crypto' | 'commodities' | 'indices' | 'shares') : category, sym)}
+                        onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(marketInstrumentPath(category === 'mixed' ? (spec.assetClass.toLowerCase() as 'forex' | 'crypto' | 'commodities' | 'indices' | 'shares') : category, sym)); }}
                       >
-                        <span className="market-row-symbol">{spec?.symbol ?? sym}</span>
+                        <span className="market-row-symbol">{spec?.displaySymbol ?? sym}</span>
                         <span className="market-row-name">{spec?.name ?? sym}</span>
                       </a>
                     </td>
-                    <td className="st-right st-mono">{fmt(bid, d)}</td>
-                    <td className="st-right st-mono">{fmt(ask, d)}</td>
-                    <td className="st-right st-mono">{fmt(q.spread, d >= 4 ? d : 2)}</td>
-                    <td className={`st-right st-mono ${up ? 'market-stat-up' : 'market-stat-down'}`}>
-                      {up ? '+' : ''}{q.change.toFixed(2)}%
+                    <td className="st-right st-mono">{hasPrice ? fmt(q.price, d) : 'Unavailable'}</td>
+                    <td className="st-right st-mono">{bid === null ? '—' : fmt(bid, d)}</td>
+                    <td className="st-right st-mono">{ask === null ? '—' : fmt(ask, d)}</td>
+                    <td className="st-right st-mono">{hasBook ? fmt(q.spread, d >= 4 ? d : 2) : '—'}</td>
+                    <td className={`st-right st-mono ${hasChange && up ? 'market-stat-up' : 'market-stat-down'}`}>
+                      {hasChange ? `${up ? '+' : ''}${q.change.toFixed(2)}%` : '—'}
                     </td>
                   </tr>
                 );
@@ -172,6 +188,7 @@ export default function LivePricePage({
         <p className="section-note">
           Prices are indicative reference prices from the live feed and are not executable quotes, so they may differ slightly from the price your order fills at. Spreads widen around major news and at the daily rollover.
         </p>
+        <MarketDataAttribution quotes={quotes} symbols={symbols} className="mt-2" />
       </section>
 
       <section className="home-shell reference-band">

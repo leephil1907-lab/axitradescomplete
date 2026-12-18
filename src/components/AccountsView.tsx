@@ -1997,7 +1997,7 @@ export default function AccountsView({
                     Protect your account with two-factor authentication
                   </h2>
                   <p className="text-slate-500 text-xs font-semibold mt-2 leading-relaxed">
-                    AxiTrades will ask for a 6-digit code from your authenticator app whenever you sign in.
+                    Axi will ask for a 6-digit code from your authenticator app whenever you sign in.
                     This is the single most effective protection against a stolen password.
                   </p>
                 </div>
@@ -2113,7 +2113,7 @@ export default function AccountsView({
                 </h2>
                 
                 <p className="text-slate-500 text-xs font-semibold max-w-sm mb-6">
-                  Your identity has been registered. Complete KYC and wait for administrator/broker approval before live trading credentials are issued.
+                  Your identity has been registered. Complete KYC and wait for compliance review before live trading credentials are issued.
                 </p>
 
                 <div className="w-full flex flex-col gap-3 max-w-xs mb-8">

@@ -1,19 +1,21 @@
 import { useState } from 'react';
 import PageHero from './axi/PageHero';
+import MarketDataAttribution from './MarketDataAttribution';
 import { CheckCircle2, Info, ArrowRight } from 'lucide-react';
-import { ACCOUNT_TYPES, DEFAULT_MARKET_QUOTES } from '../data';
+import { ACCOUNT_TYPES } from '../data';
+import { marketInstrument, marketQuote } from '../lib/market';
+import type { MarketQuote } from '../types';
 
 type FeesTab = 'spreads' | 'commissions' | 'other';
 
 const FEATURED_SYMBOLS = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'US500', 'BTCUSD'];
 
 /**
- * Fees & Pricing — marketing-typical spreads from the same quote set the
- * terminal displays, plus the fee schedule stated in the public FAQ.
- * Nothing here is invented: spreads come from DEFAULT_MARKET_QUOTES,
- * commissions from ACCOUNT_TYPES, and non-trading fees from the FAQ answers.
+ * Fees & Pricing — current reference spreads from the same server-backed quote
+ * feed as the terminal, plus the published account fee schedule. Missing book
+ * data is shown as unavailable rather than replaced with a sample spread.
  */
-export default function FeesView({ setView }: { setView?: (view: string) => void }) {
+export default function FeesView({ setView, quotes }: { setView?: (view: string) => void; quotes?: Record<string, MarketQuote> }) {
   const [tab, setTab] = useState<FeesTab>('spreads');
 
   const tabs: { id: FeesTab; label: string }[] = [
@@ -22,7 +24,11 @@ export default function FeesView({ setView }: { setView?: (view: string) => void
     { id: 'other', label: 'Other fees' },
   ];
 
-  const featured = FEATURED_SYMBOLS.map(sym => DEFAULT_MARKET_QUOTES[sym]).filter(Boolean);
+  const featured = FEATURED_SYMBOLS.map(symbol => ({
+    symbol,
+    instrument: marketInstrument(symbol),
+    quote: marketQuote(quotes, symbol),
+  }));
 
   const otherFees = [
     { item: 'Deposits (card, e-wallet, crypto)', cost: '0%', note: 'You receive 100% of your deposited amount.' },
@@ -84,7 +90,7 @@ export default function FeesView({ setView }: { setView?: (view: string) => void
         {tab === 'spreads' && (
           <div className="mt-6 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
-              <h3 className="text-sm font-black uppercase tracking-wide text-slate-900">Indicative spreads</h3>
+              <h3 className="text-sm font-black uppercase tracking-wide text-slate-900">Current reference spreads</h3>
               <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1"><Info className="h-3.5 w-3.5" aria-hidden="true" /> From the pricing feed — live spreads vary with market conditions</span>
             </div>
             <div className="overflow-x-auto">
@@ -97,21 +103,25 @@ export default function FeesView({ setView }: { setView?: (view: string) => void
                   </tr>
                 </thead>
                 <tbody>
-                  {featured.map(q => (
-                    <tr key={q.symbol} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
-                      <td className="px-5 py-3.5">
-                        <span className="font-black text-slate-900">{q.symbol}</span>
-                        <span className="block text-xs text-slate-500">{q.name}</span>
-                      </td>
-                      <td className="px-5 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wide">{q.category}</td>
-                      <td className="px-5 py-3.5 text-right font-mono font-black text-slate-900">{q.spread}</td>
-                    </tr>
-                  ))}
+                  {featured.map(({ symbol, instrument, quote }) => {
+                    const hasBook = quote?.bookAvailable === true && (quote.spread || 0) > 0;
+                    return (
+                      <tr key={symbol} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
+                        <td className="px-5 py-3.5">
+                          <span className="font-black text-slate-900">{instrument?.displaySymbol || symbol}</span>
+                          <span className="block text-xs text-slate-500">{instrument?.name || symbol}</span>
+                        </td>
+                        <td className="px-5 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wide">{instrument?.assetClass || 'Market'}</td>
+                        <td className="px-5 py-3.5 text-right font-mono font-black text-slate-900">{hasBook ? quote!.spread : '—'}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
+            <div className="px-5 pb-3"><MarketDataAttribution quotes={quotes || {}} symbols={FEATURED_SYMBOLS} /></div>
             <div className="px-5 py-4 bg-slate-50 border-t border-slate-100 text-xs text-slate-500 leading-5">
-              Pricing is set by the execution venue connected to your account. No spread or commission figure is published here until a venue is configured, so the amounts in your client area are the ones that apply.
+              Reference spreads appear only when a server-backed bid/ask book is available. The spread and commission shown in your client area are the ones that apply to your account.
             </div>
           </div>
         )}

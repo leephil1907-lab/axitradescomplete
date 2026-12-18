@@ -72,6 +72,9 @@ export default function FundingHistory({ showToast, formatCurrency, transactions
     'Rejected': { color: 'text-red-700', bg: 'bg-red-100' },
     'In Review': { color: 'text-blue-700', bg: 'bg-blue-100' },
     'Awaiting Admin Credit': { color: 'text-amber-700', bg: 'bg-amber-100' },
+    'Pending verification': { color: 'text-amber-700', bg: 'bg-amber-100' },
+    'Awaiting Admin Verification': { color: 'text-amber-700', bg: 'bg-amber-100' },
+    'Payment Received — Pending Balance Review': { color: 'text-amber-700', bg: 'bg-amber-100' },
   };
 
   const METHOD_ICONS: Record<string, any> = {

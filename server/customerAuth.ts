@@ -5,6 +5,7 @@ import { verifyMfaForUser } from './mfa';
 import { getPool, audit } from './postgres';
 import { decideGoogleIdentityLink } from './googleIdentity';
 import { sendAxiBrandedEmail } from '../emailService';
+import { clientIp } from './security';
 
 const scrypt = promisify(crypto.scrypt);
 const COOKIE = 'axi_token';
@@ -44,26 +45,17 @@ function cookieValue(req: Request, name: string) {
 }
 function setCookie(res: Response, name: string, value: string, maxAge: number, httpOnly = true) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  /*
-   * The OAuth handshake cookies must survive the trip out to accounts.google.com
-   * and back. SameSite=Lax is supposed to allow that for a top-level GET, but it
-   * is dropped by mobile browsers and intermediary proxies in practice, which
-   * surfaces as "the session expired" even though the user only took a few
-   * seconds. None is safe here because the value is a random single-use nonce
-   * that is compared with safeEqual, so the cookie itself is the CSRF token and
-   * nothing is authenticated by it being sent early.
-   */
-  // sameSite=None is only honoured alongside Secure, so fall back to Lax when
-  // running over plain HTTP locally rather than emitting a cookie browsers drop.
-  const sameSite = secure ? 'None' : 'Lax';
-  res.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; SameSite=${sameSite}${httpOnly ? '; HttpOnly' : ''}${secure}`);
+  // Lax cookies are sent on the top-level Google OAuth callback, while keeping
+  // the authenticated session cookie off cross-site POST requests. The signed
+  // OAuth state also provides a second proof of provenance. Never use
+  // SameSite=None for the customer session: these APIs mutate money and KYC.
+  res.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; SameSite=Lax${httpOnly ? '; HttpOnly' : ''}${secure}`);
 }
 function clearCookie(res: Response, name: string) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
   // Must match the attributes used when setting it, or some browsers keep the
   // stale cookie around and the next attempt fails at the same place.
-  const sameSite = secure ? 'None' : 'Lax';
-  res.append('Set-Cookie', `${name}=; Path=/; Max-Age=0; SameSite=${sameSite}; HttpOnly${secure}`);
+  res.append('Set-Cookie', `${name}=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly${secure}`);
 }
 function rateLimit(key: string, limit: number, windowMs: number) {
   const now = Date.now();
@@ -72,9 +64,6 @@ function rateLimit(key: string, limit: number, windowMs: number) {
   recent.push(now); buckets.set(key, recent);
   if (buckets.size > 8000) buckets.delete(buckets.keys().next().value as string);
   return true;
-}
-function clientIp(req: Request) {
-  return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim().slice(0, 60);
 }
 function signToken(userId: string, role: string, sessionId: string) {
   const now = Math.floor(Date.now() / 1000);

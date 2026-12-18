@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion, useInView, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react';
 import { Pause, Play } from 'lucide-react';
 import { useSiteCMS, DEFAULT_CMS } from '../../hooks/useSiteCMS';
 import runner from '../../assets/axi-official/campaign-runner.jpg';
@@ -14,7 +14,7 @@ const slides = [
   { key: 'copy', label: 'Axi Copy Trading', title: 'Automate.\nImitate. Copy trade.', description: 'Mirror the strategies of experienced traders in real time with the Axi Copy Trading app. Watch, learn and grow: with real results from day one. *Provided in partnership with London & Eastern LLP.', action: 'copy', cta: 'Download now', secondary: 'Learn more', destination: 'platforms', image: copy },
   { key: 'clock', label: 'TradFi perpetuals', title: 'Introducing\nTradFi\nPerpetuals', description: 'Trade perpetual futures 24/7 and go long or short on traditional financial instruments around the clock, with no expiry date or rollover fees.', action: 'open-account', cta: 'Open Account', secondary: 'Trade perps', destination: 'perpetuals', image: clock },
   { key: 'ai', label: 'Trading tools', title: 'AI tools built for\nhow you trade', description: 'Ask Axi answers your market questions and analyses your portfolio. The Axi MCP integration connects your MT5 account directly to Claude, giving you access to live data, positions, and trade execution.', action: 'tools', cta: 'Analyse my portfolio', secondary: 'Connect Claude to Axi MT5', destination: 'platforms', image: ai },
-  { key: 'intro', label: 'Trade your edge', title: 'Trade your edge.', description: 'Discover markets, platforms and tools on AxiTrades.', action: 'open-account', cta: 'Open Account', secondary: 'View all markets', destination: 'markets', image: portrait },
+  { key: 'intro', label: 'Trade your edge', title: 'Trade your edge.', description: 'Discover markets, platforms and tools on Axi.', action: 'open-account', cta: 'Open Account', secondary: 'View all markets', destination: 'markets', image: portrait },
 ];
 
 export default function HeroSlideshow({ onAction, signedIn = false }: { onAction: (actionId: string) => void; signedIn?: boolean }) {
@@ -46,30 +46,45 @@ export default function HeroSlideshow({ onAction, signedIn = false }: { onAction
   }, [playing, index]);
 
   return (
-    <section ref={frame} aria-label="Featured campaigns" aria-roledescription="carousel" className="reference-campaign" data-campaign={slide.key}
+    <section ref={frame} aria-label="Featured campaigns" aria-roledescription="carousel" className="reference-campaign" data-campaign={slide.key} data-motion="cinematic"
       onFocusCapture={e => setFocused(e.target.matches(':focus-visible'))} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
       onTouchStart={e => { const finger = e.touches[0]; if (e.touches.length === 1) touch.current = { x: finger.clientX, y: finger.clientY }; }}
       onTouchCancel={() => { touch.current = null; }}
       onTouchEnd={e => { const start = touch.current; touch.current = null; const finger = e.changedTouches[0]; if (!start || !finger) return; const x = finger.clientX - start.x; const y = finger.clientY - start.y; if (Math.abs(x) > 50 && Math.abs(x) > Math.abs(y) * 1.5) move(x < 0 ? 1 : -1); }}>
       <div className="campaign-layers" data-playing={playing} aria-hidden="true">
-        {slides.map((item, i) => <motion.div className="campaign-scene" key={item.key} data-active={i === index} data-scene={item.key}
-          initial={false} animate={{ opacity: i === index ? 1 : 0 }} transition={{ duration: reduced ? 0 : .75 }}>
-          <img src={item.image} alt="" data-art={item.key} data-parallax="0.06" fetchPriority={i === 0 ? 'high' : 'low'}
-          /><span className="campaign-light" /></motion.div>)}
+        {slides.map((item, i) => {
+          const active = i === index;
+          return <motion.div className="campaign-scene" key={item.key} data-active={active} data-scene={item.key}
+            initial={reduced ? false : { opacity: 0, scale: 1.08 }}
+            animate={active ? { opacity: 1, scale: reduced ? 1 : 1.04 } : { opacity: 0, scale: 1 }}
+            transition={reduced ? { duration: 0 } : active
+              ? { opacity: { duration: .9, ease: 'easeOut' }, scale: { duration: interval / 1000, ease: 'linear' } }
+              : { duration: .8, ease: 'easeInOut' }}>
+            <img src={item.image} alt="" data-art={item.key} data-parallax="0.06" fetchPriority={i === 0 ? 'high' : 'low'} />
+            <span className="campaign-light" />
+          </motion.div>;
+        })}
       </div>
       <div className="home-shell reference-campaign-shell">
         <div className="reference-campaign-copy" aria-live={playing ? 'off' : 'polite'}>
-          {<motion.div key={slide.key}
-            initial={reduced ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0 : .5 }}>
-            <p className="home-kicker">///{slide.label}</p>
-            <h1><span className="campaign-mark" aria-hidden="true" />{customize('heroTitle', slide.title)}</h1>
-            <p className="reference-lede">{customize('heroSubtitle', slide.description || '')}</p>
-          </motion.div>}
-          {slide.action && <div className="reference-actions">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div key={slide.key}
+              initial={reduced ? false : { opacity: 0, y: 24, filter: 'blur(6px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={reduced ? { opacity: 1 } : { opacity: 0, y: -16, filter: 'blur(4px)' }}
+              transition={{ duration: reduced ? 0 : .55, ease: 'easeOut' }}>
+              <p className="home-kicker">///{slide.label}</p>
+              <h1><span className="campaign-mark" aria-hidden="true" />{customize('heroTitle', slide.title)}</h1>
+              <p className="reference-lede">{customize('heroSubtitle', slide.description || '')}</p>
+            </motion.div>
+          </AnimatePresence>
+          {slide.action && <motion.div key={`${slide.key}-actions`} className="reference-actions"
+            initial={reduced ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: reduced ? 0 : .45, delay: reduced ? 0 : .12, ease: 'easeOut' }}>
             {/* An acquisition CTA inside a live session reads as "you are logged out". */}
             {!signedIn && <button type="button" onClick={() => onAction(slide.action)} className="home-button home-button-primary">{customize('ctaText', slide.cta)}</button>}
             <button type="button" onClick={() => onAction(slide.destination)} className="home-button reference-outline">{slide.secondary}</button>
-          </div>}
+          </motion.div>}
         </div>
         <div role="group" aria-label="Choose a featured campaign" className="reference-carousel-controls"
           onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); move(e.key === 'ArrowLeft' ? -1 : 1); } }}>
