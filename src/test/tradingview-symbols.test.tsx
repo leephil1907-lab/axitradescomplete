@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
 import TradingViewWidget, { getTradingViewSymbol } from '../components/TradingViewWidget';
 import { CANONICAL_INSTRUMENTS } from '../data';
 import { normalizeMarketSymbol } from '../data/marketSymbols';
@@ -39,6 +39,36 @@ import { normalizeMarketSymbol } from '../data/marketSymbols';
     expect(screen.getByText('INJ/USD · price history')).toBeTruthy();
     expect(screen.getByText('Waiting for a verified price history from Kraken.')).toBeTruthy();
     expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('loads exact-symbol server history for the local fallback chart', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => [{ time: 1760000000, open: 1, high: 2, low: 0.5, close: 1.5 }],
+    } as Response);
+    try {
+      render(<TradingViewWidget symbol="INJUSD" />);
+      await waitFor(() => expect(document.querySelector('[data-history-source="server"]')).toBeTruthy());
+      expect(fetchMock).toHaveBeenCalledWith('/api/markets/history?symbol=INJUSD&timeframe=1H');
+      expect(document.querySelector('iframe')).toBeNull();
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it('labels price-only server history without inventing OHLC fields', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => [{ time: 1760000000, price: 1.5, quoteOnly: true }],
+    } as Response);
+    try {
+      render(<TradingViewWidget symbol="INJUSD" />);
+      await waitFor(() => expect(document.querySelector('[data-history-mode="quote-only"]')).toBeTruthy());
+      expect(screen.getByText(/Quote-only history: observed prices are shown as a line/)).toBeTruthy();
+      expect(document.querySelector('iframe')).toBeNull();
+    } finally {
+      fetchMock.mockRestore();
+    }
   });
 
   it('keeps an unavailable state for unknown instruments', () => {

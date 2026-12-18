@@ -15,9 +15,11 @@ export function usesCoinGecko(quotes: Record<string, MarketQuote>, symbols?: str
 }
 
 /**
- * CoinGecko's keyless API requires visible text and logo attribution next to
- * its prices. The logo and accepted text phrase link to CoinGecko. Do not imply partnership.
- * The bundled asset must come from CoinGecko's official Brand Kit.
+ * Keep the accepted linked text phrase next to CoinGecko-sourced prices and
+ * never imply partnership. CoinGecko's guide also requests its logo, but an
+ * unverified lookalike must not be bundled: use only an unmodified asset from
+ * the official Brand Kit when that asset is available. See
+ * docs/market-data-attribution.md for the provenance status.
  */
 export default function MarketDataAttribution({
   quotes,
@@ -31,15 +33,6 @@ export default function MarketDataAttribution({
   if (!usesCoinGecko(quotes, symbols)) return null;
   return (
     <div className={`market-data-attribution ${className}`}>
-      <a
-        className="market-data-attribution-logo"
-        href={COINGECKO_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="CoinGecko price data source"
-      >
-        <img src="/coingecko-logo.png" alt="CoinGecko logo" width="24" height="24" loading="lazy" />
-      </a>
       <a
         className="market-data-attribution-text"
         href={COINGECKO_URL}

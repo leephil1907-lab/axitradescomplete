@@ -39,7 +39,7 @@ Set these in the Render dashboard (**Environment** tab). Variables marked `sync:
 | `COINGECKO_API_KEY` / `COINGECKO_PRO_API_KEY` | Optional for CoinGecko fallback | Demo/pro key for higher limits; keyless batched fallback is rate-limited and attributed |
 | `TELEGRAM_BOT_TOKEN` | Optional | Telegram bot token for admin alerts |
 | `TELEGRAM_CHAT_ID` | Optional | Telegram chat ID for admin alerts |
-| `GOOGLE_TRANSLATE_API_KEY` | Optional | Google Cloud Translation v2 API key |
+| `GOOGLE_TRANSLATE_API_KEY` | For remote public-copy translation | Server-side Google Cloud Translation v2 API key, restricted to the Translation API. Curated navigation and English fallback work without it; never expose this key to Vite. |
 | `VITE_STRIPE_PUBLISHABLE_KEY` | For payments | Stripe publishable key |
 | `ADMIN_NOTIFICATION_EMAIL` | Optional | Email for admin notifications |
 
@@ -49,7 +49,7 @@ Set these in the Render dashboard (**Environment** tab). Variables marked `sync:
 - `COINGECKO_API_KEY` selects the demo endpoint: one batched request every 65 seconds and a 70-second freshness window.
 - With neither key, the server uses keyless `simple/price` at most every 65 seconds with the same 70-second freshness window. Keyless requests share an IP-based pool (approximately five calls/minute) and CoinGecko does not recommend them for production scheduled polling; configure a demo/pro key for a reliable production deployment.
 - A `429` response is not retried on the normal two-second quote-loop cadence. The server honours `Retry-After` and applies exponential backoff (the exponential component is capped at five minutes), while retaining existing quotes with honest delayed/stale status. `/api/markets/status` exposes `coinGeckoAuthMode`, `coinGeckoStatus`, `coinGeckoRateLimited`, `coinGeckoRetryAfterMs`, and the last error timestamp.
-- Market pages render the linked CoinGecko logo and “Price data provided by CoinGecko” beside CoinGecko-sourced rows. Keep that attribution visible and do not attribute prices from another provider to CoinGecko.
+- Market pages render the linked “Price data provided by CoinGecko” text beside CoinGecko-sourced rows. Keep that attribution visible and do not attribute prices from another provider to CoinGecko. The unverified bundled logo was removed; full logo-brand compliance still requires an unmodified official Brand Kit asset (see `docs/market-data-attribution.md`).
 
 ## Domain (axitrades.com)
 

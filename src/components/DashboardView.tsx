@@ -807,7 +807,6 @@ export default function DashboardView({
               <div className="h-full p-2">
                 <RechartsCandlestickChart 
                   symbol={selectedSymbol} 
-                  data={[]}
                   currentPrice={activeQuote.price}
                   height={500}
                 />

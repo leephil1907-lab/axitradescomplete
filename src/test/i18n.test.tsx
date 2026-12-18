@@ -1,10 +1,12 @@
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { LanguageProvider, LanguageSelector, T } from '../i18n/LanguageContext';
+import { LanguageProvider, LanguageSelector, T, useLanguage, useLocalizedText } from '../i18n/LanguageContext';
 import { LANGUAGE_OPTIONS, normalizeLanguage } from '../i18n/languages';
 
 function renderLanguageApp() {
+  // These tests exercise the confirmed signed-out public scope explicitly.
+  document.documentElement.dataset.axiTranslationScope = 'public';
   return render(
     <LanguageProvider>
       <LanguageSelector />
@@ -14,12 +16,26 @@ function renderLanguageApp() {
   );
 }
 
+function LocalizedValue() {
+  return <span>{useLocalizedText('Remote navigation phrase')}</span>;
+}
+
+function PublicScopeButton() {
+  const { setTranslationScope } = useLanguage();
+  return <button onClick={() => setTranslationScope('public')}>Enter public scope</button>;
+}
+
 describe('non-Google application translation', () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.lang = 'en';
     document.documentElement.dir = 'ltr';
+    delete document.documentElement.dataset.axiTranslationScope;
     vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    delete document.documentElement.dataset.axiTranslationScope;
   });
 
   it('offers English plus eight translated languages and normalizes Chinese aliases', () => {
@@ -65,5 +81,122 @@ describe('non-Google application translation', () => {
     expect(await screen.findByText('الأسواق')).toBeTruthy();
     expect(document.documentElement.dir).toBe('rtl');
     expect(await screen.findByText('Remote navigation phrase')).toBeTruthy();
+  });
+
+  it('translates eligible public copy without sending private or form values', async () => {
+    localStorage.setItem('axi_language', 'fr');
+    document.documentElement.dataset.axiTranslationScope = 'public';
+    const fetchMock = vi.fn().mockImplementation(async (_url, init) => ({
+      ok: true,
+      json: async () => ({ translated: JSON.parse(init.body).texts.map((text: string) => `FR:${text}`) }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <LanguageProvider>
+        <LanguageSelector />
+        <div>
+          <h1>Public headline</h1>
+          <form>
+            <label>Account email</label>
+            <input aria-label="Private value" defaultValue="Private account number" />
+          </form>
+          <div data-translate="no">Private label</div>
+          <div data-axi-private>Private transaction</div>
+        </div>
+      </LanguageProvider>,
+    );
+    expect(await screen.findByText('FR:Public headline')).toBeTruthy();
+    const bodies = fetchMock.mock.calls.map(call => String(call[1]?.body || ''));
+    expect(bodies.join(' ')).not.toMatch(/Private account number|Private label|Private transaction|Account email/);
+    expect(screen.getByText('Account email')).toBeTruthy();
+    expect(screen.getByDisplayValue('Private account number')).toBeTruthy();
+  });
+
+  it('does not run the public DOM translator in an authenticated scope', async () => {
+    localStorage.setItem('axi_language', 'fr');
+    document.documentElement.dataset.axiTranslationScope = 'private';
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<LanguageProvider><div>Private account headline</div></LanguageProvider>);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByText('Private account headline')).toBeTruthy();
+  });
+
+  it('reuses cached public translations when React replaces a text node', async () => {
+    localStorage.setItem('axi_language', 'fr');
+    document.documentElement.dataset.axiTranslationScope = 'public';
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ translated: ['Titre public'] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { rerender } = render(
+      <LanguageProvider><p key="first">Public headline</p></LanguageProvider>,
+    );
+    expect(await screen.findByText('Titre public')).toBeTruthy();
+    rerender(<LanguageProvider><p key="second">Public headline</p></LanguageProvider>);
+    expect(await screen.findByText('Titre public')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores and reapplies public copy without sending private content', async () => {
+    localStorage.setItem('axi_language', 'fr');
+    document.documentElement.dataset.axiTranslationScope = 'public';
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ translated: ['Titre public'] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<LanguageProvider><p>Public headline</p></LanguageProvider>);
+    expect(await screen.findByText('Titre public')).toBeTruthy();
+    document.documentElement.dataset.axiTranslationScope = 'private';
+    await waitFor(() => expect(screen.getByText('Public headline')).toBeTruthy());
+    document.documentElement.dataset.axiTranslationScope = 'public';
+    expect(await screen.findByText('Titre public')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores original public copy when English is selected again', async () => {
+    localStorage.setItem('axi_language', 'fr');
+    document.documentElement.dataset.axiTranslationScope = 'public';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ translated: ['Titre public'] }),
+    }));
+    render(
+      <LanguageProvider>
+        <LanguageSelector />
+        <p>Public headline</p>
+      </LanguageProvider>,
+    );
+    expect(await screen.findByText('Titre public')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), { target: { value: 'en' } });
+    expect(await screen.findByText('Public headline')).toBeTruthy();
+  });
+
+  it('keeps T and useLocalizedText English in private scope, then translates after public confirmation', async () => {
+    localStorage.setItem('axi_language', 'fr');
+    document.documentElement.dataset.axiTranslationScope = 'private';
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ translated: ['Phrase publique'] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <LanguageProvider>
+        <T>Remote navigation phrase</T>
+        <LocalizedValue />
+        <PublicScopeButton />
+      </LanguageProvider>,
+    );
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(screen.getAllByText('Remote navigation phrase')).toHaveLength(2);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter public scope' }));
+    expect(await screen.findAllByText('Phrase publique')).toHaveLength(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ to: 'fr', texts: ['Remote navigation phrase'] });
   });
 });

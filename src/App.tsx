@@ -51,6 +51,7 @@ import { buildMarketQuoteSeed, liveMarketFeed } from './services/liveMarketFeed'
 import { CANONICAL_INSTRUMENTS, DEFAULT_MARKET_QUOTES } from './data';
 import { viewFromPath, pathForView, isKnownPath, marketFromPath, insightFromPath, type ProductView } from './config/publicRoutes';
 import type { ViewType, MarketQuote, DisplayCurrency } from './types';
+import { useLanguage } from './i18n/LanguageContext';
 
 const RISK_NOTICE = 'Over-the-counter derivatives are leveraged products that carry a high level of risk to your capital. Trading is not suitable for everyone and may result in you losing substantially more than your initial investment. You do not own, or have any rights to, the underlying assets. You should only trade with money you can afford to lose.';
 
@@ -124,6 +125,7 @@ function useTheme() {
 }
 
 function App() {
+  const { setTranslationScope } = useLanguage();
   const { isDarkMode, toggleDarkMode } = useTheme();
   const [unknownPath, setUnknownPath] = useState<string | null>(() => (isKnownPath(window.location.pathname) ? null : window.location.pathname));
   const [activeTab, setActiveTab] = useState<string>(() => viewFromPath(window.location.pathname));
@@ -147,7 +149,7 @@ function App() {
   );
   const {
     user, balance, setBalance, liveBalance, setLiveBalance,
-    demoBalance, resetDemoAccount, sessionChecked,
+    demoBalance, resetDemoAccount, sessionChecked, sessionUnavailable,
     openPositions, setOpenPositions, addOpenPosition,
     closedPositions, setClosedPositions,
     transactions, setTransactions, addTransaction, updateTransactionStatus,
@@ -156,6 +158,14 @@ function App() {
     loginWithSocial,
     logout,
   } = usePostgresData();
+
+  // Public DOM translation is opt-in only for a confirmed signed-out session.
+  // Loading and failed/unknown session checks remain private and fail closed.
+  useEffect(() => {
+    const scope = !sessionChecked || sessionUnavailable || user ? 'private' : 'public';
+    document.documentElement.dataset.axiTranslationScope = scope;
+    setTranslationScope(scope);
+  }, [user, sessionChecked, sessionUnavailable, setTranslationScope]);
 
   /*
    * The risk notice is a bottom-fixed black bar on the reference, dismissible
@@ -522,7 +532,7 @@ function App() {
 
   return (
     <div className="min-h-screen bg-white dark:bg-[#0B0C0F] flex flex-col transition-colors">
-      <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} sessionChecked={sessionChecked} openCommand={() => setCommandOpen(true)} logout={logout} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} navigate={navigateSection} />
+      <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} sessionChecked={sessionChecked} sessionUnavailable={sessionUnavailable} openCommand={() => setCommandOpen(true)} logout={logout} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} navigate={navigateSection} />
 
       <main className="axi-content flex-grow">
         <AnimatePresence mode="wait">

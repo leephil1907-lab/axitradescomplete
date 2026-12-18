@@ -3,6 +3,8 @@ import { PAYMENT_CATALOG, GLOBAL_FIRST_ORDER, type PaymentMethodCatalogEntry } f
 import { resolveCryptoAsset, cryptoAssetTitle, displayCryptoNetwork } from './src/data/cryptoAssets';
 import { CANONICAL_INSTRUMENTS } from './src/data';
 import { normalizeMarketSymbol } from './src/data/marketSymbols';
+import { filterMarketQuotes } from './server/marketQuotes';
+import { formatKrakenHistory, formatObservedQuotes, formatYahooHistory } from './server/marketHistory';
 import { buildSitemap, buildRobots } from './server/seoRoutes';
 import express from 'express';
 import path from 'path';
@@ -28,6 +30,7 @@ import { canonicalStripeRef, checkoutSessionIsPaid, isSupportedStripeCurrency, p
 import { clientIp as trustedClientIp, escapeHtml, sanitizeUserRecord, sameOriginMutationGuard } from './server/security';
 import { CoinGeckoApiError, coinGeckoBackoffMs, coinGeckoMarketState, fetchCoinGeckoQuotes, resolveCoinGeckoAuthMode } from './server/coinGecko';
 import { yahooPriceInDisplayCurrency } from './server/yahoo';
+import { alignTranslationBatch, normalizeTranslationTarget, prepareTranslationBatch, translateGoogleBatch } from './server/translation';
 
 function createYahooFinanceClient() {
   try {
@@ -929,6 +932,12 @@ const LIVE_MARKETS: Record<string, MarketState> = SUPPORTED_SYMBOLS.reduce((acc,
   return acc;
 }, {} as Record<string, MarketState>);
 
+// Actual positive provider prints observed by the server. These are kept as
+// quote-only points, never as synthetic OHLC candles.
+const MARKET_HISTORY: Record<string, Array<{ time: number; price: number }>> = Object.fromEntries(
+  SUPPORTED_SYMBOLS.map(symbol => [symbol, []]),
+);
+
 const YAHOO_CHART_SYMBOLS: Record<string, string> = Object.fromEntries(
   CANONICAL_INSTRUMENTS
     .filter(instrument => instrument.provider === 'Yahoo Finance')
@@ -1133,6 +1142,24 @@ async function updateCoinGeckoFallback(cryptoUpdated: Set<string>, now: number) 
   }
 }
 
+function recordObservedMarketHistory() {
+  // Retain only real positive prints. A repeated price does not create a new
+  // point, and a provider timestamp collision updates the existing observation.
+  for (const sym of SUPPORTED_SYMBOLS) {
+    const item = LIVE_MARKETS[sym];
+    if (!item || !Number.isFinite(item.price) || item.price <= 0 || !Number.isFinite(item.lastUpdated) || item.lastUpdated <= 0) continue;
+    const history = MARKET_HISTORY[sym];
+    const last = history[history.length - 1];
+    if (last?.time === item.lastUpdated) {
+      last.price = item.price;
+      continue;
+    }
+    if (last?.price === item.price) continue;
+    history.push({ time: item.lastUpdated, price: item.price });
+    if (history.length > 240) history.splice(0, history.length - 240);
+  }
+}
+
 async function updateLiveMarkets() {
   const finnhubKey = process.env.FINNHUB_API_KEY;
   const now = Date.now();
@@ -1305,10 +1332,27 @@ async function updateLiveMarkets() {
       item.status = item.price > 0 ? (coingecko ? 'delayed' : 'stale') : 'unavailable';
     }
   }
+
+  recordObservedMarketHistory();
 }
 
 // Update immediately on startup and run loop every 2 seconds (only in non-serverless container mode)
 const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+let serverlessRefreshAt = 0;
+let serverlessRefreshPromise: Promise<void> | null = null;
+
+/** Refresh on demand in serverless mode without duplicating concurrent work. */
+async function refreshServerlessMarkets(): Promise<void> {
+  if (!isServerless) return;
+  if (serverlessRefreshPromise) return serverlessRefreshPromise;
+  if (Date.now() - serverlessRefreshAt < 15_000) return;
+  serverlessRefreshAt = Date.now();
+  serverlessRefreshPromise = updateLiveMarkets()
+    .catch(error => { console.warn('Serverless market fetch warning:', error); })
+    .finally(() => { serverlessRefreshPromise = null; });
+  return serverlessRefreshPromise;
+}
+
 if (!isServerless) {
   updateLiveMarkets();
   setInterval(updateLiveMarkets, 2000);
@@ -1316,20 +1360,16 @@ if (!isServerless) {
 
 // Endpoint for live real market rates
 app.get('/api/markets/quotes', async (req, res) => {
-  // If in serverless mode and data hasn't been fetched yet, perform a quick non-blocking update
+  // Serverless has no startup interval; refresh on demand with a shared
+  // 15-second gate so quotes and observed-quote history both stay current.
   if (isServerless) {
-    try {
-      // Set cache headers to minimize function invocations and ensure high responsiveness
-      res.setHeader('Cache-Control', 's-maxage=2, stale-while-revalidate=5');
-      if (Object.keys(LIVE_MARKETS).length === 0 || !LIVE_MARKETS['EURUSD']?.price) {
-        await updateLiveMarkets();
-      }
-    } catch (e) {
-      console.warn('Serverless market fetch warning:', e);
-    }
+    res.setHeader('Cache-Control', 's-maxage=2, stale-while-revalidate=5');
+    await refreshServerlessMarkets();
   }
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-  res.json(LIVE_MARKETS);
+  const filtered = filterMarketQuotes(LIVE_MARKETS, req.query.symbol);
+  if (!filtered) return res.status(404).json({ error: 'Instrument not found' });
+  return res.json(filtered);
 });
 
 // Endpoint for market data provider status
@@ -1542,92 +1582,60 @@ app.get('/api/leaderboard', (req, res) => {
 
 app.get('/api/markets/history', async (req, res) => {
   const symbol = normalizeMarketSymbol(req.query.symbol);
-  const tf = ((req.query.timeframe as string) || '1H').toUpperCase();
-  if (!symbol || !LIVE_MARKETS[symbol]) {
-    return res.status(404).json({ error: 'Instrument not found' });
-  }
-  
-  // Map timeframe to Kraken OHLC interval (minutes) & limit
-  let krakenInterval = 60;   // minutes
-  let krakenLimit = 48;
-  if (tf === '1D') { krakenInterval = 1440; krakenLimit = 30; }
-  else if (tf === '4H') { krakenInterval = 240; krakenLimit = 42; }
-  else if (tf === '1H') { krakenInterval = 60; krakenLimit = 48; }
-  else if (tf === '15M') { krakenInterval = 15; krakenLimit = 40; }
-  else if (tf === '5M') { krakenInterval = 5; krakenLimit = 40; }
-  else if (tf === '1M') { krakenInterval = 1; krakenLimit = 40; }
+  const tf = String(req.query.timeframe || '1H').toUpperCase();
+  if (!symbol || !LIVE_MARKETS[symbol]) return res.status(404).json({ error: 'Instrument not found' });
+  const configs: Record<string, { krakenInterval: number; limit: number; yahooInterval: string; days: number }> = {
+    '1M': { krakenInterval: 1, limit: 40, yahooInterval: '1m', days: 1 },
+    '5M': { krakenInterval: 5, limit: 40, yahooInterval: '5m', days: 1 },
+    '15M': { krakenInterval: 15, limit: 40, yahooInterval: '15m', days: 3 },
+    '1H': { krakenInterval: 60, limit: 48, yahooInterval: '1h', days: 5 },
+    '4H': { krakenInterval: 240, limit: 42, yahooInterval: '1h', days: 14 },
+    '1D': { krakenInterval: 1440, limit: 30, yahooInterval: '1d', days: 30 },
+  };
+  const config = configs[tf];
+  if (!config) return res.status(400).json({ error: 'Unsupported timeframe' });
+  res.setHeader('Cache-Control', 'no-store');
 
-  // Use the instrument's registered Kraken pair for every crypto asset.
+  // Use only the instrument's registered Kraken pair, never a guessed alias.
   const krakenSym = KRAKEN_INSTRUMENTS.find(instrument => instrument.symbol === symbol)?.providerSymbol;
   if (krakenSym) {
     try {
-      const kRes = await fetch(`https://api.kraken.com/0/public/OHLC?pair=${krakenSym}&interval=${krakenInterval}`);
-      if (kRes.ok) {
-        const kData: any = await kRes.json();
-        const resultObj = kData?.result || {};
-        // resultObj has the pair key + 'last'. Find the array under the pair key.
-        const pairKey = Object.keys(resultObj).find(k => k !== 'last');
-        const ohlc: any[] = pairKey ? resultObj[pairKey] : [];
-        if (ohlc.length > 0) {
-          const formatted = ohlc.slice(0, krakenLimit).map((k: any) => ({
-            time: Math.floor(k[0]),
-            open: parseFloat(k[1]),
-            high: parseFloat(k[2]),
-            low: parseFloat(k[3]),
-            close: parseFloat(k[4]),
-            volume: parseFloat(k[6])
-          })).filter((c: any) => !isNaN(c.close));
-          return res.json(formatted);
-        }
+      const response = await fetch(`https://api.kraken.com/0/public/OHLC?pair=${encodeURIComponent(krakenSym)}&interval=${config.krakenInterval}`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (response.ok) {
+        const formatted = formatKrakenHistory(await response.json(), config.limit);
+        if (formatted.length) return res.json(formatted);
       }
     } catch (err) {
       console.error('Kraken history fetch error:', err);
     }
   }
 
-  // For Forex/Equities/Indices: Use Yahoo Finance
+  // Yahoo supplies OHLC history for its registered FX/equity/index/commodity
+  // instruments. Minor currency units are normalized by the shared adapter.
   const yfSymbol = YAHOO_CHART_SYMBOLS[symbol];
   if (yfSymbol && yahooFinance && typeof yahooFinance.chart === 'function') {
     try {
-      const period1 = new Date();
       const period2 = new Date();
-      let yfInterval: any = '1h';
-      if (tf === '1D') {
-        period1.setDate(period1.getDate() - 30);
-        yfInterval = '1d';
-      } else if (tf === '4H') {
-        period1.setDate(period1.getDate() - 14);
-        yfInterval = '1d';
-      } else if (tf === '1H') {
-        period1.setDate(period1.getDate() - 5);
-        yfInterval = '1h';
-      } else {
-        period1.setDate(period1.getDate() - 3);
-        yfInterval = '15m';
-      }
-      
-      const queryOptions = { period1, period2, interval: yfInterval };
-      const result = await yahooFinance.chart(yfSymbol, queryOptions);
-      
-      if (result && result.quotes && Array.isArray(result.quotes) && result.quotes.length > 0) {
-        const providerCurrency = result.meta?.currency;
-        const formatted = result.quotes.map((quote: any) => ({
-          time: Math.floor(new Date(quote.date).getTime() / 1000),
-          open: yahooPriceInDisplayCurrency(quote.open, providerCurrency),
-          high: yahooPriceInDisplayCurrency(quote.high, providerCurrency),
-          low: yahooPriceInDisplayCurrency(quote.low, providerCurrency),
-          close: yahooPriceInDisplayCurrency(quote.close, providerCurrency)
-        })).filter((q: any) => q.open !== null && q.open !== undefined);
-        
-        return res.json(formatted);
-      }
+      const period1 = new Date(period2);
+      period1.setDate(period1.getDate() - config.days);
+      const result = await yahooFinance.chart(yfSymbol, {
+        period1, period2, interval: config.yahooInterval,
+      });
+      const formatted = formatYahooHistory(result, yahooPriceInDisplayCurrency, config.limit);
+      if (formatted.length) return res.json(formatted);
     } catch (err) {
       console.error('History fetch error from Yahoo Finance:', err);
     }
   }
 
-  // If no exchange history is available from providers, return clean empty list
-  return res.json([]);
+  // If no OHLC provider is available, refresh serverless observations on the
+  // same bounded cadence, then return only actual quote prints. Never invent a
+  // fallback candle when every provider is unavailable.
+  if (isServerless) await refreshServerlessMarkets();
+  return res.json(formatObservedQuotes(MARKET_HISTORY[symbol] || [], config.limit));
 });
 
 // Endpoint for a single market quote with live STP metrics
@@ -2401,66 +2409,54 @@ app.post('/api/client/error-report', async (req, res) => {
 });
 
 // ----------------------------------------------------
-// IN-APP TRANSLATION (non-Google, server-side)
+// IN-APP TRANSLATION (Google Cloud Translation v2, server-side)
 // ----------------------------------------------------
-// Public UI copy only. The browser sends short strings, never DOM or private
-// account content. MyMemory needs no user credential and keeps the provider
-// secret server-side; caching and rate limits bound third-party use.
-const AXI_TRANSLATE_TO_ALLOW = new Set(['de', 'en', 'es', 'fr', 'it', 'ja', 'pt', 'ar', 'zh-CN']);
+// Only short public UI strings are accepted. The browser never sends DOM or
+// private account content. The API key stays server-side; caching and rate
+// limits bound third-party use, and provider failures remain an English fallback.
 const axiTranslateCache = new Map<string, string>();
 
-async function axiTranslateBatch(texts: string[], to: string, rateKey: string): Promise<string[]> {
+async function axiTranslateBatch(texts: string[], to: Parameters<typeof translateGoogleBatch>[1], rateKey: string): Promise<string[]> {
   const out: string[] = new Array(texts.length);
-  const jobs: Promise<void>[] = [];
+  const missing: number[] = [];
   texts.forEach((text, index) => {
     const hit = axiTranslateCache.get(`${to}\u0001${text}`);
-    if (hit !== undefined) { out[index] = hit; return; }
-    jobs.push((async () => {
-      if (hitRateLimit(`tr-upstream-ip:${rateKey}`, 60, 60000) || hitRateLimit('tr-upstream-global', 600, 600000)) {
-        throw new Error('Translation upstream rate limit reached');
-      }
-      const params = new URLSearchParams({ q: text, langpair: `en|${to}` });
-      const response = await fetch(`https://api.mymemory.translated.net/get?${params}`, {
-        headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!response.ok) throw new Error(`Translation provider returned HTTP ${response.status}`);
-      const data = await response.json();
-      const value = data?.responseData?.translatedText;
-      if (data?.responseStatus !== 200 || typeof value !== 'string' || !value.trim()) {
-        throw new Error('Invalid translation provider response');
-      }
-      out[index] = value.trim();
-      if (axiTranslateCache.size > 10000) axiTranslateCache.clear();
-      axiTranslateCache.set(`${to}\u0001${text}`, value.trim());
-    })());
+    if (hit !== undefined) out[index] = hit;
+    else missing.push(index);
   });
-  await Promise.all(jobs);
+  if (!missing.length) return out;
+  if (hitRateLimit(`tr-upstream-ip:${rateKey}`, 60, 60000) || hitRateLimit('tr-upstream-global', 600, 600000)) {
+    throw new Error('Translation upstream rate limit reached');
+  }
+  const translated = await translateGoogleBatch(missing.map(index => texts[index]), to);
+  missing.forEach((index, batchIndex) => {
+    const value = translated[batchIndex];
+    out[index] = value;
+    if (axiTranslateCache.size > 10000) axiTranslateCache.clear();
+    axiTranslateCache.set(`${to}\u0001${texts[index]}`, value);
+  });
   return out;
 }
 
 app.post('/api/translate', async (req, res) => {
-  try {
-    const to = String(req.body?.to || '').trim();
-    if (!AXI_TRANSLATE_TO_ALLOW.has(to) || to === 'en') return res.status(400).json({ success: false, error: 'Unsupported target language' });
-    const raw: unknown[] = Array.isArray(req.body?.texts) ? req.body.texts : [];
-    const texts: string[] = raw.map(value => String(value || '').replace(/\s+/g, ' ').trim())
-      .slice(0, 30)
-      .filter(text => text.length <= 400 && !/[<>]/.test(text));
-    if (!texts.length) return res.status(400).json({ success: false, error: 'No texts to translate' });
-    const totalChars = texts.reduce((sum, text) => sum + text.length, 0);
-    if (totalChars > 6000) return res.status(400).json({ success: false, error: 'Payload too large' });
-    const rateKey = clientIp(req);
-    if (hitRateLimit(`tr-ip:${rateKey}`, 60, 60000)) return res.status(429).json({ success: false, error: 'Too many translation requests' });
-    if (hitRateLimit('tr-global', 600, 600000)) return res.status(429).json({ success: false, error: 'Translation temporarily unavailable' });
+  const to = normalizeTranslationTarget(req.body?.to);
+  if (!to) return res.status(400).json({ success: false, error: 'Unsupported target language' });
+  const prepared = prepareTranslationBatch(req.body?.texts);
+  if (!prepared.input.length || !prepared.texts.length) return res.status(400).json({ success: false, error: 'No texts to translate' });
+  const totalChars = prepared.texts.reduce((sum, text) => sum + text.length, 0);
+  if (totalChars > 6000) return res.status(400).json({ success: false, error: 'Payload too large' });
+  const rateKey = clientIp(req);
+  if (hitRateLimit(`tr-ip:${rateKey}`, 60, 60000)) return res.status(429).json({ success: false, error: 'Too many translation requests' });
+  if (hitRateLimit('tr-global', 600, 600000)) return res.status(429).json({ success: false, error: 'Translation temporarily unavailable' });
 
-    const translated = await axiTranslateBatch(texts, to, rateKey);
+  try {
+    const validTranslations = await axiTranslateBatch(prepared.texts, to, rateKey);
+    const translated = alignTranslationBatch(prepared.input, prepared.indices, validTranslations);
+    res.setHeader('Cache-Control', 'no-store');
     return res.json({ success: true, to, translated });
   } catch (e: any) {
     console.error('[translate] handler error:', e?.message || e);
-    const raw: unknown[] = Array.isArray(req.body?.texts) ? req.body.texts : [];
-    const english = raw.slice(0, 30).map(value => String(value || '').replace(/\s+/g, ' ').trim());
-    return res.json({ success: true, to: String(req.body?.to || 'en'), translated: english, fallback: true });
+    return res.status(503).json({ success: false, to, fallback: true, error: 'Translation temporarily unavailable' });
   }
 });
 

@@ -33,17 +33,13 @@ import {
   Tag
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-
-export interface CandleRecord {
-  time?: number | string;
-  tick?: string;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume?: number;
-  isBullish?: boolean;
-}
+import {
+  marketHistoryLinePrice,
+  parseMarketHistory,
+  type MarketHistoryMode,
+  type MarketHistoryPoint,
+} from '../lib/marketHistory';
+import { formatPrice, priceDigits } from '../lib/quoteDisplay';
 
 export interface SupportResistanceLine {
   id: string;
@@ -62,7 +58,6 @@ export interface TextAnnotation {
 }
 
 interface RechartsCandlestickChartProps {
-  data: CandleRecord[];
   symbol: string;
   currentPrice?: number;
   height?: number;
@@ -74,6 +69,7 @@ const CustomCandlestickShape = (props: any) => {
   if (!payload || !yAxis || typeof yAxis.scale !== 'function') return null;
 
   const { open, close, high, low, isBullish } = payload;
+  if (![open, close, high, low].every(value => Number.isFinite(value) && value > 0)) return null;
   const color = isBullish ? '#10b981' : '#f43f5e';
 
   const yHigh = yAxis.scale(high);
@@ -114,13 +110,26 @@ const CustomCandlestickShape = (props: any) => {
 };
 
 // Custom Tooltip for Recharts Candlestick
-const CustomCandleTooltip = ({ active, payload }: any) => {
+const CustomCandleTooltip = ({ active, payload, symbol }: any) => {
+  const formatValue = (value?: number) => formatPrice(symbol, { price: value });
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     if (!data) return null;
 
+    if (data.quoteOnly) {
+      return (
+        <div className="bg-slate-900/95 backdrop-blur-md border border-slate-700/80 p-3 rounded-2xl shadow-2xl font-mono text-xs text-white z-50 min-w-52 leading-relaxed">
+          <div className="font-bold text-slate-400 text-[11px]">{data.tick}</div>
+          <div className="mt-2 text-[10px] uppercase tracking-wider text-slate-400">Observed quote</div>
+          <div className="mt-1 text-lg font-bold text-white">{formatValue(data.price)}</div>
+          <div className="mt-2 text-[10px] text-slate-400">OHLC and volume unavailable · observed price only</div>
+        </div>
+      );
+    }
+
     const isBull = data.isBullish;
     const colorClass = isBull ? 'text-emerald-400' : 'text-rose-400';
+    const ohlcLabel = data.heikin ? 'Heikin-Ashi derived OHLC' : 'Provider OHLC';
 
     return (
       <div className="bg-slate-900/95 backdrop-blur-md border border-slate-700/80 p-3 rounded-2xl shadow-2xl font-mono text-xs text-white z-50 min-w-52 leading-relaxed">
@@ -131,26 +140,27 @@ const CustomCandleTooltip = ({ active, payload }: any) => {
           </span>
         </div>
 
+        <div className="mb-2 text-[10px] uppercase tracking-wider text-slate-400">{ohlcLabel}</div>
         <div className="grid grid-cols-2 gap-2 text-[11px] mb-2">
           <div>
             <span className="text-slate-500 text-[9px] uppercase font-black block">Open</span>
-            <span className="font-bold text-slate-200">{data.open?.toFixed(5)}</span>
+            <span className="font-bold text-slate-200">{formatValue(data.open)}</span>
           </div>
           <div>
             <span className="text-slate-500 text-[9px] uppercase font-black block">Close</span>
-            <span className={`font-bold ${colorClass}`}>{data.close?.toFixed(5)}</span>
+            <span className={`font-bold ${colorClass}`}>{formatValue(data.close)}</span>
           </div>
           <div>
             <span className="text-slate-500 text-[9px] uppercase font-black block">High</span>
-            <span className="font-bold text-emerald-400">{data.high?.toFixed(5)}</span>
+            <span className="font-bold text-emerald-400">{formatValue(data.high)}</span>
           </div>
           <div>
             <span className="text-slate-500 text-[9px] uppercase font-black block">Low</span>
-            <span className="font-bold text-rose-400">{data.low?.toFixed(5)}</span>
+            <span className="font-bold text-rose-400">{formatValue(data.low)}</span>
           </div>
         </div>
 
-        {data.volume && (
+        {data.volume !== undefined && (
           <div className="border-t border-slate-800 pt-1.5 flex items-center justify-between text-[10px]">
             <span className="text-slate-400 font-bold">Vol:</span>
             <span className="font-mono text-slate-200 font-bold">{data.volume?.toLocaleString()}</span>
@@ -160,14 +170,14 @@ const CustomCandleTooltip = ({ active, payload }: any) => {
         {data.sma20 !== undefined && (
           <div className="mt-1 flex items-center justify-between text-[10px]">
             <span className="text-amber-400 font-bold">SMA (20):</span>
-            <span className="font-mono text-amber-300 font-bold">{data.sma20?.toFixed(5)}</span>
+            <span className="font-mono text-amber-300 font-bold">{formatValue(data.sma20)}</span>
           </div>
         )}
 
-        {data.ema50 !== undefined && (
+        {data.ema20 !== undefined && (
           <div className="mt-1 flex items-center justify-between text-[10px]">
-            <span className="text-cyan-400 font-bold">EMA (50):</span>
-            <span className="font-mono text-cyan-300 font-bold">{data.ema50?.toFixed(5)}</span>
+            <span className="text-cyan-400 font-bold">EMA (20):</span>
+            <span className="font-mono text-cyan-300 font-bold">{formatValue(data.ema20)}</span>
           </div>
         )}
       </div>
@@ -177,13 +187,18 @@ const CustomCandleTooltip = ({ active, payload }: any) => {
 };
 
 export default function RechartsCandlestickChart({
-  data,
   symbol,
   currentPrice,
   height = 240
 }: RechartsCandlestickChartProps) {
   const [timeframe, setTimeframe] = useState<'1M' | '5M' | '15M' | '1H' | '4H' | '1D'>('5M');
   const [chartType, setChartType] = useState<'candles' | 'area' | 'heikin'>('candles');
+  const [historyMode, setHistoryMode] = useState<MarketHistoryMode>('empty');
+  // Only complete provider OHLC rows can use candle or Heikin-Ashi modes.
+  // Quote-only and mixed responses always remain an observed-price line.
+  const displayChartType = historyMode === 'ohlc' ? chartType : 'area';
+  const formatValue = (value?: number) => formatPrice(symbol, { price: value });
+  const roundPrice = (value: number) => Number(value.toFixed(priceDigits(symbol, value)));
   const [showSma, setShowSma] = useState(true);
   const [showEma, setShowEma] = useState(false);
   const [showVolume, setShowVolume] = useState(true);
@@ -237,71 +252,46 @@ export default function RechartsCandlestickChart({
     }
   }, [textAnnotations, symbol]);
 
-  const [fetchedHistory, setFetchedHistory] = useState<CandleRecord[]>([]);
+  const [fetchedHistory, setFetchedHistory] = useState<MarketHistoryPoint[]>([]);
 
-  // Fetch real market history candles from server API
+  // Fetch only the exact instrument's server history. The parser preserves the
+  // provider/observed-quote distinction and clears stale rows on every request.
   useEffect(() => {
     let isMounted = true;
+    setFetchedHistory([]);
+    setHistoryMode('empty');
     const fetchHistoryData = async () => {
       try {
         const res = await fetch(`/api/markets/history?symbol=${encodeURIComponent(symbol)}&timeframe=${timeframe}`);
-        if (res.ok) {
-          const raw = await res.json();
-          if (Array.isArray(raw) && raw.length > 0 && isMounted) {
-            const formatted = raw.map((c: any) => {
-              const dateObj = c.time ? new Date(c.time * 1000) : new Date();
-              const tickLabel = timeframe === '1D' 
-                ? dateObj.toLocaleDateString([], { month: 'short', day: 'numeric' })
-                : timeframe === '4H' || timeframe === '1H'
-                ? `${dateObj.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                : dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-              return {
-                time: c.time,
-                tick: tickLabel,
-                open: Number(c.open),
-                high: Number(c.high),
-                low: Number(c.low),
-                close: Number(c.close),
-                volume: c.volume ? Number(c.volume) : undefined,
-                isBullish: c.close >= c.open
-              };
-            });
-            setFetchedHistory(formatted);
-          }
+        if (!res.ok) return;
+        const parsed = parseMarketHistory(await res.json());
+        if (isMounted) {
+          setFetchedHistory(parsed.points);
+          setHistoryMode(parsed.mode);
         }
       } catch (err) {
         console.error('Failed to fetch real market history:', err);
       }
     };
 
-    fetchHistoryData();
+    void fetchHistoryData();
     return () => { isMounted = false; };
   }, [symbol, timeframe]);
 
   // Process data for Recharts
   const formattedData = useMemo(() => {
-    let rawList = data && data.length > 0 
-      ? [...data] 
-      : fetchedHistory.length > 0 
-      ? [...fetchedHistory] 
-      : [];
+    if (!fetchedHistory.length) return [];
+    // A live quote is never written into a historical provider candle. The
+    // line view uses only the observed price or the provider's actual close.
+    let rawList: MarketHistoryPoint[] = fetchedHistory.map(point => ({
+      ...point,
+      volume: historyMode === 'ohlc' ? point.volume : undefined,
+    }));
+    const isHeikin = historyMode === 'ohlc' && displayChartType === 'heikin';
 
-    if (rawList.length === 0) return [];
-
-    // Apply real-time live price tick update to the latest candle if currentPrice is provided
-    if (currentPrice && rawList.length > 0) {
-      const lastIdx = rawList.length - 1;
-      const lastCandle = { ...rawList[lastIdx] };
-      lastCandle.close = Number(currentPrice);
-      if (currentPrice > lastCandle.high) lastCandle.high = Number(currentPrice);
-      if (currentPrice < lastCandle.low) lastCandle.low = Number(currentPrice);
-      lastCandle.isBullish = lastCandle.close >= lastCandle.open;
-      rawList[lastIdx] = lastCandle;
-    }
-
-    // Apply Heikin-Ashi transformation if selected
-    if (chartType === 'heikin') {
+    // Apply Heikin-Ashi only to complete provider OHLC rows, and only when the
+    // user explicitly selected that derived view.
+    if (isHeikin) {
       let prevHaOpen = rawList[0]?.open || 1;
       let prevHaClose = rawList[0]?.close || 1;
 
@@ -321,135 +311,93 @@ export default function RechartsCandlestickChart({
 
         return {
           ...item,
-          open: Number(haOpen.toFixed(5)),
-          high: Number(haHigh.toFixed(5)),
-          low: Number(haLow.toFixed(5)),
-          close: Number(haClose.toFixed(5))
+          open: roundPrice(haOpen),
+          high: roundPrice(haHigh),
+          low: roundPrice(haLow),
+          close: roundPrice(haClose)
         };
       });
     }
 
-    // Process technical indicators
-    let prevEma = rawList[0]?.close || 0;
+    const linePrices = rawList.map(marketHistoryLinePrice);
+    let prevEma = linePrices[0] || 0;
     const kEma = 2 / (20 + 1);
 
-    const processed = rawList.map((item, idx, arr) => {
-      let tickLabel = '';
-      if (typeof item.time === 'number') {
-        const d = new Date(item.time * 1000);
-        tickLabel = timeframe === '1D' 
-          ? d.toLocaleDateString([], { month: 'short', day: 'numeric' })
-          : timeframe === '4H' || timeframe === '1H'
-          ? `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-          : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      } else if (item.tick) {
-        tickLabel = item.tick;
-      } else {
-        tickLabel = `T-${arr.length - idx}`;
-      }
+    const processed = rawList.map((item, idx) => {
+      const date = new Date(item.time * 1000);
+      const tickLabel = timeframe === '1D'
+        ? date.toLocaleDateString([], { month: 'short', day: 'numeric' })
+        : timeframe === '4H' || timeframe === '1H'
+        ? `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+        : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const linePrice = linePrices[idx];
+      const open = item.quoteOnly ? undefined : item.open;
+      const high = item.quoteOnly ? undefined : item.high;
+      const low = item.quoteOnly ? undefined : item.low;
+      const close = item.quoteOnly ? undefined : item.close;
+      const isBullish = open !== undefined && close !== undefined ? close >= open : undefined;
 
-      const open = Number(item.open);
-      const high = Number(item.high);
-      const low = Number(item.low);
-      const close = Number(item.close);
-      const isBullish = close >= open;
-
-      // Calculate SMA 20
+      // SMA/EMA are derived only from the prices actually shown. A true 20-point
+      // window is used; no value is invented for an unavailable observation.
       let sma20: number | undefined = undefined;
-      if (idx >= 9) {
-        const slice = arr.slice(Math.max(0, idx - 9), idx + 1);
-        const sum = slice.reduce((acc, curr) => acc + Number(curr.close), 0);
-        sma20 = Number((sum / slice.length).toFixed(5));
+      if (idx >= 19) {
+        const slice = linePrices.slice(idx - 19, idx + 1);
+        sma20 = roundPrice(slice.reduce((sum, value) => sum + value, 0) / slice.length);
       }
-
-      // Calculate EMA 20
-      const ema50 = Number((close * kEma + prevEma * (1 - kEma)).toFixed(5));
-      prevEma = ema50;
-
-      // Volume estimation
-      const rangeVal = Math.abs(high - low);
-      const vol = item.volume ? item.volume : Math.round(rangeVal * 1000000 + (Math.abs(Math.sin(idx)) * 1200 + 400));
+      const ema20 = roundPrice(linePrice * kEma + prevEma * (1 - kEma));
+      prevEma = ema20;
 
       return {
         tick: tickLabel,
-        timestamp: item.time || idx,
+        timestamp: item.time,
+        linePrice,
         open,
         high,
         low,
         close,
-        range: [low, high] as [number, number],
-        volume: vol,
+        price: item.quoteOnly ? item.price : undefined,
+        range: !item.quoteOnly && low !== undefined && high !== undefined ? [low, high] as [number, number] : undefined,
+        // Volume is provider data only and is hidden outside complete OHLC mode.
+        volume: historyMode === 'ohlc' ? item.volume : undefined,
+        quoteOnly: item.quoteOnly,
+        heikin: isHeikin,
         isBullish,
         sma20,
-        ema50
+        ema20
       };
     });
 
-    // Slice according to zoom level
     return processed.slice(-visibleCount);
-  }, [data, fetchedHistory, symbol, currentPrice, chartType, visibleCount, timeframe]);
+  }, [fetchedHistory, historyMode, displayChartType, visibleCount, timeframe, symbol]);
 
-  // Calculate dynamic min/max for YAxis domain
+  // Calculate the domain from values that actually exist. Price-line modes use
+  // observed prices/closes; candle modes use provider highs and lows.
   const { yMin, yMax } = useMemo(() => {
-    if (!formattedData || formattedData.length === 0) return { yMin: 0, yMax: 100 };
-    let min = Infinity;
-    let max = -Infinity;
-    formattedData.forEach(d => {
-      if (d.low < min) min = d.low;
-      if (d.high > max) max = d.high;
-    });
-    const padding = (max - min) * 0.08 || 0.001;
+    if (!formattedData.length) return { yMin: 0, yMax: 100 };
+    const values = formattedData.flatMap(point => historyMode === 'ohlc' && displayChartType !== 'area'
+      ? [point.low, point.high].filter((value): value is number => value !== undefined)
+      : [point.linePrice]);
+    if (!values.length) return { yMin: 0, yMax: 100 };
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const padding = (max - min) * 0.08 || Math.max(Math.abs(max) * 0.001, 0.000001);
     return {
-      yMin: Number((min - padding).toFixed(5)),
-      yMax: Number((max + padding).toFixed(5))
+      yMin: Number(Math.max(0, min - padding).toPrecision(8)),
+      yMax: Number((max + padding).toPrecision(8))
     };
-  }, [formattedData]);
+  }, [formattedData, historyMode, displayChartType]);
 
-  // Seed default Support / Resistance lines if none exist
-  useEffect(() => {
-    if (drawingLines.length === 0 && yMin > 0 && yMax > 0) {
-      const range = yMax - yMin;
-      const supp = Number((yMin + range * 0.22).toFixed(5));
-      const res = Number((yMax - range * 0.22).toFixed(5));
-      setDrawingLines([
-        {
-          id: `line-${Date.now()}-1`,
-          type: 'support',
-          price: supp,
-          label: 'Key Support S1',
-          color: '#10b981',
-          style: 'dashed'
-        },
-        {
-          id: `line-${Date.now()}-2`,
-          type: 'resistance',
-          price: res,
-          label: 'Key Resistance R1',
-          color: '#f43f5e',
-          style: 'dashed'
-        }
-      ]);
-
-      if (textAnnotations.length === 0) {
-        setTextAnnotations([
-          {
-            id: `text-${Date.now()}-1`,
-            text: 'Bullish Order Block',
-            price: supp,
-            color: '#10b981'
-          }
-        ]);
-      }
-    }
-  }, [yMin, yMax, symbol]);
-
-  const latestCandle = formattedData[formattedData.length - 1] || {
-    open: 0, high: 0, low: 0, close: 0, isBullish: true, tick: ''
-  };
+  const latestPoint = formattedData[formattedData.length - 1];
+  const latestPrice = latestPoint?.linePrice;
+  const hasVolume = formattedData.some(point => point.volume !== undefined);
+  const canDraw = formattedData.length > 0 && latestPrice !== undefined && latestPrice > 0 && yMax > yMin;
+  const observedQuotePrice = Number.isFinite(Number(currentPrice)) && Number(currentPrice) > 0
+    ? Number(currentPrice)
+    : undefined;
 
   // Click Canvas handler to draw at clicked price
   const handleChartCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (activeTool === 'none' || !chartContainerRef.current) return;
+    if (activeTool === 'none' || !chartContainerRef.current || !canDraw) return;
 
     const rect = chartContainerRef.current.getBoundingClientRect();
     const clickY = e.clientY - rect.top;
@@ -459,7 +407,7 @@ export default function RechartsCandlestickChart({
 
     const ratio = Math.max(0, Math.min(1, (clickY - padding) / availableHeight));
     const calculatedPrice = yMax - ratio * (yMax - yMin);
-    const formattedPrice = Number(calculatedPrice.toFixed(symbol.includes('JPY') ? 2 : 5));
+    const formattedPrice = roundPrice(calculatedPrice);
 
     if (activeTool === 'support') {
       const newLine: SupportResistanceLine = {
@@ -501,17 +449,18 @@ export default function RechartsCandlestickChart({
     }
   };
 
-  // Quick Auto Detect S/R
+  // Explicitly derived visible-range levels, not claims about market structure.
   const handleAutoDetectSR = () => {
+    if (!canDraw) return;
     const range = yMax - yMin;
-    const autoSupp = Number((yMin + range * 0.15).toFixed(5));
-    const autoRes = Number((yMax - range * 0.15).toFixed(5));
+    const autoSupp = roundPrice(yMin + range * 0.15);
+    const autoRes = roundPrice(yMax - range * 0.15);
 
     const suppLine: SupportResistanceLine = {
       id: `line-${Date.now()}-supp`,
       type: 'support',
       price: autoSupp,
-      label: 'Auto Support',
+      label: 'Lower range level (15%)',
       color: '#10b981',
       style: 'dashed'
     };
@@ -520,21 +469,21 @@ export default function RechartsCandlestickChart({
       id: `line-${Date.now()}-res`,
       type: 'resistance',
       price: autoRes,
-      label: 'Auto Resistance',
+      label: 'Upper range level (85%)',
       color: '#f43f5e',
       style: 'dashed'
     };
 
-    setDrawingLines(prev => [...prev.filter(l => !l.label.startsWith('Auto')), suppLine, resLine]);
+    setDrawingLines(prev => [...prev.filter(l => !l.label.startsWith('Auto ') && !l.label.startsWith('Lower range level') && !l.label.startsWith('Upper range level')), suppLine, resLine]);
   };
 
   // Confirm Text Annotation
   const handleAddTextAnnotation = () => {
-    if (!customText.trim()) return;
+    if (!customText.trim() || !canDraw) return;
     const newText: TextAnnotation = {
       id: `text-${Date.now()}`,
       text: customText.trim(),
-      price: pendingAnnotationPrice || latestCandle.close || yMin,
+      price: pendingAnnotationPrice || latestPrice || yMin,
       color: customTextColor
     };
     setTextAnnotations(prev => [...prev, newText]);
@@ -564,24 +513,26 @@ export default function RechartsCandlestickChart({
         <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
           <button
             type="button"
+            disabled={historyMode !== 'ohlc'}
             onClick={() => setChartType('candles')}
-            className={`px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-wider transition flex items-center gap-1 cursor-pointer ${chartType === 'candles' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'}`}
-            title="Classic OHLC Candlestick Chart"
+            className={`px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-wider transition flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${displayChartType === 'candles' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'}`}
+            title={historyMode === 'ohlc' ? 'Classic OHLC Candlestick Chart' : 'OHLC candles unavailable for this history'}
           >
             <BarChart2 className="w-3 h-3" /> Candles
           </button>
           <button
             type="button"
+            disabled={historyMode !== 'ohlc'}
             onClick={() => setChartType('heikin')}
-            className={`px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-wider transition flex items-center gap-1 cursor-pointer ${chartType === 'heikin' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'}`}
-            title="Heikin-Ashi Smoothed Trend Candles"
+            className={`px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-wider transition flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${displayChartType === 'heikin' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'}`}
+            title={historyMode === 'ohlc' ? 'Heikin-Ashi Smoothed Trend Candles (derived)' : 'OHLC candles unavailable for this history'}
           >
             <Activity className="w-3 h-3" /> Heikin-Ashi
           </button>
           <button
             type="button"
             onClick={() => setChartType('area')}
-            className={`px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-wider transition flex items-center gap-1 cursor-pointer ${chartType === 'area' ? 'bg-cyan-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'}`}
+            className={`px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-wider transition flex items-center gap-1 cursor-pointer ${displayChartType === 'area' ? 'bg-cyan-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'}`}
             title="Gradient Area Line Chart"
           >
             <TrendingUp className="w-3 h-3" /> Area
@@ -608,8 +559,10 @@ export default function RechartsCandlestickChart({
             </button>
             <button
               type="button"
+              disabled={historyMode !== 'ohlc' || !hasVolume}
               onClick={() => setShowVolume(!showVolume)}
-              className={`px-2 py-1 rounded border transition cursor-pointer ${showVolume ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' : 'bg-slate-950 text-slate-500 border-slate-800'}`}
+              className={`px-2 py-1 rounded border transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${showVolume ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' : 'bg-slate-950 text-slate-500 border-slate-800'}`}
+              title={historyMode === 'ohlc' && hasVolume ? 'Provider volume' : 'Volume unavailable'}
             >
               Vol
             </button>
@@ -644,6 +597,16 @@ export default function RechartsCandlestickChart({
           </div>
         </div>
       </div>
+      {historyMode === 'quote-only' && (
+        <p role="note" className="px-2 text-[10px] font-semibold text-slate-400">
+          Quote-only history: showing observed prices as a line; OHLC and volume are unavailable.
+        </p>
+      )}
+      {historyMode === 'mixed' && (
+        <p role="note" className="px-2 text-[10px] font-semibold text-slate-400">
+          Mixed history: provider closes and observed quotes are shown as a price line; no synthetic OHLC or volume is added.
+        </p>
+      )}
 
       {/* DRAWING TOOLS OVERLAY BAR */}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/95 px-3 py-2 rounded-xl border border-slate-800 text-xs">
@@ -657,6 +620,7 @@ export default function RechartsCandlestickChart({
             {/* Support Tool */}
             <button
               type="button"
+              disabled={!canDraw}
               onClick={() => setActiveTool(activeTool === 'support' ? 'none' : 'support')}
               className={`px-2.5 py-1 rounded-lg font-extrabold text-[10px] flex items-center gap-1 transition cursor-pointer ${
                 activeTool === 'support'
@@ -671,6 +635,7 @@ export default function RechartsCandlestickChart({
             {/* Resistance Tool */}
             <button
               type="button"
+              disabled={!canDraw}
               onClick={() => setActiveTool(activeTool === 'resistance' ? 'none' : 'resistance')}
               className={`px-2.5 py-1 rounded-lg font-extrabold text-[10px] flex items-center gap-1 transition cursor-pointer ${
                 activeTool === 'resistance'
@@ -685,6 +650,7 @@ export default function RechartsCandlestickChart({
             {/* Custom Line Tool */}
             <button
               type="button"
+              disabled={!canDraw}
               onClick={() => setActiveTool(activeTool === 'line' ? 'none' : 'line')}
               className={`px-2.5 py-1 rounded-lg font-extrabold text-[10px] flex items-center gap-1 transition cursor-pointer ${
                 activeTool === 'line'
@@ -699,8 +665,9 @@ export default function RechartsCandlestickChart({
             {/* Text Note Tool */}
             <button
               type="button"
+              disabled={!canDraw}
               onClick={() => {
-                setPendingAnnotationPrice(latestCandle.close || yMin);
+                setPendingAnnotationPrice(latestPrice || yMin);
                 setIsTextModalOpen(true);
               }}
               className="px-2.5 py-1 rounded-lg font-extrabold text-[10px] flex items-center gap-1 transition cursor-pointer bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/30"
@@ -712,11 +679,12 @@ export default function RechartsCandlestickChart({
             {/* Auto Detect S/R */}
             <button
               type="button"
+              disabled={!canDraw}
               onClick={handleAutoDetectSR}
               className="px-2.5 py-1 rounded-lg font-extrabold text-[10px] flex items-center gap-1 transition cursor-pointer bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 border border-purple-500/30"
-              title="Automatically calculate and place S/R levels"
+              title="Place derived levels at 15% and 85% of the visible price range; these are not market support/resistance claims"
             >
-              <Sparkles className="w-3 h-3" /> Auto S/R
+              <Sparkles className="w-3 h-3" /> Auto range levels
             </button>
           </div>
         </div>
@@ -766,18 +734,30 @@ export default function RechartsCandlestickChart({
         </div>
       )}
 
-      {/* Live OHLC Bar */}
-      <div className="flex items-center justify-between px-3 py-1.5 bg-slate-950/80 rounded-lg border border-slate-800/80 font-mono text-[11px]">
+      {/* Only actual provider OHLC or observed prices appear in this summary. */}
+      <div data-testid="market-history-summary" data-history-mode={historyMode} className="flex items-center justify-between px-3 py-1.5 bg-slate-950/80 rounded-lg border border-slate-800/80 font-mono text-[11px]">
         <div className="flex items-center gap-3">
           <span className="text-slate-400 font-bold uppercase text-[10px]">{symbol} {timeframe}:</span>
-          <span className="text-slate-400">O: <strong className="text-white">{latestCandle.open?.toFixed(5)}</strong></span>
-          <span className="text-slate-400">H: <strong className="text-emerald-400">{latestCandle.high?.toFixed(5)}</strong></span>
-          <span className="text-slate-400">L: <strong className="text-rose-400">{latestCandle.low?.toFixed(5)}</strong></span>
-          <span className="text-slate-400">C: <strong className={latestCandle.isBullish ? 'text-emerald-400' : 'text-rose-400'}>{latestCandle.close?.toFixed(5)}</strong></span>
+          {!latestPoint ? (
+            <span className="text-slate-500">No verified history</span>
+          ) : historyMode === 'ohlc' ? (
+            <>
+              <span className="text-slate-400">O: <strong className="text-white">{formatValue(latestPoint.open)}</strong></span>
+              <span className="text-slate-400">H: <strong className="text-emerald-400">{formatValue(latestPoint.high)}</strong></span>
+              <span className="text-slate-400">L: <strong className="text-rose-400">{formatValue(latestPoint.low)}</strong></span>
+              <span className="text-slate-400">C: <strong className={latestPoint.isBullish ? 'text-emerald-400' : 'text-rose-400'}>{formatValue(latestPoint.close)}</strong></span>
+            </>
+          ) : (
+            <span className="text-slate-400">{latestPoint.quoteOnly ? 'Observed price' : 'Latest plotted price'}: <strong className="text-white">{formatValue(latestPrice)}</strong></span>
+          )}
         </div>
-        <div className="flex items-center gap-1 text-[10px] text-emerald-400 font-bold">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          REALTIME RECHARTS ECN
+        <div className={`flex items-center gap-1 text-[10px] font-bold ${historyMode === 'ohlc' ? 'text-emerald-400' : 'text-slate-400'}`}>
+          <span className={`w-2 h-2 rounded-full ${historyMode === 'ohlc' ? 'bg-emerald-500' : 'bg-slate-500'}`}></span>
+          {!latestPoint ? 'HISTORY UNAVAILABLE'
+            : historyMode === 'quote-only' ? 'QUOTE-ONLY PRICE HISTORY'
+            : historyMode === 'mixed' ? 'MIXED PRICE HISTORY'
+            : displayChartType === 'heikin' ? 'HEIKIN-ASHI · DERIVED'
+            : displayChartType === 'area' ? 'PROVIDER CLOSE PRICES' : 'PROVIDER OHLC'}
         </div>
       </div>
 
@@ -792,9 +772,9 @@ export default function RechartsCandlestickChart({
         {formattedData.length === 0 ? (
           <div style={{ height: chartHeight }} className="flex flex-col items-center justify-center text-center p-6 space-y-2">
             <Activity className="w-8 h-8 text-slate-600 animate-pulse" />
-            <p className="text-sm font-bold text-slate-400">Awaiting Real-Time OHLC History Feed</p>
+            <p className="text-sm font-bold text-slate-400">Awaiting verified price history</p>
             <p className="text-xs text-slate-600 max-w-sm">
-              Exchange historical candle data for <span className="font-mono text-brand-yellow">{symbol}</span> ({timeframe}) will render directly upon receiving verified provider intervals.
+              No OHLC or quote values are estimated for <span className="font-mono text-brand-yellow">{symbol}</span> ({timeframe}). Unavailable data remains unavailable.
             </p>
           </div>
         ) : (
@@ -824,13 +804,13 @@ export default function RechartsCandlestickChart({
               tickLine={false}
               orientation="right"
               axisLine={{ stroke: '#1e293b' }}
-              tickFormatter={(val) => val.toFixed(symbol.includes('JPY') ? 2 : symbol.includes('USD') && !symbol.includes('BTC') && !symbol.includes('XAU') ? 4 : 1)}
+              tickFormatter={(val) => formatValue(val)}
             />
 
-            <Tooltip content={<CustomCandleTooltip />} />
+            <Tooltip content={<CustomCandleTooltip symbol={symbol} />} />
 
             {/* Volume sub-bars */}
-            {showVolume && (
+            {showVolume && historyMode === 'ohlc' && hasVolume && (
               <Bar dataKey="volume" yAxisId="volAxis" opacity={0.35} radius={[2, 2, 0, 0]}>
                 {formattedData.map((entry, index) => (
                   <Cell key={`cell-${index}`} fill={entry.isBullish ? '#10b981' : '#f43f5e'} />
@@ -838,14 +818,14 @@ export default function RechartsCandlestickChart({
               </Bar>
             )}
 
-            {/* Volume Axis hidden */}
-            <YAxis yAxisId="volAxis" hide domain={[0, 'dataMax * 3']} />
+            {/* Volume Axis hidden; quote-only history has no volume axis. */}
+            {historyMode === 'ohlc' && hasVolume && <YAxis yAxisId="volAxis" hide domain={[0, 'dataMax * 3']} />}
 
             {/* Render Area line if Area mode is enabled */}
-            {chartType === 'area' && (
+            {displayChartType === 'area' && (
               <Area
                 type="monotone"
-                dataKey="close"
+                dataKey="linePrice"
                 stroke="#10b981"
                 strokeWidth={2}
                 fill="url(#areaGradient)"
@@ -853,7 +833,7 @@ export default function RechartsCandlestickChart({
             )}
 
             {/* Render Candlesticks if Candles or Heikin-Ashi mode is enabled */}
-            {(chartType === 'candles' || chartType === 'heikin') && (
+            {(displayChartType === 'candles' || displayChartType === 'heikin') && (
               <Bar
                 dataKey="range"
                 shape={<CustomCandlestickShape />}
@@ -877,7 +857,7 @@ export default function RechartsCandlestickChart({
             {showEma && (
               <Line
                 type="monotone"
-                dataKey="ema50"
+                dataKey="ema20"
                 stroke="#06b6d4"
                 strokeWidth={1.5}
                 dot={false}
@@ -885,13 +865,22 @@ export default function RechartsCandlestickChart({
               />
             )}
 
-            {/* Current Price Reference Line */}
-            {latestCandle.close && (
+            {/* Historical reference and a separate, honestly labelled quote. */}
+            {latestPrice !== undefined && (
               <ReferenceLine
-                y={latestCandle.close}
-                stroke={latestCandle.isBullish ? '#10b981' : '#f43f5e'}
+                y={latestPrice}
+                stroke={latestPoint?.isBullish === false ? '#f43f5e' : '#10b981'}
                 strokeDasharray="3 3"
                 strokeWidth={1.5}
+              />
+            )}
+            {observedQuotePrice !== undefined && observedQuotePrice !== latestPrice && (
+              <ReferenceLine
+                y={observedQuotePrice}
+                stroke="#f59e0b"
+                strokeDasharray="6 3"
+                strokeWidth={1.5}
+                label={{ value: `Latest available quote: ${formatValue(observedQuotePrice)}`, fill: '#f59e0b', fontSize: 10 }}
               />
             )}
 
@@ -904,7 +893,7 @@ export default function RechartsCandlestickChart({
                 strokeDasharray={line.style === 'dashed' ? '5 5' : undefined}
                 strokeWidth={2}
                 label={{
-                  value: `${line.label.toUpperCase()}: ${line.price.toFixed(symbol.includes('JPY') ? 2 : 5)}`,
+                  value: `${line.label.toUpperCase()}: ${formatValue(line.price)}`,
                   fill: line.color,
                   position: line.type === 'resistance' ? 'insideTopLeft' : 'insideBottomLeft',
                   fontSize: 10,
@@ -1170,12 +1159,14 @@ export default function RechartsCandlestickChart({
                   </div>
                   <div>
                     <h2 className="text-lg font-black uppercase tracking-tight flex items-center gap-2">
-                      {symbol} Pro Dealing Terminal
+                      {symbol} Market History
                       <span className="text-xs text-brand-yellow font-mono font-bold bg-brand-yellow/10 border border-brand-yellow/20 px-2 py-0.5 rounded-md">
-                        Recharts ECN Engine
+                        Recharts price history
                       </span>
                     </h2>
-                    <p className="text-xs text-slate-400 font-semibold">Institutional Grade Candlestick & Technical Analytics</p>
+                    <p className="text-xs text-slate-400 font-semibold">
+                      {historyMode === 'ohlc' ? 'Provider OHLC and explicitly derived chart studies' : 'Observed price history; unavailable OHLC and volume are not estimated'}
+                    </p>
                   </div>
                 </div>
 

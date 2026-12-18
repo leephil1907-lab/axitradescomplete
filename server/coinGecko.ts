@@ -21,8 +21,8 @@ export const COINGECKO_IDS: Readonly<Record<string, string>> = {
   LINKUSD: 'chainlink',
   LTCUSD: 'litecoin',
   TRXUSD: 'tron',
-  // CoinGecko currently labels this legacy Toncoin ID “Gram (prev. Toncoin)”.
-  // Keep the Axi TON/USD instrument mapping while making that identity explicit.
+  // CoinGecko may label this legacy Toncoin ID “Gram (prev. Toncoin)”.
+  // Axi's canonical display remains Toncoin; the legacy label is only an alias.
   TONUSD: 'the-open-network',
   // `near` is the live NEAR Protocol API ID; `near-protocol` is not returned by
   // simple/price. Do not substitute the latter based on the display name.

@@ -59,7 +59,7 @@ export const CRYPTO_ASSETS: CryptoAssetInfo[] = [
   coin('BNB', 'BNB', ['BNB CHAIN', 'BNB SMART CHAIN', 'BINANCE COIN', 'BSC']),
   coin('XRP', 'XRP', ['RIPPLE']),
   coin('TRX', 'Tron', ['TRON']),
-  coin('TON', 'Toncoin', ['THE OPEN NETWORK']),
+  coin('TON', 'Toncoin', ['THE OPEN NETWORK', 'GRAM', 'GRAM (PREV. TONCOIN)']),
   coin('XLM', 'Stellar', ['STELLAR LUMENS']),
   coin('LTC', 'Litecoin'),
   coin('DOGE', 'Dogecoin'),

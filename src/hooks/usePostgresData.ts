@@ -30,6 +30,8 @@ export function usePostgresData() {
   });
   /** True until the first session check completes; guards "not signed in" copy. */
   const [sessionChecked, setSessionChecked] = useState(false);
+  /** True when the session could not be determined; never treat this as signed out. */
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [balance, setBalance] = useState<number>(0);
   const [liveBalance, setLiveBalance] = useState<number>(0);
@@ -66,32 +68,39 @@ export function usePostgresData() {
   const syncSessionFromServerRef = useRef<() => Promise<void>>(async () => {});
 
   const syncSessionFromServer = useCallback(async () => {
+    // A later transactions request must not turn a successfully confirmed auth
+    // response into an unknown session if that secondary request fails.
+    let sessionConfirmed = false;
     try {
       const res = await apiFetch(`${API_BASE}/auth/me`);
       if (!res.ok) {
         /*
-         * Only the server saying "you are not signed in" may sign somebody out.
-         *
-         * A 5xx (or a 503 while a deploy restarts the process) used to fall
-         * through to the catch below and clear the user, so a customer who had
-         * just signed in was thrown back to "Log in / Open account" by a
-         * transient blip. Keep the existing session in that case: showing a stale
-         * header is far better than pretending a signed-in user is a stranger.
+         * Only an explicit signed-out response may sign somebody out. A 5xx,
+         * 503, or network failure leaves the session unknown and translation
+         * fail-closed; it is not evidence that the visitor is a stranger.
          */
         if (res.status === 401 || res.status === 403 || res.status === 404) {
+          sessionConfirmed = true;
+          setSessionUnavailable(false);
           try { localStorage.removeItem('axi_signed_in'); } catch { /* ignore */ }
           setUser(null); setBalance(0); setLiveBalance(0); setDemoBalance(0); setKycStatus('NOT_STARTED');
+        } else {
+          setSessionUnavailable(true);
         }
         setSessionChecked(true);
         return;
       }
       const data = await res.json();
       if (!data.user) {
+        sessionConfirmed = true;
+        setSessionUnavailable(false);
         try { localStorage.removeItem('axi_signed_in'); } catch { /* ignore */ }
         setUser(null); setBalance(0); setLiveBalance(0); setDemoBalance(0); setKycStatus('NOT_STARTED');
         setSessionChecked(true);
         return;
       }
+      sessionConfirmed = true;
+      setSessionUnavailable(false);
       try { localStorage.setItem('axi_signed_in', '1'); } catch { /* ignore */ }
       retryRef.current = 0;
       setSessionChecked(true);
@@ -105,6 +114,7 @@ export function usePostgresData() {
     } catch (error) {
       // Network failure, not an authentication failure. Keep whatever we have,
       // and retry shortly instead of logging the customer out.
+      setSessionUnavailable(!sessionConfirmed);
       console.warn('Session refresh failed; keeping the current session:', error);
       scheduleRetry();
     } finally { setLoading(false); }
@@ -249,7 +259,7 @@ export function usePostgresData() {
   }, [authHeaders]);
 
   return {
-    user, loading, sessionChecked, balance, setBalance, liveBalance, setLiveBalance,
+    user, loading, sessionChecked, sessionUnavailable, balance, setBalance, liveBalance, setLiveBalance,
     demoBalance, setDemoBalance, resetDemoAccount, kycStatus, setKycStatus,
     openPositions, setOpenPositions, addOpenPosition, removeOpenPosition,
     closedPositions, setClosedPositions, addClosedPosition,
