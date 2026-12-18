@@ -225,12 +225,10 @@ export default function AssetBrandLogo({ symbol, size = 'md', className = '' }: 
     );
   }
 
-  if (baseSym === 'TON' || cleanSym === 'TONUSD' || cleanSym === 'TONCOIN') {
+  if (baseSym === 'TON' || baseSym === 'GRAM' || cleanSym === 'TONUSD' || cleanSym === 'GRAMUSD' || cleanSym === 'TONCOIN') {
     return (
-      <div className={`${sizeClasses} rounded-full bg-[#0088CC] text-white font-black flex items-center justify-center shadow-sm shrink-0 ${className}`} title="Gram (formerly Toncoin)">
-        <svg className={iconSize} viewBox="0 0 32 32" fill="currentColor">
-          <path d="M11 9.5L18 6l7 3.5-7 11.5L11 9.5zm7 8.5l4.8-8H13.2l4.8 8z"/>
-        </svg>
+      <div className={`${sizeClasses} rounded-full bg-[#30A1F5] text-white font-black flex items-center justify-center shadow-sm shrink-0 ${className}`} title="Gram (formerly Toncoin)">
+        <span className="font-black text-[10px] tracking-tight">GRAM</span>
       </div>
     );
   }
