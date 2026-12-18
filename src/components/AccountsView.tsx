@@ -87,6 +87,387 @@ export default function AccountsView({
       points: ['Broker account provisioning required', 'Live prices and order execution not yet connected', 'Availability confirmed after integration'] },
   ];
 
+  // Master Onboarding Wizard Steps:
+  // 0: Welcome greeting
+  // 1: Interest checklist
+  // 2: Country selection
+  // 3: Email & password credential signup
+  // 4: 2FA Selection (Keep Safe)
+  // 5: 2FA Google Authenticator setup
+  // 6: Personal details (Name & Title)
+  // 7: Date of Birth (cont.)
+  // 8: Residential Address
+  // 9: Employment status
+  // 10: Finances
+  // 11: Source of Funds
+  // 12: Set-up Account (Platform MT4/MT5, Tier, Axi Select toggle)
+  // 13: Password for trading account
+  // 14: Leverage and currency configuration
+  // 15: Success explore platform
+  // 16: Live Generated ECN credentials output screen
+  
+  const submissionLock = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  async function requestVerification() {
+    if (resendingVerification) return;
+    setResendingVerification(true);
+    try {
+      const response = await fetch('/api/auth/verification/resend', { method: 'POST', credentials: 'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Email verification is unavailable.');
+      showToast(result.message || 'If verification is required, an email has been sent.', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Email verification is unavailable.', 'error');
+    } finally { setResendingVerification(false); }
+  }
+
+  const [wizardStep, setWizardStep] = useState<number>(0);
+  /* Security-step state: enrolment payload, the code being typed, and what the
+     server handed back once MFA was confirmed. */
+  const [mfaQr, setMfaQr] = useState<{ secret: string; qrDataUrl: string } | null>(null);
+  const [mfaCodeInput, setMfaCodeInput] = useState('');
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaRecovery, setMfaRecovery] = useState<string[] | null>(null);
+
+  // Synchronize master application triggers (e.g. Header Open Account click)
+  React.useEffect(() => {
+    if (signUpStep === 1) {
+      if (signupCountry) setFormData(previous => ({ ...previous, country: signupCountry }));
+      setWizardStep(1);
+      setSignUpStep(0); // Reset master trigger so it can fire again
+    }
+  }, [signUpStep, setSignUpStep, signupCountry]);
+  
+  // Registration and wizard state
+  const [formData, setFormData] = useState({
+    country: signupCountry || '',
+    email: '',
+    password: '',
+    consentPrivacy: false,
+    consentPromo: false,
+    authMethod: 'Not enabled during registration',
+    title: '',
+    firstName: '',
+    middleName: '',
+    lastName: '',
+    dobDay: '',
+    dobMonth: '',
+    dobYear: '',
+    addressLine1: '',
+    addressLine2: '',
+    city: '',
+    postcode: '',
+    employment: '',
+    avgIncome: '',
+    savingsValue: '',
+    sourceFunds: [] as string[],
+    tradingPlatform: 'MT5', // 'MT5' or 'MT4'
+    accountType: 'Standard', // 'Standard', 'Pro', 'USD Cent'
+    joinAxiSelect: false,
+    tradingPassword: '',
+    currency: 'USD',
+    leverage: '1:1000'
+  });
+
+  // Checklist of interests
+  const [interests, setInterests] = useState<Record<string, boolean>>({
+    'Copy Trading': false,
+    'Crypto Perpetual Futures': false,
+    'Automated strategies': false,
+    'MT4/ MT5': false,
+    'Axi Select': false,
+    "I'm not sure yet": false
+  });
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [showTradingPassword, setShowTradingPassword] = useState(false);
+
+
+  // State to generate secure live credentials
+  const [generatedAccount, setGeneratedAccount] = useState<{
+    loginId: number;
+    server: string;
+    passkey: string;
+    tier: string;
+    currency: string;
+    platform: string;
+    leverage: string;
+  } | null>(null);
+
+  // Helper validation for Password Requirements
+  const passwordRules = {
+    lengthMin: formData.password.length >= 8,
+    lengthMax: formData.password.length <= 15 && formData.password.length > 0,
+    hasLower: /[a-z]/.test(formData.password),
+    hasUpper: /[A-Z]/.test(formData.password),
+    hasNumber: /[0-9]/.test(formData.password),
+    hasSpecial: /[#%@!$*&_+\-=]/.test(formData.password)
+  };
+
+  const tradingPasswordRules = {
+    lengthMin: formData.tradingPassword.length >= 8,
+    lengthMax: formData.tradingPassword.length <= 15 && formData.tradingPassword.length > 0,
+    hasLower: /[a-z]/.test(formData.tradingPassword),
+    hasUpper: /[A-Z]/.test(formData.tradingPassword),
+    hasNumber: /[0-9]/.test(formData.tradingPassword),
+    hasSpecial: /[#%@!$*&_+\-=]/.test(formData.tradingPassword)
+  };
+
+  const handleInput = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const { name, value, type } = e.target;
+    if (type === 'checkbox') {
+      const checked = (e.target as HTMLInputElement).checked;
+      setFormData(prev => ({ ...prev, [name]: checked }));
+    } else {
+      setFormData(prev => ({ ...prev, [name]: value }));
+    }
+  };
+
+  const toggleInterest = (key: string) => {
+    setInterests(prev => ({
+      ...prev,
+      [key]: !prev[key]
+    }));
+  };
+
+  const handleSourceFundsToggle = (val: string) => {
+    setFormData(prev => {
+      const current = [...prev.sourceFunds];
+      if (current.includes(val)) {
+        return { ...prev, sourceFunds: current.filter(x => x !== val) };
+      } else {
+        return { ...prev, sourceFunds: [...current, val] };
+      }
+    });
+  };
+
+  const validateAndNext = async () => {
+    // Custom validation logic per step
+    if (wizardStep === 1) {
+      // Interest survey
+      const selectedCount = Object.values(interests).filter(Boolean).length;
+      if (selectedCount === 0) {
+        showToast('Please select at least one interest to proceed or click skip.', 'info');
+        return;
+      }
+      setWizardStep(2);
+    } 
+    else if (wizardStep === 2) {
+      // Country of residence modal
+      if (!formData.country) {
+        showToast('Please specify your country of residence.', 'error');
+        return;
+      }
+      setWizardStep(3);
+    } 
+    else if (wizardStep === 3) {
+      // Email and password sign-up credentials
+      if (!formData.email || !formData.password) {
+        showToast('Please provide your email address and password credentials.', 'error');
+        return;
+      }
+      if (!formData.email.includes('@')) {
+        showToast('Please provide a valid email structure.', 'error');
+        return;
+      }
+      // Check password rules
+      const isValid = Object.values(passwordRules).every(Boolean);
+      if (!isValid) {
+        showToast('Your password must fulfill all specified baseline safety requirements.', 'error');
+        return;
+      }
+      if (!formData.consentPrivacy) {
+        showToast('Consent to the GDPR Privacy Policy is mandatory.', 'error');
+        return;
+      }
+      
+
+      setWizardStep(4);
+    } 
+    else if (wizardStep === 5) { setWizardStep(6); } 
+    else if (wizardStep === 6) {
+      // Legal name
+      if (!formData.title || !formData.firstName || !formData.lastName) {
+        showToast('Please specify your title, first name, and last name.', 'error');
+        return;
+      }
+      setWizardStep(7);
+    } 
+    else if (wizardStep === 7) {
+      // DOB check (basic check)
+      const day = parseInt(formData.dobDay);
+      const month = parseInt(formData.dobMonth);
+      const year = parseInt(formData.dobYear);
+      if (!day || !month || !year || day < 1 || day > 31 || month < 1 || month > 12 || year < 1920 || year > 2008) {
+        showToast('Please specify a valid Date of Birth. Retail CFD accounts require ages 18 or above.', 'error');
+        return;
+      }
+      setWizardStep(8);
+    } 
+    else if (wizardStep === 8) {
+      // Residential Address
+      if (!formData.addressLine1 || !formData.city) {
+        showToast('Please specify your residential address line and city.', 'error');
+        return;
+      }
+      setWizardStep(9);
+    } 
+    else if (wizardStep === 9) {
+      // Employment
+      if (!formData.employment) {
+        showToast('Please select your current employment categorization status.', 'error');
+        return;
+      }
+      setWizardStep(10);
+    } 
+    else if (wizardStep === 10) {
+      // Finances
+      if (!formData.avgIncome || !formData.savingsValue) {
+        showToast('Please specify your approximate financial ranges.', 'error');
+        return;
+      }
+      setWizardStep(11);
+    } 
+    else if (wizardStep === 11) {
+      // Source of funds
+      if (formData.sourceFunds.length === 0) {
+        showToast('Please select at least one primary source of funding.', 'error');
+        return;
+      }
+      setWizardStep(12);
+    } 
+    else if (wizardStep === 12) {
+      // Trading Platform & Account Type
+      setWizardStep(13);
+    } 
+    else if (wizardStep === 13) {
+      // Trading Account Password setup
+      if (!formData.tradingPassword) {
+        showToast('Please configure a password for your terminal interface.', 'error');
+        return;
+      }
+      const isValid = Object.values(tradingPasswordRules).every(Boolean);
+      if (!isValid) {
+        showToast('Terminal access code must satisfy all security parameters.', 'error');
+        return;
+      }
+      setWizardStep(14);
+    } 
+    else if (wizardStep === 14) {
+      if (submissionLock.current) return;
+      submissionLock.current = true;
+      setSubmitting(true);
+      const emailValue = formData.email.trim().toLowerCase();
+      const payload = {
+        email: emailValue,
+        password: formData.password,
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        phone: '',
+        country: formData.country,
+        accountType: formData.accountType,
+        tradingPlatform: formData.tradingPlatform,
+        leverage: formData.leverage,
+        currency: formData.currency,
+        employment: formData.employment,
+        avgIncome: formData.avgIncome,
+        savingsValue: formData.savingsValue,
+        sourceFunds: formData.sourceFunds,
+        authMethod: formData.authMethod,
+      };
+      try {
+        const response = await fetch('/api/auth/register', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'The account service could not complete registration.');
+        window.dispatchEvent(new Event('axi_session_changed'));
+        setGeneratedAccount(null);
+        showToast(result.verificationEmailSent ? 'Account created. Check your email to verify your address; your application is pending review.' : 'Account created. Email verification could not be sent yet; use Resend Verification from your account. Your application is pending review.', result.verificationEmailSent ? 'success' : 'info');
+        /*
+         * Straight into the security step rather than the success screen: the
+         * account exists now, so this is the one moment where the person is
+         * already authenticated and can enrol a second factor in context.
+         * Skipping is allowed — MFA can be enabled later from the account — but
+         * offering it here is what gets it adopted.
+         */
+        setWizardStep(15);
+      } catch (err: any) {
+        showToast(err?.message || 'Unable to complete registration. Please try again.', 'error');
+      } finally {
+        submissionLock.current = false;
+        setSubmitting(false);
+      }
+    }
+  };
+
+  // Skip step 1 interest survey
+  const handleSkipInterests = () => {
+    setWizardStep(2);
+    showToast('Survey skipped. Redirecting to country residence checklist...', 'info');
+  };
+
+  // Reset helper
+  const handleResetWizard = () => {
+    setFormData({
+      country: '',
+      email: '',
+      password: '',
+      consentPrivacy: false,
+      consentPromo: false,
+      authMethod: 'Not enabled during registration',
+      title: '',
+      firstName: '',
+      middleName: '',
+      lastName: '',
+      dobDay: '',
+      dobMonth: '',
+      dobYear: '',
+      addressLine1: '',
+      addressLine2: '',
+      city: '',
+      postcode: '',
+      employment: '',
+      avgIncome: '',
+      savingsValue: '',
+      sourceFunds: [],
+      tradingPlatform: 'MT5',
+      accountType: 'Standard',
+      joinAxiSelect: false,
+      tradingPassword: '',
+      currency: 'USD',
+      leverage: '1:1000'
+    });
+    setInterests({
+      'Copy Trading': false,
+      'Crypto Perpetual Futures': false,
+      'Automated strategies': false,
+      'MT4/ MT5': false,
+      'Axi Select': true,
+      "I'm not sure yet": false
+    });
+    setGeneratedAccount(null);
+    setWizardStep(0);
+  };
+
+  /*
+   * The wizard's step numbers are sparse (0,1,3,4,6..16) because a couple of
+   * screens were retired, so the raw index must not be shown to the customer.
+   * Progress is computed against the real sequence instead: "Step 4 of 14" was
+   * wrong in both directions before.
+   */
+  const WIZARD_STEPS = [1, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] as const;
+  const stepOrdinal = WIZARD_STEPS.indexOf(wizardStep as any) + 1;
+  const totalSteps = WIZARD_STEPS.length;
+  const getProgressPercentage = () => {
+    if (stepOrdinal <= 0) return 0;
+    return Math.min(100, Math.round((stepOrdinal / totalSteps) * 100));
+  };
+
   // If user is already logged in, show their Axi Account Management Hub
   if (user) {
     return (
@@ -506,386 +887,6 @@ export default function AccountsView({
       </div>
     );
   }
-  // Master Onboarding Wizard Steps:
-  // 0: Welcome greeting
-  // 1: Interest checklist
-  // 2: Country selection
-  // 3: Email & password credential signup
-  // 4: 2FA Selection (Keep Safe)
-  // 5: 2FA Google Authenticator setup
-  // 6: Personal details (Name & Title)
-  // 7: Date of Birth (cont.)
-  // 8: Residential Address
-  // 9: Employment status
-  // 10: Finances
-  // 11: Source of Funds
-  // 12: Set-up Account (Platform MT4/MT5, Tier, Axi Select toggle)
-  // 13: Password for trading account
-  // 14: Leverage and currency configuration
-  // 15: Success explore platform
-  // 16: Live Generated ECN credentials output screen
-  
-  const submissionLock = useRef(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [resendingVerification, setResendingVerification] = useState(false);
-  async function requestVerification() {
-    if (resendingVerification) return;
-    setResendingVerification(true);
-    try {
-      const response = await fetch('/api/auth/verification/resend', { method: 'POST', credentials: 'include' });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'Email verification is unavailable.');
-      showToast(result.message || 'If verification is required, an email has been sent.', 'success');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Email verification is unavailable.', 'error');
-    } finally { setResendingVerification(false); }
-  }
-
-  const [wizardStep, setWizardStep] = useState<number>(0);
-  /* Security-step state: enrolment payload, the code being typed, and what the
-     server handed back once MFA was confirmed. */
-  const [mfaQr, setMfaQr] = useState<{ secret: string; qrDataUrl: string } | null>(null);
-  const [mfaCodeInput, setMfaCodeInput] = useState('');
-  const [mfaBusy, setMfaBusy] = useState(false);
-  const [mfaRecovery, setMfaRecovery] = useState<string[] | null>(null);
-
-  // Synchronize master application triggers (e.g. Header Open Account click)
-  React.useEffect(() => {
-    if (signUpStep === 1) {
-      if (signupCountry) setFormData(previous => ({ ...previous, country: signupCountry }));
-      setWizardStep(1);
-      setSignUpStep(0); // Reset master trigger so it can fire again
-    }
-  }, [signUpStep, setSignUpStep, signupCountry]);
-  
-  // Registration and wizard state
-  const [formData, setFormData] = useState({
-    country: signupCountry || '',
-    email: '',
-    password: '',
-    consentPrivacy: false,
-    consentPromo: false,
-    authMethod: 'Not enabled during registration',
-    title: '',
-    firstName: '',
-    middleName: '',
-    lastName: '',
-    dobDay: '',
-    dobMonth: '',
-    dobYear: '',
-    addressLine1: '',
-    addressLine2: '',
-    city: '',
-    postcode: '',
-    employment: '',
-    avgIncome: '',
-    savingsValue: '',
-    sourceFunds: [] as string[],
-    tradingPlatform: 'MT5', // 'MT5' or 'MT4'
-    accountType: 'Standard', // 'Standard', 'Pro', 'USD Cent'
-    joinAxiSelect: false,
-    tradingPassword: '',
-    currency: 'USD',
-    leverage: '1:1000'
-  });
-
-  // Checklist of interests
-  const [interests, setInterests] = useState<Record<string, boolean>>({
-    'Copy Trading': false,
-    'Crypto Perpetual Futures': false,
-    'Automated strategies': false,
-    'MT4/ MT5': false,
-    'Axi Select': false,
-    "I'm not sure yet": false
-  });
-
-  const [showPassword, setShowPassword] = useState(false);
-  const [showTradingPassword, setShowTradingPassword] = useState(false);
-
-
-  // State to generate secure live credentials
-  const [generatedAccount, setGeneratedAccount] = useState<{
-    loginId: number;
-    server: string;
-    passkey: string;
-    tier: string;
-    currency: string;
-    platform: string;
-    leverage: string;
-  } | null>(null);
-
-  // Helper validation for Password Requirements
-  const passwordRules = {
-    lengthMin: formData.password.length >= 8,
-    lengthMax: formData.password.length <= 15 && formData.password.length > 0,
-    hasLower: /[a-z]/.test(formData.password),
-    hasUpper: /[A-Z]/.test(formData.password),
-    hasNumber: /[0-9]/.test(formData.password),
-    hasSpecial: /[#%@!$*&_+\-=]/.test(formData.password)
-  };
-
-  const tradingPasswordRules = {
-    lengthMin: formData.tradingPassword.length >= 8,
-    lengthMax: formData.tradingPassword.length <= 15 && formData.tradingPassword.length > 0,
-    hasLower: /[a-z]/.test(formData.tradingPassword),
-    hasUpper: /[A-Z]/.test(formData.tradingPassword),
-    hasNumber: /[0-9]/.test(formData.tradingPassword),
-    hasSpecial: /[#%@!$*&_+\-=]/.test(formData.tradingPassword)
-  };
-
-  const handleInput = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value, type } = e.target;
-    if (type === 'checkbox') {
-      const checked = (e.target as HTMLInputElement).checked;
-      setFormData(prev => ({ ...prev, [name]: checked }));
-    } else {
-      setFormData(prev => ({ ...prev, [name]: value }));
-    }
-  };
-
-  const toggleInterest = (key: string) => {
-    setInterests(prev => ({
-      ...prev,
-      [key]: !prev[key]
-    }));
-  };
-
-  const handleSourceFundsToggle = (val: string) => {
-    setFormData(prev => {
-      const current = [...prev.sourceFunds];
-      if (current.includes(val)) {
-        return { ...prev, sourceFunds: current.filter(x => x !== val) };
-      } else {
-        return { ...prev, sourceFunds: [...current, val] };
-      }
-    });
-  };
-
-  const validateAndNext = async () => {
-    // Custom validation logic per step
-    if (wizardStep === 1) {
-      // Interest survey
-      const selectedCount = Object.values(interests).filter(Boolean).length;
-      if (selectedCount === 0) {
-        showToast('Please select at least one interest to proceed or click skip.', 'info');
-        return;
-      }
-      setWizardStep(2);
-    } 
-    else if (wizardStep === 2) {
-      // Country of residence modal
-      if (!formData.country) {
-        showToast('Please specify your country of residence.', 'error');
-        return;
-      }
-      setWizardStep(3);
-    } 
-    else if (wizardStep === 3) {
-      // Email and password sign-up credentials
-      if (!formData.email || !formData.password) {
-        showToast('Please provide your email address and password credentials.', 'error');
-        return;
-      }
-      if (!formData.email.includes('@')) {
-        showToast('Please provide a valid email structure.', 'error');
-        return;
-      }
-      // Check password rules
-      const isValid = Object.values(passwordRules).every(Boolean);
-      if (!isValid) {
-        showToast('Your password must fulfill all specified baseline safety requirements.', 'error');
-        return;
-      }
-      if (!formData.consentPrivacy) {
-        showToast('Consent to the GDPR Privacy Policy is mandatory.', 'error');
-        return;
-      }
-      
-
-      setWizardStep(4);
-    } 
-    else if (wizardStep === 5) { setWizardStep(6); } 
-    else if (wizardStep === 6) {
-      // Legal name
-      if (!formData.title || !formData.firstName || !formData.lastName) {
-        showToast('Please specify your title, first name, and last name.', 'error');
-        return;
-      }
-      setWizardStep(7);
-    } 
-    else if (wizardStep === 7) {
-      // DOB check (basic check)
-      const day = parseInt(formData.dobDay);
-      const month = parseInt(formData.dobMonth);
-      const year = parseInt(formData.dobYear);
-      if (!day || !month || !year || day < 1 || day > 31 || month < 1 || month > 12 || year < 1920 || year > 2008) {
-        showToast('Please specify a valid Date of Birth. Retail CFD accounts require ages 18 or above.', 'error');
-        return;
-      }
-      setWizardStep(8);
-    } 
-    else if (wizardStep === 8) {
-      // Residential Address
-      if (!formData.addressLine1 || !formData.city) {
-        showToast('Please specify your residential address line and city.', 'error');
-        return;
-      }
-      setWizardStep(9);
-    } 
-    else if (wizardStep === 9) {
-      // Employment
-      if (!formData.employment) {
-        showToast('Please select your current employment categorization status.', 'error');
-        return;
-      }
-      setWizardStep(10);
-    } 
-    else if (wizardStep === 10) {
-      // Finances
-      if (!formData.avgIncome || !formData.savingsValue) {
-        showToast('Please specify your approximate financial ranges.', 'error');
-        return;
-      }
-      setWizardStep(11);
-    } 
-    else if (wizardStep === 11) {
-      // Source of funds
-      if (formData.sourceFunds.length === 0) {
-        showToast('Please select at least one primary source of funding.', 'error');
-        return;
-      }
-      setWizardStep(12);
-    } 
-    else if (wizardStep === 12) {
-      // Trading Platform & Account Type
-      setWizardStep(13);
-    } 
-    else if (wizardStep === 13) {
-      // Trading Account Password setup
-      if (!formData.tradingPassword) {
-        showToast('Please configure a password for your terminal interface.', 'error');
-        return;
-      }
-      const isValid = Object.values(tradingPasswordRules).every(Boolean);
-      if (!isValid) {
-        showToast('Terminal access code must satisfy all security parameters.', 'error');
-        return;
-      }
-      setWizardStep(14);
-    } 
-    else if (wizardStep === 14) {
-      if (submissionLock.current) return;
-      submissionLock.current = true;
-      setSubmitting(true);
-      const emailValue = formData.email.trim().toLowerCase();
-      const payload = {
-        email: emailValue,
-        password: formData.password,
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        phone: '',
-        country: formData.country,
-        accountType: formData.accountType,
-        tradingPlatform: formData.tradingPlatform,
-        leverage: formData.leverage,
-        currency: formData.currency,
-        employment: formData.employment,
-        avgIncome: formData.avgIncome,
-        savingsValue: formData.savingsValue,
-        sourceFunds: formData.sourceFunds,
-        authMethod: formData.authMethod,
-      };
-      try {
-        const response = await fetch('/api/auth/register', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || 'The account service could not complete registration.');
-        window.dispatchEvent(new Event('axi_session_changed'));
-        setGeneratedAccount(null);
-        showToast(result.verificationEmailSent ? 'Account created. Check your email to verify your address; your application is pending review.' : 'Account created. Email verification could not be sent yet; use Resend Verification from your account. Your application is pending review.', result.verificationEmailSent ? 'success' : 'info');
-        /*
-         * Straight into the security step rather than the success screen: the
-         * account exists now, so this is the one moment where the person is
-         * already authenticated and can enrol a second factor in context.
-         * Skipping is allowed — MFA can be enabled later from the account — but
-         * offering it here is what gets it adopted.
-         */
-        setWizardStep(15);
-      } catch (err: any) {
-        showToast(err?.message || 'Unable to complete registration. Please try again.', 'error');
-      } finally {
-        submissionLock.current = false;
-        setSubmitting(false);
-      }
-    }
-  };
-
-  // Skip step 1 interest survey
-  const handleSkipInterests = () => {
-    setWizardStep(2);
-    showToast('Survey skipped. Redirecting to country residence checklist...', 'info');
-  };
-
-  // Reset helper
-  const handleResetWizard = () => {
-    setFormData({
-      country: '',
-      email: '',
-      password: '',
-      consentPrivacy: false,
-      consentPromo: false,
-      authMethod: 'Not enabled during registration',
-      title: '',
-      firstName: '',
-      middleName: '',
-      lastName: '',
-      dobDay: '',
-      dobMonth: '',
-      dobYear: '',
-      addressLine1: '',
-      addressLine2: '',
-      city: '',
-      postcode: '',
-      employment: '',
-      avgIncome: '',
-      savingsValue: '',
-      sourceFunds: [],
-      tradingPlatform: 'MT5',
-      accountType: 'Standard',
-      joinAxiSelect: false,
-      tradingPassword: '',
-      currency: 'USD',
-      leverage: '1:1000'
-    });
-    setInterests({
-      'Copy Trading': false,
-      'Crypto Perpetual Futures': false,
-      'Automated strategies': false,
-      'MT4/ MT5': false,
-      'Axi Select': true,
-      "I'm not sure yet": false
-    });
-    setGeneratedAccount(null);
-    setWizardStep(0);
-  };
-
-  /*
-   * The wizard's step numbers are sparse (0,1,3,4,6..16) because a couple of
-   * screens were retired, so the raw index must not be shown to the customer.
-   * Progress is computed against the real sequence instead: "Step 4 of 14" was
-   * wrong in both directions before.
-   */
-  const WIZARD_STEPS = [1, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] as const;
-  const stepOrdinal = WIZARD_STEPS.indexOf(wizardStep as any) + 1;
-  const totalSteps = WIZARD_STEPS.length;
-  const getProgressPercentage = () => {
-    if (stepOrdinal <= 0) return 0;
-    return Math.min(100, Math.round((stepOrdinal / totalSteps) * 100));
-  };
 
   if (wizardStep === 2) return <section className="reference-country-page">
     <div className="reference-country-banner"><AxiLogo variant="white" size="md" /></div>
