@@ -604,8 +604,6 @@ select, option, optgroup { font-family: var(--font-sans); }
   font-size: 0.68rem;
   line-height: 1.45;
 }
-.market-data-attribution-logo { display: inline-flex; flex: 0 0 auto; }
-.market-data-attribution-logo img { display: block; width: 1.5rem; height: 1.5rem; object-fit: contain; }
 .market-data-attribution-text {
   text-decoration: underline;
   text-underline-offset: 0.18em;

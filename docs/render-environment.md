@@ -12,7 +12,9 @@ Open **Render → axitrades → Environment**. Keep credentials in Render, not i
 | Required for email | `RESEND_FROM_EMAIL` | Sender address on a domain verified in Resend, e.g. `no-reply@axitrades.com`. |
 | Optional | `RESEND_FROM_NAME` | `Axi Trades` |
 | Optional | `ADMIN_NOTIFICATION_EMAIL` | Private inbox for registration notifications. |
-| Required for translation | `GOOGLE_TRANSLATE_API_KEY` | Google Cloud key restricted to Cloud Translation API, enabled on a billing-enabled project. |
+| Required for remote public-copy translation | `GOOGLE_TRANSLATE_API_KEY` | Server-side Google Cloud key restricted to Cloud Translation API, enabled on a billing-enabled project. Curated navigation and English fallback work without it; never expose this key to Vite. |
+
+Translation scope: the in-app translator is enabled only for the signed-out public interface and shared navigation. Authenticated application scopes, form values, transaction details, KYC data, and the language picker are excluded. A missing key or provider failure leaves English copy available; it does not certify live translation.
 | Already in blueprint | `NODE_ENV`, `PORT` | `production`, `8080` for this Docker service. |
 | If already using the integration | `GEMINI_API_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Preserve the applicable existing settings; not required for the display or account emails. |
 

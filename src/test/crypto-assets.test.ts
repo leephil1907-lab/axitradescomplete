@@ -27,6 +27,13 @@ describe('crypto asset resolver: every coin keeps its real ticker', () => {
     expect(resolveCryptoAsset({ asset: 'XRP', label: 'XRP', network: 'XRP' }).ticker).toBe('XRP');
   });
 
+  it('keeps Toncoin as the canonical name when a provider uses its legacy Gram label', () => {
+    const resolved = resolveCryptoAsset({ label: 'Gram (prev. Toncoin)', network: 'TON' });
+    expect(resolved.ticker).toBe('TON');
+    expect(resolved.name).toBe('Toncoin');
+    expect(cryptoAssetTitle(resolved)).toBe('Toncoin (TON)');
+  });
+
   it('prefers the asset over the network: USDT on TRC20 is USDT, not TRX', () => {
     const resolved = resolveCryptoAsset({ asset: 'USDT', network: 'TRC20' });
     expect(resolved.ticker).toBe('USDT');

@@ -76,6 +76,11 @@ export function priceDigits(symbol: string, price?: number | null): number {
   if (/^(US500|US30|US100|UK100|DE30|GER30|SPX|NAS|DOW|HK50)/.test(s)) return 1;
   if (/^(XAU|XAG)/.test(s)) return 2;
   if (/^(AAPL|TSLA|NVDA|AMZN|MSFT|GOOGL|META|NFLX|ADS|TWTR)/.test(s)) return 2;
+  if (typeof price === 'number' && price > 0 && price < 0.001) {
+    // Preserve meaningful digits for tokens such as SHIB/PEPE instead of
+    // rounding every micro-price to the same five-decimal display.
+    return Math.min(10, Math.max(5, Math.ceil(-Math.log10(price)) + 2));
+  }
   if (typeof price === 'number' && price > 0 && price < 1) return 5;
   return 5;
 }

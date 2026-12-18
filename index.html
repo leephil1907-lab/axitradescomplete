@@ -12,9 +12,9 @@
     <!-- CRITICAL: tell Google/Chrome (and similar auto-translators) to leave the
          page alone. This app is a live React SPA: browser auto-translate rewrites
          React's DOM underneath it, and the next live update (market ticks,
-         navigation) throws "NotFoundError: The object can not be found here" and
-         the whole UI dead-ends. The root div below is additionally marked
-         notranslate so no translation engine touches React-managed content. -->
+         navigation) can throw "NotFoundError: The object can not be found here".
+         The in-app translator is separate, explicitly scoped to signed-out public
+         copy, and excludes private application content. -->
     <meta name="google" content="notranslate" />
 
     <!-- Canonical + crawler hints -->
@@ -126,10 +126,9 @@
   </head>
   <body class="h-full font-sans antialiased bg-white text-slate-900 selection:bg-[#E3000F] selection:text-white">
     <!-- Browser auto-translation is disabled for this live React SPA. The
-         page-level "google notranslate" meta above blocks Chrome/Google from
-         structurally rewriting React's DOM (the old crash source). Any future
-         in-app translator must preserve React ownership and exclude private
-         account/workspace content. -->
+         page-level "google notranslate" meta blocks Chrome/Google from
+         structurally rewriting React's DOM. The explicit in-app translator
+         preserves React ownership and excludes private account/workspace content. -->
     <div id="root" class="h-full"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

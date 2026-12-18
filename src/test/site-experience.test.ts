@@ -59,9 +59,9 @@ describe('site-wide visual and upload contracts', () => {
     expect(feed).toContain('private maxAgeFor');
     expect(attribution).toContain('Price data provided by CoinGecko');
     expect(attribution).toContain('https://www.coingecko.com/en/api');
-    expect(attribution).toContain('/coingecko-logo.png');
+    expect(attribution).not.toContain('/coingecko-logo.png');
     expect(attribution).toContain('symbols');
-    expect(fs.existsSync(path.resolve(process.cwd(), 'public/coingecko-logo.png'))).toBe(true);
+    expect(fs.existsSync(path.resolve(process.cwd(), 'public/coingecko-logo.png'))).toBe(false);
   });
 
   it('uses the same raw upload metadata contract in both chat clients', () => {

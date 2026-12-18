@@ -6,7 +6,6 @@ import { MarketQuote, TradeOrder, ClosedPosition, PriceAlert, ViewType } from '.
 import { CANONICAL_INSTRUMENTS } from '../data';
 import { subscribePaymentConfig } from '../services/paymentConfigService';
 import { authHeaders } from '../utils/authHeaders';
-import RechartsCandlestickChart from './RechartsCandlestickChart';
 import TradingViewWidget from './TradingViewWidget';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatPrice, formatChange, changeDirection, formatSpread, quoteStatusLabel, feedState, hasPrice, priceDigits } from '../lib/quoteDisplay';

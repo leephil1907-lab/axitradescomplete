@@ -14,6 +14,7 @@ interface HeaderProps {
   toggleDarkMode?: () => void;
   /** False until the first session check resolves, so we never flash "Log in". */
   sessionChecked?: boolean;
+  sessionUnavailable?: boolean;
   showToast?: (msg: string, type: 'success' | 'error' | 'info') => void;
   openQuickDeposit?: () => void;
   openCommand?: () => void;
@@ -123,7 +124,7 @@ function visibleChildren(item: NavItem, signedIn: boolean) {
   return signedIn ? item.children.filter(child => child.view !== 'login') : item.children;
 }
 
-export default function Header({ currentView, setView, openSignUp, user, sessionChecked = true, openCommand, logout, isDarkMode, toggleDarkMode, navigate }: HeaderProps) {
+export default function Header({ currentView, setView, openSignUp, user, sessionChecked = true, sessionUnavailable = false, openCommand, logout, isDarkMode, toggleDarkMode, navigate }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement | null>(null);
@@ -333,14 +334,12 @@ export default function Header({ currentView, setView, openSignUp, user, session
                   <T>Deposit</T>
                 </button>
               </>
-            ) : sessionChecked === false ? (
-              /*
-               * The session check is still in flight. Rendering "Log in / Open
-               * account" here is what made a signed-in customer think they had
-               * been logged out. A quiet placeholder holds the space instead.
-               */
-              <div className="hidden items-center gap-2 sm:flex" aria-hidden="true">
-                <span className="h-9 w-24 animate-pulse rounded-full bg-white/10" />
+            ) : sessionChecked === false || sessionUnavailable ? (
+              /* Never turn an unknown session into a signed-out prompt. */
+              <div className="hidden items-center gap-2 sm:flex" aria-hidden={sessionUnavailable ? undefined : true} role={sessionUnavailable ? 'status' : undefined}>
+                {sessionUnavailable
+                  ? <span className="text-xs font-semibold text-white/60">Session unavailable</span>
+                  : <span className="h-9 w-24 animate-pulse rounded-full bg-white/10" />}
               </div>
             ) : (
               <>
@@ -456,8 +455,10 @@ export default function Header({ currentView, setView, openSignUp, user, session
                   )}
                   <button onClick={() => { setView('deposit'); setMobileOpen(false); }} className="mt-2 w-full text-left px-4 py-3.5 rounded-xl text-sm font-bold text-white bg-[#E3000F] text-center"><T>Deposit</T></button>
                 </>
-              ) : sessionChecked === false ? (
-                <div className="px-4 py-6 text-center text-sm text-white/50">Checking your session…</div>
+              ) : sessionChecked === false || sessionUnavailable ? (
+                <div className="px-4 py-6 text-center text-sm text-white/50" role="status">
+                  {sessionUnavailable ? 'Session check unavailable; retrying…' : 'Checking your session…'}
+                </div>
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-3">
