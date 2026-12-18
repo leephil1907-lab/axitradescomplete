@@ -441,18 +441,16 @@ export default function DashboardView({
               </div>
             </div>
 
-            <div
-              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[10px] font-black uppercase tracking-wider ${
-                accountMode === 'demo'
-                  ? 'border-amber-300 bg-amber-50 text-amber-800'
-                  : 'border-emerald-300 bg-emerald-50 text-emerald-800'
-              }`}
-              role="status"
-              aria-live="polite"
-            >
-              <ShieldCheck className="h-3 w-3" />
-              {isExecutingTrade ? 'Sending order…' : accountMode === 'demo' ? 'Demo account · practice only' : 'Simulated trading account'}
-            </div>
+            {(accountMode === 'demo' || isExecutingTrade) && (
+              <div
+                className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-800"
+                role="status"
+                aria-live="polite"
+              >
+                <ShieldCheck className="h-3 w-3" />
+                {isExecutingTrade ? 'Sending order…' : 'Demo account · practice only'}
+              </div>
+            )}
 
             {/* Live / Demo switch. Demo fills go to the practice balance, never the real one. */}
             <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[10px] font-black uppercase tracking-wider" role="group" aria-label="Account mode">
