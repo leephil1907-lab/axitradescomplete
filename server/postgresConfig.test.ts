@@ -9,23 +9,14 @@ describe('PostgreSQL TLS configuration', () => {
     expect(postgresSsl()).toBeUndefined();
   });
 
-  it('uses TLS for Render private endpoints with their documented self-signed certificate', () => {
+  it('verifies production certificates by default', () => {
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('DATABASE_URL', 'postgresql://user:pass@dpg-example.frankfurt-postgres.render.internal:5432/app');
-    vi.stubEnv('DATABASE_SSL_CA', '');
-    expect(postgresSsl()).toEqual({ rejectUnauthorized: false });
-  });
-
-  it('verifies externally managed Render certificates by default', () => {
-    vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('DATABASE_URL', 'postgresql://user:pass@example-postgres.render.com:5432/app');
     vi.stubEnv('DATABASE_SSL_CA', '');
     expect(postgresSsl()).toEqual({ rejectUnauthorized: true });
   });
 
   it('supports an explicitly configured private CA without disabling verification', () => {
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('DATABASE_URL', 'postgresql://user:pass@dpg-example.frankfurt-postgres.render.internal:5432/app');
     vi.stubEnv('DATABASE_SSL_CA', '-----BEGIN CERTIFICATE-----\\ntest\\n-----END CERTIFICATE-----');
     expect(postgresSsl()).toEqual({
       rejectUnauthorized: true,
