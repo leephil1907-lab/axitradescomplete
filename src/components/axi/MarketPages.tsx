@@ -515,24 +515,89 @@ export function MarketInstrumentPage({
  * the /markets terminal so the instrument pages are not orphans.
  * ------------------------------------------------------------------ */
 export function MarketDirectory({ quotes, navigate }: { quotes: Quotes; navigate: (path: string) => void }) {
+  const total = CANONICAL_INSTRUMENTS.length;
+  const quoted = CANONICAL_INSTRUMENTS.filter(instrument => {
+    const quote = quotes[instrument.symbol];
+    return quote && Number.isFinite(quote.price) && quote.price > 0;
+  }).length;
+
   return (
-    <section className="home-shell reference-band market-directory">
-      <p className="home-kicker"><span aria-hidden="true">/// </span>MARKET DIRECTORY</p>
-      <h2 className="home-heading">Browse every instrument</h2>
-      <div className="market-category-grid">
-        {CATEGORY_ORDER.map(c => (
-          <a
-            key={c}
-            className="market-category-tile reference-cut" data-spa="true"
-            href={marketCategoryPath(c)}
-            onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(marketCategoryPath(c)); }}
-          >
-            <span className="market-category-tile-label">{CATEGORY_COPY[c].label}</span>
-            <span className="market-category-tile-count">{rowsInCategory(c, quotes).length} instruments</span>
-            <ArrowUpRight size={18} aria-hidden="true" className="market-category-tile-arrow" />
-          </a>
-        ))}
-      </div>
-    </section>
+    <div className="site-editorial-page market-page">
+      <PageHero
+        label="/// GLOBAL MARKETS"
+        title="Explore every market."
+        description="Browse the full AxiTrades instrument catalogue across forex, crypto, indices, commodities and global shares. Select an instrument to view its market details."
+      >
+        <span className="market-directory-summary">{total} instruments · {quoted} with current quotes</span>
+      </PageHero>
+
+      {CATEGORY_ORDER.map(category => {
+        const rows = rowsInCategory(category, quotes);
+        const categoryName = CATEGORY_COPY[category].label;
+        return (
+          <section key={category} className="home-shell reference-band market-table-section">
+            <div className="market-directory-heading">
+              <div>
+                <p className="home-kicker"><span aria-hidden="true">/// </span>{categoryName.toUpperCase()}</p>
+                <h2 className="home-heading">{categoryName}</h2>
+              </div>
+              <span className="market-category-tile-count">{rows.length} instruments</span>
+            </div>
+            <div className="market-table-wrap">
+              <table className="market-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Instrument / Ticker</th>
+                    <th scope="col">Price</th>
+                    <th scope="col">Bid</th>
+                    <th scope="col">Ask</th>
+                    <th scope="col">Change</th>
+                    <th scope="col">Leverage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(({ symbol, display, name, quote }) => {
+                    const spec = specFor(symbol);
+                    const q = quote ?? quotes[symbol];
+                    const valid = !!q && Number.isFinite(q.price) && q.price > 0;
+                    const hasBook = valid && q!.bookAvailable === true && (q!.spread ?? 0) > 0;
+                    const digits = digitsFor(symbol, valid ? q!.price : 1);
+                    const bid = hasBook ? q!.price + (q!.bidDiff ?? 0) : 0;
+                    const ask = hasBook ? q!.price + (q!.askDiff ?? 0) : 0;
+                    const hasChange = valid && q!.changeAvailable !== false;
+                    return (
+                      <tr key={symbol}>
+                        <td>
+                          <a
+                            className="market-row-link"
+                            data-spa="true"
+                            href={marketInstrumentPath(category, symbol)}
+                            onClick={event => {
+                              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                              event.preventDefault();
+                              navigate(marketInstrumentPath(category, symbol));
+                            }}
+                          >
+                            <span className="market-row-symbol">{display}</span>
+                            <span className="market-row-name">{name} · {symbol}</span>
+                          </a>
+                        </td>
+                        <td className="market-cell-num">{valid ? fmtPrice(q!.price, digits) : '—'}</td>
+                        <td className="market-cell-num">{hasBook ? fmtPrice(bid, digits) : '—'}</td>
+                        <td className="market-cell-num">{hasBook ? fmtPrice(ask, digits) : '—'}</td>
+                        <td className={`market-cell-num ${hasChange && q!.change < 0 ? 'market-stat-down' : 'market-stat-up'}`}>
+                          {hasChange ? `${q!.change >= 0 ? '+' : ''}${q!.change.toFixed(2)}%` : '—'}
+                        </td>
+                        <td className="market-cell-num">{spec?.maxLeverage ?? '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })}
+    </div>
   );
 }
