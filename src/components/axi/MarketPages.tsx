@@ -10,7 +10,7 @@ import {
   type MarketCategorySlug,
 } from '../../config/publicRoutes';
 import type { MarketQuote } from '../../types';
-import { quoteStatusLabel } from '../../lib/quoteDisplay';
+import { formatQuoteAmount, quoteBook, quoteStatusLabel } from '../../lib/quoteDisplay';
 import { normalizeMarketSymbol } from '../../data/marketSymbols';
 
 /*
@@ -87,8 +87,7 @@ function digitsFor(symbol: string, price: number): number {
   if (pip && pip > 0) return Math.min(8, Math.max(2, Math.ceil(-Math.log10(pip))));
   return priceDigits(price);
 }
-const fmtPrice = (v: number, digits = priceDigits(v)) =>
-  Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '—';
+const fmtPrice = (v: number, digits = priceDigits(v)) => formatQuoteAmount(v, digits);
 
 function quotesInCategory(category: MarketCategorySlug, quotes: Quotes): MarketQuote[] {
   const want = MARKET_CATEGORY_SLUGS[category];
@@ -210,11 +209,13 @@ export function MarketCategoryPage({
                 const qq = q ?? quotes[symbol];
                 const ok = !!qq && Number.isFinite(qq.price) && qq.price > 0;
                 const spec = specFor(symbol);
-                const hasBook = ok && qq!.bookAvailable === true && (qq!.spread ?? 0) > 0;
-                const bid = hasBook ? qq!.price + (qq!.bidDiff ?? 0) : 0;
-                const ask = hasBook ? qq!.price + (qq!.askDiff ?? 0) : 0;
+                const book = ok ? quoteBook(qq) : null;
+                const hasBook = typeof book?.spread === 'number' && book.spread > 0;
+                const bid = book?.bid ?? 0;
+                const ask = book?.ask ?? 0;
+                const spread = book?.spread ?? 0;
                 const d = digitsFor(symbol, ok ? qq!.price : 1);
-                const spreadD = digitsFor(symbol, ok && qq!.spread ? qq!.spread : 1);
+                const spreadD = digitsFor(symbol, spread || 1);
                 const chg = ok ? qq!.change : 0;
                 const hasChange = ok && qq!.changeAvailable !== false;
                 return (
@@ -232,7 +233,7 @@ export function MarketCategoryPage({
                     </td>
                     <td className="market-cell-num">{hasBook ? fmtPrice(bid, d) : '—'}</td>
                     <td className="market-cell-num">{hasBook ? fmtPrice(ask, d) : '—'}</td>
-                    <td className="market-cell-num">{hasBook ? fmtPrice(qq!.spread, spreadD) : '—'}</td>
+                    <td className="market-cell-num">{hasBook ? fmtPrice(spread, spreadD) : '—'}</td>
                     <td className={`market-cell-num ${chg >= 0 ? 'market-stat-up' : 'market-stat-down'}`}>
                       {hasChange ? `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%` : '—'}
                     </td>
@@ -322,11 +323,13 @@ export function MarketInstrumentPage({
   const hasQuote = !!live && Number.isFinite(live.price) && live.price > 0;
   const price = hasQuote ? live.price : 0;
   const d = digitsFor(symbol, price || 1);
-  const spreadD = digitsFor(symbol, hasQuote && live.spread ? live.spread : 1);
-  const hasBook = hasQuote && live.bookAvailable === true && (live.spread ?? 0) > 0;
+  const book = hasQuote ? quoteBook(live) : null;
+  const hasBook = typeof book?.spread === 'number' && book.spread > 0;
+  const spreadD = digitsFor(symbol, book?.spread || 1);
   const hasChange = hasQuote && live.changeAvailable !== false && Number.isFinite(live.change);
-  const bid = price + (hasBook ? live.bidDiff ?? 0 : 0);
-  const ask = price + (hasBook ? live.askDiff ?? 0 : 0);
+  const bid = book?.bid ?? 0;
+  const ask = book?.ask ?? 0;
+  const spread = book?.spread ?? 0;
   const up = hasChange ? live.change >= 0 : true;
   const history = hasQuote ? live.history ?? [] : [];
   const minPip = spec.pipSize;
@@ -409,7 +412,7 @@ export function MarketInstrumentPage({
           </div>
           <div className="market-stat reference-cut">
             <span className="market-stat-label">Spread</span>
-            <strong className="market-stat-value">{hasBook ? fmtPrice(live.spread, spreadD) : '—'}</strong>
+            <strong className="market-stat-value">{hasBook ? fmtPrice(spread, spreadD) : '—'}</strong>
           </div>
           <div className="market-stat reference-cut">
             <span className="market-stat-label">Day change</span>
@@ -586,10 +589,11 @@ export function MarketDirectory({ quotes, navigate }: { quotes: Quotes; navigate
                     const spec = specFor(symbol);
                     const q = quote ?? quotes[symbol];
                     const valid = !!q && Number.isFinite(q.price) && q.price > 0;
-                    const hasBook = valid && q!.bookAvailable === true && (q!.spread ?? 0) > 0;
+                    const book = valid ? quoteBook(q) : null;
+                    const hasBook = typeof book?.spread === 'number' && book.spread > 0;
                     const digits = digitsFor(symbol, valid ? q!.price : 1);
-                    const bid = hasBook ? q!.price + (q!.bidDiff ?? 0) : 0;
-                    const ask = hasBook ? q!.price + (q!.askDiff ?? 0) : 0;
+                    const bid = book?.bid ?? 0;
+                    const ask = book?.ask ?? 0;
                     const hasChange = valid && q!.changeAvailable !== false;
                     return (
                       <tr key={symbol}>

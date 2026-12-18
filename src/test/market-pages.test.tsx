@@ -151,6 +151,32 @@ describe('market pages render from live data', () => {
     expect(priceEl.split('.')[1]?.length ?? 0).toBeGreaterThanOrEqual(6);
   });
 
+  it('keeps sub-pip bid, ask and spread values visible on the instrument page', () => {
+    const shibQuote = {
+      ...DEFAULT_MARKET_QUOTES.SHIBUSD,
+      price: 0.000003157,
+      bookAvailable: true,
+      bidDiff: -5e-9,
+      askDiff: -1e-9,
+      spread: 3.999999999999877e-9,
+    };
+    render(
+      <MarketInstrumentPage
+        category="crypto"
+        symbol="SHIBUSD"
+        quotes={{ ...DEFAULT_MARKET_QUOTES, SHIBUSD: shibQuote }}
+        setView={noop}
+        openSignUp={noop}
+        signedIn={false}
+        navigate={noop}
+      />
+    );
+    const values = [...document.querySelectorAll('.market-stat-row .market-stat-value')].map(element => element.textContent);
+    expect(values[0]).toBe('0.000003152');
+    expect(values[1]).toBe('0.000003156');
+    expect(values[2]).toBe('0.000000004');
+  });
+
   it('an unknown instrument renders the not-found state rather than a blank page', async () => {
     go('/markets/forex/NOPE');
     render(<App />);

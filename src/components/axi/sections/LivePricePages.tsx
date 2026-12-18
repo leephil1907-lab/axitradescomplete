@@ -6,6 +6,7 @@ import { marketInstrument, marketQuote } from '../../../lib/market';
 import { LIVE_PRICE_PAGES, type LiveSlug } from '../../../config/sectionRoutes';
 import { marketInstrumentPath } from '../../../config/publicRoutes';
 import type { MarketQuote } from '../../../types';
+import { formatQuoteAmount, quoteBook } from '../../../lib/quoteDisplay';
 
 /*
  * Live price pages: /live-prices/gold, /live-prices/oil, /live-prices/forex,
@@ -45,8 +46,7 @@ function digitsFor(sym: string, price: number): number {
   return 5;
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const fmt = (v: number, d: number) =>
-  Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—';
+const fmt = (v: number, d: number) => formatQuoteAmount(v, d);
 
 export default function LivePricePage({
   slug,
@@ -153,10 +153,12 @@ export default function LivePricePage({
               {rows.map(({ sym, q }) => {
                 const hasPrice = Number.isFinite(q.price) && q.price > 0;
                 const d = digitsFor(sym, hasPrice ? q.price : 1);
-                const hasBook = hasPrice && q.bookAvailable === true && q.spread > 0;
+                const book = hasPrice ? quoteBook(q) : null;
+                const hasBook = typeof book?.spread === 'number' && book.spread > 0;
                 const hasChange = hasPrice && q.changeAvailable !== false;
-                const bid = hasBook ? q.price + (q.bidDiff ?? 0) : null;
-                const ask = hasBook ? q.price + (q.askDiff ?? 0) : null;
+                const bid = book?.bid ?? null;
+                const ask = book?.ask ?? null;
+                const spread = book?.spread ?? null;
                 const spec = marketInstrument(sym);
                 const up = q.change >= 0;
                 return (
@@ -175,7 +177,7 @@ export default function LivePricePage({
                     <td className="st-right st-mono">{hasPrice ? fmt(q.price, d) : 'Unavailable'}</td>
                     <td className="st-right st-mono">{bid === null ? '—' : fmt(bid, d)}</td>
                     <td className="st-right st-mono">{ask === null ? '—' : fmt(ask, d)}</td>
-                    <td className="st-right st-mono">{hasBook ? fmt(q.spread, d >= 4 ? d : 2) : '—'}</td>
+                    <td className="st-right st-mono">{hasBook && spread !== null ? fmt(spread, d >= 4 ? d : 2) : '—'}</td>
                     <td className={`st-right st-mono ${hasChange && up ? 'market-stat-up' : 'market-stat-down'}`}>
                       {hasChange ? `${up ? '+' : ''}${q.change.toFixed(2)}%` : '—'}
                     </td>

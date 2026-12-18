@@ -85,14 +85,33 @@ export function priceDigits(symbol: string, price?: number | null): number {
   return 5;
 }
 
+/**
+ * Format a quote value without letting a tiny but real spread round to zero.
+ * Ordinary values retain the instrument's normal fixed precision. Sub-0.001
+ * values use eight significant digits, which preserves tokens such as SHIB
+ * and PEPE while rounding away binary floating-point noise.
+ */
+export function formatQuoteAmount(value: number, fallbackDigits = 5): string {
+  if (!Number.isFinite(value)) return '—';
+  const absolute = Math.abs(value);
+  if (absolute > 0 && absolute < 0.001) {
+    const rounded = Number(value.toPrecision(8));
+    return rounded.toLocaleString('en-US', {
+      useGrouping: false,
+      maximumSignificantDigits: 8,
+    });
+  }
+  return value.toLocaleString('en-US', {
+    minimumFractionDigits: fallbackDigits,
+    maximumFractionDigits: fallbackDigits,
+  });
+}
+
 /** Format a price, or a dash when there is no usable price. */
 export function formatPrice(symbol: string, quote: QuoteLike): string {
   if (!hasPrice(quote)) return '—';
   const value = quote!.price as number;
-  return value.toLocaleString('en-US', {
-    minimumFractionDigits: priceDigits(symbol, value),
-    maximumFractionDigits: priceDigits(symbol, value),
-  });
+  return formatQuoteAmount(value, priceDigits(symbol, value));
 }
 
 /** Format a percentage change, or a dash when the feed gave none. */
@@ -116,16 +135,15 @@ export function changeDirection(quote: QuoteLike): 'up' | 'down' | 'flat' {
  * displaying "0" or a floating-point artefact of the offsets.
  */
 export function formatSpread(symbol: string, quote: QuoteLike): string | null {
-  const spread = quote?.spread;
-  const bid = quote?.bidDiff;
-  const ask = quote?.askDiff;
-  const hasBook =
-    quote?.bookAvailable === true &&
-    typeof spread === 'number' && Number.isFinite(spread) && spread > 0 &&
-    typeof bid === 'number' && typeof ask === 'number' && bid !== 0 && ask !== 0;
-  if (!hasBook) return null;
-  const digits = priceDigits(symbol, quote?.price);
-  return (spread as number).toFixed(digits);
+  // Validate the actual book rather than requiring both offsets to be non-zero:
+  // a provider may legitimately place one side exactly on the mid-price.
+  const book = quoteBook(quote);
+  if (book.spread === null || book.spread <= 0) return null;
+  const publishedSpread = quote?.spread;
+  const spread = typeof publishedSpread === 'number' && Number.isFinite(publishedSpread) && publishedSpread > 0
+    ? publishedSpread
+    : book.spread;
+  return formatQuoteAmount(spread, priceDigits(symbol, quote?.price));
 }
 
 /** Human label for why a quote is not showing a price. */
