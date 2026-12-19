@@ -83,10 +83,11 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     const observer = new MutationObserver(records => {
       for (const record of records) {
         if (record.type === 'characterData') translateText(record.target as Text);
+        if (record.type === 'attributes' && record.target instanceof Element) translateAttributes(record.target);
         record.addedNodes.forEach(scan);
       }
     });
-    if (document.body) observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    if (document.body) observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'aria-label', 'title', 'alt'] });
     return () => observer.disconnect();
   }, [language]);
 
