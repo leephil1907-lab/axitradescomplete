@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { LANGUAGE_OPTIONS, curatedTranslation, normalizeLanguage, type LanguageCode } from './languages';
+import { extraCuratedTranslation } from './pageTranslations';
 import PublicTranslationManager from './PublicTranslationManager';
 
 export type TranslationScope = 'private' | 'public';
@@ -26,17 +27,10 @@ const defaultContext: LanguageContextValue = {
   isRTL: false,
   translationScope: 'private',
   setTranslationScope: scope => {
-    // App can also be rendered without a provider in isolated tests/stories.
     if (typeof document !== 'undefined') document.documentElement.dataset.axiTranslationScope = scope;
   },
 };
 const LanguageContext = createContext<LanguageContextValue>(defaultContext);
-
-interface PendingTranslation {
-  text: string;
-  language: LanguageCode;
-  resolve: (value: string) => void;
-}
 
 function initialLanguage(): LanguageCode {
   try {
@@ -47,19 +41,14 @@ function initialLanguage(): LanguageCode {
 }
 
 /**
- * Language is React state for components that opt in with <T> or
- * useLocalizedText. Remote translation is available only in a confirmed
- * signed-out public scope; private and unknown-session scopes stay English.
+ * Axi translations are shipped as local dictionaries. The browser never calls
+ * a translation provider: public copy can use phrase-level dictionary matches,
+ * while authenticated/private copy uses exact entries only so customer data
+ * is never altered or sent outside the browser.
  */
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<LanguageCode>(initialLanguage);
   const [translationScope, setTranslationScopeState] = useState<TranslationScope>(domTranslationScope);
-  const scopeRef = useRef<TranslationScope>(translationScope);
-  scopeRef.current = translationScope;
-  const cacheRef = useRef(new Map<string, string>());
-  const pendingRef = useRef<PendingTranslation[]>([]);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const flushRef = useRef<() => Promise<void>>(async () => undefined);
 
   const setLanguage = useCallback((next: LanguageCode) => {
     const normalized = normalizeLanguage(next);
@@ -71,8 +60,6 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     if (typeof document !== 'undefined') document.documentElement.dataset.axiTranslationScope = next;
   }, []);
 
-  // Keep the DOM attribute as a compatibility/restoration signal, but mirror it
-  // into React state so opt-in hooks also react to session-scope transitions.
   useEffect(() => {
     if (typeof MutationObserver === 'undefined') return;
     const observer = new MutationObserver(() => {
@@ -94,83 +81,15 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     try { localStorage.setItem('axi_language', language); } catch { /* storage may be disabled */ }
   }, [language]);
 
-  const flush = useCallback(async () => {
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    const batch = pendingRef.current.splice(0, 30);
-    if (!batch.length) return;
-    // A scope transition while a batch was queued must not send newly private
-    // copy. The hooks' active flags also prevent stale responses being shown.
-    if (scopeRef.current !== 'public' || domTranslationScope() !== 'public') {
-      for (const entry of [...batch, ...pendingRef.current.splice(0)]) entry.resolve(entry.text);
-      return;
-    }
-    const groups = new Map<LanguageCode, PendingTranslation[]>();
-    for (const item of batch) {
-      const group = groups.get(item.language) || [];
-      group.push(item);
-      groups.set(item.language, group);
-    }
-
-    await Promise.all([...groups.entries()].map(async ([target, entries]) => {
-      const texts = [...new Set(entries.map(entry => entry.text))];
-      try {
-        const response = await fetch('/api/translate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ to: target, texts }),
-        });
-        if (!response.ok) throw new Error(`Translation returned ${response.status}`);
-        const payload = await response.json();
-        const translated = Array.isArray(payload?.translated) ? payload.translated : [];
-        const byText = new Map(texts.map((text, index) => {
-          const value = typeof translated[index] === 'string' && translated[index].trim()
-            ? translated[index]
-            : text;
-          return [text, value] as const;
-        }));
-        for (const entry of entries) {
-          const value = byText.get(entry.text) || entry.text;
-          const key = `${entry.language}\u0000${entry.text}`;
-          if (cacheRef.current.size > 5000) cacheRef.current.clear();
-          cacheRef.current.set(key, value);
-          entry.resolve(value);
-        }
-      } catch {
-        // A provider outage must not blank the page or break React rendering.
-        for (const entry of entries) entry.resolve(entry.text);
-      }
-    }));
-
-    if (pendingRef.current.length) {
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
-        void flushRef.current();
-      }, 0);
-    }
-  }, []);
-  flushRef.current = flush;
-
   const translate = useCallback((text: string): Promise<string> => {
     const clean = text.trim();
     if (!clean || language === 'en') return Promise.resolve(text);
-    const curated = curatedTranslation(clean, language);
-    if (curated) return Promise.resolve(curated);
-    if (translationScope !== 'public') return Promise.resolve(text);
-    const key = `${language}\u0000${clean}`;
-    const cached = cacheRef.current.get(key);
-    if (cached !== undefined) return Promise.resolve(cached);
-    return new Promise(resolve => {
-      pendingRef.current.push({ text: clean, language, resolve });
-      if (timerRef.current === null) {
-        timerRef.current = setTimeout(() => {
-          timerRef.current = null;
-          void flushRef.current();
-        }, 0);
-      }
-    });
+    const exact = curatedTranslation(clean, language);
+    if (exact) return Promise.resolve(exact);
+    if (translationScope === 'public') {
+      return Promise.resolve(extraCuratedTranslation(clean, language) || text);
+    }
+    return Promise.resolve(text);
   }, [language, translationScope]);
 
   const value = useMemo<LanguageContextValue>(() => ({
@@ -194,23 +113,13 @@ export function useLanguage(): LanguageContextValue {
   return useContext(LanguageContext);
 }
 
-/** Localize a string without touching React's DOM or input values. */
+/** Translate local dictionary entries without changing React's DOM or input values. */
 export function useLocalizedText(text: string): string {
-  const { language, translate, translationScope } = useLanguage();
-  const canUseRemote = translationScope === 'public';
-  const curated = language === 'en' ? null : curatedTranslation(text, language);
-  const [value, setValue] = useState(curated || text);
-
-  useEffect(() => {
-    let active = true;
-    setValue(curated || text);
-    if (canUseRemote && !curated && language !== 'en') {
-      void translate(text).then(result => { if (active) setValue(result); });
-    }
-    return () => { active = false; };
-  }, [text, language, curated, translate, canUseRemote]);
-
-  return value;
+  const { language, translationScope } = useLanguage();
+  if (language === 'en') return text;
+  const exact = curatedTranslation(text, language);
+  if (exact) return exact;
+  return translationScope === 'public' ? extraCuratedTranslation(text, language) || text : text;
 }
 
 export function T({ children }: { children: string }) {
