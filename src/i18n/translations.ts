@@ -522,23 +522,14 @@ export function translate(source: string, language: LanguageCode): string {
   const exactKey = Object.keys(dictionary).find(candidate => candidate.toLocaleLowerCase() === normalized);
   if (exactKey) return dictionary[exactKey];
 
-  // Translate known phrases inside longer copy (including headings split into
-  // multiple clauses) before falling back to individual, unambiguous words.
+  // Translate known dictionary phrases inside longer page copy. Longer phrases
+  // are applied first so a shorter label cannot break a complete translation.
   let result = source;
   const entries = Object.entries(dictionary)
     .filter(([key]) => key.trim().length > 2)
     .sort(([a], [b]) => b.length - a.length);
   for (const [key, value] of entries) {
-    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\export function translate(source: string, language: LanguageCode): string {
-  if (language === 'en') return source;
-  const dictionary = dictionaries[language];
-  if (!dictionary) return source;
-  const exact = dictionary[source];
-  if (exact !== undefined) return exact;
-  const normalized = source.trim().toLocaleLowerCase();
-  const key = Object.keys(dictionary).find(candidate => candidate.toLocaleLowerCase() === normalized);
-  return key ? dictionary[key] : source;
-}');
+    const escaped = key.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&');
     const pattern = new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?=$|[^\\p{L}\\p{N}_])', 'giu');
     result = result.replace(pattern, (_match, prefix: string) => prefix + value);
   }
