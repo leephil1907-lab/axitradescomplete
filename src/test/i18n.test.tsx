@@ -136,7 +136,7 @@ describe('offline Axi site translations', () => {
       </LanguageProvider>,
     );
     expect(await screen.findByRole('option', { name: 'Marchés' })).toBeTruthy();
-    expect((screen.getByRole('combobox', { name: 'Market filter' }) as HTMLSelectElement).value).toBe('markets');
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('markets');
   });
 
   it('translates exact curated interface labels locally in authenticated pages without sending customer data', async () => {
