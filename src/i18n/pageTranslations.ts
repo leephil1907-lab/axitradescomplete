@@ -499,6 +499,47 @@ for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh-CN', 'ja'] as Language
   Object.assign(dictionaries[language]!, commonPageCopy[language] || {});
 }
 
+Object.assign(dictionaries.it || (dictionaries.it = {}), {
+  'Trading workspace':'Area di trading','Account mode':'Modalità conto','Practice balance':'Saldo demo',
+  'Account balance':'Saldo del conto','Floating P/L':'Profitto/perdita fluttuante','Free Margin':'Margine libero',
+  'Margin Level':'Livello di margine','Total deposits':'Depositi totali','Confirmed funding to date':'Depositi confermati fino a oggi',
+  'Live orders in the market':'Ordini attivi sul mercato','Market Watch':'Osservazione del mercato',
+  'Trade Global Markets':'Fai trading sui mercati globali','Asset classes':'Classi di attività',
+  'Explore asset classes':'Esplora le classi di attività','Deposits and Withdrawals':'Depositi e prelievi',
+  'Local bank transfers, instant wallets and crypto across the continent.':'Bonifici bancari locali, portafogli istantanei e criptovalute in tutto il continente.',
+  'Payment configuration could not be loaded. No method is shown as available.':'Impossibile caricare la configurazione dei pagamenti. Nessun metodo risulta disponibile.',
+  'No method is currently enabled for this region.':'Nessun metodo è attualmente abilitato per questa regione.',
+  'Every deposit is verified before it is credited':'Ogni deposito viene verificato prima di essere accreditato',
+  'Your deposit':'Il tuo deposito','Withdrawals':'Prelievi',
+  'Please enter a valid withdrawal amount':'Inserisci un importo di prelievo valido',
+  'Insufficient funds for this withdrawal amount':'Fondi insufficienti per questo importo di prelievo',
+  'Your withdrawal request could not be created. No funds were deducted.':'Impossibile creare la richiesta di prelievo. Non è stato detratto alcun importo.',
+  'Trading higher today':'In rialzo oggi','Trading lower today':'In ribasso oggi',
+  'No live price is available for this instrument. No order was placed.':'Non è disponibile un prezzo in tempo reale per questo strumento. Non è stato inviato alcun ordine.',
+  'The order was rejected. No position was opened.':'L’ordine è stato rifiutato. Non è stata aperta alcuna posizione.',
+  'Please enter a valid amount to swap.':'Inserisci un importo valido da convertire.',
+  'Choose two different assets to swap.':'Scegli due asset diversi da convertire.',
+  'Profile & Settings':'Profilo e impostazioni',
+  'Manage your platform preferences and security parameters.':'Gestisci le preferenze della piattaforma e i parametri di sicurezza.',
+  'Account Security':'Sicurezza del conto','Notification Preferences':'Preferenze di notifica',
+  'Save Changes':'Salva modifiche',
+  'Search FAQs by keywords (e.g. leverage, ECN, MT5)...':'Cerca nelle FAQ per parola chiave (ad es. leva, ECN, MT5)...',
+  'Open positions':'Posizioni aperte','Order history':'Cronologia ordini','Transaction history':'Cronologia delle transazioni',
+  'Price alerts':'Avvisi di prezzo','Copy trading':'Copy trading','Open the terminal':'Apri il terminale',
+  'Account overview':'Panoramica del conto','Balance':'Saldo','Equity':'Patrimonio','Margin':'Margine',
+  'Instrument':'Strumento','Bid':'Denaro','Ask':'Lettera','Spread':'Spread','Change':'Variazione','Leverage':'Leva',
+  'Log in':'Accedi','Open account':'Apri un conto','Sign up':'Registrati','Forgot password?':'Password dimenticata?',
+  'Email address':'Indirizzo e-mail','Password':'Password','First name':'Nome','Last name':'Cognome',
+  'Country of residence':'Paese di residenza','Select your country':'Seleziona il tuo Paese','Phone number':'Numero di telefono',
+  'Welcome':'Benvenuto','Continue':'Continua','Cancel':'Annulla','Confirm':'Conferma','Submit':'Invia',
+  'Loading…':'Caricamento…','Search':'Cerca','Back':'Indietro','Close':'Chiudi','Save':'Salva',
+  'Settings':'Impostazioni','Language':'Lingua','Preferences':'Preferenze','Notifications':'Notifiche',
+  'Security':'Sicurezza','Help and support':'Aiuto e supporto','Contact us':'Contattaci',
+  'Deposit funds':'Deposita fondi','Withdraw funds':'Preleva fondi','Funding history':'Cronologia dei depositi',
+  'Payment methods':'Metodi di pagamento','Pending':'In attesa','Approved':'Approvato','Rejected':'Rifiutato',
+  'Available balance':'Saldo disponibile','Available margin':'Margine disponibile','Stop loss':'Stop loss','Take profit':'Take profit'
+});
+
 const compiledPhrases = new Map<string, Array<{ pattern: RegExp; value: string }>>();
 
 function phrasesFor(language: string): Array<{ pattern: RegExp; value: string }> {
