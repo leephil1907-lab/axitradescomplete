@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LanguageProvider, LanguageSelector, T, useLanguage, useLocalizedText } from '../i18n/LanguageContext';
-import { LANGUAGE_OPTIONS, normalizeLanguage } from '../i18n/languages';
+import { LANGUAGE_OPTIONS, curatedTranslation, normalizeLanguage } from '../i18n/languages';
 
 function renderLanguageApp() {
   // These tests exercise the confirmed signed-out public scope explicitly.
@@ -57,6 +57,16 @@ describe('non-Google application translation', () => {
     expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('/api/translate'), expect.objectContaining({
       body: expect.stringContaining('Markets'),
     }));
+  });
+
+
+  it('provides offline page labels in all eight non-English site languages', () => {
+    const labels = ['Trading workspace', 'Account balance', 'Deposits and Withdrawals', 'Open positions'];
+    for (const language of ['fr', 'es', 'de', 'it', 'pt', 'ar', 'zh-CN', 'ja'] as const) {
+      for (const label of labels) {
+        expect(curatedTranslation(label, language), language + ': ' + label).toBeTruthy();
+      }
+    }
   });
 
   it('batches longer public UI copy through the server and caches it', async () => {
