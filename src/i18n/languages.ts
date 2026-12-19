@@ -1,4 +1,4 @@
-import { extraCuratedExactTranslation } from './pageTranslations';
+import { extraCuratedExactTranslation, extraCuratedTranslation } from './pageTranslations';
 
 export const LANGUAGE_OPTIONS = [
   { code: 'en', label: 'English', nativeLabel: 'English', flag: '🇬🇧' },
@@ -14,6 +14,39 @@ export const LANGUAGE_OPTIONS = [
 
 export type LanguageCode = typeof LANGUAGE_OPTIONS[number]['code'];
 export type TranslatedLanguage = Exclude<LanguageCode, 'en'>;
+
+
+const curatedPhraseMatchers = new Map<LanguageCode, Array<{ pattern: RegExp; value: string }>>();
+
+function phraseMatchersFor(language: LanguageCode): Array<{ pattern: RegExp; value: string }> {
+  const cached = curatedPhraseMatchers.get(language);
+  if (cached) return cached;
+  const dictionary = CURATED_TRANSLATIONS[language];
+  const matchers = Object.entries(dictionary)
+    .filter(([key]) => key.trim().length > 2)
+    .sort(([a], [b]) => b.length - a.length)
+    .map(([key, value]) => {
+      const escaped = key.replace(/[|\\{}()[\]^$+*?.]/g, '\\export function normalizeLanguage(value: unknown): LanguageCode | undefined {');
+      return {
+        pattern: new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?=$|[^\\p{L}\\p{N}_])', 'giu'),
+        value,
+      };
+    });
+  curatedPhraseMatchers.set(language, matchers);
+  return matchers;
+}
+
+export function curatedPhraseTranslation(text: string, language: LanguageCode): string | undefined {
+  const exact = curatedTranslation(text, language);
+  if (exact) return exact;
+  let result = text;
+  for (const entry of phraseMatchersFor(language)) {
+    result = result.replace(entry.pattern, (_match, prefix: string) => prefix + entry.value);
+  }
+  const pageResult = extraCuratedTranslation(result, language);
+  if (pageResult) return pageResult;
+  return result === text ? undefined : result;
+}
 
 export function normalizeLanguage(value: unknown): LanguageCode | undefined {
   const raw = String(value ?? '').trim().replace(/_/g, '-').toLowerCase();
