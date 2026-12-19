@@ -1,5 +1,3 @@
-type PageLanguage = string;
-
 type Dictionary = Record<string, string>;
 
 const dictionaries: Record<string, Dictionary> = {
@@ -181,7 +179,7 @@ const dictionaries: Record<string, Dictionary> = {
 };
 
 // Preserve source-key capitalization used by the Axi footer while keeping one translation per phrase.
-for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh', 'ja'] as string[]) {
+for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh-CN', 'ja'] as string[]) {
   const dictionary = dictionaries[language];
   if (dictionary?.['Open account']) dictionary['Open Account'] = dictionary['Open account'];
 }
@@ -455,7 +453,7 @@ const pageCopy: Partial<Record<LanguageCode, Dictionary>> = {
     'Working orders':'有効な注文'
   }
 };
-for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh', 'ja'] as LanguageCode[]) {
+for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh-CN', 'ja'] as LanguageCode[]) {
   Object.assign(dictionaries[language]!, pageCopy[language] || {});
 }
 
@@ -469,7 +467,7 @@ const registrationCopy: Partial<Record<LanguageCode, Dictionary>> = {
   'zh-CN':{'Create your':'创建您的','account in minutes':'账户仅需几分钟','Country of residence':'居住国家/地区','Select your country':'选择国家/地区','Already an Axi client?':'已经是 Axi 客户？','Log in here':'在此登录','Your capital is at risk.':'您的资金存在风险。','Close account dialog':'关闭账户窗口'},
   ja:{'Create your':'あなたの','account in minutes':'口座を数分で開設','Country of residence':'居住国','Select your country':'国を選択','Already an Axi client?':'すでにAxiをご利用ですか？','Log in here':'こちらからログイン','Your capital is at risk.':'お客様の資金にはリスクがあります。','Close account dialog':'口座ダイアログを閉じる'}
 };
-for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh', 'ja'] as LanguageCode[]) {
+for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh-CN', 'ja'] as LanguageCode[]) {
   Object.assign(dictionaries[language]!, registrationCopy[language] || {});
 }
 
@@ -497,7 +495,7 @@ const commonPageCopy: Partial<Record<LanguageCode, Dictionary>> = {
     'Trading workspace':'取引ワークスペース','Sending order…':'注文を送信中…','Account mode':'口座モード','Practice balance':'デモ残高','Account balance':'口座残高','Floating P/L':'含み損益','Free Margin':'余剰証拠金','Margin Level':'証拠金維持率','Total deposits':'入金合計','Confirmed funding to date':'これまでに確認された入金額','Live orders in the market':'市場でのリアル注文','Market Watch':'マーケットウォッチ','Trade Global Markets':'世界の市場を取引','Asset classes':'資産クラス','Explore asset classes':'資産クラスを見る','Deposits and Withdrawals':'入金と出金','Local bank transfers, instant wallets and crypto across the continent.':'地域全体で利用できる国内銀行振込、即時ウォレット、暗号資産。','Payment configuration could not be loaded. No method is shown as available.':'決済設定を読み込めませんでした。利用可能な方法は表示されていません。','No method is currently enabled for this region.':'この地域では現在、利用可能な方法がありません。','Every deposit is verified before it is credited':'すべての入金は残高への反映前に確認されます','Your deposit':'入金','Withdrawals':'出金','Please enter a valid withdrawal amount':'有効な出金額を入力してください','Insufficient funds for this withdrawal amount':'出金額に対して残高が不足しています','Your withdrawal request could not be created. No funds were deducted.':'出金申請を作成できませんでした。資金は差し引かれていません。','Trading higher today':'本日上昇','Trading lower today':'本日下落','No live price is available for this instrument. No order was placed.':'この銘柄のリアルタイム価格はありません。注文は送信されていません。','The order was rejected. No position was opened.':'注文は拒否されました。ポジションは作成されていません。','Please enter a valid amount to swap.':'有効な交換金額を入力してください。','Choose two different assets to swap.':'交換する2つの異なる資産を選択してください。','Profile & Settings':'プロフィールと設定','Manage your platform preferences and security parameters.':'プラットフォームの設定とセキュリティ項目を管理します。','Account Security':'アカウントのセキュリティ','Notification Preferences':'通知設定','Save Changes':'変更を保存','Search FAQs by keywords (e.g. leverage, ECN, MT5)...':'レバレッジ、ECN、MT5などのキーワードでFAQを検索...'
   }
 };
-for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh', 'ja'] as LanguageCode[]) {
+for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh-CN', 'ja'] as LanguageCode[]) {
   Object.assign(dictionaries[language]!, commonPageCopy[language] || {});
 }
 
