@@ -7,7 +7,7 @@ type TranslationState = { original: string; translated: string };
 type AttributeState = Map<string, TranslationState>;
 
 const SKIP_SELECTOR = [
-  'script', 'style', 'textarea', 'svg', 'code', 'pre',
+  'script', 'style', 'svg', 'code', 'pre',
   '[data-translate="no"]', '[translate="no"]', '[data-axi-private]',
   '[data-axi-localized]', '[data-language-selector]',
 ].join(',');
@@ -24,7 +24,7 @@ function cleanText(raw: string): string {
 function eligibleText(node: Text, states: Map<Text, TranslationState>): string | null {
   const raw = node.nodeValue || '';
   if (states.get(node)?.translated === raw) return null;
-  if (!raw.trim() || node.parentElement?.closest(SKIP_SELECTOR)) return null;
+  if (!raw.trim() || node.parentElement?.tagName === 'TEXTAREA' || node.parentElement?.closest(SKIP_SELECTOR)) return null;
   const clean = cleanText(raw);
   if (!/[A-Za-z]{2}/.test(clean) || clean.length > 8000 || /[<>]/.test(clean)) return null;
   if (/^(?:https?:\/\/|www\.)/i.test(clean)) return null;
