@@ -428,6 +428,10 @@ export default function Header({ currentView, setView, openSignUp, user, session
               </>
             )}
             <div className="border-t border-white/10 pt-4 mt-6 space-y-2.5">
+              <div className="flex items-center justify-between px-4 py-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-white/55"><T>Language</T></span>
+                <LanguageSelector className="max-w-[150px] rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white outline-none [&>option]:text-slate-900" />
+              </div>
               {user ? (
                 <>
                   <div className="mb-2 px-4 py-3 rounded-xl bg-white/5">
