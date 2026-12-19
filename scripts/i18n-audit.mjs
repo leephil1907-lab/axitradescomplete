@@ -54,14 +54,17 @@ function collectStrings(node, sourceFile, found) {
       add(current.getText(sourceFile), current);
       return;
     }
-    if (ts.isJsxAttribute(current) && current.initializer) {
-      if (ts.isStringLiteral(current.initializer) || ts.isNoSubstitutionTemplateLiteral(current.initializer)) {
+    if (ts.isJsxAttribute(current)) {
+      if (current.initializer && (ts.isStringLiteral(current.initializer) || ts.isNoSubstitutionTemplateLiteral(current.initializer))) {
         add(current.initializer.text, current.initializer);
-      } else if (ts.isJsxExpression(current.initializer) && current.initializer.expression) {
+      } else if (current.initializer && ts.isJsxExpression(current.initializer) && current.initializer.expression) {
         visitExpression(current.initializer.expression);
       }
-    } else if (ts.isJsxExpression(current) && current.expression) {
-      visitExpression(current.expression);
+      return;
+    }
+    if (ts.isJsxExpression(current)) {
+      if (current.expression) visitExpression(current.expression);
+      return;
     }
     ts.forEachChild(current, visit);
   }
