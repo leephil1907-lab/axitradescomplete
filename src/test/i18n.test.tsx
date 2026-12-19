@@ -116,9 +116,9 @@ describe('non-Google application translation', () => {
       </LanguageProvider>,
     );
     expect(await screen.findByText('FR:Public headline')).toBeTruthy();
+    expect(await screen.findByText('FR:Account email')).toBeTruthy();
     const bodies = fetchMock.mock.calls.map(call => String(call[1]?.body || ''));
-    expect(bodies.join(' ')).not.toMatch(/Private account number|Private label|Private transaction|Account email/);
-    expect(screen.getByText('Account email')).toBeTruthy();
+    expect(bodies.join(' ')).not.toMatch(/Private account number|Private label|Private transaction/);
     expect(screen.getByDisplayValue('Private account number')).toBeTruthy();
   });
 
