@@ -84,7 +84,7 @@ const ManageAlertsModal = ({
           {alerts.map(a => (
             <div key={a.id} className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg">
               <div>
-                <span className="text-xs font-bold text-slate-500 uppercase">{symbol} • {a.condition}</span>
+                <span className="text-xs font-bold text-slate-500 uppercase">{marketDisplaySymbol(symbol)} • {a.condition}</span>
                 <div className="font-black text-slate-900">{a.price.toFixed(5)}</div>
               </div>
               <button onClick={() => setAlerts(alerts.filter(x => x.id !== a.id))} className="text-slate-400 hover:text-brand-red p-1 cursor-pointer">
@@ -93,7 +93,7 @@ const ManageAlertsModal = ({
             </div>
           ))}
           {alerts.length === 0 && (
-            <div className="text-center p-4 text-sm font-bold text-slate-400">No active alerts for {symbol}</div>
+            <div className="text-center p-4 text-sm font-bold text-slate-400">No active alerts for {marketDisplaySymbol(symbol)}</div>
           )}
         </div>
 
@@ -1206,9 +1206,12 @@ export default function MarketsView({
             return (
               <div key={sym} className="market-quote-card flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="market-quote-name">{q.name}</p>
-                    <p className="market-quote-symbol mt-0.5">{q.symbol}</p>
+                  <div className="flex items-start gap-3">
+                    {MARKET_INSTRUMENT_BY_SYMBOL.get(sym)?.assetClass === 'Crypto' && <AssetBrandLogo symbol={sym} size="md" />}
+                    <div>
+                      <p className="market-quote-name">{q.name}</p>
+                      <p className="market-quote-symbol mt-0.5">{marketDisplaySymbol(q.symbol)}</p>
+                    </div>
                   </div>
                   <HistorySpark history={q.history} positive={up} />
                 </div>

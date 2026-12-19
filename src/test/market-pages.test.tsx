@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, waitFor, fireEvent } from '@testing-library/react';
 import App from '../App';
 import { MarketCategoryPage, MarketInstrumentPage } from '../components/axi/MarketPages';
+import LivePricePage from '../components/axi/sections/LivePricePages';
 import { CANONICAL_INSTRUMENTS, DEFAULT_MARKET_QUOTES } from '../data';
 import { INSIGHT_POSTS } from '../config/insights';
 import {
@@ -111,6 +112,55 @@ describe('market pages render from live data', () => {
     // formatted at the instrument's pip precision (EURUSD spread 0.0002 -> 0.0002).
     expect(table.textContent).toContain('0.0002');
     expect(table.textContent).not.toContain('0.0000EUR');
+  });
+
+  it('shows real coin artwork and canonical display symbols in crypto market rows', () => {
+    render(
+      <MarketCategoryPage
+        category="crypto"
+        quotes={DEFAULT_MARKET_QUOTES}
+        setView={noop}
+        openSignUp={noop}
+        signedIn={false}
+        navigate={noop}
+      />
+    );
+    const shibRow = document.querySelector('a[href="/markets/crypto/shibusd"]')!;
+    const pepeRow = document.querySelector('a[href="/markets/crypto/pepeusd"]')!;
+    expect(shibRow.querySelector('.market-row-symbol')?.textContent).toBe('SHIB/USD');
+    expect(shibRow.querySelector('img')?.getAttribute('src')).toBe('/crypto-icons/shib.svg');
+    expect(pepeRow.querySelector('.market-row-symbol')?.textContent).toBe('PEPE/USD');
+    expect(pepeRow.querySelector('img')?.getAttribute('src')).toBe('/crypto-icons/pepe.svg');
+  });
+
+  it('shows the coin mark on instrument and live-price pages', () => {
+    const { unmount } = render(
+      <MarketInstrumentPage
+        category="crypto"
+        symbol="SHIBUSD"
+        quotes={DEFAULT_MARKET_QUOTES}
+        setView={noop}
+        openSignUp={noop}
+        signedIn={false}
+        navigate={noop}
+      />
+    );
+    expect(document.querySelector('.market-instrument-asset img')?.getAttribute('src')).toBe('/crypto-icons/shib.svg');
+    unmount();
+
+    render(
+      <LivePricePage
+        slug="live-spreads"
+        quotes={DEFAULT_MARKET_QUOTES}
+        setView={noop}
+        openSignUp={noop}
+        signedIn={false}
+        navigate={noop}
+      />
+    );
+    const row = document.querySelector('tr[data-symbol="SHIBUSD"]')!;
+    expect(row.textContent).toContain('SHIB/USD');
+    expect(row.querySelector('img')?.getAttribute('src')).toBe('/crypto-icons/shib.svg');
   });
 
   it('an instrument page shows the quote from the table and its contract spec', () => {

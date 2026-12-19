@@ -1,6 +1,7 @@
 import { ArrowRight, ArrowUpRight, TrendingUp, TrendingDown } from 'lucide-react';
 import PageHero from '../PageHero';
 import MarketDataAttribution from '../../MarketDataAttribution';
+import AssetBrandLogo from '../../AssetBrandLogo';
 import { CANONICAL_INSTRUMENTS } from '../../../data';
 import { marketInstrument, marketQuote } from '../../../lib/market';
 import { LIVE_PRICE_PAGES, type LiveSlug } from '../../../config/sectionRoutes';
@@ -170,8 +171,13 @@ export default function LivePricePage({
                         href={marketInstrumentPath(category === 'mixed' ? (spec.assetClass.toLowerCase() as 'forex' | 'crypto' | 'commodities' | 'indices' | 'shares') : category, sym)}
                         onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(marketInstrumentPath(category === 'mixed' ? (spec.assetClass.toLowerCase() as 'forex' | 'crypto' | 'commodities' | 'indices' | 'shares') : category, sym)); }}
                       >
-                        <span className="market-row-symbol">{spec?.displaySymbol ?? sym}</span>
-                        <span className="market-row-name">{spec?.name ?? sym}</span>
+                        <div className="market-row-identity">
+                          {spec?.assetClass === 'Crypto' && <AssetBrandLogo symbol={sym} size="sm" />}
+                          <div className="market-row-copy">
+                            <span className="market-row-symbol">{spec?.displaySymbol ?? sym}</span>
+                            <span className="market-row-name">{spec?.name ?? sym}</span>
+                          </div>
+                        </div>
                       </a>
                     </td>
                     <td className="st-right st-mono">{hasPrice ? fmt(q.price, d) : 'Unavailable'}</td>

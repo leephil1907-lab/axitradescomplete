@@ -199,4 +199,28 @@ describe('non-Google application translation', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ to: 'fr', texts: ['Remote navigation phrase'] });
   });
+
+  it('translates public copy beyond the first DOM batch', async () => {
+    localStorage.setItem('axi_language', 'fr');
+    document.documentElement.dataset.axiTranslationScope = 'public';
+    const fetchMock = vi.fn().mockImplementation(async (_url, init) => ({
+      ok: true,
+      json: async () => ({ translated: JSON.parse(init.body).texts.map((text: string) => `FR:${text}`) }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <LanguageProvider>
+        <div>
+          {Array.from({ length: 130 }, (_, index) => <p key={index}>{`Public copy ${index}`}</p>)}
+          <div data-axi-private>Private account copy after the former cutoff</div>
+        </div>
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByText('FR:Public copy 0')).toBeTruthy();
+    expect(await screen.findByText('FR:Public copy 129')).toBeTruthy();
+    const bodies = fetchMock.mock.calls.map(call => String(call[1]?.body || ''));
+    expect(bodies.join(' ')).not.toContain('Private account copy after the former cutoff');
+    expect(screen.getByText('Private account copy after the former cutoff')).toBeTruthy();
+  });
 });

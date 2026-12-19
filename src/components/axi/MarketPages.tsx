@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { ArrowRight, ArrowUpRight, TrendingUp, TrendingDown, Clock, ShieldCheck, LineChart } from 'lucide-react';
 import PageHero from './PageHero';
 import MarketDataAttribution from '../MarketDataAttribution';
+import AssetBrandLogo from '../AssetBrandLogo';
 import { CANONICAL_INSTRUMENTS } from '../../data';
 import {
   MARKET_CATEGORY_SLUGS,
@@ -227,8 +228,13 @@ export function MarketCategoryPage({
                         href={marketInstrumentPath(category, symbol)}
                         onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(marketInstrumentPath(category, symbol)); }}
                       >
-                        <span className="market-row-symbol">{display}</span>
-                        <span className="market-row-name">{name}</span>
+                        <div className="market-row-identity">
+                          {spec?.assetClass === 'Crypto' && <AssetBrandLogo symbol={symbol} size="sm" />}
+                          <div className="market-row-copy">
+                            <span className="market-row-symbol">{display}</span>
+                            <span className="market-row-name">{name}</span>
+                          </div>
+                        </div>
                       </a>
                     </td>
                     <td className="market-cell-num">{hasBook ? fmtPrice(bid, d) : '—'}</td>
@@ -370,7 +376,10 @@ export function MarketInstrumentPage({
       <section className="home-shell reference-band">
         <div className="market-instrument-head">
           <div>
-            <p className="home-kicker"><span aria-hidden="true">/// </span>LIVE PRICE</p>
+            <div className="market-instrument-asset">
+              {spec.assetClass === 'Crypto' && <AssetBrandLogo symbol={symbol} size="lg" />}
+              <p className="home-kicker"><span aria-hidden="true">/// </span>LIVE PRICE</p>
+            </div>
             <div className="market-instrument-price-row">
               {hasQuote ? (
                 <>
@@ -429,7 +438,7 @@ export function MarketInstrumentPage({
         <div className="market-spec-grid">
           <div className="market-spec-card reference-cut">
             <span className="market-spec-label">Symbol</span>
-            <strong>{spec.symbol}</strong>
+            <strong>{spec.displaySymbol}</strong>
           </div>
           <div className="market-spec-card reference-cut">
             <span className="market-spec-label">Asset class</span>
@@ -506,7 +515,7 @@ export function MarketInstrumentPage({
               href={marketInstrumentPath(category, q.symbol)}
               onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(marketInstrumentPath(category, q.symbol)); }}
             >
-              {q.symbol} <ArrowUpRight size={14} aria-hidden="true" />
+              {specFor(q.symbol)?.displaySymbol ?? q.symbol} <ArrowUpRight size={14} aria-hidden="true" />
             </a>
           ))}
         </div>
@@ -608,8 +617,13 @@ export function MarketDirectory({ quotes, navigate }: { quotes: Quotes; navigate
                               navigate(marketInstrumentPath(category, symbol));
                             }}
                           >
-                            <span className="market-row-symbol">{display}</span>
-                            <span className="market-row-name">{name} · {symbol}</span>
+                            <div className="market-row-identity">
+                              {spec?.assetClass === 'Crypto' && <AssetBrandLogo symbol={symbol} size="sm" />}
+                              <div className="market-row-copy">
+                                <span className="market-row-symbol">{display}</span>
+                                <span className="market-row-name">{name}</span>
+                              </div>
+                            </div>
                           </a>
                         </td>
                         <td className="market-cell-num">{valid ? fmtPrice(q!.price, digits) : '—'}</td>

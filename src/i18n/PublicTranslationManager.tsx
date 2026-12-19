@@ -85,7 +85,9 @@ export default function PublicTranslationManager({ language, translate, scope }:
         if (node instanceof Text) nodes.push(node);
         node = walker.nextNode();
       }
-      const candidates = nodes.slice(0, 120).flatMap(textNode => {
+      // Walk the complete public tree. Limiting this list to the first 120 text
+      // nodes silently leaves later sections (including market tables) in English.
+      const candidates = nodes.flatMap(textNode => {
         const clean = eligibleText(textNode, states);
         if (!clean) return [];
         // A cached English fallback needs no DOM write and must not be sent

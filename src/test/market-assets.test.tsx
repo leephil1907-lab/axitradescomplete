@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { CANONICAL_INSTRUMENTS, DEFAULT_MARKET_QUOTES } from '../data';
 import type { MarketQuote } from '../types';
 import { buildMarketQuoteSeed } from '../services/liveMarketFeed';
+import { CRYPTO_FALLBACK_ICON, cryptoAssetByTicker } from '../data/cryptoAssets';
 import TradingAssets from '../components/TradingAssets';
 
 const root = process.cwd();
@@ -93,6 +94,19 @@ describe('canonical market asset catalogue and live quotes', () => {
     expect(screen.getByRole('row', { name: /AVGO/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Trading terminal/ }));
     expect(openTerminal).toHaveBeenCalledWith('BTCUSD');
+  });
+
+  it('resolves every canonical crypto instrument to its own bundled, non-fallback mark', () => {
+    const coins = CANONICAL_INSTRUMENTS.filter(instrument => instrument.assetClass === 'Crypto');
+    const icons = coins.map(instrument => {
+      const asset = cryptoAssetByTicker(instrument.displaySymbol.split('/')[0]);
+      expect(asset, instrument.symbol).toBeDefined();
+      expect(asset?.icon).not.toBe(CRYPTO_FALLBACK_ICON);
+      expect(asset?.icon.startsWith('/crypto-icons/')).toBe(true);
+      expect(existsSync(resolve(root, `public${asset?.icon}`)), `${instrument.symbol} icon`).toBe(true);
+      return asset?.icon;
+    });
+    expect(new Set(icons).size).toBe(coins.length);
   });
 
   it('bundles the real coin and listed-share marks and wires provider symbols to live quote handlers', () => {
