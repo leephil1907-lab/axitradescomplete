@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { curatedTranslation, type LanguageCode } from './languages';
 import { extraCuratedTranslation } from './pageTranslations';
-import { extraCuratedTranslation } from './pageTranslations';
 
 type Translate = (text: string) => Promise<string>;
 type TranslationState = { original: string; translated: string };
@@ -33,9 +32,9 @@ function eligibleText(node: Text, states: Map<Text, TranslationState>): string |
 }
 
 /**
- * Public pages use the configured server translation fallback. Authenticated
- * pages use curated local strings only: customer names, messages, balances,
- * and other private content are never sent to a translation provider.
+ * Translate React-rendered DOM content from local dictionaries. Public copy
+ * may use phrase-level matches; authenticated/private content uses exact
+ * dictionary entries only and is never sent to an external provider.
  */
 export default function PublicTranslationManager({ language, translate, scope }: {
   language: LanguageCode;
