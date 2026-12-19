@@ -1,3 +1,5 @@
+import { extraCuratedTranslation } from './pageTranslations';
+
 export const LANGUAGE_OPTIONS = [
   { code: 'en', label: 'English', nativeLabel: 'English', flag: '🇬🇧' },
   { code: 'fr', label: 'French', nativeLabel: 'Français', flag: '🇫🇷' },
@@ -94,5 +96,5 @@ export const CURATED_TRANSLATIONS: Record<TranslatedLanguage, Record<string, str
 
 export function curatedTranslation(text: string, language: LanguageCode): string | undefined {
   if (language === 'en') return undefined;
-  return CURATED_TRANSLATIONS[language][text];
+  return CURATED_TRANSLATIONS[language][text] ?? extraCuratedTranslation(text, language);
 }
