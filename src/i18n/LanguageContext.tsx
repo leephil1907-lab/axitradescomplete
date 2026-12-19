@@ -34,10 +34,14 @@ const LanguageContext = createContext<LanguageContextValue>(defaultContext);
 
 function initialLanguage(): LanguageCode {
   try {
-    return normalizeLanguage(localStorage.getItem('axi_language')) || 'en';
-  } catch {
-    return 'en';
+    const saved = normalizeLanguage(localStorage.getItem('axi_language'));
+    if (saved) return saved;
+  } catch { /* storage may be disabled */ }
+  if (typeof navigator !== 'undefined') {
+    const browserLanguage = (navigator.languages && navigator.languages[0]) || navigator.language;
+    return normalizeLanguage(browserLanguage) || 'en';
   }
+  return 'en';
 }
 
 /**
