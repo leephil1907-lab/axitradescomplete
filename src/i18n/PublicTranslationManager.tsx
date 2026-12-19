@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { curatedTranslation, type LanguageCode } from './languages';
+import { extraCuratedTranslation } from './pageTranslations';
 
 type Translate = (text: string) => Promise<string>;
 type TranslationState = { original: string; translated: string };
@@ -76,9 +77,10 @@ export default function PublicTranslationManager({ language, translate, scope }:
         .then(() => translate(text))
         .catch(() => text)
         .then(value => {
-          translations.set(text, value);
+          const fallback = value === text ? extraCuratedTranslation(text, language) || text : value;
+          translations.set(text, fallback);
           pending.delete(text);
-          return value;
+          return fallback;
         });
       pending.set(text, request);
       return request;
