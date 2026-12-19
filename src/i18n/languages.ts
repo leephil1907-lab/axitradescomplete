@@ -21,12 +21,13 @@ const curatedPhraseMatchers = new Map<LanguageCode, Array<{ pattern: RegExp; val
 function phraseMatchersFor(language: LanguageCode): Array<{ pattern: RegExp; value: string }> {
   const cached = curatedPhraseMatchers.get(language);
   if (cached) return cached;
-  const dictionary = CURATED_TRANSLATIONS[language];
+  if (language === 'en') return [];
+  const dictionary: Record<string, string> = CURATED_TRANSLATIONS[language as TranslatedLanguage];
   const matchers = Object.entries(dictionary)
     .filter(([key]) => key.trim().length > 2)
     .sort(([a], [b]) => b.length - a.length)
     .map(([key, value]) => {
-      const escaped = key.replace(/[|\\{}()[\]^$+*?.]/g, '\\export function normalizeLanguage(value: unknown): LanguageCode | undefined {');
+      const escaped = key.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&');
       return {
         pattern: new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?=$|[^\\p{L}\\p{N}_])', 'giu'),
         value,
