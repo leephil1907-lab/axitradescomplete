@@ -155,9 +155,10 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   const translate = useCallback((text: string): Promise<string> => {
     const clean = text.trim();
-    if (!clean || language === 'en' || translationScope !== 'public') return Promise.resolve(text);
+    if (!clean || language === 'en') return Promise.resolve(text);
     const curated = curatedTranslation(clean, language);
     if (curated) return Promise.resolve(curated);
+    if (translationScope !== 'public') return Promise.resolve(text);
     const key = `${language}\u0000${clean}`;
     const cached = cacheRef.current.get(key);
     if (cached !== undefined) return Promise.resolve(cached);
@@ -196,18 +197,18 @@ export function useLanguage(): LanguageContextValue {
 /** Localize a string without touching React's DOM or input values. */
 export function useLocalizedText(text: string): string {
   const { language, translate, translationScope } = useLanguage();
-  const canTranslate = translationScope === 'public';
-  const curated = canTranslate ? curatedTranslation(text, language) : null;
-  const [value, setValue] = useState(canTranslate ? curated || text : text);
+  const canUseRemote = translationScope === 'public';
+  const curated = language === 'en' ? null : curatedTranslation(text, language);
+  const [value, setValue] = useState(curated || text);
 
   useEffect(() => {
     let active = true;
-    setValue(canTranslate ? curated || text : text);
-    if (canTranslate && !curated && language !== 'en') {
+    setValue(curated || text);
+    if (canUseRemote && !curated && language !== 'en') {
       void translate(text).then(result => { if (active) setValue(result); });
     }
     return () => { active = false; };
-  }, [text, language, curated, translate, canTranslate]);
+  }, [text, language, curated, translate, canUseRemote]);
 
   return value;
 }
