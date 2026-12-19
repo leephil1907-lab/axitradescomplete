@@ -52,18 +52,17 @@ export function normalizeLanguage(value: unknown): LanguageCode | undefined {
   const raw = String(value ?? '').trim().replace(/_/g, '-').toLowerCase();
   if (!raw) return undefined;
   const aliases: Record<string, LanguageCode> = { zh: 'zh-CN', 'zh-hans': 'zh-CN', en: 'en' };
-  const candidate = aliases[raw] || raw;
+  const candidate = (aliases[raw] || raw).toLowerCase();
   const exact = LANGUAGE_OPTIONS.find(option => option.code.toLowerCase() === candidate);
   if (exact) return exact.code;
   const base = raw.split('-')[0];
-  const normalizedBase = aliases[base] || base;
+  const normalizedBase = (aliases[base] || base).toLowerCase();
   return LANGUAGE_OPTIONS.find(option => option.code.toLowerCase() === normalizedBase)?.code;
 }
 
 /**
- * Core public navigation is translated locally, so it works without a network
- * request. Longer copy uses the server-side non-Google fallback and remains
- * English when that fallback is unavailable.
+ * Shared navigation and page copy are translated from local dictionaries.
+ * Missing entries safely fall back to the original English source.
  */
 export const CURATED_TRANSLATIONS: Record<TranslatedLanguage, Record<string, string>> = {
   fr: {
