@@ -16,10 +16,15 @@ export type LanguageCode = typeof LANGUAGE_OPTIONS[number]['code'];
 export type TranslatedLanguage = Exclude<LanguageCode, 'en'>;
 
 export function normalizeLanguage(value: unknown): LanguageCode | undefined {
-  const raw = String(value ?? '').trim();
-  const aliases: Record<string, LanguageCode> = { zh: 'zh-CN', 'zh-Hans': 'zh-CN', en: 'en' };
+  const raw = String(value ?? '').trim().replace(/_/g, '-').toLowerCase();
+  if (!raw) return undefined;
+  const aliases: Record<string, LanguageCode> = { zh: 'zh-CN', 'zh-hans': 'zh-CN', en: 'en' };
   const candidate = aliases[raw] || raw;
-  return LANGUAGE_OPTIONS.find(option => option.code === candidate)?.code;
+  const exact = LANGUAGE_OPTIONS.find(option => option.code.toLowerCase() === candidate);
+  if (exact) return exact.code;
+  const base = raw.split('-')[0];
+  const normalizedBase = aliases[base] || base;
+  return LANGUAGE_OPTIONS.find(option => option.code.toLowerCase() === normalizedBase)?.code;
 }
 
 /**
