@@ -246,7 +246,7 @@ describe('non-Google application translation', () => {
       json: async () => ({ translated: JSON.parse(init.body).texts.map((text: string) => 'FR:' + text) }),
     }));
     vi.stubGlobal('fetch', fetchMock);
-    const longCopy = Array.from({ length: 30 }, () => 'Public section sentence.').join(' ');
+    const longCopy = Array.from({ length: 30 }, (_, index) => 'Public section sentence number ' + index + '.').join(' ');
     render(<LanguageProvider><p>{longCopy}</p></LanguageProvider>);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const sentTexts = fetchMock.mock.calls.flatMap(call => JSON.parse(call[1].body).texts);
