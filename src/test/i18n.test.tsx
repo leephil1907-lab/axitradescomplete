@@ -122,6 +122,21 @@ describe('offline Axi site translations', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+
+  it('translates static dropdown option labels without changing option values', async () => {
+    localStorage.setItem('axi_language', 'fr');
+    document.documentElement.dataset.axiTranslationScope = 'public';
+    render(
+      <LanguageProvider>
+        <select aria-label="Market filter">
+          <option value="markets">Markets</option>
+        </select>
+      </LanguageProvider>,
+    );
+    expect(await screen.findByRole('option', { name: 'Marchés' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Market filter' })).toHaveValue('markets');
+  });
+
   it('translates exact curated interface labels locally in authenticated pages without sending customer data', async () => {
     localStorage.setItem('axi_language', 'fr');
     document.documentElement.dataset.axiTranslationScope = 'private';
