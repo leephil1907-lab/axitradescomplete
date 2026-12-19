@@ -540,6 +540,17 @@ Object.assign(dictionaries.it || (dictionaries.it = {}), {
   'Available balance':'Saldo disponibile','Available margin':'Margine disponibile','Stop loss':'Stop loss','Take profit':'Take profit'
 });
 
+export function extraCuratedExactTranslation(source: string, language: string): string | undefined {
+  if (language === 'en' || !source) return undefined;
+  const dictionary = dictionaries[language];
+  if (!dictionary) return undefined;
+  const exact = dictionary[source];
+  if (exact !== undefined) return exact;
+  const normalized = source.trim().toLocaleLowerCase();
+  const exactKey = Object.keys(dictionary).find(candidate => candidate.toLocaleLowerCase() === normalized);
+  return exactKey ? dictionary[exactKey] : undefined;
+}
+
 const compiledPhrases = new Map<string, Array<{ pattern: RegExp; value: string }>>();
 
 function phrasesFor(language: string): Array<{ pattern: RegExp; value: string }> {
