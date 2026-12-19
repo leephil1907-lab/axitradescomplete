@@ -7,7 +7,7 @@ type TranslationState = { original: string; translated: string };
 type AttributeState = Map<string, TranslationState>;
 
 const SKIP_SELECTOR = [
-  'script', 'style', 'textarea', 'select', 'svg', 'code', 'pre',
+  'script', 'style', 'textarea', 'svg', 'code', 'pre',
   '[data-translate="no"]', '[translate="no"]', '[data-axi-private]',
   '[data-axi-localized]', '[data-language-selector]',
 ].join(',');
