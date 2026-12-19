@@ -1,14 +1,16 @@
 import { useEffect } from 'react';
-import type { LanguageCode } from './languages';
+import { curatedTranslation, type LanguageCode } from './languages';
 
 type Translate = (text: string) => Promise<string>;
 type TranslationState = { original: string; translated: string };
+type AttributeState = Map<string, TranslationState>;
 
 const SKIP_SELECTOR = [
-  'script', 'style', 'input', 'textarea', 'select', 'svg', 'code', 'pre',
-  'form', '[data-translate="no"]', '[translate="no"]', '[data-axi-private]',
+  'script', 'style', 'textarea', 'select', 'svg', 'code', 'pre',
+  '[data-translate="no"]', '[translate="no"]', '[data-axi-private]',
   '[data-axi-localized]', '[data-language-selector]',
 ].join(',');
+const TRANSLATABLE_ATTRIBUTES = ['placeholder', 'aria-label', 'title', 'alt'] as const;
 
 function publicScope(): boolean {
   return document.documentElement.dataset.axiTranslationScope === 'public';
@@ -20,30 +22,32 @@ function cleanText(raw: string): string {
 
 function eligibleText(node: Text, states: Map<Text, TranslationState>): string | null {
   const raw = node.nodeValue || '';
-  // Our own characterData mutation must not start another translation pass.
   if (states.get(node)?.translated === raw) return null;
   if (!raw.trim() || node.parentElement?.closest(SKIP_SELECTOR)) return null;
   const clean = cleanText(raw);
-  // The source application is English. Avoid numbers, tickers, URLs, markup,
-  // and very long copy; the server applies the same bounds as a second guard.
   if (!/[A-Za-z]{2}/.test(clean) || clean.length > 400 || /[<>]/.test(clean)) return null;
   if (/^(?:https?:\/\/|www\.)/i.test(clean)) return null;
   return clean;
 }
 
 /**
- * Translate signed-out public text nodes without asking React to rewrite its
- * virtual DOM. The cache lets React re-render the original English source and
- * then reapply the same translation without another provider request. Private,
- * loading, form, localized, and language-control scopes are never sent.
+ * Public pages use the configured server translation fallback. Authenticated
+ * pages use curated local strings only: customer names, messages, balances,
+ * and other private content are never sent to a translation provider.
  */
-export default function PublicTranslationManager({ language, translate, scope }: { language: LanguageCode; translate: Translate; scope: 'private' | 'public' }) {
+export default function PublicTranslationManager({ language, translate, scope }: {
+  language: LanguageCode;
+  translate: Translate;
+  scope: 'private' | 'public';
+}) {
   useEffect(() => {
     if (language === 'en' || typeof MutationObserver === 'undefined') return;
     let disposed = false;
     let version = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const states = new Map<Text, TranslationState>();
+    const attributeStates = new WeakMap<Element, AttributeState>();
+    const trackedElements = new Set<Element>();
     const translations = new Map<string, string>();
     const pending = new Map<string, Promise<string>>();
 
@@ -52,9 +56,18 @@ export default function PublicTranslationManager({ language, translate, scope }:
         if (node.isConnected && node.nodeValue === state.translated) node.nodeValue = state.original;
       }
       states.clear();
+      for (const element of trackedElements) {
+        const attrs = attributeStates.get(element);
+        if (!element.isConnected || !attrs) continue;
+        for (const [name, state] of attrs) {
+          if (element.getAttribute(name) === state.translated) element.setAttribute(name, state.original);
+        }
+      }
+      trackedElements.clear();
     };
 
-    const translateCached = (text: string): Promise<string> => {
+    const resolve = (text: string): Promise<string> => {
+      if (scope === 'private') return Promise.resolve(curatedTranslation(text, language) || text);
       const cached = translations.get(text);
       if (cached !== undefined) return Promise.resolve(cached);
       const inFlight = pending.get(text);
@@ -72,7 +85,7 @@ export default function PublicTranslationManager({ language, translate, scope }:
     };
 
     const apply = async (currentVersion: number) => {
-      if (disposed || scope !== 'public' || !publicScope()) {
+      if (disposed || (scope === 'public' && !publicScope())) {
         restore();
         return;
       }
@@ -85,35 +98,69 @@ export default function PublicTranslationManager({ language, translate, scope }:
         if (node instanceof Text) nodes.push(node);
         node = walker.nextNode();
       }
-      const candidates = nodes.slice(0, 120).flatMap(textNode => {
+
+      const textCandidates = nodes.flatMap(textNode => {
         const clean = eligibleText(textNode, states);
         if (!clean) return [];
-        // A cached English fallback needs no DOM write and must not be sent
-        // repeatedly. A different cached translation can be reapplied after
-        // React restores the original source text.
-        if (translations.get(clean) === clean) return [];
+        if (scope === 'public' && translations.get(clean) === clean) return [];
         return [{ textNode, clean }];
       });
-      const unique = [...new Set(candidates.map(entry => entry.clean))];
+
+      const attributeCandidates: Array<{ element: Element; name: string; original: string; clean: string }> = [];
+      root.querySelectorAll('*').forEach(element => {
+        if (element.closest(SKIP_SELECTOR)) return;
+        let saved = attributeStates.get(element);
+        if (!saved) {
+          saved = new Map();
+          attributeStates.set(element, saved);
+        }
+        for (const name of TRANSLATABLE_ATTRIBUTES) {
+          const raw = element.getAttribute(name);
+          if (raw === null || !raw.trim()) continue;
+          const previous = saved.get(name);
+          if (previous?.translated === raw) continue;
+          const clean = cleanText(raw);
+          if (!/[A-Za-z]{2}/.test(clean) || clean.length > 200 || /[<>]/.test(clean)) continue;
+          if (scope === 'public' && translations.get(clean) === clean) continue;
+          attributeCandidates.push({ element, name, original: raw, clean });
+          trackedElements.add(element);
+        }
+      });
+
+      const unique = [...new Set([
+        ...textCandidates.map(item => item.clean),
+        ...attributeCandidates.map(item => item.clean),
+      ])];
       if (!unique.length) return;
-
       const results = new Map<string, string>();
-      await Promise.all(unique.map(async text => {
-        results.set(text, await translateCached(text));
-      }));
-      if (disposed || currentVersion !== version || scope !== 'public' || !publicScope()) return;
+      await Promise.all(unique.map(async text => results.set(text, await resolve(text))));
+      if (disposed || currentVersion !== version || (scope === 'public' && !publicScope())) return;
 
-      for (const { textNode, clean } of candidates) {
+      for (const { textNode, clean } of textCandidates) {
         const translated = results.get(clean);
         const raw = textNode.nodeValue || '';
-        // Do not overwrite a React update that happened while the request was
-        // in flight. The next observer pass will handle the new source text.
         if (!translated || translated === clean || cleanText(raw) !== clean || !textNode.isConnected) continue;
         const leading = raw.match(/^\s*/)?.[0] || '';
         const trailing = raw.match(/\s*$/)?.[0] || '';
-        const value = `${leading}${translated}${trailing}`;
+        const value = leading + translated + trailing;
         states.set(textNode, { original: raw, translated: value });
         textNode.nodeValue = value;
+      }
+
+      for (const { element, name, original, clean } of attributeCandidates) {
+        const translated = results.get(clean);
+        const current = element.getAttribute(name);
+        if (!translated || translated === clean || current !== original || !element.isConnected) continue;
+        const leading = original.match(/^\s*/)?.[0] || '';
+        const trailing = original.match(/\s*$/)?.[0] || '';
+        const value = leading + translated + trailing;
+        let saved = attributeStates.get(element);
+        if (!saved) {
+          saved = new Map();
+          attributeStates.set(element, saved);
+        }
+        saved.set(name, { original, translated: value });
+        element.setAttribute(name, value);
       }
     };
 
@@ -128,7 +175,7 @@ export default function PublicTranslationManager({ language, translate, scope }:
     };
 
     const observer = new MutationObserver(() => {
-      if (scope !== 'public' || !publicScope()) {
+      if (scope === 'public' && !publicScope()) {
         restore();
         return;
       }
@@ -139,7 +186,7 @@ export default function PublicTranslationManager({ language, translate, scope }:
       childList: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ['data-axi-translation-scope'],
+      attributeFilter: ['placeholder', 'aria-label', 'title', 'alt', 'data-axi-translation-scope'],
     });
     schedule();
 
