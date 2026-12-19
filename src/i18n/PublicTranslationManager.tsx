@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { curatedTranslation, type LanguageCode } from './languages';
 import { extraCuratedTranslation } from './pageTranslations';
+import { extraCuratedTranslation } from './pageTranslations';
 
 type Translate = (text: string) => Promise<string>;
 type TranslationState = { original: string; translated: string };
@@ -31,39 +32,6 @@ function eligibleText(node: Text, states: Map<Text, TranslationState>): string |
   return clean;
 }
 
-function splitTranslationText(text: string, maxLength = 360): string[] {
-  if (text.length <= maxLength) return [text];
-  const sentences = text.match(/[^.!?。！？]+[.!?。！？]?/g) || [text];
-  const chunks: string[] = [];
-  let current = '';
-  for (const sentence of sentences) {
-    const words = sentence.trim().split(/\s+/).filter(Boolean);
-    for (const word of words) {
-      if (word.length > maxLength) {
-        if (current) chunks.push(current);
-        current = '';
-        for (let offset = 0; offset < word.length; offset += maxLength) {
-          chunks.push(word.slice(offset, offset + maxLength));
-        }
-        continue;
-      }
-      const next = current ? current + ' ' + word : word;
-      if (next.length > maxLength && current) {
-        chunks.push(current);
-        current = word;
-      } else {
-        current = next;
-      }
-    }
-    if (current && /[.!?。！？]$/.test(sentence.trim())) {
-      chunks.push(current);
-      current = '';
-    }
-  }
-  if (current) chunks.push(current);
-  return chunks.length ? chunks : [text.slice(0, maxLength)];
-}
-
 /**
  * Public pages use the configured server translation fallback. Authenticated
  * pages use curated local strings only: customer names, messages, balances,
@@ -82,8 +50,6 @@ export default function PublicTranslationManager({ language, translate, scope }:
     const states = new Map<Text, TranslationState>();
     const attributeStates = new WeakMap<Element, AttributeState>();
     const trackedElements = new Set<Element>();
-    const translations = new Map<string, string>();
-    const pending = new Map<string, Promise<string>>();
 
     const restore = () => {
       for (const [node, state] of states) {
@@ -102,27 +68,9 @@ export default function PublicTranslationManager({ language, translate, scope }:
 
     const resolve = (text: string): Promise<string> => {
       if (scope === 'private') return Promise.resolve(curatedTranslation(text, language) || text);
-      const cached = translations.get(text);
-      if (cached !== undefined) return Promise.resolve(cached);
-      const inFlight = pending.get(text);
-      if (inFlight) return inFlight;
-      const request = Promise.resolve()
-        .then(async () => {
-          const chunks = splitTranslationText(text);
-          const translated = await Promise.all(chunks.map(async chunk => {
-            const value = await translate(chunk).catch(() => chunk);
-            return value === chunk ? extraCuratedTranslation(chunk, language) || chunk : value;
-          }));
-          return translated.join(' ');
-        })
-        .catch(() => text)
-        .then(value => {
-          translations.set(text, value);
-          pending.delete(text);
-          return value;
-        });
-      pending.set(text, request);
-      return request;
+      return translate(text).then(value => (
+        value === text ? extraCuratedTranslation(text, language) || text : value
+      ));
     };
 
     const apply = async (currentVersion: number) => {
@@ -143,7 +91,6 @@ export default function PublicTranslationManager({ language, translate, scope }:
       const textCandidates = nodes.flatMap(textNode => {
         const clean = eligibleText(textNode, states);
         if (!clean) return [];
-        if (scope === 'public' && translations.get(clean) === clean) return [];
         return [{ textNode, clean }];
       });
 
@@ -162,7 +109,6 @@ export default function PublicTranslationManager({ language, translate, scope }:
           if (previous?.translated === raw) continue;
           const clean = cleanText(raw);
           if (!/[A-Za-z]{2}/.test(clean) || clean.length > 200 || /[<>]/.test(clean)) continue;
-          if (scope === 'public' && translations.get(clean) === clean) continue;
           attributeCandidates.push({ element, name, original: raw, clean });
           trackedElements.add(element);
         }
