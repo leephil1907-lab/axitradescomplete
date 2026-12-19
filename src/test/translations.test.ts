@@ -50,4 +50,31 @@ describe('Axi site translations', () => {
     expect(translate('Open Positions', 'es')).not.toBe('Open Positions');
     expect(translate('Deposits and Withdrawals', 'en')).toBe('Deposits and Withdrawals');
   });
+  it('translates known labels embedded inside longer page copy', () => {
+    for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh', 'ja'] as const) {
+      const translatedLabel = translate('Deposits and Withdrawals', language);
+      const sentence = translate('Visit Deposits and Withdrawals to manage funds.', language);
+      expect(sentence).toContain(translatedLabel);
+      expect(sentence).not.toBe('Visit Deposits and Withdrawals to manage funds.');
+    }
+  });
+
+  it('translates key dashboard, funding, trading and settings labels in all languages', () => {
+    const labels = [
+      'Trading workspace', 'Account mode', 'Practice balance', 'Account balance',
+      'Floating P/L', 'Free Margin', 'Margin Level', 'Total deposits',
+      'Deposits and Withdrawals', 'Every deposit is verified before it is credited',
+      'Please enter a valid withdrawal amount',
+      'Your withdrawal request could not be created. No funds were deducted.',
+      'No live price is available for this instrument. No order was placed.',
+      'The order was rejected. No position was opened.',
+      'Account Security', 'Notification Preferences', 'Save Changes',
+    ];
+    for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh', 'ja'] as const) {
+      for (const label of labels) {
+        expect(translate(label, language), language + ': ' + label).not.toBe(label);
+      }
+    }
+  });
+
 });
