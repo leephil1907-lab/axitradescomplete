@@ -237,6 +237,23 @@ describe('non-Google application translation', () => {
     expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
   });
 
+
+  it('splits long page paragraphs into provider-safe translation chunks', async () => {
+    localStorage.setItem('axi_language', 'fr');
+    document.documentElement.dataset.axiTranslationScope = 'public';
+    const fetchMock = vi.fn().mockImplementation(async (_url, init) => ({
+      ok: true,
+      json: async () => ({ translated: JSON.parse(init.body).texts.map((text: string) => 'FR:' + text) }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const longCopy = Array.from({ length: 30 }, () => 'Public section sentence.').join(' ');
+    render(<LanguageProvider><p>{longCopy}</p></LanguageProvider>);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const sentTexts = fetchMock.mock.calls.flatMap(call => JSON.parse(call[1].body).texts);
+    expect(sentTexts.length).toBeGreaterThan(1);
+    expect(sentTexts.every((text: string) => text.length <= 400)).toBe(true);
+  });
+
   it('translates form placeholders and accessible labels without touching entered values', async () => {
     localStorage.setItem('axi_language', 'fr');
     document.documentElement.dataset.axiTranslationScope = 'public';
