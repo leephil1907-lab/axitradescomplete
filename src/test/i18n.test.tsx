@@ -40,6 +40,8 @@ describe('offline Axi site translations', () => {
   it('offers English plus eight translated languages and normalizes Chinese aliases', () => {
     expect(LANGUAGE_OPTIONS.map(option => option.code)).toEqual(['en', 'fr', 'es', 'de', 'it', 'pt', 'ar', 'zh-CN', 'ja']);
     expect(normalizeLanguage('zh')).toBe('zh-CN');
+    expect(normalizeLanguage('fr-FR')).toBe('fr');
+    expect(normalizeLanguage('pt_BR')).toBe('pt');
     expect(normalizeLanguage('not-a-language')).toBeUndefined();
   });
 
