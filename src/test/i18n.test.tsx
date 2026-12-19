@@ -31,9 +31,11 @@ describe('offline Axi site translations', () => {
     document.documentElement.dir = 'ltr';
     delete document.documentElement.dataset.axiTranslationScope;
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     delete document.documentElement.dataset.axiTranslationScope;
   });
 
