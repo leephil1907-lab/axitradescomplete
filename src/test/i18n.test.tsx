@@ -199,4 +199,50 @@ describe('non-Google application translation', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ to: 'fr', texts: ['Remote navigation phrase'] });
   });
+  it('translates curated interface labels locally in authenticated pages without sending customer data', async () => {
+    localStorage.setItem('axi_language', 'fr');
+    document.documentElement.dataset.axiTranslationScope = 'private';
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<LanguageProvider><div>Markets</div><div>Account balance</div></LanguageProvider>);
+    expect(await screen.findByText('Marchés')).toBeTruthy();
+    expect(await screen.findByText('Solde du compte')).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('translates more than the first 120 visible text nodes on long public pages', async () => {
+    localStorage.setItem('axi_language', 'fr');
+    document.documentElement.dataset.axiTranslationScope = 'public';
+    const fetchMock = vi.fn().mockImplementation(async (_url, init) => ({
+      ok: true,
+      json: async () => ({ translated: JSON.parse(init.body).texts.map((text: string) => 'FR:' + text) }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <LanguageProvider>
+        <div>{Array.from({ length: 150 }, (_, index) => <p key={index}>Public section item {index}</p>)}</div>
+      </LanguageProvider>,
+    );
+    expect(await screen.findByText('FR:Public section item 149', {}, { timeout: 10000 })).toBeTruthy();
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('translates form placeholders and accessible labels without touching entered values', async () => {
+    localStorage.setItem('axi_language', 'fr');
+    document.documentElement.dataset.axiTranslationScope = 'public';
+    const fetchMock = vi.fn().mockImplementation(async (_url, init) => ({
+      ok: true,
+      json: async () => ({ translated: JSON.parse(init.body).texts.map((text: string) => 'FR:' + text) }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <LanguageProvider>
+        <input placeholder="Search markets" aria-label="Market search" defaultValue="EURUSD" />
+      </LanguageProvider>,
+    );
+    await waitFor(() => expect(screen.getByPlaceholderText('FR:Search markets')).toBeTruthy());
+    expect(screen.getByDisplayValue('EURUSD')).toBeTruthy();
+    expect(fetchMock.mock.calls.map(call => String(call[1]?.body || '')).join(' ')).not.toContain('EURUSD');
+  });
+
 });
