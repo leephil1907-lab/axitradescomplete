@@ -499,6 +499,27 @@ for (const language of ['es', 'fr', 'de', 'pt', 'ar', 'zh-CN', 'ja'] as Language
   Object.assign(dictionaries[language]!, commonPageCopy[language] || {});
 }
 
+const compiledPhrases = new Map<string, Array<{ pattern: RegExp; value: string }>>();
+
+function phrasesFor(language: string): Array<{ pattern: RegExp; value: string }> {
+  const cached = compiledPhrases.get(language);
+  if (cached) return cached;
+  const dictionary = dictionaries[language];
+  if (!dictionary) return [];
+  const patterns = Object.entries(dictionary)
+    .filter(([key]) => key.trim().length > 2)
+    .sort(([a], [b]) => b.length - a.length)
+    .map(([key, value]) => {
+      const escaped = key.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&');
+      return {
+        pattern: new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?=$|[^\\p{L}\\p{N}_])', 'giu'),
+        value,
+      };
+    });
+  compiledPhrases.set(language, patterns);
+  return patterns;
+}
+
 export function extraCuratedTranslation(source: string, language: string): string | undefined {
   if (language === 'en' || !source) return undefined;
   const dictionary = dictionaries[language];
@@ -509,16 +530,9 @@ export function extraCuratedTranslation(source: string, language: string): strin
   const exactKey = Object.keys(dictionary).find(candidate => candidate.toLocaleLowerCase() === normalized);
   if (exactKey) return dictionary[exactKey];
 
-  // Translate known dictionary phrases inside longer page copy. Longer phrases
-  // are applied first so a shorter label cannot break a complete translation.
   let result = source;
-  const entries = Object.entries(dictionary)
-    .filter(([key]) => key.trim().length > 2)
-    .sort(([a], [b]) => b.length - a.length);
-  for (const [key, value] of entries) {
-    const escaped = key.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&');
-    const pattern = new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?=$|[^\\p{L}\\p{N}_])', 'giu');
-    result = result.replace(pattern, (_match, prefix: string) => prefix + value);
+  for (const entry of phrasesFor(language)) {
+    result = result.replace(entry.pattern, (_match, prefix: string) => prefix + entry.value);
   }
   return result === source ? undefined : result;
 }
