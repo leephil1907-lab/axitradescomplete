@@ -7,6 +7,9 @@ type TranslationContextValue = {
   t: (source: string) => string;
 };
 
+type OriginalText = { source: string; translated: string };
+type OriginalAttributes = Map<string, OriginalText>;
+
 const TranslationContext = createContext<TranslationContextValue | null>(null);
 
 function initialLanguage(): LanguageCode {
@@ -21,50 +24,48 @@ function initialLanguage(): LanguageCode {
 
 export function TranslationProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<LanguageCode>(initialLanguage);
-  const originals = useRef(new WeakMap<Node, string>());
-  const attributeOriginals = useRef(new WeakMap<Element, Map<string, string>>());
+  const originals = useRef(new WeakMap<Node, OriginalText>());
+  const attributeOriginals = useRef(new WeakMap<Element, OriginalAttributes>());
 
   useEffect(() => {
     try { localStorage.setItem('axi_language', language); } catch { /* private browsing */ }
     document.documentElement.lang = language;
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
 
-    // Translate visible page copy without changing page data, amounts, symbols,
-    // server responses or form values. Original text is retained per DOM node so
-    // switching languages never translates a translation.
     const textSources = originals.current;
     const attributeSources = attributeOriginals.current;
-    const ignored = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'CODE', 'PRE']);
+    const ignored = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'CODE', 'PRE', 'SVG']);
 
     const translateText = (node: Text) => {
       const parent = node.parentElement;
       if (!parent || ignored.has(parent.tagName) || parent.closest('[data-no-translate]')) return;
-      if (!textSources.has(node)) textSources.set(node, node.nodeValue || '');
-      const source = textSources.get(node) || '';
+      const current = node.nodeValue || '';
+      const previous = textSources.get(node);
+      // React can reuse a text node for a different label. Treat that new
+      // English value as the source instead of repeatedly restoring stale copy.
+      const source = previous && current === previous.translated ? previous.source : current;
       const trimmed = source.trim();
       if (!trimmed) return;
       const translated = translate(trimmed, language);
-      if (translated === trimmed) {
-        if (node.nodeValue !== source) node.nodeValue = source;
-        return;
-      }
-      const leading = source.match(/^\s*/)?.[0] || '';
-      const trailing = source.match(/\s*$/)?.[0] || '';
-      const next = leading + translated + trailing;
-      if (node.nodeValue !== next) node.nodeValue = next;
+      const leading = source.match(/^\\s*/)?.[0] || '';
+      const trailing = source.match(/\\s*$/)?.[0] || '';
+      const next = translated === trimmed ? source : leading + translated + trailing;
+      textSources.set(node, { source, translated: next });
+      if (current !== next) node.nodeValue = next;
     };
 
     const translateAttributes = (element: Element) => {
       if (element.closest('[data-no-translate]')) return;
-      const attrs = ['placeholder', 'aria-label', 'title'];
+      const attrs = ['placeholder', 'aria-label', 'title', 'alt'];
       let saved = attributeSources.get(element);
       if (!saved) { saved = new Map(); attributeSources.set(element, saved); }
       for (const attr of attrs) {
         const current = element.getAttribute(attr);
         if (current === null) continue;
-        if (!saved.has(attr)) saved.set(attr, current);
-        const source = saved.get(attr)!;
+        const previous = saved.get(attr);
+        const source = previous && current === previous.translated ? previous.source : current;
         const next = translate(source, language);
+        saved.set(attr, { source, translated: next });
         if (current !== next) element.setAttribute(attr, next);
       }
     };
@@ -73,7 +74,8 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       if (root.nodeType === Node.TEXT_NODE) { translateText(root as Text); return; }
       if (root.nodeType !== Node.ELEMENT_NODE && root !== document.body) return;
       const element = root as Element;
-      if (element instanceof HTMLElement || element instanceof SVGElement) translateAttributes(element);
+      if (ignored.has(element.tagName) || element.closest?.('[data-no-translate]')) return;
+      translateAttributes(element);
       element.childNodes.forEach(scan);
     };
 
