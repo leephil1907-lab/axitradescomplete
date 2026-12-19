@@ -192,7 +192,8 @@ export default function LoginView({ setView, showToast, openSignUp, openForgotPa
 
       {/* Right: form column — the login contract itself is unchanged */}
       <main className="flex-1 flex items-start lg:items-center justify-center px-4 py-8 sm:py-12">
-        <div className="w-full max-w-[25.5rem] bg-white rounded-[1.25rem] shadow-[0_18px_50px_-24px_rgba(20,20,25,0.28)] px-6 sm:px-10 py-9 sm:py-12">\n          <div className="flex justify-end mb-3"><LanguageSelector className="max-w-[132px] rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none" /></div>
+        <div className="w-full max-w-[25.5rem] bg-white rounded-[1.25rem] shadow-[0_18px_50px_-24px_rgba(20,20,25,0.28)] px-6 sm:px-10 py-9 sm:py-12">
+          <div className="flex justify-end mb-3"><LanguageSelector className="max-w-[132px] rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none" /></div>
 
           <div className="text-center">
             <button onClick={() => setView('home')} className="inline-flex" aria-label="Axi home">
