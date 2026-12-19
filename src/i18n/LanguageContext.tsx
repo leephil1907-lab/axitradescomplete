@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { LANGUAGE_OPTIONS, curatedTranslation, normalizeLanguage, type LanguageCode } from './languages';
-import { extraCuratedTranslation } from './pageTranslations';
+import { LANGUAGE_OPTIONS, curatedPhraseTranslation, curatedTranslation, normalizeLanguage, type LanguageCode } from './languages';
 import PublicTranslationManager from './PublicTranslationManager';
 
 export type TranslationScope = 'private' | 'public';
@@ -91,7 +90,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     const exact = curatedTranslation(clean, language);
     if (exact) return Promise.resolve(exact);
     if (translationScope === 'public') {
-      return Promise.resolve(extraCuratedTranslation(clean, language) || text);
+      return Promise.resolve(curatedPhraseTranslation(clean, language) || text);
     }
     return Promise.resolve(text);
   }, [language, translationScope]);
@@ -123,7 +122,7 @@ export function useLocalizedText(text: string): string {
   if (language === 'en') return text;
   const exact = curatedTranslation(text, language);
   if (exact) return exact;
-  return translationScope === 'public' ? extraCuratedTranslation(text, language) || text : text;
+  return translationScope === 'public' ? curatedPhraseTranslation(text, language) || text : text;
 }
 
 export function T({ children }: { children: string }) {
