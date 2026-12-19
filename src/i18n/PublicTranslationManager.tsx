@@ -26,9 +26,42 @@ function eligibleText(node: Text, states: Map<Text, TranslationState>): string |
   if (states.get(node)?.translated === raw) return null;
   if (!raw.trim() || node.parentElement?.closest(SKIP_SELECTOR)) return null;
   const clean = cleanText(raw);
-  if (!/[A-Za-z]{2}/.test(clean) || clean.length > 400 || /[<>]/.test(clean)) return null;
+  if (!/[A-Za-z]{2}/.test(clean) || clean.length > 8000 || /[<>]/.test(clean)) return null;
   if (/^(?:https?:\/\/|www\.)/i.test(clean)) return null;
   return clean;
+}
+
+function splitTranslationText(text: string, maxLength = 360): string[] {
+  if (text.length <= maxLength) return [text];
+  const sentences = text.match(/[^.!?。！？]+[.!?。！？]?/g) || [text];
+  const chunks: string[] = [];
+  let current = '';
+  for (const sentence of sentences) {
+    const words = sentence.trim().split(/\s+/).filter(Boolean);
+    for (const word of words) {
+      if (word.length > maxLength) {
+        if (current) chunks.push(current);
+        current = '';
+        for (let offset = 0; offset < word.length; offset += maxLength) {
+          chunks.push(word.slice(offset, offset + maxLength));
+        }
+        continue;
+      }
+      const next = current ? current + ' ' + word : word;
+      if (next.length > maxLength && current) {
+        chunks.push(current);
+        current = word;
+      } else {
+        current = next;
+      }
+    }
+    if (current && /[.!?。！？]$/.test(sentence.trim())) {
+      chunks.push(current);
+      current = '';
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.length ? chunks : [text.slice(0, maxLength)];
 }
 
 /**
@@ -74,13 +107,19 @@ export default function PublicTranslationManager({ language, translate, scope }:
       const inFlight = pending.get(text);
       if (inFlight) return inFlight;
       const request = Promise.resolve()
-        .then(() => translate(text))
+        .then(async () => {
+          const chunks = splitTranslationText(text);
+          const translated = await Promise.all(chunks.map(async chunk => {
+            const value = await translate(chunk).catch(() => chunk);
+            return value === chunk ? extraCuratedTranslation(chunk, language) || chunk : value;
+          }));
+          return translated.join(' ');
+        })
         .catch(() => text)
         .then(value => {
-          const fallback = value === text ? extraCuratedTranslation(text, language) || text : value;
-          translations.set(text, fallback);
+          translations.set(text, value);
           pending.delete(text);
-          return fallback;
+          return value;
         });
       pending.set(text, request);
       return request;
