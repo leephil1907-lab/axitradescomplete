@@ -1,3 +1,5 @@
+import { extraCuratedExactTranslation, extraCuratedTranslation } from './pageTranslations';
+
 export const LANGUAGE_OPTIONS = [
   { code: 'en', label: 'English', nativeLabel: 'English', flag: '🇬🇧' },
   { code: 'fr', label: 'French', nativeLabel: 'Français', flag: '🇫🇷' },
@@ -13,17 +15,55 @@ export const LANGUAGE_OPTIONS = [
 export type LanguageCode = typeof LANGUAGE_OPTIONS[number]['code'];
 export type TranslatedLanguage = Exclude<LanguageCode, 'en'>;
 
+
+const curatedPhraseMatchers = new Map<LanguageCode, Array<{ pattern: RegExp; value: string }>>();
+
+function phraseMatchersFor(language: LanguageCode): Array<{ pattern: RegExp; value: string }> {
+  const cached = curatedPhraseMatchers.get(language);
+  if (cached) return cached;
+  if (language === 'en') return [];
+  const dictionary: Record<string, string> = CURATED_TRANSLATIONS[language as TranslatedLanguage];
+  const matchers = Object.entries(dictionary)
+    .filter(([key]) => key.trim().length > 2)
+    .sort(([a], [b]) => b.length - a.length)
+    .map(([key, value]) => {
+      const escaped = key.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&');
+      return {
+        pattern: new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?=$|[^\\p{L}\\p{N}_])', 'giu'),
+        value,
+      };
+    });
+  curatedPhraseMatchers.set(language, matchers);
+  return matchers;
+}
+
+export function curatedPhraseTranslation(text: string, language: LanguageCode): string | undefined {
+  const exact = curatedTranslation(text, language);
+  if (exact) return exact;
+  let result = text;
+  for (const entry of phraseMatchersFor(language)) {
+    result = result.replace(entry.pattern, (_match, prefix: string) => prefix + entry.value);
+  }
+  const pageResult = extraCuratedTranslation(result, language);
+  if (pageResult) return pageResult;
+  return result === text ? undefined : result;
+}
+
 export function normalizeLanguage(value: unknown): LanguageCode | undefined {
-  const raw = String(value ?? '').trim();
-  const aliases: Record<string, LanguageCode> = { zh: 'zh-CN', 'zh-Hans': 'zh-CN', en: 'en' };
-  const candidate = aliases[raw] || raw;
-  return LANGUAGE_OPTIONS.find(option => option.code === candidate)?.code;
+  const raw = String(value ?? '').trim().replace(/_/g, '-').toLowerCase();
+  if (!raw) return undefined;
+  const aliases: Record<string, LanguageCode> = { zh: 'zh-CN', 'zh-hans': 'zh-CN', en: 'en' };
+  const candidate = (aliases[raw] || raw).toLowerCase();
+  const exact = LANGUAGE_OPTIONS.find(option => option.code.toLowerCase() === candidate);
+  if (exact) return exact.code;
+  const base = raw.split('-')[0];
+  const normalizedBase = (aliases[base] || base).toLowerCase();
+  return LANGUAGE_OPTIONS.find(option => option.code.toLowerCase() === normalizedBase)?.code;
 }
 
 /**
- * Core public navigation is translated locally, so it works without a network
- * request. Longer copy uses the server-side non-Google fallback and remains
- * English when that fallback is unavailable.
+ * Shared navigation and page copy are translated from local dictionaries.
+ * Missing entries safely fall back to the original English source.
  */
 export const CURATED_TRANSLATIONS: Record<TranslatedLanguage, Record<string, string>> = {
   fr: {
@@ -94,5 +134,5 @@ export const CURATED_TRANSLATIONS: Record<TranslatedLanguage, Record<string, str
 
 export function curatedTranslation(text: string, language: LanguageCode): string | undefined {
   if (language === 'en') return undefined;
-  return CURATED_TRANSLATIONS[language][text];
+  return CURATED_TRANSLATIONS[language][text] ?? extraCuratedExactTranslation(text, language);
 }

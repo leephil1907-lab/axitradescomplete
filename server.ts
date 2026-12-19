@@ -30,7 +30,6 @@ import { canonicalStripeRef, checkoutSessionIsPaid, isSupportedStripeCurrency, p
 import { clientIp as trustedClientIp, escapeHtml, sanitizeUserRecord, sameOriginMutationGuard } from './server/security';
 import { CoinGeckoApiError, coinGeckoBackoffMs, coinGeckoMarketState, fetchCoinGeckoQuotes, resolveCoinGeckoAuthMode } from './server/coinGecko';
 import { yahooPriceInDisplayCurrency } from './server/yahoo';
-import { alignTranslationBatch, normalizeTranslationTarget, prepareTranslationBatch, translateGoogleBatch } from './server/translation';
 
 function createYahooFinanceClient() {
   try {
@@ -2405,58 +2404,6 @@ app.post('/api/client/error-report', async (req, res) => {
   } catch (e: any) {
     console.error('Error-report handler failed:', e?.message || e);
     return res.status(500).json({ success: false });
-  }
-});
-
-// ----------------------------------------------------
-// IN-APP TRANSLATION (Google Cloud Translation v2, server-side)
-// ----------------------------------------------------
-// Only short public UI strings are accepted. The browser never sends DOM or
-// private account content. The API key stays server-side; caching and rate
-// limits bound third-party use, and provider failures remain an English fallback.
-const axiTranslateCache = new Map<string, string>();
-
-async function axiTranslateBatch(texts: string[], to: Parameters<typeof translateGoogleBatch>[1], rateKey: string): Promise<string[]> {
-  const out: string[] = new Array(texts.length);
-  const missing: number[] = [];
-  texts.forEach((text, index) => {
-    const hit = axiTranslateCache.get(`${to}\u0001${text}`);
-    if (hit !== undefined) out[index] = hit;
-    else missing.push(index);
-  });
-  if (!missing.length) return out;
-  if (hitRateLimit(`tr-upstream-ip:${rateKey}`, 60, 60000) || hitRateLimit('tr-upstream-global', 600, 600000)) {
-    throw new Error('Translation upstream rate limit reached');
-  }
-  const translated = await translateGoogleBatch(missing.map(index => texts[index]), to);
-  missing.forEach((index, batchIndex) => {
-    const value = translated[batchIndex];
-    out[index] = value;
-    if (axiTranslateCache.size > 10000) axiTranslateCache.clear();
-    axiTranslateCache.set(`${to}\u0001${texts[index]}`, value);
-  });
-  return out;
-}
-
-app.post('/api/translate', async (req, res) => {
-  const to = normalizeTranslationTarget(req.body?.to);
-  if (!to) return res.status(400).json({ success: false, error: 'Unsupported target language' });
-  const prepared = prepareTranslationBatch(req.body?.texts);
-  if (!prepared.input.length || !prepared.texts.length) return res.status(400).json({ success: false, error: 'No texts to translate' });
-  const totalChars = prepared.texts.reduce((sum, text) => sum + text.length, 0);
-  if (totalChars > 6000) return res.status(400).json({ success: false, error: 'Payload too large' });
-  const rateKey = clientIp(req);
-  if (hitRateLimit(`tr-ip:${rateKey}`, 60, 60000)) return res.status(429).json({ success: false, error: 'Too many translation requests' });
-  if (hitRateLimit('tr-global', 600, 600000)) return res.status(429).json({ success: false, error: 'Translation temporarily unavailable' });
-
-  try {
-    const validTranslations = await axiTranslateBatch(prepared.texts, to, rateKey);
-    const translated = alignTranslationBatch(prepared.input, prepared.indices, validTranslations);
-    res.setHeader('Cache-Control', 'no-store');
-    return res.json({ success: true, to, translated });
-  } catch (e: any) {
-    console.error('[translate] handler error:', e?.message || e);
-    return res.status(503).json({ success: false, to, fallback: true, error: 'Translation temporarily unavailable' });
   }
 });
 
