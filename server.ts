@@ -153,11 +153,12 @@ app.get('/api/health', async (_req, res) => {
   const operationalReady = isOperationalPostgresReady();
   const ready = process.env.NODE_ENV !== 'production' || (hasPostgres() && databaseReady && authReady && operationalReady);
   res.setHeader('Cache-Control', 'no-store');
+  // Keep the public liveness/readiness response intentionally terse. Detailed
+  // dependency state belongs in authenticated operator monitoring, not an
+  // unauthenticated endpoint.
   return res.status(ready ? 200 : 503).json({
     ok: ready,
     service: 'axi-trades',
-    environment: process.env.NODE_ENV || 'development',
-    dependencies: { postgres: databaseReady ? 'ready' : (hasPostgres() ? 'unavailable' : 'not_configured'), customer_auth: authReady ? 'ready' : 'unavailable', operational_postgres: operationalReady ? 'ready' : 'unavailable' },
     timestamp: new Date().toISOString()
   });
 });
@@ -516,7 +517,7 @@ app.use((req, res, next) => {
 });
 
 // Axi-Trader customer identity, Google OAuth and revocable PostgreSQL sessions.
-registerCustomerAuthRoutes(app, requireAuth);
+registerCustomerAuthRoutes(app, requireAuth, requireAdmin);
 registerMfaRoutes(app, requireAuth);
 
 // AUTHORITATIVE_CONTROL_PLANE_WIRED
@@ -751,8 +752,8 @@ app.post('/api/admin/login', (req, res) => {
     return res.status(429).json({ error: 'Too many sign-in attempts. Try again later.' });
   }
   if (!adminLoginConfigured()) return res.status(503).json({ error: 'Administrator authentication is not configured on the server.' });
-  const fallbackEmail = String(process.env.ADMIN_EMAIL || String((process.env.ADMIN_EMAILS || '').split(',').map(v => v.trim()).filter(Boolean)[0] || ''));
-  const token = authenticateAdminCredentials(loginEmail || fallbackEmail, String(req.body?.password || ''));
+  if (!loginEmail) return res.status(401).json({ error: 'Incorrect administrator email or password.' });
+  const token = authenticateAdminCredentials(loginEmail, String(req.body?.password || ''));
   if (!token) return res.status(401).json({ error: 'Incorrect administrator email or password.' });
   return res.json({ token, expiresIn: 43200 });
 });
@@ -1375,20 +1376,9 @@ app.get('/api/markets/quotes', async (req, res) => {
 app.get('/api/markets/status', (req, res) => {
   const now = Date.now();
   const coinGeckoRateLimited = now < coinGeckoRateLimitedUntil;
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     status: SUPPORTED_SYMBOLS.some(symbol => LIVE_MARKETS[symbol]?.status === 'live' && !LIVE_MARKETS[symbol]?.stale) ? 'online' : 'unavailable',
-    activeProviders: Array.from(new Set(activeMarketProviders)),
-    finnhubConfigured: Boolean(process.env.FINNHUB_API_KEY),
-    alphaVantageConfigured: Boolean(process.env.ALPHA_VANTAGE_API_KEY),
-    coinGeckoConfigured: coinGeckoKeyConfigured(),
-    coinGeckoKeyless: coinGeckoAuthMode() === 'keyless',
-    coinGeckoAuthMode: coinGeckoAuthMode(),
-    coinGeckoStatus: coinGeckoRateLimited ? 'rate_limited' : coinGeckoLastErrorAt ? 'error' : 'ready',
-    coinGeckoRateLimited,
-    coinGeckoRetryAfterMs: coinGeckoRateLimited ? coinGeckoRateLimitedUntil - now : 0,
-    coinGeckoLastErrorStatus,
-    coinGeckoLastErrorAt: coinGeckoLastErrorAt ? new Date(coinGeckoLastErrorAt).toISOString() : null,
-    totalLiveInstruments: Object.keys(LIVE_MARKETS).length,
     timestamp: new Date(now).toISOString()
   });
 });
@@ -2202,6 +2192,26 @@ function writeDataFile(filename: string, data: any) {
 
 // In-memory + File Backed Stores
 let appUsersStore: any[] = readDataFile('users.json', []);
+const LEGACY_PASSWORD_FIELDS = new Set(['password', 'passwordhash', 'tradingpassword']);
+let legacyPasswordDataRemoved = false;
+for (const user of appUsersStore) {
+  if (!user || typeof user !== 'object') continue;
+  for (const key of Object.keys(user)) {
+    if (LEGACY_PASSWORD_FIELDS.has(key.toLowerCase().replace(/[-_]/g, ''))) {
+      delete user[key];
+      legacyPasswordDataRemoved = true;
+    }
+  }
+}
+if (legacyPasswordDataRemoved) {
+  try { writeDataFile('users.json', appUsersStore); }
+  catch (error) { console.error('[Axi] Legacy password fields could not be removed from the file store.'); }
+}
+const legacyAdminPasswordStore: any = readDataFile('adminPassword.json', null);
+if (legacyAdminPasswordStore && typeof legacyAdminPasswordStore === 'object' && legacyAdminPasswordStore.hash) {
+  try { writeDataFile('adminPassword.json', { hash: '', updatedAt: '' }); }
+  catch (error) { console.error('[Axi] Legacy administrator password data could not be cleared from the file store.'); }
+}
 function mapDbUserRow(r: any): any {
   const fmt = (v: any) => (v instanceof Date ? v.toISOString().replace('T', ' ').substring(0, 16) : String(v || '').replace('T', ' ').substring(0, 16));
   return {
@@ -2274,11 +2284,6 @@ let appTradingPairsStore: any[] = readDataFile('adminTradingPairs.json', []);
 let appCurrenciesStore: any[] = readDataFile('adminCurrencies.json', [{ code: 'USD', name: 'US Dollar', symbol: String.fromCharCode(36), rateToUsd: 1, isBase: true }]);
 
 let appCopyTradersStore: any[] = readDataFile('adminCopyTraders.json', []);
-
-let appAdminPasswordStore: any = readDataFile('adminPassword.json', {
-  hash: '',
-  updatedAt: ''
-});
 
 // Lead confirmations are sent by the server after a request is persisted. The
 // browser must not be able to use our mail provider as an arbitrary open relay.
@@ -2583,21 +2588,11 @@ app.put('/api/users/:id/pnl', requireAdmin,  (req, res) => {
   res.json({ success: true, user: sanitizeUserRecord(user) });
 });
 
-// Admin change user password
-app.put('/api/users/:id/password', requireAdmin,  (req, res) => {
-  const userId = String(req.params.id);
-  const { newPassword } = req.body;
-
-  const user = appUsersStore.find(u => u.id === userId || u.email.toLowerCase() === userId.toLowerCase());
-  if (!user) {
-    return res.status(404).json({ error: 'User not found' });
-  }
-
-  user.tradingPassword = newPassword;
-  user.updatedAt = new Date().toISOString();
-
-  writeDataFile('users.json', appUsersStore);
-  res.json({ success: true, message: `Password updated for ${user.email}` });
+// Legacy administrator route stored customer passwords as plaintext in the
+// JSON user store. Keep the path closed for old clients; password changes must
+// use the one-time, email-verified recovery flow.
+app.put('/api/users/:id/password', requireAdmin, (_req, res) => {
+  return res.status(410).json({ error: 'This legacy password route is disabled. Use the customer password recovery flow.' });
 });
 
 // Delete user
@@ -2922,22 +2917,11 @@ app.delete('/api/admin/copy-traders/:id', requireAdmin, (req, res) => {
   res.json({ success: true, traders: appCopyTradersStore });
 });
 
-// --- Admin Password Change (server-side verification) ---
-app.post('/api/admin/change-password', requireAdmin, (req, res) => {
-  const { currentPassword, newPassword } = req.body || {};
-  if (!newPassword || newPassword.length < 6) {
-    return res.status(400).json({ error: 'New password must be at least 6 characters' });
-  }
-  // Verify current password against stored hash (simple comparison for admin panel)
-  if (appAdminPasswordStore.hash && currentPassword !== appAdminPasswordStore.hash) {
-    return res.status(403).json({ error: 'Current password is incorrect' });
-  }
-  appAdminPasswordStore = { hash: newPassword, updatedAt: new Date().toISOString() };
-  writeDataFile('adminPassword.json', appAdminPasswordStore);
-  notifyTelegram('ADMIN_PASSWORD_CHANGED', {
-    'Changed At': new Date().toUTCString()
-  });
-  res.json({ success: true, message: 'Admin password updated successfully' });
+// Administrator credentials are deployment secrets (scrypt hash, salt and
+// session secret), not mutable plaintext JSON. Preserve the old path only as a
+// closed migration shim so stale consoles cannot downgrade the credential store.
+app.post('/api/admin/change-password', requireAdmin, (_req, res) => {
+  return res.status(410).json({ error: 'This legacy password route is disabled. Rotate the administrator credential secrets through deployment configuration.' });
 });
 
 // ----------------------------------------------------

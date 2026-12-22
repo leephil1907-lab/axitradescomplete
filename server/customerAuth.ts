@@ -65,6 +65,24 @@ function rateLimit(key: string, limit: number, windowMs: number) {
   if (buckets.size > 8000) buckets.delete(buckets.keys().next().value as string);
   return true;
 }
+
+export function isValidPasswordResetCode(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{6}$/.test(value);
+}
+
+function resetCodeHash(code: string) {
+  return crypto.createHmac('sha256', secret()).update(`password-reset-code:v1:${code}`).digest('hex');
+}
+
+function resetEmailBucket(email: string) {
+  return crypto.createHash('sha256').update(email).digest('hex');
+}
+
+const RESET_RESPONSE_FLOOR_MS = 250;
+async function waitForResetResponseFloor(startedAt: number) {
+  const remaining = RESET_RESPONSE_FLOOR_MS - (Date.now() - startedAt);
+  if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
+}
 function signToken(userId: string, role: string, sessionId: string) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
@@ -237,7 +255,11 @@ async function issueEmailVerification(db: any, user: { id: string; email: string
   }
 }
 
-export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Request, res: Response, next: NextFunction) => unknown) {
+export function registerCustomerAuthRoutes(
+  app: Express,
+  requireAuth: (req: Request, res: Response, next: NextFunction) => unknown,
+  requireAdmin: (req: Request, res: Response, next: NextFunction) => unknown,
+) {
   app.post('/api/auth/register', async (req, res) => {
     const ip = clientIp(req);
     if (!rateLimit('register:' + ip, 5, 60 * 60_000)) return res.status(429).json({ error: 'Too many registration attempts. Try again later.' });
@@ -541,7 +563,8 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
    * deployment sends, so it can be compared against the Google Cloud console.
    * It never returns or derives any secret.
    */
-  app.get('/api/auth/google/diagnostic', (_req, res) => {
+  app.get('/api/auth/google/diagnostic', requireAdmin as any, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const clientId = String(process.env.GOOGLE_CLIENT_ID || '');
     const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || '');
     const appUrl = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/+$/, '');
@@ -880,71 +903,92 @@ export function registerCustomerAuthRoutes(app: Express, requireAuth: (req: Requ
   });
 
   app.post('/api/auth/password-reset/request', async (req, res) => {
+    const startedAt = Date.now();
+    const generic = { ok: true, message: 'If an account exists for this email, a reset code has been sent.' };
+    const reply = async () => {
+      await waitForResetResponseFloor(startedAt);
+      return res.setHeader('Cache-Control', 'no-store').json(generic);
+    };
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const generic = {ok:true,message:'If an account exists for this email, a reset code has been sent.'};
-    if (!rateLimit('password-reset:' + clientIp(req),5,60*60_000) || !schemaReady || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return res.json(generic);
-    const db = getPool()!;
-    const found = await db.query('SELECT id,email,name FROM axi_users WHERE email=$1 LIMIT 1',[email]);
-    const user = found.rows[0];
-    if (!user) return res.json(generic);
-    const code = String(crypto.randomInt(0,1_000_000)).padStart(6,'0');
-    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
-    await db.query('DELETE FROM axi_password_reset_tokens WHERE user_id=$1 AND used_at IS NULL',[user.id]);
-    await db.query('INSERT INTO axi_password_reset_tokens(id,user_id,code_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL \'15 minutes\')',[crypto.randomUUID(),user.id,codeHash]);
+    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+    const ipAllowed = rateLimit('password-reset-ip:' + clientIp(req), 5, 60 * 60_000);
+    const emailAllowed = !validEmail || rateLimit('password-reset-email:' + resetEmailBucket(email), 3, 60 * 60_000);
+    if (!validEmail || !ipAllowed || !emailAllowed || !schemaReady) return reply();
+
+    const db = getPool();
+    if (!db) return reply();
     try {
-      await sendAxiBrandedEmail(user.email,'Axi Trades password reset code',{
-        event:'password_reset',eyebrow:'Security',title:'Reset your password',
-        preheader:'Use this one-time code to choose a new password.',
-        intro:'Enter this code on the password reset screen to choose a new password.',
-        firstName:String(user.name || '').trim().split(/\s+/)[0] || null,
+      const found = await db.query('SELECT id,email,name FROM axi_users WHERE lower(email)=lower($1) LIMIT 1', [email]);
+      const user = found.rows[0];
+      if (!user) return reply();
+
+      const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+      const codeHash = resetCodeHash(code);
+      await db.query('DELETE FROM axi_password_reset_tokens WHERE user_id=$1 AND used_at IS NULL', [user.id]);
+      await db.query("INSERT INTO axi_password_reset_tokens(id,user_id,code_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '15 minutes')", [crypto.randomUUID(), user.id, codeHash]);
+
+      // Do not let the mail provider's response time reveal whether an account
+      // exists. Delivery failure removes the unusable token after the same
+      // generic response has been sent.
+      void sendAxiBrandedEmail(user.email, 'Axi Trades password reset code', {
+        event: 'password_reset', eyebrow: 'Security', title: 'Reset your password',
+        preheader: 'Use this one-time code to choose a new password.',
+        intro: 'Enter this code on the password reset screen to choose a new password.',
+        firstName: String(user.name || '').trim().split(/\s+/)[0] || null,
         code,
-        note:'This code expires in 15 minutes and can only be used once. If you did not request it, ignore this email; your password remains unchanged.'
+        note: 'This code expires in 15 minutes and can only be used once. If you did not request it, ignore this email; your password remains unchanged.'
+      }).catch(async error => {
+        await db.query('DELETE FROM axi_password_reset_tokens WHERE user_id=$1 AND code_hash=$2', [user.id, codeHash]).catch(() => undefined);
+        console.error('[Axi auth] password reset email delivery failed.');
       });
+      return reply();
     } catch (error) {
-      await db.query('DELETE FROM axi_password_reset_tokens WHERE user_id=$1 AND code_hash=$2',[user.id,codeHash]);
-      console.error('[Axi auth] password reset email send failed:',error);
+      console.error('[Axi auth] password reset request could not be processed.');
+      return reply();
     }
-    return res.json(generic);
   });
 
   app.post('/api/auth/password-reset/complete', async (req, res) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const code = typeof req.body?.code === 'string' ? req.body.code.replace(/\\D/g,'').slice(0,6) : '';
+    const code = typeof req.body?.code === 'string' ? req.body.code : '';
     const password = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
-    if (!email || code.length !== 6 || password.length < 8 || password.length > 128) return res.status(400).json({error:'Enter your email, six-digit code and a password of at least eight characters.'});
+    const invalid = () => res.status(400).setHeader('Cache-Control', 'no-store').json({ error: 'Invalid or expired reset code.' });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || !isValidPasswordResetCode(code) || password.length < 8 || password.length > 128) return invalid();
+    if (!rateLimit('password-reset-complete-ip:' + clientIp(req), 10, 60 * 60_000)
+      || !rateLimit('password-reset-complete-email:' + resetEmailBucket(email), 6, 60 * 60_000)) return invalid();
     const db = getPool();
-    if (!db || !schemaReady) return res.status(503).json({error:'Password recovery is temporarily unavailable.'});
+    if (!db || !schemaReady) return res.status(503).setHeader('Cache-Control', 'no-store').json({ error: 'Password recovery is temporarily unavailable.' });
     const client = await db.connect();
     try {
       await client.query('BEGIN');
-      const found = await client.query('SELECT t.*,u.id AS account_id,u.email,u.name FROM axi_password_reset_tokens t JOIN axi_users u ON u.id=t.user_id WHERE lower(u.email)=lower($1) AND t.used_at IS NULL ORDER BY t.created_at DESC LIMIT 1 FOR UPDATE',[email]);
+      const found = await client.query('SELECT t.*,u.id AS account_id,u.email,u.name FROM axi_password_reset_tokens t JOIN axi_users u ON u.id=t.user_id WHERE lower(u.email)=lower($1) AND t.used_at IS NULL ORDER BY t.created_at DESC LIMIT 1 FOR UPDATE', [email]);
       const record = found.rows[0];
-      const candidate = crypto.createHash('sha256').update(code).digest();
-      const expected = record ? Buffer.from(record.code_hash,'hex') : Buffer.alloc(0);
-      const valid = Boolean(record && record.attempts < 5 && new Date(record.expires_at).getTime()>Date.now() && safeEqual(candidate,expected));
+      const candidate = resetCodeHash(code);
+      const expected = record ? Buffer.from(String(record.code_hash || ''), 'hex') : Buffer.alloc(0);
+      const valid = Boolean(record && Number(record.attempts) < 5 && new Date(record.expires_at).getTime() > Date.now() && safeEqual(Buffer.from(candidate), expected));
       if (!valid) {
-        if (record && record.attempts < 5) await client.query('UPDATE axi_password_reset_tokens SET attempts=attempts+1 WHERE id=$1',[record.id]);
+        if (record && Number(record.attempts) < 5) await client.query('UPDATE axi_password_reset_tokens SET attempts=attempts+1 WHERE id=$1', [record.id]);
         await client.query('COMMIT');
-        return res.status(400).json({error:'Invalid or expired reset code.'});
+        return invalid();
       }
       const passwordHash = await hashCustomerPassword(password);
-      await client.query('UPDATE axi_users SET password_hash=$1,email_verified=TRUE,provider=CASE WHEN provider LIKE \'%Google%\' THEN provider ELSE \'Email / Password\' END,updated_at=NOW() WHERE id=$2',[passwordHash,record.user_id]);
-      await client.query('UPDATE axi_password_reset_tokens SET used_at=NOW() WHERE id=$1',[record.id]);
-      await client.query('UPDATE axi_auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',[record.user_id]);
+      await client.query("UPDATE axi_users SET password_hash=$1,email_verified=TRUE,provider=CASE WHEN provider LIKE '%Google%' THEN provider ELSE 'Email / Password' END,updated_at=NOW() WHERE id=$2", [passwordHash, record.user_id]);
+      await client.query('UPDATE axi_password_reset_tokens SET used_at=NOW() WHERE id=$1', [record.id]);
+      await client.query('UPDATE axi_auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL', [record.user_id]);
       await client.query('COMMIT');
-      void sendAxiBrandedEmail(record.email,'Your AxiTrades password was changed',{
-        event:'password_changed',eyebrow:'Security',title:'Your password was changed',
-        preheader:'Your AxiTrades account password was changed.',
-        intro:'The password for your account was changed successfully.',
-        firstName:String(record.name || '').trim().split(/\s+/)[0] || null,
-        cta:{label:'Review account security',path:'/profile'},
-        note:'All existing sessions were revoked. If you did not make this change, contact support immediately.'
-      }).catch(error => console.error('[Axi auth] password-change notification failed:',error));
-      return res.json({ok:true,message:'Password updated. Sign in with your new password.'});
-    } catch(error) {
-      await client.query('ROLLBACK').catch(()=>{});
-      console.error('[Axi auth] password reset failed:',error);
-      return res.status(500).json({error:'Unable to reset the password.'});
+      void sendAxiBrandedEmail(record.email, 'Your AxiTrades password was changed', {
+        event: 'password_changed', eyebrow: 'Security', title: 'Your password was changed',
+        preheader: 'Your AxiTrades account password was changed.',
+        intro: 'The password for your account was changed successfully.',
+        firstName: String(record.name || '').trim().split(/\s+/)[0] || null,
+        cta: { label: 'Review account security', path: '/profile' },
+        note: 'All existing sessions were revoked. If you did not make this change, contact support immediately.'
+      }).catch(() => console.error('[Axi auth] password-change notification failed.'));
+      return res.setHeader('Cache-Control', 'no-store').json({ ok: true, message: 'Password updated. Sign in with your new password.' });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      console.error('[Axi auth] password reset failed.');
+      return res.status(500).setHeader('Cache-Control', 'no-store').json({ error: 'Unable to reset the password.' });
     } finally { client.release(); }
   });
 }

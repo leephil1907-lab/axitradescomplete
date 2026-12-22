@@ -293,7 +293,7 @@ async function verifySolana(signature: string, expectTo?: string | null): Promis
 }
 
 // -------------------------------------------------------------- ripple
-async function verifyRipple(txid: string): Promise<VerifyResult> {
+async function verifyRipple(txid: string, expectTo?: string | null): Promise<VerifyResult> {
   const url = 'https://xrplcluster.com';
   const data = await evmRpc(url, 'tx', [{ transaction: txid, binary: false }]);
   if (!data) return { status: 'failed', detail: 'Transaction not found on XRP Ledger.', source: url };
@@ -304,10 +304,14 @@ async function verifyRipple(txid: string): Promise<VerifyResult> {
   if (String(meta.TransactionResult || '') !== 'tesSUCCESS') {
     return { status: 'failed', detail: 'XRP Ledger transaction did not succeed.', source: url };
   }
+  const destination = String(data.Destination || data.tx_json?.Destination || '').trim() || null;
+  if (expectTo && destination !== expectTo) {
+    return { status: 'failed', detail: 'XRP transaction succeeded but did not pay the configured deposit address.', to: destination, source: url };
+  }
   return {
     status: 'verified',
-    detail: 'XRP Ledger transaction validated.',
-    to: data.Destination || data.tx_json?.Destination || null,
+    detail: 'XRP Ledger transaction validated and paid the configured address.',
+    to: destination,
     amount: data.Amount ? String(Number(data.Amount) / 1e6) : null,
     confirmations: null,
     source: url,
@@ -337,6 +341,9 @@ export async function verifyCryptoTransfer(input: {
     };
   }
   const expectTo = input.expectedAddress ? String(input.expectedAddress).trim() : null;
+  if (!expectTo) {
+    return { status: 'failed', detail: 'A configured receiving address is required before a crypto transaction can be verified.' };
+  }
   try {
     switch (network) {
       case 'bitcoin': return await verifyBitcoin(txid, expectTo);
@@ -344,7 +351,7 @@ export async function verifyCryptoTransfer(input: {
       case 'ethereum': return await verifyEvm('ethereum', txid, expectTo);
       case 'bsc': return await verifyEvm('bsc', txid, expectTo);
       case 'solana': return await verifySolana(txid, expectTo);
-      case 'ripple': return await verifyRipple(txid);
+      case 'ripple': return await verifyRipple(txid, expectTo);
     }
   } catch (error: any) {
     if (error?.status === 404) {

@@ -6,6 +6,7 @@ import {
 } from '../../../data/sectionContent';
 import { COMPANY_PAGES, FUNDING_REGION_PAGES, type CompanySlug, type FundingRegionSlug } from '../../../config/sectionRoutes';
 import type { ViewType } from '../../../types';
+import { AXI_COMPANY_PROFILE } from '../../../data';
 import companyArt from '../../../assets/axi-official/axi_brand_refresh.jpg';
 import fundingHero from '../../../assets/axi-official/axi_desktop_hero.jpg';
 
@@ -142,6 +143,21 @@ export function ContactPage({ setView, showToast }: { setView: (view: string) =>
         <p className="section-note">
           For account-specific requests we may ask you to verify your identity before we can discuss your account.
         </p>
+      </section>
+      <section aria-labelledby="official-contact-title" className="home-shell reference-band">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+          <p className="home-kicker"><span aria-hidden="true">/// </span>OFFICIAL CONTACT DETAILS</p>
+          <h2 id="official-contact-title" className="home-heading">Axi Australia</h2>
+          <p className="mt-4 text-sm leading-6 text-slate-600">These contact details are for Axi Australia. The entity and contact route applicable to you depend on your location and customer agreement.</p>
+          <div className="mt-5 grid gap-4 text-sm text-slate-700 md:grid-cols-2">
+            <p className="flex items-start gap-2"><MapPin size={18} className="mt-0.5 shrink-0 text-brand-red" aria-hidden="true" />{AXI_COMPANY_PROFILE.entities[0].address}</p>
+            <p className="flex items-start gap-2"><Mail size={18} className="mt-0.5 shrink-0 text-brand-red" aria-hidden="true" /><a className="font-semibold text-brand-red hover:underline" href={`mailto:${AXI_COMPANY_PROFILE.contact.email}`}>{AXI_COMPANY_PROFILE.contact.email}</a></p>
+          </div>
+          <p className="mt-4 text-xs leading-5 text-slate-500">{AXI_COMPANY_PROFILE.contact.hours} Check the linked contact page for current details.</p>
+          <a className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-brand-red hover:underline" href={AXI_COMPANY_PROFILE.contact.source} target="_blank" rel="noopener noreferrer">
+            Axi Australia contact page <ArrowUpRight size={15} aria-hidden="true" />
+          </a>
+        </div>
       </section>
     </div>
   );

@@ -25,7 +25,10 @@ function allowedAdminEmails() { return ADMIN_EMAILS.length ? ADMIN_EMAILS : (ADM
 
 export function authenticateAdminCredentials(email: string, password: string) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
-  if (!normalizedEmail || !allowedAdminEmails().includes(normalizedEmail) || !validPassword(String(password || ''))) return null;
+  // Always perform the expensive password derivation when credentials are
+  // configured, even for an unknown email, to reduce account-enumeration timing.
+  const passwordMatches = validPassword(String(password || ''));
+  if (!normalizedEmail || !allowedAdminEmails().includes(normalizedEmail) || !passwordMatches) return null;
   const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
   const payload = Buffer.from(JSON.stringify({ email: normalizedEmail, exp }), 'utf8').toString('base64url');
   return payload + '.' + signature(payload);

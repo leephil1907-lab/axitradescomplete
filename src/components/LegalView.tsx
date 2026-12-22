@@ -49,12 +49,12 @@ const DOCUMENTS: Record<DocumentKey, {
         'Session processing: the Firebase ID token is sent to the AXI Trades server when account endpoints require authentication so the server can validate the session and return the corresponding AXI Trades account information.',
         'Storage: the AXI Trades browser application stores the session token in browser local storage to maintain the signed-in session. Firebase Authentication also manages the authentication session. AXI Trades account identity information may be stored in its account database for account administration and service delivery.',
         'Sharing: authentication data is processed by Google and Firebase Authentication to provide the sign-in service. The resulting authenticated identity and ID token are made available to AXI Trades systems for account authentication and administration. We do not sell Google user data or disclose it to advertisers. Access by infrastructure providers is limited to providing, securing and maintaining the service.',
-        'Retention and deletion: account identity information is retained while the AXI Trades account remains active and for any additional period required for security, dispute handling, financial recordkeeping or legal obligations. You may request account closure and deletion of eligible personal information by contacting support@axitrades.com. Some records may need to be retained where law requires it. Signing out ends the active session but does not by itself delete the AXI Trades account or legally required records.'
+        'Retention and deletion: account identity information is retained while the AXI Trades account remains active and for any additional period required for security, dispute handling, financial recordkeeping or legal obligations. You may request account closure and deletion of eligible personal information by contacting success@axi.com. Some records may need to be retained where law requires it. Signing out ends the active session but does not by itself delete the AXI Trades account or legally required records.'
       ]},
       { heading: '6. Google user data safeguards and limited use', paragraphs: [
         'AXI Trades use and transfer of information received from Google APIs or Google Sign-In is limited to providing and improving the user-facing sign-in and account functionality described in this policy, maintaining security, and meeting applicable legal requirements. We do not transfer Google user data to third parties for their own advertising, sell Google user data, or use it to determine creditworthiness or for unrelated purposes.',
         'Human access to Google user data is restricted to authorized personnel where access is necessary for account support, security investigations, or compliance, and is subject to confidentiality and access controls. We do not permit use of Google user data for purposes unrelated to the sign-in feature without first providing the required notice and obtaining any required consent.',
-        'If you want to review, correct or request deletion of information associated with your AXI Trades account, contact support@axitrades.com. We may need to verify your identity before acting on a request.'
+        'If you want to review, correct or request deletion of information associated with your AXI Trades account, contact success@axi.com. We may need to verify your identity before acting on a request.'
       ]},
       { heading: '6. Cookies and similar technologies', paragraphs: [
         'We may use essential cookies and similar technologies to maintain sessions, remember preferences, protect accounts and support core website functions. With appropriate notice and consent where required, we may also use analytics or measurement technologies.',
@@ -90,7 +90,7 @@ const DOCUMENTS: Record<DocumentKey, {
         'We may update this policy to reflect changes to our services, technology or legal obligations. The latest version will be published on this page with its effective date. Material changes will be communicated where required by law.'
       ]},
       { heading: '14. Contact', paragraphs: [
-        'For privacy questions or requests, contact AXI Trades at support@axitrades.com. Please do not send passwords, full payment-card numbers or other highly sensitive authentication details by email.'
+        'For privacy questions or requests, contact AXI Trades at success@axi.com. Please do not send passwords, full payment-card numbers or other highly sensitive authentication details by email.'
       ]}
     ]
   },
@@ -174,7 +174,7 @@ const DOCUMENTS: Record<DocumentKey, {
         'Nothing in these Terms removes any mandatory consumer or statutory rights that apply in your jurisdiction.'
       ]},
       { heading: '18. Contact', paragraphs: [
-        'For questions about these Terms, contact AXI Trades at support@axitrades.com.'
+        'For questions about these Terms, contact AXI Trades at success@axi.com.'
       ]}
     ]
   }
@@ -256,6 +256,20 @@ export default function LegalView({ showToast }: LegalProps) {
               <p className="mt-4 text-xs font-semibold text-slate-400">Effective date: 12 December 2026</p>
             </div>
 
+            <section id="official-axi-documents" aria-labelledby="official-axi-documents-title" className="border-b border-slate-100 py-6">
+              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-brand-red">Official Axi documents</p>
+              <h3 id="official-axi-documents-title" className="mt-2 text-base font-extrabold tracking-tight text-slate-900">Policies and product information</h3>
+              <p className="mt-2 text-sm leading-6 text-slate-600">Axi operates through separate legal entities. Check that the document and contracting entity apply to your location and account before relying on it.</p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <a className="rounded-xl border border-slate-200 p-4 text-sm font-bold text-slate-800 transition hover:border-brand-red hover:text-brand-red" href="https://axidocs.s3.amazonaws.com/media/svg/privacy-policy.pdf" target="_blank" rel="noopener noreferrer">
+                  Axi Privacy Policy <span className="ml-1 text-xs font-semibold text-slate-500">(PDF, opens in a new tab)</span>
+                </a>
+                <a className="rounded-xl border border-slate-200 p-4 text-sm font-bold text-slate-800 transition hover:border-brand-red hover:text-brand-red" href="https://axidocs.s3.ap-southeast-2.amazonaws.com/media/svg/axi-trading-platform-product-schedule.pdf" target="_blank" rel="noopener noreferrer">
+                  Axi Trading Platform Product Schedule <span className="ml-1 text-xs font-semibold text-slate-500">(PDF, opens in a new tab)</span>
+                </a>
+              </div>
+            </section>
+
             <div className="divide-y divide-slate-100">
               {document.sections.map(section => (
                 <section key={section.heading} className="py-6 first:pt-6 last:pb-2">
@@ -276,7 +290,7 @@ export default function LegalView({ showToast }: LegalProps) {
               <Mail className="h-5 w-5 shrink-0 text-brand-red" />
               <div>
                 <p className="text-sm font-bold text-slate-900">Questions about this document?</p>
-                <a className="text-sm font-semibold text-brand-red hover:underline" href="mailto:support@axitrades.com">support@axitrades.com</a>
+                <a className="text-sm font-semibold text-brand-red hover:underline" href="mailto:success@axi.com">success@axi.com</a>
               </div>
             </div>
             <div className="mt-6 text-[11px] leading-5 text-slate-400">

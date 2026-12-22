@@ -2158,7 +2158,7 @@ export default function AccountsView({
 
         {/* Bottom micro-copy safeguards disclosures */}
         <div className="bg-slate-50 border-t border-slate-100 py-4 px-6 text-center text-[10px] text-slate-400 font-semibold tracking-wide">
-          Secured with 256-bit SSL encryption • Client funds held in segregated accounts
+          Account security, client-money treatment and related protections depend on the contracting entity, jurisdiction and applicable customer agreement.
         </div>
 
       </div>
@@ -2173,7 +2173,7 @@ export default function AccountsView({
             Axi STP Liquidity Feed Comparison
           </h3>
           <p className="text-slate-400 text-xs font-semibold max-w-xl mx-auto mt-1">
-            Compare account details. All configurations feature segregated FCA accounts, standard instant matching, and direct market routing protocols.
+            Account terms, execution and regulatory protections depend on the product, contracting entity and your jurisdiction. Review the applicable customer agreement and product schedule.
           </p>
         </div>
 

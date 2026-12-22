@@ -1,5 +1,6 @@
 import { Mail } from 'lucide-react';
 import AxiLogo from './AxiLogo';
+import { AXI_COMPANY_PROFILE } from '../data';
 
 interface FooterProps {
   setView: (view: any) => void;
@@ -49,8 +50,8 @@ const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; a
     { label: 'Affiliate Programme', view: 'partners' },
   ]},
   { title: 'Legal', links: [
-    { label: 'Legal Documentation', view: 'legal' },
-    { label: 'Product Schedule', view: 'legal' },
+    { label: 'Legal Documentation', view: 'legal', hash: '#official-axi-documents' },
+    { label: 'Product Schedule', view: 'legal', hash: '#official-axi-documents' },
     { label: 'Client Agreement', view: 'legal' },
     { label: 'Complaints Handling', view: 'legal' },
     { label: 'Privacy Policy', view: 'legal', hash: '#privacy-policy' },
@@ -146,19 +147,13 @@ export default function Footer({ setView, openSignUp, showCallout, signedIn = fa
         </div>
 
         {/*
-          Full risk and entity disclosure, mirroring the structure the reference
-          site carries: the legal entity and registration, the leveraged-loss
-          warning, the no-entitlement and execution-only clauses, the dispute
-          body, and the restricted-territory notice. A short one-line warning is
-          not an adequate disclosure for a leveraged derivatives site, so this
-          is deliberately long even though it dominates the footer.
+          Entity scope and risk information belong in the footer, but must not
+          imply that one Axi entity or regulatory protection applies globally.
+          The applicable agreement and product disclosures remain controlling.
         */}
         <div className="mt-12 pt-8 border-t border-white/10 space-y-4 text-xs leading-relaxed text-slate-500">
           <p>
-            Axi is a trading name of AxiTrader LLC (AxiTrader), which is incorporated in St Vincent and the Grenadines,
-            number 4303 LLC 2025 by the Registrar of International Business Companies, and registered by the Financial
-            Services Authority, and whose address is Euro House, Richmond Hill Road, Kingstown, St. Vincent and the
-            Grenadines.
+            Axi is an international group operating through separate legal entities. AxiTrader LLC is identified in Axi’s international disclosures at {AXI_COMPANY_PROFILE.entities[1].address}. The entity providing a service, its registration and regulatory status, and the protections that apply depend on the customer’s location and the relevant customer agreement. See the applicable legal documents before using a product.
           </p>
 
           <p>
@@ -177,12 +172,6 @@ export default function Footer({ setView, openSignUp, showCallout, signedIn = fa
             services and obtain independent professional advice as necessary.
           </p>
 
-          <p>
-            AxiTrader LLC is a member of The Financial Commission, an international organisation engaged in the
-            resolution of disputes within the financial services industry in the Forex market.
-          </p>
-
-          <p>The information on this website is not intended for Australian and New Zealand residents.</p>
         </div>
 
         {/* Contact: only the real mailbox is shown — placeholder phone/address
@@ -215,7 +204,7 @@ export default function Footer({ setView, openSignUp, showCallout, signedIn = fa
             <Mail className="w-4 h-4 text-[#E3000F] mt-0.5 shrink-0" />
             <div>
               <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Email</p>
-              <p className="text-sm text-slate-300">support@axitrades.com</p>
+              <a className="text-sm text-slate-300 hover:text-white" href={`mailto:${AXI_COMPANY_PROFILE.contact.email}`}>{AXI_COMPANY_PROFILE.contact.email}</a>
             </div>
           </div>
         </div>

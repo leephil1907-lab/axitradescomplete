@@ -550,27 +550,56 @@ export const REGULATIONS = [
     authority: 'Financial Conduct Authority (FCA)',
     jurisdiction: 'United Kingdom',
     license: 'FRN 466201',
-    details: 'Fully authorized and regulated. Client funds are fully segregated in tier-1 bank custody and covered by the Financial Services Compensation Scheme (FSCS).'
+    details: 'This reference applies to the UK entity only. The contracting entity, products and protections for a customer depend on their location and applicable agreement.'
   },
   {
     entity: 'AxiCorp Financial Services Pty Ltd',
     authority: 'Australian Securities & Investments Commission (ASIC)',
     jurisdiction: 'Australia',
-    license: 'AFSL number 318232',
-    details: 'Monitored by Australia’s corporate regulator. Strict adherence to client money laws, keeping funds fully segregated in tier-1 bank trust accounts.'
-  },
-  {
-    entity: 'AxiCorp Financial Services Pty Ltd (DIFC Branch)',
-    authority: 'Dubai Financial Services Authority (DFSA)',
-    jurisdiction: 'United Arab Emirates / Dubai',
-    license: 'F003738',
-    details: 'Regulated for retail and professional investment activities in and from the Dubai International Financial Centre.'
-  },
-  {
-    entity: 'AxiTrader Limited',
-    authority: 'Financial Services FSA',
-    jurisdiction: 'Global Markets / St. Vincent & the Grenadines',
-    license: '25389 BC 2019',
-    details: 'Incorporated to facilitate international leverage structures and raw-spread global liquidity.'
+    license: 'AFSL 318232 · ACN 127 606 348',
+    details: 'This reference applies to the Australian entity only. Australian client-money and product rules should be read in the context of the applicable account and legal documents.'
   }
 ];
+
+/** Axi Group background supplied for the About and Contact pages. */
+export const AXI_COMPANY_PROFILE = {
+  founded: '2007',
+  foundedIn: 'Sydney, Australia',
+  origin: 'a two-person business originally named AxiTrader',
+  currentBrand: 'Axi',
+  historySource: 'https://www.axi.com/int/company/about-axi',
+  officialWebsite: 'https://www.axi.com',
+  statisticsAsOf: 'Figures attributed to Axi Group; not independently verified for this update.',
+  statistics: [
+    { value: '1.4m+', label: 'users since 2007', note: 'Cumulative users, not necessarily active customers' },
+    { value: '100+', label: 'countries served' },
+    { value: '500+', label: 'people' },
+    { value: '9', label: 'offices' },
+  ],
+  entities: [
+    {
+      name: 'AxiCorp Financial Services Pty Ltd',
+      region: 'Australian corporate headquarters',
+      address: 'Level 13, 73 Miller Street, North Sydney, NSW 2060, Australia',
+      registration: 'ACN 127 606 348',
+      regulatoryReference: 'AFSL 318232',
+    },
+    {
+      name: 'AxiTrader LLC',
+      region: 'International entity address stated in Axi international disclosures',
+      address: 'Euro House, Richmond Hill Road, Kingstown, St. Vincent and the Grenadines',
+      registration: '',
+      regulatoryReference: '',
+    },
+  ],
+  newZealandReference: {
+    label: 'New Zealand FSP registration',
+    value: '518226',
+    note: 'Check the applicable customer agreement for the contracting entity and scope of service. An FSP registration number should not be read as an endorsement or as proof that every product is available.',
+  },
+  contact: {
+    email: 'success@axi.com',
+    hours: '24/7 support is stated on Axi Australia’s contact page.',
+    source: 'https://www.axi.com/au/contact-us',
+  },
+};
