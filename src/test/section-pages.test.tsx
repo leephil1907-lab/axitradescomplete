@@ -92,6 +92,8 @@ describe('every section page renders', () => {
     { path: '/company/careers', text: 'Careers' },
     { path: '/company/csr', text: 'social responsibility' },
     { path: '/company/contact', text: 'Contact us' },
+    { path: '/about', text: 'From Sydney to an international group' },
+    { path: '/legal', text: 'Official Axi documents' },
     { path: '/accounts/islamic-account', text: 'Islamic' },
     { path: '/funds/africa', text: 'Africa' },
     { path: '/funds/europe', text: 'Europe' },
@@ -103,6 +105,14 @@ describe('every section page renders', () => {
       go(c.path);
       const { unmount } = render(<App />);
       await waitFor(() => expect(document.body.textContent?.toLowerCase()).toContain(c.text.toLowerCase()));
+      if (c.path === '/company/contact') {
+        expect(document.body.textContent).toContain('Axi Australia');
+        expect(document.body.textContent).toContain('success@axi.com');
+      }
+      if (c.path === '/legal') {
+        expect(document.querySelector('a[href="https://axidocs.s3.amazonaws.com/media/svg/privacy-policy.pdf"]')).toBeTruthy();
+        expect(document.querySelector('a[href="https://axidocs.s3.ap-southeast-2.amazonaws.com/media/svg/axi-trading-platform-product-schedule.pdf"]')).toBeTruthy();
+      }
       // The 404 view must not be what rendered.
       expect(document.body.textContent).not.toContain('Page not found');
       unmount();

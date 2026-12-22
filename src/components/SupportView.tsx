@@ -42,7 +42,7 @@ const FAQ_ENTRIES: FAQItem[] = [
     id: 'faq-3',
     category: 'General Account Setup',
     question: 'Are my client trading funds held in secure segregated accounts?',
-    answer: 'Absolutely. In compliance with FCA and ASIC client money rules, all client capital is held completely separate from corporate accounts in Tier-1 bank trust accounts and can never be used for operational leverage.'
+    answer: 'Client-money handling and customer protections depend on the legal entity providing the service and your jurisdiction. Check the customer agreement and legal documents that apply to your account for the precise arrangements.'
   },
   // 2. Deposits & Withdrawals
   {
@@ -86,7 +86,7 @@ const FAQ_ENTRIES: FAQItem[] = [
     id: 'faq-10',
     category: 'Leverage & Risk Control',
     question: 'What is the maximum trading leverage limit on EURUSD for retail clients?',
-    answer: 'Axi offers up to 1:1000 max leverage depending on your jurisdiction and regulatory tier. For FCA/ASIC retail accounts, leverage is capped in compliance with local rules (typically 1:30), while professional clients and international accounts enjoy up to 1:500 or 1:1000 ECN leverage ratios.'
+    answer: 'Leverage limits depend on the instrument, customer classification, jurisdiction and contracting entity. Check the current product schedule and the terms shown for your account; do not rely on a single global leverage figure.'
   },
   {
     id: 'faq-11',

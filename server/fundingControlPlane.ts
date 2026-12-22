@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { verifyCryptoTransfer } from './chainVerify';
 import pg from 'pg';
 import { postgresSsl } from './postgresConfig';
+import { canCreditCryptoWithReview } from './fundingEvidence';
 
 const { Pool } = pg;
 let pool: pg.Pool | null = null;
@@ -48,6 +49,7 @@ function mapDeposit(row: any, user?: any) {
     receivedAt: row.created_at,
     creditedByAdmin: row.status === 'Credited',
     proofDetails: row.proof_details || {},
+    isCrypto: row.proof_details?.paymentMethodType === 'crypto' || /crypto|bitcoin|btc|ethereum|eth|tether|usdt|usdc|solana|sol|ripple|xrp|bnb|tron|litecoin|dogecoin|cardano|avalanche|toncoin|stellar/i.test(String(row.method || '')),
     // The on-chain verdict, so the reviewer sees evidence rather than a claim.
     chainVerification: row.chain_verification || null,
     user: user ? { id: user.id, email: user.email, name: user.name, balance: Number(user.balance || 0) } : undefined
@@ -69,68 +71,78 @@ export function registerFundingControlPlane(app: Express) {
     const user = req.user || {};
     if (user.allow_deposits === false || String(user.risk_status || '').toUpperCase() === 'RESTRICTED') return res.status(403).json({ success: false, error: 'Deposits are not enabled for this account.' });
     const amount = Number(req.body?.amount);
-    const method = String(req.body?.method || '').trim().slice(0, 100);
-    const currency = String(req.body?.currency || 'USD').toUpperCase().slice(0, 8);
+    let method = String(req.body?.method || '').trim().slice(0, 100);
+    const currency = 'USD';
     if (!Number.isFinite(amount) || amount < 1 || amount > 100000000 || !method) return res.status(400).json({ success: false, error: 'Enter a valid deposit amount and payment method.' });
     const id = 'DEP-' + crypto.randomUUID().toUpperCase();
     const externalReference = String(req.body?.externalReference || '').trim().slice(0, 200) || null;
-    const proofDetails = req.body?.proofDetails && typeof req.body.proofDetails === 'object' ? req.body.proofDetails : {};
-    if (!externalReference && !String(proofDetails.senderName || '').trim()) return res.status(400).json({ success: false, error: 'A transfer reference or sender account name is required for manual verification.' });
-    /*
-     * Crypto declarations are checked against the chain before they are stored.
-     *
-     * The receiving address is read from the operator's stored config, keyed by
-     * the method id the customer chose -- never from the request body. Otherwise
-     * a customer could point the check at their own wallet and "prove" a payment
-     * to themselves. The verdict is evidence for review: it does not credit
-     * anything, it just means an administrator opens a record that says whether
-     * the transfer exists, whether it paid us, and for how much.
-     */
-    let chainVerification: any = null;
-    const looksCrypto = /crypto|btc|eth|usdt|usdc|sol|xrp|bnb|tron/i.test(
-      `${method} ${String(req.body?.methodId || '')}`
-    );
-    if (looksCrypto && externalReference) {
+    const methodId = String(req.body?.methodId || '').trim().slice(0, 160);
+    const submittedProof = req.body?.proofDetails && typeof req.body.proofDetails === 'object' && !Array.isArray(req.body.proofDetails)
+      ? req.body.proofDetails
+      : {};
+    const senderName = String(submittedProof.senderName || '').trim().slice(0, 120);
+    let methodConfig: { rows: any[] } = { rows: [] };
+    if (methodId) {
       try {
-        const requestedId = String(req.body?.methodId || '').trim();
-        let expectedAddress: string | null = null;
-        let expectedNetwork: string | null = null;
-        if (requestedId) {
-          const cfg = await d.query(
-            "SELECT details FROM axi_payment_methods WHERE id=$1 OR (method_type='crypto' AND id=$1) LIMIT 1",
-            [requestedId]
-          );
-          const details = cfg.rows[0]?.details || {};
-          expectedAddress = String(details.address || details.walletAddress || '').trim() || null;
-          expectedNetwork = String(details.network || '').trim() || null;
-        }
-        // Fall back to the row whose network the customer named, so a client that
-        // only knows the network still gets checked against our own address.
-        if (!expectedAddress) {
-          const all = await d.query("SELECT id,details FROM axi_payment_methods WHERE method_type='crypto'");
-          const wantNetwork = String(req.body?.proofDetails?.network || '').trim().toLowerCase();
-          const match = all.rows.find((row: any) => {
-            const det = row.details || {};
-            return wantNetwork && String(det.network || '').trim().toLowerCase() === wantNetwork;
-          });
-          if (match) {
-            expectedAddress = String(match.details?.address || match.details?.walletAddress || '').trim() || null;
-            expectedNetwork = String(match.details?.network || '').trim() || null;
-          }
-        }
-        chainVerification = await verifyCryptoTransfer({
-          txid: externalReference,
-          network: expectedNetwork || String(req.body?.proofDetails?.network || ''),
-          expectedAddress,
-        });
-      } catch (error: any) {
+        methodConfig = await d.query('SELECT id,method_type,enabled,details FROM axi_payment_methods WHERE id=$1 LIMIT 1', [methodId]);
+      } catch {
+        return res.status(503).json({ success: false, error: 'Payment method verification is temporarily unavailable. No request was submitted.' });
+      }
+    }
+    const selectedMethod = methodConfig.rows[0];
+    const looksCrypto = selectedMethod?.method_type === 'crypto'
+      || /crypto|bitcoin|btc|ethereum|eth|tether|usdt|usdc|solana|sol|ripple|xrp|bnb|tron|litecoin|dogecoin|cardano|avalanche|toncoin|stellar/i.test(`${method} ${methodId}`);
+    let proofDetails: Record<string, any> = {
+      transactionReference: externalReference || '',
+      senderName,
+      notes: String(submittedProof.notes || '').trim().slice(0, 1000),
+      receiptFileName: String(submittedProof.receiptFileName || '').trim().slice(0, 160),
+      ...(typeof submittedProof.receiptDataUrl === 'string' && submittedProof.receiptDataUrl.length <= 1_500_000
+        ? { receiptDataUrl: submittedProof.receiptDataUrl }
+        : {}),
+    };
+    if (!externalReference && !senderName) return res.status(400).json({ success: false, error: 'A transfer reference or sender account name is required for manual verification.' });
+
+    let chainVerification: any = null;
+    if (looksCrypto) {
+      // A crypto route is identified and resolved from the saved payment method,
+      // never from a customer-supplied address or network label.
+      const wallet = selectedMethod;
+      if (!wallet || wallet.method_type !== 'crypto' || wallet.enabled !== true) {
+        return res.status(400).json({ success: false, error: 'Choose an active configured crypto deposit method. No funding request was submitted.' });
+      }
+      if (!externalReference) {
+        return res.status(400).json({ success: false, error: 'A crypto transaction ID is required. A sender name or receipt alone cannot identify an on-chain transfer.' });
+      }
+      const details = wallet.details && typeof wallet.details === 'object' ? wallet.details : {};
+      const expectedAddress = String(details.address || details.walletAddress || '').trim();
+      const expectedNetwork = String(details.network || '').trim();
+      if (!expectedAddress || !expectedNetwork) {
+        return res.status(409).json({ success: false, error: 'The selected crypto receiving destination is not fully configured. No request was submitted.' });
+      }
+      const asset = String(details.asset || details.label || 'Crypto').trim().slice(0, 40);
+      method = `${asset} · ${expectedNetwork}`;
+      proofDetails = {
+        ...proofDetails,
+        paymentMethodId: String(wallet.id),
+        paymentMethodType: 'crypto',
+        asset,
+        network: expectedNetwork,
+        recipient: expectedAddress,
+      };
+      try {
+        const verdict = await verifyCryptoTransfer({ txid: externalReference, network: expectedNetwork, expectedAddress });
+        chainVerification = { ...verdict, network: expectedNetwork, expectedAddress, paymentMethodId: String(wallet.id) };
+      } catch {
         chainVerification = {
           status: 'error',
-          detail: `Verification could not run: ${String(error?.message || 'unknown').slice(0, 160)}`,
+          detail: 'Automated chain verification could not be completed. An administrator must independently verify the transaction before any manual override.',
+          network: expectedNetwork,
+          expectedAddress,
+          paymentMethodId: String(wallet.id),
         };
       }
     }
-
     try {
       const inserted = await d.query(
         "INSERT INTO axi_funding_records(id,user_id,user_email,amount,currency,method,status,external_reference,proof_details,chain_verification) VALUES($1,$2,$3,$4,$5,$6,'Awaiting Admin Verification',$7,$8::jsonb,$9::jsonb) RETURNING id,status,created_at",
@@ -202,6 +214,26 @@ export function registerFundingControlPlane(app: Express) {
         return res.status(409).json({ success: false, error: 'Payment evidence is missing. The deposit cannot be credited.' });
       }
 
+      const isCrypto = proof.paymentMethodType === 'crypto'
+        || /crypto|bitcoin|btc|ethereum|eth|tether|usdt|usdc|solana|sol|ripple|xrp|bnb|tron|litecoin|dogecoin|cardano|avalanche|toncoin|stellar/i.test(String(f.method || ''));
+      const chain = f.chain_verification && typeof f.chain_verification === 'object' ? f.chain_verification : {};
+      const configuredNetwork = String(proof.network || '').trim();
+      const configuredAddress = String(proof.recipient || '').trim();
+      const manualOverride = req.body?.manualCryptoOverride === true;
+      const manualOverrideReason = String(req.body?.manualOverrideReason || '').trim().slice(0, 500);
+      if (isCrypto && (!configuredNetwork || !configuredAddress || !String(proof.paymentMethodId || '').trim())) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ success: false, error: 'The crypto destination evidence is incomplete. The record cannot be credited.' });
+      }
+      if (isCrypto && !canCreditCryptoWithReview(proof, chain, manualOverride, manualOverrideReason)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ success: false, error: 'Automated crypto verification did not confirm this payment. Independently verify it on the configured network; a manual override with a detailed reason is required.' });
+      }
+      if (!isCrypto && manualOverride) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ success: false, error: 'Manual crypto override is only available for crypto funding records.' });
+      }
+
       const amount = Number(f.amount || 0);
       if (!Number.isFinite(amount) || amount <= 0) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, error: 'Funding record has an invalid amount' }); }
 
@@ -216,8 +248,11 @@ export function registerFundingControlPlane(app: Express) {
       const updated = await client.query(`UPDATE axi_users SET balance=$2,updated_at=NOW() WHERE id=$1 RETURNING id,email,balance`, [account.id, after]);
       if (!updated.rows[0]) throw new Error('Account balance update returned no row');
       await client.query(`UPDATE axi_funding_records SET status='Credited',credited_by=$2,credited_at=NOW(),updated_at=NOW() WHERE id=$1`, [id, admin]);
-      const ledger = await client.query(`INSERT INTO axi_balance_ledger(user_id,user_email,entry_type,amount,balance_before,balance_after,reason,reference_id,actor) VALUES($1,$2,'DEPOSIT',$3,$4,$5,$6,$7,$8) RETURNING *`, [account.id, updated.rows[0].email, amount, before, after, `Approved ${f.method || 'funding'} deposit`, id, admin]);
-      await client.query(`INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'ADMIN_FUNDING_CREDIT',$2,$3,$4)`, [admin, account.id, updated.rows[0].email, JSON.stringify({ fundingId: id, amount, currency: f.currency, method: f.method, balanceBefore: before, balanceAfter: after, ledgerId: ledger.rows[0].id })]);
+      const creditReason = isCrypto && manualOverride
+        ? `Manually verified ${f.method || 'crypto'} deposit: ${manualOverrideReason}`
+        : `Approved ${f.method || 'funding'} deposit`;
+      const ledger = await client.query(`INSERT INTO axi_balance_ledger(user_id,user_email,entry_type,amount,balance_before,balance_after,reason,reference_id,actor) VALUES($1,$2,'DEPOSIT',$3,$4,$5,$6,$7,$8) RETURNING *`, [account.id, updated.rows[0].email, amount, before, after, creditReason, id, admin]);
+      await client.query(`INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'ADMIN_FUNDING_CREDIT',$2,$3,$4)`, [admin, account.id, updated.rows[0].email, JSON.stringify({ fundingId: id, amount, currency: f.currency, method: f.method, balanceBefore: before, balanceAfter: after, ledgerId: ledger.rows[0].id, cryptoReview: isCrypto ? { automatedStatus: chain.status || 'unavailable', manualOverride, manualOverrideReason: manualOverride ? manualOverrideReason : null, network: configuredNetwork, transactionReference: paymentReference } : null })]);
       await client.query('COMMIT');
       void sendAxiBrandedEmail(String(account.email || f.user_email || ''),'Your AxiTrades deposit is confirmed',{
         event:'deposit_confirmed',eyebrow:'Funding',title:'Your deposit is confirmed',

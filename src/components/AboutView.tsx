@@ -8,7 +8,6 @@ import {
   Send, 
   Cpu, 
   Users, 
-  PhoneCall, 
   Globe2, 
   MessageSquare,
   Lock,
@@ -18,7 +17,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { SupportMessage } from '../types';
-import { REGULATIONS } from '../data';
+import { AXI_COMPANY_PROFILE, REGULATIONS } from '../data';
 
 interface AboutViewProps {
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
@@ -109,7 +108,7 @@ export default function AboutView({ showToast, navigate, setView }: AboutViewPro
         ...prev,
         {
           sender: 'assistant' as const,
-          text: "I couldn't reach the live AI server right now, but please note that Axi standard accounts offer zero commissions, FCA/ASIC security, and 24/5 support. Let me know if you would like me to assist you with opening a live trading account!",
+          text: "I couldn't reach the live assistant service right now. For current account features, fees, eligibility and support availability, please consult the official Axi documents that apply to your location or contact Axi support.",
           timestamp: new Date().toLocaleTimeString()
         }
       ]);
@@ -127,13 +126,44 @@ export default function AboutView({ showToast, navigate, setView }: AboutViewPro
           <h1 className="mt-4 text-3xl md:text-5xl font-medium tracking-tight text-slate-950">{cmsContent.about?.title || 'About Axi Group'}</h1>
           <p className="mt-4 max-w-2xl text-sm md:text-base text-slate-600 leading-7">{cmsContent.about?.subtitle || 'Learn about Axi and its corporate and regulatory information.'}</p>
           <div className="mt-7 flex flex-wrap gap-3">
-            {['Client funds in segregated accounts', '24/5 client support', 'Multi-asset CFD access'].map(chip => (
+            {['Founded in Sydney in 2007', 'Originally AxiTrader', 'Axi Group'].map(chip => (
               <span key={chip} className="px-4 py-2 rounded-full bg-white border border-slate-200 text-xs font-black uppercase tracking-wider text-slate-700 shadow-xs">{chip}</span>
             ))}
           </div>
         </div>
       </section>
       <div className="home-shell flex flex-col gap-12 py-12 md:py-16">
+
+      <section aria-labelledby="axi-history-title" className="grid gap-6 lg:grid-cols-[1fr_1.15fr]">
+        <article className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+          <p className="home-kicker"><span aria-hidden="true">/// </span>OUR HISTORY</p>
+          <h2 id="axi-history-title" className="home-heading">From Sydney to an international group</h2>
+          <p className="mt-4 text-sm leading-7 text-slate-600">
+            Axi was founded in {AXI_COMPANY_PROFILE.foundedIn}, in {AXI_COMPANY_PROFILE.founded}. It began as {AXI_COMPANY_PROFILE.origin}. The current brand is {AXI_COMPANY_PROFILE.currentBrand}; the group serves customers internationally through separate legal entities.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2">
+            <a href={AXI_COMPANY_PROFILE.historySource} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-bold text-brand-red hover:underline">
+              Read Axi’s company history <ArrowUpRight size={15} aria-hidden="true" />
+            </a>
+            <a href={AXI_COMPANY_PROFILE.officialWebsite} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-bold text-brand-red hover:underline">
+              Visit Axi.com <ArrowUpRight size={15} aria-hidden="true" />
+            </a>
+          </div>
+        </article>
+        <article className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+          <p className="home-kicker"><span aria-hidden="true">/// </span>AT A GLANCE</p>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {AXI_COMPANY_PROFILE.statistics.map(stat => (
+              <div key={stat.label} className="rounded-xl bg-slate-50 p-4">
+                <strong className="block text-2xl font-black tracking-tight text-slate-950">{stat.value}</strong>
+                <span className="mt-1 block text-xs font-bold text-slate-600">{stat.label}</span>
+                {stat.note && <span className="mt-2 block text-[10px] leading-4 text-slate-500">{stat.note}</span>}
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 text-xs leading-5 text-slate-500">{AXI_COMPANY_PROFILE.statisticsAsOf} Figures shown as published by Axi Group.</p>
+        </article>
+      </section>
 
       {navigate && (
         <section>
@@ -165,7 +195,7 @@ export default function AboutView({ showToast, navigate, setView }: AboutViewPro
       <section className="flex flex-col gap-6">
         <div className="border-b border-slate-200 pb-3 flex items-center gap-2">
           <ShieldCheck className="w-5 h-5 text-brand-red" />
-          <h2 className="text-lg font-black text-brand-dark uppercase tracking-wider">Regulatory Licenses & Compliance</h2>
+          <h2 className="text-lg font-black text-brand-dark uppercase tracking-wider">Selected regulatory references</h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -186,6 +216,32 @@ export default function AboutView({ showToast, navigate, setView }: AboutViewPro
               </p>
             </div>
           ))}
+        </div>
+        <p className="max-w-4xl text-xs leading-5 text-slate-500">These references do not mean that every Axi entity holds every licence or that the listed products are available to every customer. Confirm the contracting entity and applicable protections in the customer agreement for your location.</p>
+      </section>
+
+      <section aria-labelledby="axi-entities-title" className="flex flex-col gap-6">
+        <div className="border-b border-slate-200 pb-3">
+          <p className="home-kicker"><span aria-hidden="true">/// </span>ENTITY AND ADDRESS INFORMATION</p>
+          <h2 id="axi-entities-title" className="mt-2 text-lg font-black uppercase tracking-wider text-brand-dark">Axi operates through separate legal entities</h2>
+          <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">Addresses, registrations, licences, products and customer protections are not interchangeable. The entity serving a customer depends on location and is identified in the applicable customer agreement and product disclosures.</p>
+        </div>
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          {AXI_COMPANY_PROFILE.entities.map(entity => (
+            <article key={entity.name} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-brand-red">{entity.region}</p>
+              <h3 className="mt-2 text-base font-black text-slate-950">{entity.name}</h3>
+              <p className="mt-3 text-sm leading-6 text-slate-600">{entity.address}</p>
+              {entity.registration && <p className="mt-3 text-xs font-semibold text-slate-500">Company registration: {entity.registration}</p>}
+              {entity.regulatoryReference && <p className="mt-1 text-xs font-semibold text-slate-500">Regulatory reference: {entity.regulatoryReference}</p>}
+            </article>
+          ))}
+          <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-brand-red">New Zealand</p>
+            <h3 className="mt-2 text-base font-black text-slate-950">{AXI_COMPANY_PROFILE.newZealandReference.label}</h3>
+            <p className="mt-3 text-sm font-semibold text-slate-700">{AXI_COMPANY_PROFILE.newZealandReference.value}</p>
+            <p className="mt-2 text-xs leading-5 text-slate-500">{AXI_COMPANY_PROFILE.newZealandReference.note}</p>
+          </article>
         </div>
       </section>
 
@@ -216,7 +272,7 @@ export default function AboutView({ showToast, navigate, setView }: AboutViewPro
                 setChatMessages([
                   {
                     sender: 'assistant',
-                    text: "Chat database reset. Ask me anything about Axi spreads, FCA licenses, or live market updates!",
+                    text: "Chat database reset. Ask me about Axi company information, where to find applicable regulatory documents, or live market updates.",
                     timestamp: new Date().toLocaleTimeString()
                   }
                 ]);
@@ -356,8 +412,8 @@ export default function AboutView({ showToast, navigate, setView }: AboutViewPro
 
           <div className="border-t border-slate-100 pt-5 mt-5 flex flex-col gap-2.5 text-[10px] text-slate-500 font-mono font-bold">
             <span className="font-extrabold text-brand-dark uppercase text-[9px] tracking-wider">Alternative Contacts:</span>
-            <div className="flex items-center gap-2"><PhoneCall className="w-4 h-4 text-brand-red shrink-0" /> Phone: +44 203 123 4567</div>
-            <div className="flex items-center gap-2"><Mail className="w-4 h-4 text-brand-red shrink-0" /> Email: support@axi.com</div>
+            <a className="flex items-center gap-2 text-brand-red hover:underline" href={`mailto:${AXI_COMPANY_PROFILE.contact.email}`}><Mail className="w-4 h-4 shrink-0" /> {AXI_COMPANY_PROFILE.contact.email}</a>
+            <a className="flex items-center gap-2 text-brand-red hover:underline" href={AXI_COMPANY_PROFILE.contact.source} target="_blank" rel="noopener noreferrer"><Globe2 className="w-4 h-4 shrink-0" /> Axi Australia contact details and hours</a>
           </div>
         </div>
 

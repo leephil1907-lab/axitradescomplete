@@ -191,6 +191,30 @@ export default function App() {
     finally { setBusyAction(''); }
   };
 
+  const creditFunding = (record: Row) => {
+    const cryptoRecord = record.isCrypto === true || record.proofDetails?.paymentMethodType === 'crypto';
+    const proof = record.proofDetails || {};
+    const chain = record.chainVerification || {};
+    const reference = String(proof.transactionReference || record.stripeRef || 'none supplied');
+    const chainVerified = chain.status === 'verified'
+      && String(chain.network || '') === String(proof.network || '')
+      && String(chain.expectedAddress || '') === String(proof.recipient || '')
+      && String(chain.to || '') === String(proof.recipient || '');
+    let body: Row | undefined;
+    let confirmation: string;
+    if (cryptoRecord && !chainVerified) {
+      const reason = window.prompt('Automated verification did not confirm this crypto payment. Open a trusted explorer and independently verify the exact asset, network, transaction, receiving address, and amount before proceeding. Enter a detailed reason (at least 20 characters) for this manual override:');
+      if (!reason || reason.trim().length < 20) { setNotice('Manual crypto credit requires a detailed verification reason of at least 20 characters.'); return; }
+      body = { manualCryptoOverride: true, manualOverrideReason: reason.trim().slice(0, 500) };
+      confirmation = `MANUAL CRYPTO OVERRIDE\n\nCredit ${money(record.amount, record.currency)} to ${record.userEmail || 'the linked account'}?\nAsset: ${proof.asset || 'unknown'}\nNetwork: ${proof.network || 'unknown'}\nReceiving address: ${proof.recipient || 'unknown'}\nTransaction: ${reference}\nAutomated check: ${chain.status || 'unavailable'} — ${chain.detail || 'no chain result'}\n\nProceed only if you independently verified the exact transfer on a trusted explorer. Your reason will be stored in the immutable audit trail.`;
+    } else if (cryptoRecord) {
+      confirmation = `Credit ${money(record.amount, record.currency)} to ${record.userEmail || 'the linked account'}?\n\nAsset: ${proof.asset || 'unknown'}\nNetwork: ${proof.network}\nConfigured receiving address: ${proof.recipient}\nTransaction: ${reference}\nChain result: ${chain.detail || 'verified'}${chain.amount ? ` · on-chain amount ${chain.amount}` : ''}\n\nThe chain result does not establish the USD conversion or confirm the claimed amount. Independently check the amount and asset before crediting.`;
+    } else {
+      confirmation = `Have you independently verified that ${money(record.amount, record.currency)} was received for ${record.userEmail} via ${record.method}? Reference: ${reference}. This action will credit the account balance and create a ledger entry.`;
+    }
+    void action(record.id, `/api/admin/funding/${encodeURIComponent(record.id)}/credit`, body, confirmation);
+  };
+
   const selectUser = (user: Row) => {
     setSelectedUser(user);
     setRiskDraft(String(user.risk_status || 'NORMAL'));
@@ -469,7 +493,38 @@ export default function App() {
           <div className="page-intro"><div><h2>Funding review queue</h2><p>Crediting changes account balances and writes an immutable ledger entry.</p></div><span className="source-good">{funding.source}</span></div>
           {sourceNotice(funding)}
           <div className="table-wrap"><table><thead><tr><th>Reference</th><th>Client</th><th>Method</th><th>Amount</th><th>Payment evidence</th><th>Received</th><th>Actions</th></tr></thead><tbody>
-            {funding.data.map(r => <tr key={r.id}><td className="mono">{r.id}</td><td>{r.userEmail || 'Unmatched account'}</td><td>{r.method || '—'}</td><td>{money(r.amount,r.currency)}</td><td>{r.proofDetails?.transactionReference || r.stripeRef || 'No transfer reference supplied'}<small>{[r.proofDetails?.senderName, r.proofDetails?.network, r.proofDetails?.receiptFileName].filter(Boolean).join(' · ') || 'Check the receiving account/provider independently before crediting.'}</small>{r.chainVerification && <small className={r.chainVerification.status === 'verified' ? 'chain-ok' : r.chainVerification.status === 'failed' ? 'chain-bad' : 'chain-warn'}><b>Chain: {r.chainVerification.status}</b> — {r.chainVerification.detail}{r.chainVerification.amount ? ` · ${r.chainVerification.amount}` : ''}{r.chainVerification.to ? ` · paid ${String(r.chainVerification.to).slice(0,10)}…` : ''}</small>}{r.proofDetails?.notes && <small>{r.proofDetails.notes}</small>}{r.proofDetails?.receiptDataUrl && <small><button type="button" className="text-link" onClick={() => window.open(String(r.proofDetails.receiptDataUrl), '_blank', 'noopener,noreferrer')}>Open uploaded receipt</button></small>}</td><td>{date(r.receivedAt || r.created_at)}</td><td className="actions"><button className="approve" disabled={funding.source!=='postgres'||busyAction===r.id} onClick={() => void action(r.id,`/api/admin/funding/${encodeURIComponent(r.id)}/credit`,{},`Have you independently verified that ${money(r.amount,r.currency)} was received for ${r.userEmail} via ${r.method}? Reference: ${r.proofDetails?.transactionReference || r.stripeRef || 'none supplied'}. This action will credit the account balance and create a ledger entry.`)}>Credit after verification</button><button className="reject" disabled={funding.source!=='postgres'||busyAction===r.id} onClick={() => {const reason=window.prompt('Reason for rejecting this funding record:');if(reason?.trim())void action(r.id,`/api/admin/funding/${encodeURIComponent(r.id)}/reject`,{reason},`Reject funding record ${r.id}?`)}}>Reject</button></td></tr>)}
+            {funding.data.map(r => {
+              const proof = r.proofDetails || {};
+              const chain = r.chainVerification || {};
+              const cryptoRecord = r.isCrypto === true || proof.paymentMethodType === 'crypto';
+              const chainVerified = chain.status === 'verified'
+                && String(chain.network || '') === String(proof.network || '')
+                && String(chain.expectedAddress || '') === String(proof.recipient || '')
+                && String(chain.to || '') === String(proof.recipient || '');
+              return <tr key={r.id}>
+                <td className="mono">{r.id}</td>
+                <td>{r.userEmail || 'Unmatched account'}</td>
+                <td>{r.method || '—'}</td>
+                <td>{money(r.amount, r.currency)}</td>
+                <td>
+                  {proof.transactionReference || r.stripeRef || 'No transfer reference supplied'}
+                  <small>{[proof.senderName, proof.network, proof.receiptFileName].filter(Boolean).join(' · ') || 'Check the receiving account/provider independently before crediting.'}</small>
+                  {cryptoRecord && <small className="chain-warn"><b>Crypto review:</b> confirm the asset, network, exact receiving address and amount independently. A transaction ID or successful chain lookup alone does not prove the USD amount.</small>}
+                  {cryptoRecord && <small><b>Configured destination:</b> {proof.recipient || 'missing'} · {proof.asset || 'asset unavailable'} / {proof.network || 'network unavailable'}</small>}
+                  {r.chainVerification && <small className={chain.status === 'verified' ? 'chain-ok' : chain.status === 'failed' ? 'chain-bad' : 'chain-warn'}><b>On-chain: {chain.status}</b> — {chain.detail}{chain.amount ? ` · on-chain amount ${chain.amount}` : ''}{chain.to ? ` · destination ${String(chain.to)}` : ''}</small>}
+                  {cryptoRecord && !chainVerified && <small className="chain-bad"><b>Credit blocked by default.</b> Use the manual override only after independent verification; a detailed reason is required and audited.</small>}
+                  {proof.notes && <small>{proof.notes}</small>}
+                  {proof.receiptDataUrl && <small><button type="button" className="text-link" onClick={() => window.open(String(proof.receiptDataUrl), '_blank', 'noopener,noreferrer')}>Open uploaded receipt</button></small>}
+                </td>
+                <td>{date(r.receivedAt || r.created_at)}</td>
+                <td className="actions">
+                  <button className="approve" disabled={funding.source !== 'postgres' || busyAction === r.id} onClick={() => creditFunding(r)}>
+                    {cryptoRecord && !chainVerified ? 'Manual credit override' : 'Credit after verification'}
+                  </button>
+                  <button className="reject" disabled={funding.source !== 'postgres' || busyAction === r.id} onClick={() => { const reason = window.prompt('Reason for rejecting this funding record:'); if (reason?.trim()) void action(r.id, `/api/admin/funding/${encodeURIComponent(r.id)}/reject`, { reason }, `Reject funding record ${r.id}?`); }}>Reject</button>
+                </td>
+              </tr>;
+            })}
             {funding.data.length===0 && <tr><td colSpan={7} className="empty-cell">{funding.error || 'No pending funding records.'}</td></tr>}
           </tbody></table></div>
         </section>}

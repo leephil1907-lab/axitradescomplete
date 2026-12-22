@@ -882,6 +882,7 @@ export default function FundsView({
           amount: amountNum,
           currency: 'USD',
           method: methodName,
+          methodId: selectedMethodId,
           externalReference: txHashOrRef.trim(),
           proofDetails: {
             transactionReference: txHashOrRef.trim(),
