@@ -99,11 +99,11 @@ export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
           return res.json({ received: true, ignored: true });
         }
         const result = await db.query(
-          \`UPDATE axi_service_payment_orders
+          `UPDATE axi_service_payment_orders
              SET status='paid', stripe_payment_intent_id=$2, paid_at=COALESCE(paid_at,NOW()), updated_at=NOW()
            WHERE id=$1 AND stripe_session_id=$3 AND status='pending'
                AND amount_minor=$4 AND lower(currency)=lower($5)
-           RETURNING id, service_name, customer_email, amount_minor, currency\`,
+           RETURNING id, service_name, customer_email, amount_minor, currency`,
           [String(session.metadata.serviceOrderId || ''), String(session.payment_intent || ''), session.id, Number(session.amount_total || 0), String(session.currency || 'usd')]
         );
         order = result.rows[0] || null;
@@ -116,17 +116,17 @@ export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
         const subscriptionId = typeof rawSubscription === 'string' ? rawSubscription : String(rawSubscription?.id || '');
         if (!subscriptionId) return res.json({ received: true, ignored: true });
         const found = await db.query(
-          \`SELECT id, service_name, customer_email, currency
+          `SELECT id, service_name, customer_email, currency
              FROM axi_service_payment_orders
             WHERE stripe_subscription_id=$1 AND payment_type='subscription'
-            ORDER BY created_at DESC LIMIT 1\`,
+            ORDER BY created_at DESC LIMIT 1`,
           [subscriptionId]
         );
         const subscriptionOrder = found.rows[0];
         if (!subscriptionOrder) return res.json({ received: true, ignored: true });
         const recorded = await db.query(
-          \`INSERT INTO axi_service_payment_events(event_id,order_id,event_type,amount_minor,currency)
-           VALUES($1,$2,$3,$4,$5) ON CONFLICT(event_id) DO NOTHING RETURNING event_id\`,
+          `INSERT INTO axi_service_payment_events(event_id,order_id,event_type,amount_minor,currency)
+           VALUES($1,$2,$3,$4,$5) ON CONFLICT(event_id) DO NOTHING RETURNING event_id`,
           [event.id, subscriptionOrder.id, event.type, Number(invoice.amount_paid), String(invoice.currency || subscriptionOrder.currency || 'usd')]
         );
         if (!recorded.rowCount) return res.json({ received: true, duplicate: true });
@@ -156,15 +156,15 @@ export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
         if (token && chat) {
           const message = [
             'AXITRADES — STANDALONE SERVICE PAYMENT RECEIVED',
-            \`Service: \${order.service_name}\`,
-            \`Amount: \${amountText}\`,
-            \`Customer: \${order.customer_email}\`,
-            \`Order: \${order.id}\`,
-            \`Type: \${renewal ? 'Subscription renewal' : 'Initial payment'}\`,
+            `Service: ${order.service_name}`,
+            `Amount: ${amountText}`,
+            `Customer: ${order.customer_email}`,
+            `Order: ${order.id}`,
+            `Type: ${renewal ? 'Subscription renewal' : 'Initial payment'}`,
             'Status: Paid in Stripe.',
             'This event does not create or modify any trading account balance.'
-          ].join('\\n');
-          await fetch(\`https://api.telegram.org/bot\${token}/sendMessage\`, {
+          ].join('\n');
+          await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ chat_id: chat, text: message })
