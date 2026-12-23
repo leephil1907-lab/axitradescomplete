@@ -26,6 +26,7 @@ import { initFundingControlPlane, registerFundingControlPlane } from './server/f
 import { registerDepositDetails } from './server/depositDetails';
 import { registerSupportControlPlane } from './server/supportControlPlane';
 import { initTradeControlPlane, registerTradeControlPlane } from './server/tradeControlPlane';
+import { registerMetaTraderControlPlane } from './server/metatrader/controlPlane';
 import { canonicalStripeRef, checkoutSessionIsPaid, isSupportedStripeCurrency, parseCatalogUsdLimit, stripeAmountToUsd, stripePaymentBelongsToUser, validateStripeDepositAmount } from './server/stripePayment';
 import { clientIp as trustedClientIp, escapeHtml, sanitizeUserRecord, sameOriginMutationGuard } from './server/security';
 import { CoinGeckoApiError, coinGeckoBackoffMs, coinGeckoMarketState, fetchCoinGeckoQuotes, resolveCoinGeckoAuthMode } from './server/coinGecko';
@@ -348,6 +349,8 @@ registerSupportControlPlane(app);
 // Orders are matched against the same LIVE_MARKETS feed the terminal displays, so a
 // client can never nominate its own fill price.
 registerTradeControlPlane(app, (symbol) => LIVE_MARKETS[normalizeMarketSymbol(symbol)]);
+// MetaTrader routes remain read-only until an authorized provider adapter is registered.
+registerMetaTraderControlPlane(app);
 // The control-plane schema helpers run lazily inside every route, so registering
 // routes above is safe immediately. Deferring the eager init until after the base
 // tables exist avoids noisy startup failures on the first boot with a fresh DB.
