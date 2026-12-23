@@ -1,4 +1,5 @@
 import Stripe from 'stripe';
+import { randomUUID } from 'node:crypto';
 import { getPool } from './postgres';
 
 type AppLike = {
@@ -152,7 +153,7 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();button.disabled=tru
     const stripe = getStripe();
     if (!stripe) return res.status(503).json({ error: 'Stripe is not configured.' });
     const amountMinor = Math.round(amount * 100);
-    const orderId = `SV-${crypto.randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase()}`;
+    const orderId = `SV-${randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase()}`;
     try {
       const db = await ensureTable();
       const appUrl = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/$/, '');
