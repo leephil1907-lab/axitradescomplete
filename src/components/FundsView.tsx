@@ -1628,7 +1628,6 @@ export default function FundsView({
                   </div>
                 )}
                 </div>
-                </div>
               </div>
             </div>
           </>
