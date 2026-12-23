@@ -1,0 +1,122 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { registerStandaloneServiceRoutes } from './standaloneServicePayments';
+
+/**
+ * Standalone card payments are a RECEIVER only: AxiTrades collects a service
+ * payment through Stripe, records an order in axi_service_payment_orders and
+ * notifies the administrator. They must never create trading-account funding
+ * records or change any user/wallet balance.
+ */
+
+const ENV_KEYS = [
+  'STRIPE_SERVICE_PAYMENTS_ENABLED',
+  'STRIPE_SECRET_KEY',
+  'STRIPE_WEBHOOK_SECRET',
+  'STRIPE_SERVICE_NAME',
+  'STRIPE_SERVICE_DESCRIPTION',
+  'STRIPE_SERVICE_MIN_AMOUNT_USD',
+  'STRIPE_SERVICE_MAX_AMOUNT_USD',
+  'STRIPE_SUBSCRIPTION_MONTHLY_USD',
+  'STRIPE_SUBSCRIPTION_ANNUAL_USD',
+] as const;
+
+let savedEnv: Record<string, string | undefined>;
+
+beforeEach(() => {
+  savedEnv = {};
+  for (const key of ENV_KEYS) {
+    savedEnv[key] = process.env[key];
+    delete process.env[key];
+  }
+});
+
+afterEach(() => {
+  for (const key of ENV_KEYS) {
+    if (savedEnv[key] === undefined) delete process.env[key];
+    else process.env[key] = savedEnv[key];
+  }
+});
+
+type Handler = (req: any, res: any) => any;
+
+function collectRoutes() {
+  const gets = new Map<string, Handler>();
+  const posts = new Map<string, Handler>();
+  const app = {
+    get: (path: string, handler: Handler) => gets.set(path, handler),
+    post: (path: string, ...handlers: Handler[]) => posts.set(path, handlers[handlers.length - 1]),
+  };
+  registerStandaloneServiceRoutes(app as any);
+  return { gets, posts };
+}
+
+function mockRes() {
+  const res: any = {
+    statusCode: 200,
+    body: undefined,
+    headers: {} as Record<string, string>,
+    setHeader(name: string, value: string) { this.headers[name] = value; return this; },
+    status(code: number) { this.statusCode = code; return this; },
+    json(payload: unknown) { this.body = payload; return this; },
+    send(payload: unknown) { this.body = payload; return this; },
+    type() { return this; },
+  };
+  return res;
+}
+
+describe('standalone card payments are receiver-only and disabled by default', () => {
+  it('reports disabled in the public config when no environment is set', async () => {
+    const { gets } = collectRoutes();
+    const handler = gets.get('/api/service-payments/config');
+    expect(handler).toBeTruthy();
+    const res = mockRes();
+    await handler!({ query: {} }, res);
+    expect(res.body).toMatchObject({ enabled: false, minAmountUsd: 10, maxAmountUsd: 5000, monthlyUsd: null, annualUsd: null });
+  });
+
+  it('refuses one-time checkout while disabled, before touching any database', async () => {
+    const { posts } = collectRoutes();
+    const handler = posts.get('/api/service-payments/checkout');
+    expect(handler).toBeTruthy();
+    const res = mockRes();
+    await handler!({ body: { email: 'buyer@example.com', amount: 100 } }, res);
+    expect(res.statusCode).toBe(503);
+    expect(res.body).toMatchObject({ error: 'Standalone card payments are not enabled.' });
+  });
+
+  it('refuses subscription checkout while disabled', async () => {
+    const { posts } = collectRoutes();
+    const handler = posts.get('/api/service-payments/subscription');
+    expect(handler).toBeTruthy();
+    const res = mockRes();
+    await handler!({ body: { email: 'buyer@example.com', interval: 'month' } }, res);
+    expect(res.statusCode).toBe(503);
+    expect(res.body).toMatchObject({ error: 'Standalone card payments are not enabled.' });
+  });
+
+  it('stays disabled when the flag is on but Stripe credentials are missing', async () => {
+    process.env.STRIPE_SERVICE_PAYMENTS_ENABLED = 'true';
+    const { gets, posts } = collectRoutes();
+    const configRes = mockRes();
+    await gets.get('/api/service-payments/config')!({ query: {} }, configRes);
+    expect(configRes.body.enabled).toBe(false);
+
+    const checkoutRes = mockRes();
+    await posts.get('/api/service-payments/checkout')!({ body: { email: 'buyer@example.com', amount: 100 } }, checkoutRes);
+    expect(checkoutRes.statusCode).toBe(503);
+  });
+
+  it('never writes trading balances or funding records', () => {
+    const source = readFileSync(resolve(process.cwd(), 'server/standaloneServicePayments.ts'), 'utf8');
+    // Orders live in their own receiver-side table…
+    expect(source).toContain('axi_service_payment_orders');
+    expect(source).toContain('paymentPurpose: \'standalone_service\'');
+    // …and nothing in this module can credit a user, a wallet or a funding record.
+    expect(source).not.toContain('dbAdjustBalance');
+    expect(source).not.toContain('dbCreateFunding');
+    expect(source).not.toContain('UPDATE axi_users');
+    expect(source).not.toContain('balance =');
+  });
+});
