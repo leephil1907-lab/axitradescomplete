@@ -189,7 +189,7 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();button.disabled=tru
     if (!c.enabled || !c.ready) return res.status(503).json({ error: 'Standalone card payments are not enabled.' });
     const email = String(req.body?.email || '').trim().toLowerCase();
     const interval = String(req.body?.interval || '');
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
     if (interval !== 'month' && interval !== 'year') return res.status(400).json({ error: 'Choose a valid subscription interval.' });
     const amount = interval === 'month' ? c.monthly : c.annual;
     if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) return res.status(503).json({ error: 'The selected subscription price has not been configured.' });
