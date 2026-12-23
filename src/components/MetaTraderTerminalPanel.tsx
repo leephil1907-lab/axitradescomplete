@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ExternalLink, Globe, ShieldCheck, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ExternalLink, Globe, Monitor, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react';
 
 /**
  * In-site MetaTrader browser session.
@@ -12,7 +12,10 @@ import { ExternalLink, Globe, ShieldCheck, X } from 'lucide-react';
  *
  * Fail-closed behaviour:
  * - No broker terminal URL configured (or a non-HTTPS one) → the panel opens
- *   with setup guidance instead of embedding anything.
+ *   with guidance and official MetaTrader app downloads instead of embedding
+ *   anything. It is deliberately styled as information, not an error.
+ * - The page hero CTA dispatches an `axi:open-mt-session` window event so one
+ *   click both scrolls to and opens this panel.
  * - If the broker blocks framing, the iframe stays blank; the "Open in new
  *   tab" escape hatch is always visible next to it.
  */
@@ -27,6 +30,19 @@ export function resolveWebTerminalUrl(raw: string | undefined | null): string | 
   }
 }
 
+const APP_LINKS: Record<'MT4' | 'MT5', Array<{ label: string; href: string; icon: typeof Monitor }>> = {
+  MT4: [
+    { label: 'Download MT4 for desktop', href: 'https://www.metatrader4.com/en/download', icon: Monitor },
+    { label: 'MT4 for Android', href: 'https://play.google.com/store/apps/details?id=net.metaquotes.metatrader4', icon: Smartphone },
+    { label: 'MT4 for iPhone / iPad', href: 'https://apps.apple.com/app/metatrader-4/id496212596', icon: Smartphone },
+  ],
+  MT5: [
+    { label: 'Download MT5 for desktop', href: 'https://www.metatrader5.com/en/download', icon: Monitor },
+    { label: 'MT5 for Android', href: 'https://play.google.com/store/apps/details?id=net.metaquotes.metatrader5', icon: Smartphone },
+    { label: 'MT5 for iPhone / iPad', href: 'https://apps.apple.com/app/metatrader-5/id413251709', icon: Smartphone },
+  ],
+};
+
 interface MetaTraderTerminalPanelProps {
   platform: 'MT4' | 'MT5';
   /** Broker's official HTTPS WebTerminal URL, or null when not configured. */
@@ -39,22 +55,45 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
   // session at a broker terminal via MT4/MT5_WEB_TERMINAL_URL env vars
   // without rebuilding the frontend. Undefined = not fetched yet.
   const [runtimeUrl, setRuntimeUrl] = useState<string | null | undefined>(undefined);
+  const [configChecked, setConfigChecked] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const aliveRef = useRef(true);
+
   useEffect(() => {
-    let cancelled = false;
-    if (typeof fetch !== 'function') return;
-    fetch('/api/metatrader/terminal-config', { credentials: 'include' })
-      .then(async (response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (cancelled || !data) return;
-        const candidate = platform === 'MT4' ? data?.mt4?.webTerminalUrl : data?.mt5?.webTerminalUrl;
-        const resolved = resolveWebTerminalUrl(typeof candidate === 'string' ? candidate : null);
-        if (resolved) setRuntimeUrl(resolved);
-      })
-      .catch(() => undefined);
-    return () => { cancelled = true; };
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
+
+  const loadConfig = useCallback(async () => {
+    if (typeof fetch !== 'function') { setConfigChecked(true); return; }
+    setChecking(true);
+    try {
+      const response = await fetch('/api/metatrader/terminal-config', { credentials: 'include' });
+      const data = response.ok ? await response.json() : null;
+      if (!aliveRef.current) return;
+      const candidate = platform === 'MT4' ? data?.mt4?.webTerminalUrl : data?.mt5?.webTerminalUrl;
+      const resolved = resolveWebTerminalUrl(typeof candidate === 'string' ? candidate : null);
+      if (resolved) setRuntimeUrl(resolved);
+    } catch {
+      // Offline or endpoint unavailable: fall back to the build-time URL prop.
+    } finally {
+      if (aliveRef.current) { setChecking(false); setConfigChecked(true); }
+    }
   }, [platform]);
+
+  useEffect(() => { void loadConfig(); }, [loadConfig]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === platform) setOpen(true);
+    };
+    window.addEventListener('axi:open-mt-session', handler);
+    return () => window.removeEventListener('axi:open-mt-session', handler);
+  }, [platform]);
+
   const effectiveUrl = runtimeUrl ?? terminalUrl;
   const sessionId = `${platform.toLowerCase()}-terminal-session`;
+  const retry = () => { setConfigChecked(false); void loadConfig(); };
 
   return (
     <section id={sessionId} aria-label={`${platform} browser session`} className="mb-8 scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -91,9 +130,11 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
             <div className="flex items-center gap-2 text-slate-900">
               <Globe className="h-5 w-5 text-[#E3000F]" />
               <h3 className="font-black">{platform} session</h3>
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">
-                Broker-hosted terminal
-              </span>
+              {effectiveUrl && (
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                  Broker-hosted terminal
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {effectiveUrl && (
@@ -106,6 +147,14 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
                   Open in new tab <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               )}
+              <button
+                type="button"
+                onClick={retry}
+                disabled={checking}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+              >
+                <RefreshCw size={15} className={checking ? 'animate-spin' : ''} aria-hidden="true" /> Check again
+              </button>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -137,15 +186,35 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
                 allow="clipboard-read clipboard-write; fullscreen"
               />
             </>
+          ) : !configChecked ? (
+            <p className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+              <RefreshCw size={16} className="animate-spin" aria-hidden="true" /> Checking {platform} terminal availability…
+            </p>
           ) : (
-            <div className="rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-              <p className="font-bold">Browser terminal setup is pending for {platform}.</p>
-              <p className="mt-1">
-                AxiTrades will open the session here once the supported broker supplies its official
-                HTTPS WebTerminal address. Until then, do not enter account details into any unverified
-                website — use the official MetaTrader app below and sign in with your existing broker
-                account there.
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
+              <div className="flex items-center gap-2 text-slate-900">
+                <Globe className="h-5 w-5 text-[#E3000F]" aria-hidden="true" />
+                <h4 className="font-black">{platform} WebTrader is being enabled</h4>
+              </div>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                Your broker&apos;s official {platform} WebTerminal will open right here in your browser once it is
+                enabled. You can start trading right away with the official MetaTrader app — sign in there with your{' '}
+                {platform} account number, trading server and trading password. Use “Check again” any time to see if
+                browser access is ready yet.
               </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {APP_LINKS[platform].map(({ label, href, icon: Icon }) => (
+                  <a
+                    key={label}
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                  >
+                    <Icon size={15} aria-hidden="true" /> {label}
+                  </a>
+                ))}
+              </div>
             </div>
           )}
         </div>

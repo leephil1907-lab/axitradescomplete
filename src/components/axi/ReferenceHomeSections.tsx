@@ -1,6 +1,6 @@
 import { productRoutes } from '../../config/publicRoutes';
 import { useState } from 'react';
-import { ArrowUpRight, ArrowRight, Smartphone, ChartCandlestick, ChartNoAxesCombined, Copy } from 'lucide-react';
+import { ArrowUpRight, ArrowRight, Smartphone, ChartCandlestick, ChartNoAxesCombined, Copy, Star } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import app from '../../assets/axi-reference/platform-app.webp';
 import watchlist from '../../assets/axi-reference/watchlist.webp';
@@ -47,6 +47,16 @@ export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }:
       <div className="home-shell reference-intro-center">
         <h2 className="home-heading" data-reveal="wipe">Trade <em>CFDs, Crypto and Forex</em> with a Global Online Broker</h2>
         <p className="reference-lede">*AxiTrader LLC (Company) is part of Axi (Group), which operates its business globally.</p>
+        <div className="flex flex-col items-center gap-2 py-2">
+          <span className="flex gap-1" aria-hidden="true">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span key={i} className="grid h-7 w-7 place-items-center bg-[#00B67A] text-white"><Star size={16} fill="currentColor" strokeWidth={0} /></span>
+            ))}
+          </span>
+          <a className="text-sm text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" href="https://www.trustpilot.com/review/axitrades.com" target="_blank" rel="noopener noreferrer">
+            See our reviews on <strong className="font-semibold text-[#00B67A]">Trustpilot</strong>
+          </a>
+        </div>
         <div className="reference-intro-art"><ReferenceArt fallback={watchlist} alt="Axi trading app showing a CFD watchlist and account overview" /></div>
       </div>
       <div className="home-shell reference-metrics">

@@ -12,7 +12,7 @@ export const DEFAULT_CMS = {
     preFooterSubtitle: "Open an account in minutes and access global markets."
   },
   brand: {
-    contactEmail: "service@axi.com",
+    contactEmail: "support@axitrades.com",
     contactPhone: "+44 203 154 4820",
     companyName: "Axi Financial Services",
     footerText: "Trading CFDs and FX carries a high level of risk."

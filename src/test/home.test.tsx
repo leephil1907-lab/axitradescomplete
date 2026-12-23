@@ -39,10 +39,12 @@ describe('Axi homepage (reference-matched)', () => {
     const productsTitle = document.getElementById('products-title');
     expect(productsTitle?.textContent).toContain('Explore CFDs, crypto perpetuals and spot markets.');
     const intro = document.querySelector('.reference-intro');
-    // No third-party review widget: the site must not present another
-    // company's Trustpilot rating/reviews as its own.
+    // Trustpilot badge links to AxiTrades' own profile. The site must never
+    // present another company's (axi.com's) rating/reviews as its own, and
+    // must not invent a numeric rating or review count.
     expect(intro?.textContent).not.toContain('8,540 reviews');
     expect(document.querySelector('a[href*="trustpilot.com/review/axi.com"]')).toBeNull();
+    expect(document.querySelector('a[href*="trustpilot.com/review/axitrades.com"]')).toBeTruthy();
 
     // 6. Metrics row uses the reference figures.
     const metrics = document.querySelector('.reference-metrics');
