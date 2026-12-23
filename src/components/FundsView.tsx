@@ -268,7 +268,7 @@ export default function FundsView({
   
   // Add Funds State
   const [depositAmount, setDepositAmount] = useState<string>('500');
-  const [selectedMethodId, setSelectedMethodId] = useState<string>('card');
+  const [selectedMethodId, setSelectedMethodId] = useState<string>('crypto');
   const [isProcessingDeposit, setIsProcessingDeposit] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -370,7 +370,7 @@ export default function FundsView({
 
   // Modal to Add Custom Payment Method
   const [isAddMethodModalOpen, setIsAddMethodModalOpen] = useState<boolean>(false);
-  const [newMethodType, setNewMethodType] = useState<'card' | 'bank' | 'crypto' | 'ewallet'>('card');
+  const [newMethodType, setNewMethodType] = useState<'card' | 'bank' | 'crypto' | 'ewallet'>('bank');
   const [newMethodName, setNewMethodName] = useState<string>('');
   const [newMethodIdentifier, setNewMethodIdentifier] = useState<string>('');
   const [newMethodNetworkOrBank, setNewMethodNetworkOrBank] = useState<string>('');
@@ -566,8 +566,7 @@ export default function FundsView({
   const cryptoWallets = paymentConfig.cryptoWallets || defaultCryptoWallets;
   const bankSettings = paymentConfig.bankSettings || defaultBankSettings;
 
-  // Keep the selected deposit method valid once the server list arrives (the
-  // default 'card' may not exist when card processing is unconfigured).
+  // Keep the selected deposit method valid once the server list arrives.
   useEffect(() => {
     const availableIds = (paymentConfig.paymentMethods || [])
       .filter((m: any) => m && m.active).map((m: any) => String(m.id));
@@ -1081,21 +1080,12 @@ export default function FundsView({
                     value={depositAmount}
                     onChange={(e) => setDepositAmount(e.target.value)}
                     placeholder="500.00"
-                    min={selectedMethodId === 'card'
-                      ? String(convertFromUSD(Number(activeMethod?.minDeposit) > 0 ? Number(activeMethod.minDeposit) : 5, displayCurrency).toFixed(2))
-                      : "1"}
-                    max={selectedMethodId === 'card'
-                      ? String(convertFromUSD(Number(activeMethod?.maxDeposit) > 0 ? Number(activeMethod.maxDeposit) : 100000, displayCurrency).toFixed(2))
-                      : undefined}
+                    min="1"
+                    max={activeMethod?.maxDeposit ? String(convertFromUSD(Number(activeMethod.maxDeposit), displayCurrency).toFixed(2)) : undefined}
                     className="w-full rounded-[4px] border border-[#DCDCE0] bg-white py-3.5 pl-9 pr-4 text-[1.35rem] font-medium text-[#131315] outline-none transition focus:border-[#131315]"
                   />
                 </div>
-                {selectedMethodId === 'card' && (
-                  <p className="mt-2 text-[0.75rem] text-[#73777C]">
-                    Card payment limits: {formatCurrency(convertFromUSD(Number(activeMethod?.minDeposit) > 0 ? Number(activeMethod.minDeposit) : 5, displayCurrency), displayCurrency)} minimum
-                    · {formatCurrency(convertFromUSD(Number(activeMethod?.maxDeposit) > 0 ? Number(activeMethod.maxDeposit) : 100000, displayCurrency), displayCurrency)} maximum.
-                  </p>
-                )}
+
 
                 <div className="flex flex-wrap gap-2">
                   {quickAmounts.map((amt) => {
@@ -1429,7 +1419,7 @@ export default function FundsView({
                           Please contact support for an alternative funding method.
                         </p>
                         <p className="text-slate-600 text-[11px]">
-                          For immediate balance funding, please select <strong>Credit/Debit Card (Instant Gateway)</strong> or <strong>Cryptocurrency (USDT, BTC, ETH)</strong>.
+                          Your account balance is updated only after a configured payment method has been independently verified and approved.
                         </p>
                       </div>
                     ) : (
