@@ -28,6 +28,7 @@ import { initTradeControlPlane, registerTradeControlPlane } from './server/trade
 import { clientIp as trustedClientIp, escapeHtml, sanitizeUserRecord, sameOriginMutationGuard } from './server/security';
 import { CoinGeckoApiError, coinGeckoBackoffMs, coinGeckoMarketState, fetchCoinGeckoQuotes, resolveCoinGeckoAuthMode } from './server/coinGecko';
 import { yahooPriceInDisplayCurrency } from './server/yahoo';
+import { registerStandaloneServiceWebhook, registerStandaloneServiceRoutes } from './server/standaloneServicePayments';
 
 function createYahooFinanceClient() {
   try {
@@ -225,6 +226,10 @@ function recordFrontendError(entry: { message: string; pageUrl: string; browser:
   console.warn('[Axi client error]', entry.suppressed ? '(suppressed repeat)' : '(alerted)', entry.message.slice(0, 200), '|', entry.pageUrl);
 }
 
+// Stripe's legacy trading/deposit endpoints remain disabled. The only Stripe routes
+// registered separately are the standalone service-payment checkout and its webhook.
+registerStandaloneServiceWebhook(app, express);
+
 // Stripe is intentionally disabled for all AxiTrades trading, wallet and deposit flows.
 // Keep a hard server-side tombstone so stale clients and old webhook deliveries
 // cannot create charges, funding records or balance credits.
@@ -238,6 +243,7 @@ app.use('/api/promos/claim', (_req, res) => res.status(410).json({
 // Parse JSON and reject cross-site mutations before any customer or admin route is registered.
 app.use(express.json({ limit: '1mb' }));
 app.use('/api', sameOriginMutationGuard(() => adminConsoleOrigins));
+registerStandaloneServiceRoutes(app);
 
 // Welcome mail originates from completed authenticated registration only.
 app.post('/api/email/registration', (_req, res) => res.status(410).json({ error: 'Registration notifications are sent after account submission.' }));
