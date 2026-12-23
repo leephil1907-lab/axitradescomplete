@@ -100,7 +100,7 @@ export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
       if (order) {
         const token = process.env.TELEGRAM_BOT_TOKEN;
         const chat = process.env.TELEGRAM_CHAT_ID;
-        const adminEmail = String(process.env.ADMIN_NOTIFICATION_EMAIL || '').trim();
+        const adminEmail = String(process.env.ADMIN_NOTIFICATION_EMAIL || process.env.ADMIN_EMAIL || String(process.env.ADMIN_EMAILS || '').split(',')[0] || '').trim();
         if (adminEmail) {
           const amountText = (Number(order.amount_minor) / 100).toFixed(2) + ' ' + String(order.currency).toUpperCase();
           const emailBody = '<p><strong>Service:</strong> ' + escapeHtml(String(order.service_name)) + '</p>'
