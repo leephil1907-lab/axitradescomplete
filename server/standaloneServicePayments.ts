@@ -61,6 +61,14 @@ async function ensureTable() {
     ALTER TABLE axi_service_payment_orders ADD COLUMN IF NOT EXISTS stripe_subscription_id TEXT;
     CREATE INDEX IF NOT EXISTS axi_service_payment_orders_status_idx
       ON axi_service_payment_orders(status, created_at DESC);
+    CREATE TABLE IF NOT EXISTS axi_service_payment_events (
+      event_id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      amount_minor BIGINT NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'usd',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
   return db;
 }
@@ -78,50 +86,85 @@ export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
       return res.status(400).send('Invalid Stripe webhook signature.');
     }
 
-    if (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.async_payment_succeeded') {
-      return res.json({ received: true, ignored: true });
-    }
-    const session = event.data.object as Stripe.Checkout.Session;
-    if (session.metadata?.paymentPurpose !== 'standalone_service' || session.payment_status !== 'paid') {
-      return res.json({ received: true, ignored: true });
-    }
+    const isCheckoutPaid = event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded';
+    const isSubscriptionRenewal = event.type === 'invoice.paid';
+    if (!isCheckoutPaid && !isSubscriptionRenewal) return res.json({ received: true, ignored: true });
 
     try {
       const db = await ensureTable();
-      const result = await db.query(
-        `UPDATE axi_service_payment_orders
-           SET status='paid', stripe_payment_intent_id=$2, paid_at=COALESCE(paid_at,NOW()), updated_at=NOW()
-         WHERE id=$1 AND stripe_session_id=$3 AND status='pending'
-             AND amount_minor=$4 AND lower(currency)=lower($5)
-         RETURNING id, service_name, customer_email, amount_minor, currency`,
-        [String(session.metadata.serviceOrderId || ''), String(session.payment_intent || ''), session.id, Number(session.amount_total || 0), String(session.currency || 'usd')]
-      );
-      const order = result.rows[0];
+      let order: any = null;
+      if (isCheckoutPaid) {
+        const session = event.data.object as Stripe.Checkout.Session;
+        if (session.metadata?.paymentPurpose !== 'standalone_service' || session.payment_status !== 'paid') {
+          return res.json({ received: true, ignored: true });
+        }
+        const result = await db.query(
+          \`UPDATE axi_service_payment_orders
+             SET status='paid', stripe_payment_intent_id=$2, paid_at=COALESCE(paid_at,NOW()), updated_at=NOW()
+           WHERE id=$1 AND stripe_session_id=$3 AND status='pending'
+               AND amount_minor=$4 AND lower(currency)=lower($5)
+           RETURNING id, service_name, customer_email, amount_minor, currency\`,
+          [String(session.metadata.serviceOrderId || ''), String(session.payment_intent || ''), session.id, Number(session.amount_total || 0), String(session.currency || 'usd')]
+        );
+        order = result.rows[0] || null;
+      } else {
+        const invoice = event.data.object as any;
+        if (invoice.billing_reason !== 'subscription_cycle' || Number(invoice.amount_paid || 0) <= 0) {
+          return res.json({ received: true, ignored: true });
+        }
+        const rawSubscription = invoice.subscription || invoice.parent?.subscription_details?.subscription;
+        const subscriptionId = typeof rawSubscription === 'string' ? rawSubscription : String(rawSubscription?.id || '');
+        if (!subscriptionId) return res.json({ received: true, ignored: true });
+        const found = await db.query(
+          \`SELECT id, service_name, customer_email, currency
+             FROM axi_service_payment_orders
+            WHERE stripe_subscription_id=$1 AND payment_type='subscription'
+            ORDER BY created_at DESC LIMIT 1\`,
+          [subscriptionId]
+        );
+        const subscriptionOrder = found.rows[0];
+        if (!subscriptionOrder) return res.json({ received: true, ignored: true });
+        const recorded = await db.query(
+          \`INSERT INTO axi_service_payment_events(event_id,order_id,event_type,amount_minor,currency)
+           VALUES($1,$2,$3,$4,$5) ON CONFLICT(event_id) DO NOTHING RETURNING event_id\`,
+          [event.id, subscriptionOrder.id, event.type, Number(invoice.amount_paid), String(invoice.currency || subscriptionOrder.currency || 'usd')]
+        );
+        if (!recorded.rowCount) return res.json({ received: true, duplicate: true });
+        order = {
+          ...subscriptionOrder,
+          amount_minor: Number(invoice.amount_paid),
+          currency: String(invoice.currency || subscriptionOrder.currency || 'usd'),
+          id: subscriptionOrder.id,
+        };
+      }
+
       if (order) {
         const token = process.env.TELEGRAM_BOT_TOKEN;
         const chat = process.env.TELEGRAM_CHAT_ID;
         const adminEmail = String(process.env.ADMIN_NOTIFICATION_EMAIL || process.env.ADMIN_EMAIL || String(process.env.ADMIN_EMAILS || '').split(',')[0] || '').trim();
+        const renewal = isSubscriptionRenewal;
+        const amountText = (Number(order.amount_minor) / 100).toFixed(2) + ' ' + String(order.currency).toUpperCase();
         if (adminEmail) {
-          const amountText = (Number(order.amount_minor) / 100).toFixed(2) + ' ' + String(order.currency).toUpperCase();
           const emailBody = '<p><strong>Service:</strong> ' + escapeHtml(String(order.service_name)) + '</p>'
             + '<p><strong>Amount:</strong> ' + escapeHtml(amountText) + '</p>'
             + '<p><strong>Customer:</strong> ' + escapeHtml(String(order.customer_email)) + '</p>'
             + '<p><strong>Order:</strong> ' + escapeHtml(String(order.id)) + '</p>'
-            + '<p>Payment is confirmed in Stripe. Service fulfilment is pending. No trading balance was changed.</p>';
-          await sendAxiEmail(adminEmail, 'AxiTrades service payment received', 'Standalone service payment received', emailBody)
+            + '<p>' + (renewal ? 'Recurring subscription payment' : 'Initial service payment') + ' confirmed in Stripe. No trading balance was changed.</p>';
+          await sendAxiEmail(adminEmail, renewal ? 'AxiTrades subscription payment received' : 'AxiTrades service payment received', 'Standalone service payment received', emailBody)
             .catch((error) => console.error('[Service payments] Email notification failed:', error));
         }
         if (token && chat) {
           const message = [
             'AXITRADES — STANDALONE SERVICE PAYMENT RECEIVED',
-            `Service: ${order.service_name}`,
-            `Amount: ${(Number(order.amount_minor) / 100).toFixed(2)} ${String(order.currency).toUpperCase()}`,
-            `Customer: ${order.customer_email}`,
-            `Order: ${order.id}`,
-            'Status: Paid in Stripe. Service fulfilment is pending.',
+            \`Service: \${order.service_name}\`,
+            \`Amount: \${amountText}\`,
+            \`Customer: \${order.customer_email}\`,
+            \`Order: \${order.id}\`,
+            \`Type: \${renewal ? 'Subscription renewal' : 'Initial payment'}\`,
+            'Status: Paid in Stripe.',
             'This event does not create or modify any trading account balance.'
-          ].join('\n');
-          await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          ].join('\\n');
+          await fetch(\`https://api.telegram.org/bot\${token}/sendMessage\`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ chat_id: chat, text: message })
