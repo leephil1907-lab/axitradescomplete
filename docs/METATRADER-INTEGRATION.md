@@ -51,7 +51,10 @@ server and trading password inside MetaTrader itself. AxiTrades does not
 collect MetaTrader credentials — there is intentionally no credential form on
 AxiTrades pages.
 
-The terminal URL is configured with the Vite build-time variables
+The terminal URL can be configured at runtime with the server env vars
+`MT4_WEB_TERMINAL_URL` / `MT5_WEB_TERMINAL_URL` (served by the public
+`GET /api/metatrader/terminal-config` endpoint; preferred when set, HTTPS
+validated server-side) or, as a fallback, with the Vite build-time variables
 `VITE_MT4_WEB_TERMINAL_URL` and `VITE_MT5_WEB_TERMINAL_URL`. Each value must
 be the broker's official HTTPS WebTerminal URL for the corresponding platform;
 the UI validates HTTPS (`resolveWebTerminalUrl`) and fails closed — the panel

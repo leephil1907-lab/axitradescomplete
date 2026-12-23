@@ -7,6 +7,7 @@ import ProfileSettings from './components/ProfileSettings';
 import FundingHistory from './components/FundingHistory';
 import MT4Session from './components/MT4Session';
 import MT5Session from './components/MT5Session';
+import TradingBotView from './components/TradingBotView';
 import WebTrade from './components/WebTrade';
 import FundingPage from './components/FundingPage';
 import LoginView from './components/LoginView';
@@ -455,6 +456,8 @@ function App() {
         return <MT4Session showToast={showToast} setView={setView} />;
       case 'mt5':
         return <MT5Session showToast={showToast} setView={setView} />;
+      case 'bot':
+        return <TradingBotView showToast={showToast} setView={setView} user={user} />;
       case 'webtrade':
         return <WebTrade showToast={showToast} setView={setView} />;
       case 'assets':

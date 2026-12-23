@@ -22,7 +22,7 @@ const pageRoutes: Partial<Record<ViewType, string>> = {
   dashboard: '/dashboard', funds: '/funds', settings: '/settings',
   deposit: '/deposit', quick_deposit: '/quick-deposit', profile: '/profile',
   funding_history: '/funding-history', mt4: '/mt4', mt5: '/mt5', webtrade: '/webtrade',
-  copy_trading: '/copy-trading', fees: '/fees', getting_started: '/getting-started',
+  copy_trading: '/copy-trading', fees: '/fees', getting_started: '/getting-started', bot: '/trading-bot',
   // Aliases for paths people (and the old marketing links) actually type.
   // These used to fall through to viewFromPath's 'home' default, which served the
   // homepage at eight different URLs with a 200 — a soft 404 that looked like the

@@ -1005,8 +1005,7 @@ export default function MarketsView({
         tp: position.takeProfit ?? undefined
       };
       // The server already persisted this position, so push the authoritative
-      // row straight into state. Going through addOpenPosition here would hit the
-      // legacy /api/orders route, which answers 503 by design.
+      // row straight into state instead of re-posting through addOpenPosition.
       const isWorking = position.status === 'PENDING';
       if (showToast) showToast(
         String(payload?.message || (isWorking

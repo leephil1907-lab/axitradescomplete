@@ -147,7 +147,7 @@ async function ensureSchema() {
 const MAX_VOLUME = 200;
 /** Must match DEMO_START_BALANCE in customerAuth. */
 const DEMO_START_BALANCE = 100000;
-const ALLOWED_LEVERAGE = new Set([1, 2, 5, 10, 20, 30, 50, 100, 200, 300, 400, 500]);
+export const ALLOWED_LEVERAGE = new Set([1, 2, 5, 10, 20, 30, 50, 100, 200, 300, 400, 500]);
 
 function shape(row: any) {
   return {
@@ -186,6 +186,218 @@ export async function initTradeControlPlane() {
   return true;
 }
 
+export interface PlaceTradeInput {
+  userId: string;
+  userEmail?: string;
+  /** Session claims (allow_trading / risk_status) used for the fast pre-check. */
+  userClaims?: { allow_trading?: boolean; risk_status?: string; [key: string]: unknown };
+  demo: boolean;
+  symbol: unknown;
+  side: unknown;
+  volume: unknown;
+  leverage?: unknown;
+  stopLoss?: unknown;
+  takeProfit?: unknown;
+  orderType?: unknown;
+  limitPrice?: unknown;
+  stopPrice?: unknown;
+  /** Audit tag: 'terminal' for the order ticket, 'bot' for the trading bot. */
+  source?: 'terminal' | 'bot';
+  botStrategy?: string | null;
+}
+
+/**
+ * Place an order (terminal order ticket and trading bot share this path).
+ *
+ * Every check that protects the account happens here, not in the caller:
+ * trading permission, risk status, a fresh non-stale quote, a margin
+ * requirement the balance can actually cover, and a sane volume/leverage.
+ * The fill price is the server's quote, so a tampered client cannot choose
+ * its own entry level.
+ */
+export async function placeTradeOrder(
+  getQuote: QuoteLookup,
+  input: PlaceTradeInput,
+): Promise<{ status: number; body: any }> {
+  const reply = (status: number, body: any) => ({ status, body });
+  const d = db();
+  if (!d) return reply(503, { success: false, error: 'Trading is unavailable. No position was opened.' });
+  const user: any = { ...(input.userClaims || {}), uid: input.userId, email: input.userEmail };
+  const isDemo = input.demo === true;
+  if (!isDemo && (user.allow_trading === false || String(user.risk_status || '').toUpperCase() === 'RESTRICTED')) {
+    return reply(403, { success: false, error: 'Trading is not enabled for this account.' });
+  }
+  const symbol = normalizeMarketSymbol(String(input.symbol || '').trim().slice(0, 24));
+  const side = String(input.side || '').toUpperCase().trim();
+  const volume = Number(input.volume);
+  const leverage = Number(input.leverage || 100);
+  const stopLoss = input.stopLoss === '' || input.stopLoss === null || input.stopLoss === undefined ? null : Number(input.stopLoss);
+  const takeProfit = input.takeProfit === '' || input.takeProfit === null || input.takeProfit === undefined ? null : Number(input.takeProfit);
+  const requestedOrderType = String(input.orderType || 'MARKET').toUpperCase();
+  if (!['MARKET', 'LIMIT', 'STOP'].includes(requestedOrderType)) {
+    return reply(400, { success: false, error: 'Order type must be MARKET, LIMIT or STOP.' });
+  }
+  const orderType = requestedOrderType;
+  const orderLabel = orderType === 'STOP' ? 'stop' : 'limit';
+  const rawLimit = input.limitPrice === '' || input.limitPrice === null || input.limitPrice === undefined ? null : Number(input.limitPrice);
+  const rawStop = input.stopPrice === '' || input.stopPrice === null || input.stopPrice === undefined
+    ? (input.limitPrice === '' || input.limitPrice === null || input.limitPrice === undefined ? null : Number(input.limitPrice))
+    : Number(input.stopPrice);
+
+  if (!symbol) return reply(400, { success: false, error: 'Select an instrument before placing an order.' });
+  if (side !== 'BUY' && side !== 'SELL') return reply(400, { success: false, error: 'Order side must be BUY or SELL.' });
+  if (!Number.isFinite(volume) || volume <= 0 || volume > MAX_VOLUME) return reply(400, { success: false, error: `Volume must be between 0 and ${MAX_VOLUME} lots.` });
+  if (!ALLOWED_LEVERAGE.has(leverage)) return reply(400, { success: false, error: 'Unsupported leverage for this account.' });
+  for (const [label, value] of [['Stop loss', stopLoss], ['Take profit', takeProfit]] as Array<[string, number | null]>) {
+    if (value !== null && (!Number.isFinite(value) || value <= 0)) return reply(400, { success: false, error: `${label} must be a positive price.` });
+  }
+
+  const quote = getQuote(symbol);
+  const markPrice = Number(quote?.price);
+  if (!quote || !Number.isFinite(markPrice) || markPrice <= 0) return reply(409, { success: false, error: 'No live price is available for this instrument. No order was placed.' });
+  // A live order needs a fresh price: filling on a closed market would be a
+  // fill nobody could have got. A demo order may use the last known price so
+  // a practice session still works at the weekend, when forex is shut.
+  if (quote.stale && !isDemo) return reply(409, { success: false, error: 'The market feed for this instrument is stale. No order was placed.' });
+
+  // LIMIT and STOP use different trigger predicates. A STOP is intentionally
+  // parked unless price trades through its trigger; it must never fall back to
+  // MARKET when the browser omits or mistypes its price.
+  if (orderType === 'LIMIT') {
+    if (rawLimit === null || !Number.isFinite(rawLimit) || rawLimit <= 0) {
+      return reply(400, { success: false, error: 'A limit order needs a limit price.' });
+    }
+    if (String(side) === 'BUY' && rawLimit > markPrice * 1.5) return reply(400, { success: false, error: 'That limit is too far from the market.' });
+    if (String(side) === 'SELL' && rawLimit < markPrice * 0.5) return reply(400, { success: false, error: 'That limit is too far from the market.' });
+  }
+  if (orderType === 'STOP') {
+    if (rawStop === null || !Number.isFinite(rawStop) || rawStop <= 0) {
+      return reply(400, { success: false, error: 'A stop order needs a stop price.' });
+    }
+    if (side === 'BUY' && rawStop <= markPrice) {
+      return reply(400, { success: false, error: 'A BUY stop must be above the current market price.' });
+    }
+    if (side === 'SELL' && rawStop >= markPrice) {
+      return reply(400, { success: false, error: 'A SELL stop must be below the current market price.' });
+    }
+  }
+  const orderPrice = orderType === 'LIMIT' ? rawLimit : orderType === 'STOP' ? rawStop : null;
+  const fillable = orderType === 'MARKET'
+    || (orderType === 'LIMIT' && limitIsFillable(side, Number(rawLimit), markPrice))
+    || (orderType === 'STOP' && stopIsFillable(side, Number(rawStop), markPrice));
+  // An immediately marketable order fills at the server quote. A parked order
+  // retains its trigger as open_price until the engine performs the fill.
+  const price = orderType === 'MARKET' || fillable ? markPrice : Number(orderPrice);
+
+  // Reject stops that are on the wrong side of the market — they would either
+  // trigger instantly or never be reachable.
+  if (stopLoss !== null && ((side === 'BUY' && stopLoss >= price) || (side === 'SELL' && stopLoss <= price))) {
+    return reply(400, { success: false, error: 'Stop loss is on the wrong side of the current market price.' });
+  }
+  if (takeProfit !== null && ((side === 'BUY' && takeProfit <= price) || (side === 'SELL' && takeProfit >= price))) {
+    return reply(400, { success: false, error: 'Take profit is on the wrong side of the current market price.' });
+  }
+
+  const contractSize = contractSizeFor(symbol);
+  const marginUsed = (price * volume * contractSize) / leverage;
+  const id = 'TRD-' + crypto.randomUUID().toUpperCase();
+  const client = await d.connect();
+  try {
+    await client.query('BEGIN');
+    const accountResult = await client.query('SELECT id,email,name,balance,demo_balance,allow_trading,risk_status FROM axi_users WHERE id=$1 FOR UPDATE', [String(user.uid || '')]);
+    const account = accountResult.rows[0];
+    if (!account) { await client.query('ROLLBACK'); return reply(404, { success: false, error: 'Account not found.' }); }
+    if (!isDemo && (account.allow_trading === false || String(account.risk_status || '').toUpperCase() === 'RESTRICTED')) {
+      await client.query('ROLLBACK');
+      return reply(403, { success: false, error: 'Trading is not enabled for this account.' });
+    }
+    // A demo order is margin-tested against the practice balance and nothing
+    // else; a live order is tested against the real balance.
+    const balance = Number((isDemo ? account.demo_balance : account.balance) || 0);
+    // A parked limit order reserves nothing, so it is not margin-tested here;
+    // the test is applied when the engine fills it.
+    if (fillable && marginUsed > balance) {
+      await client.query('ROLLBACK');
+      return reply(409, {
+        success: false,
+        error: `Insufficient free margin. This order needs ${money(marginUsed)} and your ${isDemo ? 'demo practice ' : ''}balance is ${money(balance)}.`,
+        requiredMargin: marginUsed, balance,
+      });
+    }
+    // Spot positions carry a 30-day expiry and accrue swap daily. An unfilled
+    // limit order is stored as PENDING and holds no margin until it fills.
+    const status = fillable ? 'OPEN' : 'PENDING';
+    const swapRate = swapRateFor(symbol, side);
+    const expiresAt = new Date(Date.now() + 30 * 86400000).toISOString();
+    const inserted = await client.query(
+      `INSERT INTO axi_trade_positions(id,user_id,user_email,symbol,side,volume,open_price,stop_loss,take_profit,leverage,contract_size,margin_used,status,order_type,swap_rate,expires_at,is_demo)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+      [id, account.id, String(account.email || user.email || ''), symbol, side, volume, price, stopLoss, takeProfit, leverage, contractSize, fillable ? marginUsed : 0, status, orderType, swapRate, expiresAt, isDemo]
+    );
+    await client.query(
+      `INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'TRADE_OPENED',$2,$3,$4)`,
+      [String(account.email || ''), account.id, String(account.email || ''), JSON.stringify({ positionId: id, symbol, side, volume, price, leverage, marginUsed, demo: isDemo, source: input.source || 'terminal', botStrategy: input.botStrategy || null })]
+    );
+    await client.query('COMMIT');
+
+    // A demo fill is practice: no email is sent and no real money moves.
+    if (isDemo) {
+      return reply(201, {
+        success: true,
+        position: shape(inserted.rows[0]),
+        message: fillable
+          ? `[Demo] ${side} ${volume} lots ${symbol} opened at ${price}.`
+          : `[Demo] ${side} ${orderLabel} order placed at ${price}. It fills when the market reaches that price.`,
+      });
+    }
+
+    if (!fillable) {
+      void sendAxiBrandedEmail(String(account.email || ''), `Your ${side} ${orderLabel} order on ${symbol} is working`, {
+        event: 'trade_opened', eyebrow: 'Trading', title: `${orderLabel === 'stop' ? 'Stop' : 'Limit'} order placed`,
+        preheader: `${side} ${volume} lots ${symbol} at your ${orderLabel} of ${price}.`,
+        intro: `Your ${orderLabel} order is working and will fill only when the market reaches your price.`,
+        firstName: String(account.name || '').trim().split(/\s+/)[0] || null,
+        rows: [
+          ['Instrument', symbol], ['Direction', side], ['Volume', `${volume} lots`],
+          ['Trigger price', price.toFixed(5)], ['Market at order', markPrice.toFixed(5)],
+          ['Stop loss', stopLoss === null ? 'Not set' : stopLoss.toFixed(5)],
+          ['Take profit', takeProfit === null ? 'Not set' : takeProfit.toFixed(5)],
+          ['Reference', id]
+        ],
+        cta: { label: 'View working orders', path: '/dashboard' },
+        note: 'No margin is held until this order fills. You can cancel it any time before it is triggered.'
+      }).catch(error => console.error('[Axi trading] limit-order email failed:', error));
+      return reply(201, { success: true, position: shape(inserted.rows[0]), message: `${side} ${orderLabel} order placed at ${price}. It fills when the market reaches that price.` });
+    }
+
+    void sendAxiBrandedEmail(String(account.email || ''), `Your ${side} order on ${symbol} is open`, {
+      event: 'trade_opened', eyebrow: 'Trading', title: 'Your position is open',
+      preheader: `${side} ${volume} lots ${symbol} filled at ${price}.`,
+      intro: 'Your market order was filled and the position is now open on your account.',
+      firstName: String(account.name || '').trim().split(/\s+/)[0] || null,
+      rows: [
+        ['Instrument', symbol],
+        ['Direction', side],
+        ['Volume', `${volume} lots`],
+        ['Open price', price.toFixed(5)],
+        ['Stop loss', stopLoss === null ? 'Not set' : stopLoss.toFixed(5)],
+        ['Take profit', takeProfit === null ? 'Not set' : takeProfit.toFixed(5)],
+        ['Leverage', `1:${leverage}`],
+        ['Margin used', money(marginUsed)],
+        ['Reference', id]
+      ],
+      cta: { label: 'View open positions', path: '/dashboard' },
+      note: 'Margin is held against your account while this position stays open. Profit and loss move with the live market price.'
+    }).catch(error => console.error('[Axi trading] open-position email failed:', error));
+
+    return reply(201, { success: true, position: shape(inserted.rows[0]), message: `${side} ${volume} lots ${symbol} opened at ${price}.` });
+  } catch (e: any) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    console.error('[Axi trading] open position failed:', e?.message || e);
+    return reply(500, { success: false, error: 'The order could not be placed. No position was opened.' });
+  } finally { client.release(); }
+}
+
 export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
   /**
    * Open a position against the live quote.
@@ -197,182 +409,23 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
    * its own entry level.
    */
   app.post('/api/trades/open', requireAuth, async (req: any, res) => {
-    const d = db();
-    if (!d) return res.status(503).json({ success: false, error: 'Trading is unavailable. No position was opened.' });
-    const user = req.user || {};
-    const isDemo = req.body?.demo === true || String(req.body?.mode || '').toLowerCase() === 'demo';
-    if (!isDemo && (user.allow_trading === false || String(user.risk_status || '').toUpperCase() === 'RESTRICTED')) {
-      return res.status(403).json({ success: false, error: 'Trading is not enabled for this account.' });
-    }
-    const symbol = normalizeMarketSymbol(String(req.body?.symbol || '').trim().slice(0, 24));
-    const side = String(req.body?.side || '').toUpperCase().trim();
-    const volume = Number(req.body?.volume);
-    const leverage = Number(req.body?.leverage || 100);
-    const stopLoss = req.body?.stopLoss === '' || req.body?.stopLoss === null || req.body?.stopLoss === undefined ? null : Number(req.body.stopLoss);
-    const takeProfit = req.body?.takeProfit === '' || req.body?.takeProfit === null || req.body?.takeProfit === undefined ? null : Number(req.body.takeProfit);
-    const requestedOrderType = String(req.body?.orderType || 'MARKET').toUpperCase();
-    if (!['MARKET', 'LIMIT', 'STOP'].includes(requestedOrderType)) {
-      return res.status(400).json({ success: false, error: 'Order type must be MARKET, LIMIT or STOP.' });
-    }
-    const orderType = requestedOrderType;
-    const orderLabel = orderType === 'STOP' ? 'stop' : 'limit';
-    const rawLimit = req.body?.limitPrice === '' || req.body?.limitPrice === null || req.body?.limitPrice === undefined ? null : Number(req.body.limitPrice);
-    const rawStop = req.body?.stopPrice === '' || req.body?.stopPrice === null || req.body?.stopPrice === undefined
-      ? (req.body?.limitPrice === '' || req.body?.limitPrice === null || req.body?.limitPrice === undefined ? null : Number(req.body.limitPrice))
-      : Number(req.body.stopPrice);
-
-    if (!symbol) return res.status(400).json({ success: false, error: 'Select an instrument before placing an order.' });
-    if (side !== 'BUY' && side !== 'SELL') return res.status(400).json({ success: false, error: 'Order side must be BUY or SELL.' });
-    if (!Number.isFinite(volume) || volume <= 0 || volume > MAX_VOLUME) return res.status(400).json({ success: false, error: `Volume must be between 0 and ${MAX_VOLUME} lots.` });
-    if (!ALLOWED_LEVERAGE.has(leverage)) return res.status(400).json({ success: false, error: 'Unsupported leverage for this account.' });
-    for (const [label, value] of [['Stop loss', stopLoss], ['Take profit', takeProfit]] as Array<[string, number | null]>) {
-      if (value !== null && (!Number.isFinite(value) || value <= 0)) return res.status(400).json({ success: false, error: `${label} must be a positive price.` });
-    }
-
-    const quote = getQuote(symbol);
-    const markPrice = Number(quote?.price);
-    if (!quote || !Number.isFinite(markPrice) || markPrice <= 0) return res.status(409).json({ success: false, error: 'No live price is available for this instrument. No order was placed.' });
-    // A live order needs a fresh price: filling on a closed market would be a
-    // fill nobody could have got. A demo order may use the last known price so
-    // a practice session still works at the weekend, when forex is shut.
-    if (quote.stale && !isDemo) return res.status(409).json({ success: false, error: 'The market feed for this instrument is stale. No order was placed.' });
-
-    // LIMIT and STOP use different trigger predicates. A STOP is intentionally
-    // parked unless price trades through its trigger; it must never fall back to
-    // MARKET when the browser omits or mistypes its price.
-    if (orderType === 'LIMIT') {
-      if (rawLimit === null || !Number.isFinite(rawLimit) || rawLimit <= 0) {
-        return res.status(400).json({ success: false, error: 'A limit order needs a limit price.' });
-      }
-      if (String(side) === 'BUY' && rawLimit > markPrice * 1.5) return res.status(400).json({ success: false, error: 'That limit is too far from the market.' });
-      if (String(side) === 'SELL' && rawLimit < markPrice * 0.5) return res.status(400).json({ success: false, error: 'That limit is too far from the market.' });
-    }
-    if (orderType === 'STOP') {
-      if (rawStop === null || !Number.isFinite(rawStop) || rawStop <= 0) {
-        return res.status(400).json({ success: false, error: 'A stop order needs a stop price.' });
-      }
-      if (side === 'BUY' && rawStop <= markPrice) {
-        return res.status(400).json({ success: false, error: 'A BUY stop must be above the current market price.' });
-      }
-      if (side === 'SELL' && rawStop >= markPrice) {
-        return res.status(400).json({ success: false, error: 'A SELL stop must be below the current market price.' });
-      }
-    }
-    const orderPrice = orderType === 'LIMIT' ? rawLimit : orderType === 'STOP' ? rawStop : null;
-    const fillable = orderType === 'MARKET'
-      || (orderType === 'LIMIT' && limitIsFillable(side, Number(rawLimit), markPrice))
-      || (orderType === 'STOP' && stopIsFillable(side, Number(rawStop), markPrice));
-    // An immediately marketable order fills at the server quote. A parked order
-    // retains its trigger as open_price until the engine performs the fill.
-    const price = orderType === 'MARKET' || fillable ? markPrice : Number(orderPrice);
-
-    // Reject stops that are on the wrong side of the market — they would either
-    // trigger instantly or never be reachable.
-    if (stopLoss !== null && ((side === 'BUY' && stopLoss >= price) || (side === 'SELL' && stopLoss <= price))) {
-      return res.status(400).json({ success: false, error: 'Stop loss is on the wrong side of the current market price.' });
-    }
-    if (takeProfit !== null && ((side === 'BUY' && takeProfit <= price) || (side === 'SELL' && takeProfit >= price))) {
-      return res.status(400).json({ success: false, error: 'Take profit is on the wrong side of the current market price.' });
-    }
-
-    const contractSize = contractSizeFor(symbol);
-    const marginUsed = (price * volume * contractSize) / leverage;
-    const id = 'TRD-' + crypto.randomUUID().toUpperCase();
-    const client = await d.connect();
-    try {
-      await client.query('BEGIN');
-      const accountResult = await client.query('SELECT id,email,name,balance,demo_balance,allow_trading,risk_status FROM axi_users WHERE id=$1 FOR UPDATE', [String(user.uid || '')]);
-      const account = accountResult.rows[0];
-      if (!account) { await client.query('ROLLBACK'); return res.status(404).json({ success: false, error: 'Account not found.' }); }
-      if (!isDemo && (account.allow_trading === false || String(account.risk_status || '').toUpperCase() === 'RESTRICTED')) {
-        await client.query('ROLLBACK');
-        return res.status(403).json({ success: false, error: 'Trading is not enabled for this account.' });
-      }
-      // A demo order is margin-tested against the practice balance and nothing
-      // else; a live order is tested against the real balance.
-      const balance = Number((isDemo ? account.demo_balance : account.balance) || 0);
-      // A parked limit order reserves nothing, so it is not margin-tested here;
-      // the test is applied when the engine fills it.
-      if (fillable && marginUsed > balance) {
-        await client.query('ROLLBACK');
-        return res.status(409).json({
-          success: false,
-          error: `Insufficient free margin. This order needs ${money(marginUsed)} and your ${isDemo ? 'demo practice ' : ''}balance is ${money(balance)}.`,
-          requiredMargin: marginUsed, balance,
-        });
-      }
-      // Spot positions carry a 30-day expiry and accrue swap daily. An unfilled
-      // limit order is stored as PENDING and holds no margin until it fills.
-      const status = fillable ? 'OPEN' : 'PENDING';
-      const swapRate = swapRateFor(symbol, side);
-      const expiresAt = new Date(Date.now() + 30 * 86400000).toISOString();
-      const inserted = await client.query(
-        `INSERT INTO axi_trade_positions(id,user_id,user_email,symbol,side,volume,open_price,stop_loss,take_profit,leverage,contract_size,margin_used,status,order_type,swap_rate,expires_at,is_demo)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
-        [id, account.id, String(account.email || user.email || ''), symbol, side, volume, price, stopLoss, takeProfit, leverage, contractSize, fillable ? marginUsed : 0, status, orderType, swapRate, expiresAt, isDemo]
-      );
-      await client.query(
-        `INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'TRADE_OPENED',$2,$3,$4)`,
-        [String(account.email || ''), account.id, String(account.email || ''), JSON.stringify({ positionId: id, symbol, side, volume, price, leverage, marginUsed, demo: isDemo })]
-      );
-      await client.query('COMMIT');
-
-      // A demo fill is practice: no email is sent and no real money moves.
-      if (isDemo) {
-        return res.status(201).json({
-          success: true,
-          position: shape(inserted.rows[0]),
-          message: fillable
-            ? `[Demo] ${side} ${volume} lots ${symbol} opened at ${price}.`
-            : `[Demo] ${side} ${orderLabel} order placed at ${price}. It fills when the market reaches that price.`,
-        });
-      }
-
-      if (!fillable) {
-        void sendAxiBrandedEmail(String(account.email || ''), `Your ${side} ${orderLabel} order on ${symbol} is working`, {
-          event: 'trade_opened', eyebrow: 'Trading', title: `${orderLabel === 'stop' ? 'Stop' : 'Limit'} order placed`,
-          preheader: `${side} ${volume} lots ${symbol} at your ${orderLabel} of ${price}.`,
-          intro: `Your ${orderLabel} order is working and will fill only when the market reaches your price.`,
-          firstName: String(account.name || '').trim().split(/\s+/)[0] || null,
-          rows: [
-            ['Instrument', symbol], ['Direction', side], ['Volume', `${volume} lots`],
-            ['Trigger price', price.toFixed(5)], ['Market at order', markPrice.toFixed(5)],
-            ['Stop loss', stopLoss === null ? 'Not set' : stopLoss.toFixed(5)],
-            ['Take profit', takeProfit === null ? 'Not set' : takeProfit.toFixed(5)],
-            ['Reference', id]
-          ],
-          cta: { label: 'View working orders', path: '/dashboard' },
-          note: 'No margin is held until this order fills. You can cancel it any time before it is triggered.'
-        }).catch(error => console.error('[Axi trading] limit-order email failed:', error));
-        return res.status(201).json({ success: true, position: shape(inserted.rows[0]), message: `${side} ${orderLabel} order placed at ${price}. It fills when the market reaches that price.` });
-      }
-
-      void sendAxiBrandedEmail(String(account.email || ''), `Your ${side} order on ${symbol} is open`, {
-        event: 'trade_opened', eyebrow: 'Trading', title: 'Your position is open',
-        preheader: `${side} ${volume} lots ${symbol} filled at ${price}.`,
-        intro: 'Your market order was filled and the position is now open on your account.',
-        firstName: String(account.name || '').trim().split(/\s+/)[0] || null,
-        rows: [
-          ['Instrument', symbol],
-          ['Direction', side],
-          ['Volume', `${volume} lots`],
-          ['Open price', price.toFixed(5)],
-          ['Stop loss', stopLoss === null ? 'Not set' : stopLoss.toFixed(5)],
-          ['Take profit', takeProfit === null ? 'Not set' : takeProfit.toFixed(5)],
-          ['Leverage', `1:${leverage}`],
-          ['Margin used', money(marginUsed)],
-          ['Reference', id]
-        ],
-        cta: { label: 'View open positions', path: '/dashboard' },
-        note: 'Margin is held against your account while this position stays open. Profit and loss move with the live market price.'
-      }).catch(error => console.error('[Axi trading] open-position email failed:', error));
-
-      return res.status(201).json({ success: true, position: shape(inserted.rows[0]), message: `${side} ${volume} lots ${symbol} opened at ${price}.` });
-    } catch (e: any) {
-      await client.query('ROLLBACK').catch(() => undefined);
-      console.error('[Axi trading] open position failed:', e?.message || e);
-      return res.status(500).json({ success: false, error: 'The order could not be placed. No position was opened.' });
-    } finally { client.release(); }
+    const result = await placeTradeOrder(getQuote, {
+      userId: String(req.user?.uid || ''),
+      userEmail: String(req.user?.email || ''),
+      userClaims: req.user || {},
+      demo: req.body?.demo === true || String(req.body?.mode || '').toLowerCase() === 'demo',
+      symbol: req.body?.symbol,
+      side: req.body?.side,
+      volume: req.body?.volume,
+      leverage: req.body?.leverage,
+      stopLoss: req.body?.stopLoss,
+      takeProfit: req.body?.takeProfit,
+      orderType: req.body?.orderType,
+      limitPrice: req.body?.limitPrice,
+      stopPrice: req.body?.stopPrice,
+      source: 'terminal',
+    });
+    return res.status(result.status).json(result.body);
   });
 
   /** Cancel a working order owned by the signed-in customer. */

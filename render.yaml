@@ -96,6 +96,17 @@ services:
         sync: false
       - key: VITE_MT5_WEB_TERMINAL_URL
         sync: false
+      # Runtime MT terminal URLs (preferred over the build-time VITE_ vars):
+      # setting these enables the in-site MT sessions after a restart, with
+      # no frontend rebuild. HTTPS broker terminal URLs only.
+      - key: MT4_WEB_TERMINAL_URL
+        sync: false
+      - key: MT5_WEB_TERMINAL_URL
+        sync: false
+      - key: TRADING_BOT_KILL_SWITCH
+        sync: false
+      - key: TRADING_BOT_POLL_SECONDS
+        sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID

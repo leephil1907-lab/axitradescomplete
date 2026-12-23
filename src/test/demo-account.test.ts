@@ -46,7 +46,7 @@ describe('demo orders settle against the practice balance only', () => {
   });
 
   it('does not email a customer about a practice fill', () => {
-    expect(tradePlane).toMatch(/if \(isDemo\) \{\s*\n\s*return res\.status\(201\)\.json/);
+    expect(tradePlane).toMatch(/if \(isDemo\) \{\s*\n\s*return reply\(201,/);
     expect(tradePlane).toMatch(/if \(isDemoPos\) \{\s*\n\s*return res\.json/);
   });
 
@@ -63,7 +63,7 @@ describe('a live order is never silently turned into a demo order', () => {
   });
 
   it('still requires a fresh quote for a live fill while a demo may use the last known price', () => {
-    expect(tradePlane).toMatch(/if \(quote\.stale && !isDemo\) return res\.status\(409\)/);
+    expect(tradePlane).toMatch(/if \(quote\.stale && !isDemo\) return reply\(409,/);
     expect(tradePlane).toMatch(/const staleCloseBlocked = Boolean\(quote\?\.stale\) && !position\.is_demo/);
   });
 
