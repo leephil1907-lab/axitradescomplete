@@ -269,8 +269,10 @@ export default function FundsView({
   
   // Add Funds State
   const [depositAmount, setDepositAmount] = useState<string>('500');
-  const [selectedMethodId, setSelectedMethodId] = useState<string>('crypto');
+  const [selectedMethodId, setSelectedMethodId] = useState<string>('stripe_card');
   const [isProcessingDeposit, setIsProcessingDeposit] = useState<boolean>(false);
+  const [stripeCustomerEmail, setStripeCustomerEmail] = useState<string>(String(user?.email || ''));
+  const [stripePaymentError, setStripePaymentError] = useState<string>('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Transfer Proof Verification State (Real-world transaction requirement)
@@ -569,8 +571,10 @@ export default function FundsView({
 
   // Keep the selected deposit method valid once the server list arrives.
   useEffect(() => {
-    const availableIds = (paymentConfig.paymentMethods || [])
-      .filter((m: any) => m && m.active).map((m: any) => String(m.id));
+    const availableIds = [
+      ...(paymentConfig.paymentMethods || []).filter((m: any) => m && m.active).map((m: any) => String(m.id)),
+      'stripe_card',
+    ];
     if (availableIds.length && !availableIds.includes(String(selectedMethodId))) {
       setSelectedMethodId(availableIds[0]);
     }
@@ -580,9 +584,10 @@ export default function FundsView({
 
   // Only payment methods explicitly configured by the platform are offered.
   // No wallet, bank account, processor or fee is fabricated in the client.
-  const depositMethods = (paymentConfig.paymentMethods || [])
-    .filter((method: any) => method && method.active)
-    .map((method: any) => {
+  const depositMethods = [
+    ...(paymentConfig.paymentMethods || []).filter((method: any) => method && method.active),
+    { id: 'stripe_card', name: 'Stripe Card Payment', category: 'card', type: 'card', iconName: 'card', catalogIcon: 'card', processingTime: 'Secure checkout', feePercent: 0, active: true },
+  ].map((method: any) => {
       const isCrypto = method.category === 'crypto' || method.type === 'crypto';
       /*
        * iconId must resolve to a real brand mark. A coin always shows its own
@@ -1217,7 +1222,64 @@ export default function FundsView({
                   </p>
                 </div>
 
-                {/* Card payments are disabled; Stripe is not a funding method. */}
+                {selectedMethodId === 'stripe_card' && (
+                  <form
+                    className="space-y-4"
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      setStripePaymentError('');
+                      const amount = Number(numericDepositUSD);
+                      const email = stripeCustomerEmail.trim().toLowerCase();
+                      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) {
+                        setStripePaymentError('Enter a valid email address.');
+                        return;
+                      }
+                      if (!Number.isFinite(amount) || amount < 1 || Math.round(amount * 100) !== amount * 100) {
+                        setStripePaymentError('Enter a valid payment amount in USD.');
+                        return;
+                      }
+                      setIsProcessingDeposit(true);
+                      try {
+                        const response = await authenticatedFetch('/api/service-payments/checkout', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ email, amount }),
+                        });
+                        const data = await readApiJson(response);
+                        if (!response.ok || !data.url) throw new Error(data.error || 'Card checkout is temporarily unavailable.');
+                        window.location.assign(data.url);
+                      } catch (error: any) {
+                        setStripePaymentError(error?.message || 'Card payment could not be started.');
+                        setIsProcessingDeposit(false);
+                      }
+                    }}
+                  >
+                    <div className="space-y-2">
+                      <label htmlFor="stripe-payment-email" className="block text-[0.75rem] font-medium text-[#54595E]">Email address</label>
+                      <input
+                        id="stripe-payment-email"
+                        type="email"
+                        autoComplete="email"
+                        required
+                        maxLength={254}
+                        value={stripeCustomerEmail}
+                        onChange={(event) => setStripeCustomerEmail(event.target.value)}
+                        placeholder="you@example.com"
+                        className="w-full rounded-[4px] border border-[#DCDCE0] bg-white px-3.5 py-3 text-[0.85rem] text-[#131315] outline-none focus:border-[#131315]"
+                      />
+                    </div>
+                    {stripePaymentError && <p role="alert" className="text-[0.78rem] text-red-600">{stripePaymentError}</p>}
+                    <button
+                      type="submit"
+                      disabled={isProcessingDeposit}
+                      className="w-full rounded-[4px] bg-[#FCD758] px-5 py-3.5 text-sm font-bold text-[#131315] transition hover:bg-[#F2C94C] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isProcessingDeposit ? 'Opening Stripe Checkout…' : 'Continue with Stripe Card Payment'}
+                    </button>
+                  </form>
+                )}
+
+
                 {/* Method 2: Skrill / Neteller / Perfect Money */}
                 {([ 'skrill', 'neteller', 'perfectmoney', 'paypal' ].includes(selectedMethodId) || Boolean(activeMethod && activeMethod.category === 'wallet')) && (() => {
                   const customMethodConfig = paymentConfig.paymentMethods?.find(m => m.id === selectedMethodId);
