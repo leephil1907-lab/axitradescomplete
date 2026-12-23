@@ -1,33 +1,67 @@
-import { useState } from 'react';
-import { Download, Monitor, Smartphone, Globe, CheckCircle2, Shield, Zap, BarChart3 } from 'lucide-react';
+import { ArrowUpRight, Monitor, Smartphone, ShieldCheck, Globe, HelpCircle } from 'lucide-react';
 
-interface MT4SessionProps { showToast: (msg: string, type: 'success' | 'error' | 'info') => void; setView: (view: string) => void; }
+interface MT4SessionProps {
+  showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
+  setView: (view: string) => void;
+}
 
-const PLATFORMS = [
-  { name: 'Windows', icon: <Monitor className="w-6 h-6" />, desc: 'MetaTrader 4 for Windows', size: '45 MB' },
-  { name: 'macOS', icon: <Monitor className="w-6 h-6" />, desc: 'MetaTrader 4 for Mac', size: '52 MB' },
-  { name: 'iOS', icon: <Smartphone className="w-6 h-6" />, desc: 'MetaTrader 4 for iPhone/iPad', size: 'App Store' },
-  { name: 'Android', icon: <Smartphone className="w-6 h-6" />, desc: 'MetaTrader 4 for Android', size: 'Google Play' },
-  { name: 'WebTrader', icon: <Globe className="w-6 h-6" />, desc: 'Trade in your browser', size: 'No download' },
+const DOWNLOADS = [
+  { name: 'Android', icon: Smartphone, href: 'https://play.google.com/store/apps/details?id=net.metaquotes.metatrader4', detail: 'Google Play · MetaQuotes' },
+  { name: 'iPhone / iPad', icon: Smartphone, href: 'https://apps.apple.com/app/metatrader-4/id496212596', detail: 'App Store · MetaQuotes' },
+  { name: 'Windows / Mac', icon: Monitor, href: 'https://www.metatrader4.com/en/download', detail: 'Official MetaTrader website' },
 ];
 
-const FEATURES = [
-  { icon: <Zap className="w-5 h-5" />, title: 'Fast Execution', desc: 'Ultra-low latency order execution with minimal slippage' },
-  { icon: <BarChart3 className="w-5 h-5" />, title: 'Advanced Charting', desc: '30+ technical indicators and 9 timeframes' },
-  { icon: <Shield className="w-5 h-5" />, title: 'Secure Trading', desc: 'Bank-grade encryption and two-factor authentication' },
-  { icon: <CheckCircle2 className="w-5 h-5" />, title: 'Expert Advisors', desc: 'Automated trading with custom EAs and scripts' },
-];
-
-export default function MT4Session({ showToast, setView }: MT4SessionProps) {
-  const [selectedPlatform, setSelectedPlatform] = useState('Windows');
-  const handleDownload = (platform: string) => { showToast(`MT4 for ${platform} is not available through AxiTrades yet. Broker connection and verified download links are pending.`, 'info'); };
-
+export default function MT4Session({ setView }: MT4SessionProps) {
   return (
-    <div className="min-h-screen bg-slate-50">
-      <section className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 py-16 px-4"><div className="max-w-6xl mx-auto text-center"><div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 text-white/80 text-xs font-bold uppercase tracking-wider mb-4"><Monitor className="w-3.5 h-3.5" /> MetaTrader 4</div><h1 className="text-3xl md:text-5xl font-black text-white uppercase tracking-tight mb-4">Trade with <span className="text-[#E3000F]">MetaTrader 4</span></h1><p className="text-slate-300 text-lg max-w-2xl mx-auto mb-8">The world's most popular trading platform. Fast, reliable, and packed with advanced tools for traders of all levels.</p><div className="flex flex-col sm:flex-row gap-3 justify-center"><button onClick={() => handleDownload('Windows')} className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E3000F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/30"><Download className="w-4 h-4" /> Download MT4</button><button onClick={() => setView('webtrade')} className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-white/10 hover:bg-white/20 transition-all border border-white/20"><Globe className="w-4 h-4" /> Open WebTrader</button></div></div></section>
-      <section className="py-12 px-4"><div className="max-w-6xl mx-auto"><h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight text-center mb-8">Choose Your Platform</h2><div className="grid grid-cols-2 md:grid-cols-5 gap-3">{PLATFORMS.map(p => (<button key={p.name} onClick={() => setSelectedPlatform(p.name)} className={`flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition-all ${selectedPlatform === p.name ? 'border-[#E3000F] bg-red-50/50 shadow-md' : 'border-slate-200 bg-white hover:border-slate-300'}`}><div className={`w-12 h-12 rounded-xl flex items-center justify-center ${selectedPlatform === p.name ? 'bg-[#E3000F] text-white' : 'bg-slate-100 text-slate-500'}`}>{p.icon}</div><p className="font-bold text-slate-900 text-sm">{p.name}</p><p className="text-xs text-slate-500">{p.desc}</p><p className="text-[10px] font-bold text-slate-400">{p.size}</p></button>))}</div><div className="text-center mt-6"><button onClick={() => handleDownload(selectedPlatform)} className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#E3000F] hover:bg-red-700 transition-all shadow-lg shadow-red-500/20"><Download className="w-4 h-4" /> Download for {selectedPlatform}</button></div></div></section>
-      <section className="py-12 px-4 bg-white"><div className="max-w-6xl mx-auto"><h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight text-center mb-8">Why MT4?</h2><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">{FEATURES.map(f => (<div key={f.title} className="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-3"><div className="w-10 h-10 rounded-xl bg-[#E3000F]/10 flex items-center justify-center text-[#E3000F]">{f.icon}</div><h3 className="font-black text-slate-900 text-sm uppercase tracking-tight">{f.title}</h3><p className="text-xs text-slate-500 font-medium">{f.desc}</p></div>))}</div></div></section>
-      <section className="py-12 px-4"><div className="max-w-4xl mx-auto"><div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6"><h2 className="text-lg font-black text-slate-900 uppercase tracking-tight mb-4">MT4 connection status</h2><p className="text-sm text-slate-600">AxiTrades does not yet have a verified MT4 broker server connection. Server names, login details and trading access will appear here only after an authorized provider integration is configured.</p><p className="text-xs text-slate-500 mt-4">Need help connecting? <button onClick={() => setView('support')} className="text-[#E3000F] font-bold hover:underline">Contact Support</button></p></div></div></section>
-    </div>
+    <main className="min-h-screen bg-slate-50">
+      <section className="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 px-4 py-16 text-center">
+        <div className="mx-auto max-w-4xl">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white/80">
+            <Globe className="h-4 w-4" /> MetaTrader 4
+          </div>
+          <h1 className="mb-4 text-3xl font-black uppercase tracking-tight text-white md:text-5xl">Continue with <span className="text-[#E3000F]">MT4</span></h1>
+          <p className="mx-auto max-w-2xl text-base leading-7 text-slate-300 md:text-lg">
+            Open the official MetaTrader 4 app and sign in with your existing broker account.
+            Your MT4 password is entered in MetaTrader, not on AxiTrades.
+          </p>
+        </div>
+      </section>
+
+      <section className="px-4 py-12">
+        <div className="mx-auto max-w-5xl">
+          <div className="mb-7 text-center">
+            <h2 className="text-2xl font-black uppercase tracking-tight text-slate-900">Open MetaTrader 4</h2>
+            <p className="mt-2 text-sm text-slate-600">Choose your device. Use the official MetaQuotes app or download page.</p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {DOWNLOADS.map(({ name, icon: Icon, href, detail }) => (
+              <a key={name} href={href} target="_blank" rel="noopener noreferrer"
+                className="group flex min-h-44 flex-col items-start rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:border-[#E3000F] hover:shadow-lg">
+                <span className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-[#E3000F]"><Icon className="h-6 w-6" /></span>
+                <span className="text-lg font-black text-slate-900">{name}</span>
+                <span className="mt-1 text-xs text-slate-500">{detail}</span>
+                <span className="mt-auto flex items-center gap-2 pt-5 text-sm font-bold text-[#E3000F]">Open MT4 <ArrowUpRight className="h-4 w-4" /></span>
+              </a>
+            ))}
+          </div>
+          <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="flex items-center gap-2 text-slate-900"><ShieldCheck className="h-5 w-5 text-emerald-600" /><h3 className="font-black">Sign in with your existing broker account</h3></div>
+            <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-6 text-slate-600">
+              <li>Open MetaTrader 4 and choose <strong>Login to an existing account</strong>.</li>
+              <li>Search for your broker and select the exact trading server supplied by that broker.</li>
+              <li>Enter your MT4 account number and trading password inside the official app.</li>
+            </ol>
+            <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+              If MT4 is already installed, the app store listing may show an <strong>Open</strong> option. AxiTrades does not receive or store your MetaTrader password. Your broker must support MT4 and provide the correct server details.
+            </p>
+          </div>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="flex items-center gap-3"><HelpCircle className="h-5 w-5 text-slate-500" /><span className="text-sm text-slate-700">Need help finding your broker server?</span></div>
+            <button onClick={() => setView('support')} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-700">Contact support</button>
+          </div>
+          <p className="mt-6 text-center text-xs text-slate-500">AxiTrades Web Trader remains available separately in your dashboard. An MT4 account cannot be used to sign in to MT5.</p>
+        </div>
+      </section>
+    </main>
   );
 }
