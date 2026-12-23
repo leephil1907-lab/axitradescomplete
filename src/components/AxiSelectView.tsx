@@ -360,7 +360,7 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
                   <tr><td colSpan={4} className="py-10 text-center text-neutral-500">Fetching live Axi Select rankings…</td></tr>
                 )}
                 {!leaderboardLoading && liveTraders.length === 0 && (
-                  <tr><td colSpan={7} className="py-10 text-center text-neutral-400 leading-relaxed">No funded traders are listed yet. Rankings appear only after real, compliance-verified traders are onboarded by the Axi Select team — nothing here is simulated.</td></tr>
+                  <tr><td colSpan={4} className="py-10 text-center text-neutral-400 leading-relaxed">No verified programme participants are listed yet. No performance or allocation figures are displayed.</td></tr>
                 )}
                 {!leaderboardLoading && filteredLeaderboard.map((trader) => (
                   <tr key={`${trader.rank}-${trader.name}`} className="hover:bg-neutral-900/50 transition">
