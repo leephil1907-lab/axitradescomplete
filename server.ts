@@ -13,7 +13,6 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
-import Stripe from 'stripe';
 import nodemailer from 'nodemailer';
 import { sendAxiEmail, sendAxiBrandedEmail, emailDeliveryConfigError } from './emailService';
 import { hasPostgres, checkPostgres, initPostgres, dbUsers, dbFindUser, dbUpsertUser, dbUpdateUser, dbAdjustBalance, dbBalanceLedger, audit, dbAuditLogs, dbPaymentMethods, dbSavePaymentMethods, dbCreateFunding } from './server/postgres';
@@ -26,7 +25,7 @@ import { initFundingControlPlane, registerFundingControlPlane } from './server/f
 import { registerDepositDetails } from './server/depositDetails';
 import { registerSupportControlPlane } from './server/supportControlPlane';
 import { initTradeControlPlane, registerTradeControlPlane } from './server/tradeControlPlane';
-import { canonicalStripeRef, checkoutSessionIsPaid, isSupportedStripeCurrency, parseCatalogUsdLimit, stripeAmountToUsd, stripePaymentBelongsToUser, validateStripeDepositAmount } from './server/stripePayment';
+import { registerMetaTraderControlPlane } from './server/metatrader/controlPlane';
 import { clientIp as trustedClientIp, escapeHtml, sanitizeUserRecord, sameOriginMutationGuard } from './server/security';
 import { registerStandaloneServiceWebhook, registerStandaloneServiceRoutes } from './server/standaloneServicePayments';
 import { CoinGeckoApiError, coinGeckoBackoffMs, coinGeckoMarketState, fetchCoinGeckoQuotes, resolveCoinGeckoAuthMode } from './server/coinGecko';
@@ -87,24 +86,6 @@ app.use((_req, res, next) => {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   next();
 });
-
-async function requireDepositAccess(req: any, res: any, next: any) {
-  const user = req.user || {};
-  if (user.allow_deposits === false) return res.status(403).json({ success: false, code: 'DEPOSITS_DISABLED', error: 'Deposits are disabled for this account. Contact Axi support.' });
-  if (String(user.risk_status || 'NORMAL').toUpperCase() === 'RESTRICTED') return res.status(403).json({ success: false, code: 'RISK_RESTRICTED', error: 'Deposits are restricted pending account review.' });
-  try {
-    const rows = await dbPaymentMethods();
-    const platform = rows?.find((row: any) => row.method_type === 'platformConfig')?.details || {};
-    if (platform.maintenanceMode === true) return res.status(503).json({ success: false, code: 'PAYMENT_MAINTENANCE', error: 'Deposits are temporarily paused for maintenance.' });
-    if (platform.requireKycForDeposit !== false && String(user.kyc_status || 'NOT_STARTED').toUpperCase() !== 'VERIFIED') {
-      return res.status(403).json({ success: false, code: 'KYC_REQUIRED', error: 'Complete identity verification before making a deposit.' });
-    }
-    return next();
-  } catch (error) {
-    console.error('[AXI deposits] account policy check failed:', error);
-    return res.status(503).json({ success: false, error: 'Deposit policy could not be verified. No payment was started.' });
-  }
-}
 
 // Restricted CORS for the separately deployed administrator console.
 const adminConsoleOrigins = new Set(['https://axi-admin-console.onrender.com', ...String(process.env.ADMIN_CONSOLE_ORIGINS || '').split(',').map(v => v.trim().replace(/\/$/, '')).filter(Boolean)]);
@@ -228,15 +209,6 @@ function recordFrontendError(entry: { message: string; pageUrl: string; browser:
   console.warn('[Axi client error]', entry.suppressed ? '(suppressed repeat)' : '(alerted)', entry.message.slice(0, 200), '|', entry.pageUrl);
 }
 
-// Stripe configuration & lazy client initialization
-let stripeClient: Stripe | null = null;
-function getStripe(): Stripe | null {
-  if (!stripeClient && process.env.STRIPE_SECRET_KEY) {
-    stripeClient = new Stripe(process.env.STRIPE_SECRET_KEY);
-  }
-  return stripeClient;
-}
-
 /*
  * The publishable key is needed by the browser to mount Stripe Elements, and by
  * the server to decide whether card deposits are offered at all. VITE_-prefixed
@@ -252,26 +224,12 @@ function stripeKeysConfigured(): boolean {
   return false;
 }
 
-// Card limits are administrator-controlled in the persisted payment catalogue.
-// Read PostgreSQL on every payment attempt so the API is the authority and
-// changes made in Admin → Payment Setup take effect without a code deployment.
-async function cardDepositLimits(): Promise<{ minUsd: number; maxUsd: number }> {
-  const entry = PAYMENT_CATALOG.find((item) => item.id === 'card');
-  const fallbackMin = parseCatalogUsdLimit(entry?.minDeposit) ?? 5;
-  const fallbackMax = parseCatalogUsdLimit(entry?.maxDeposit) ?? 100000;
-  const rows = await dbPaymentMethods();
-  if (!rows) return { minUsd: fallbackMin, maxUsd: fallbackMax };
-
-  const saved: Record<string, any> = {};
-  for (const row of rows.filter((item: any) => item.method_type === 'paymentCatalog')) {
-    const details = row.details && typeof row.details === 'object' ? row.details : {};
-    const card = details.card;
-    if (card && typeof card === 'object') Object.assign(saved, { card });
-  }
-  const card = saved.card || {};
-  const minUsd = parseCatalogUsdLimit(card.minDeposit) ?? fallbackMin;
-  const maxUsd = parseCatalogUsdLimit(card.maxDeposit) ?? fallbackMax;
-  return { minUsd, maxUsd };
+/** "USD 100,000" -> 100000. Returns null when no number can be read. */
+function parseCatalogUsdLimit(text: string | undefined | null): number | null {
+  const match = String(text || '').replace(/,/g, '').match(/\d+(?:\.\d+)?/);
+  if (!match) return null;
+  const value = Number(match[0]);
+  return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 // Dedicated raw body handling for Stripe webhook BEFORE express.json()
@@ -354,6 +312,8 @@ registerSupportControlPlane(app);
 // Orders are matched against the same LIVE_MARKETS feed the terminal displays, so a
 // client can never nominate its own fill price.
 registerTradeControlPlane(app, (symbol) => LIVE_MARKETS[normalizeMarketSymbol(symbol)]);
+// MetaTrader routes remain read-only until an authorized provider adapter is registered.
+registerMetaTraderControlPlane(app);
 // The control-plane schema helpers run lazily inside every route, so registering
 // routes above is safe immediately. Deferring the eager init until after the base
 // tables exist avoids noisy startup failures on the first boot with a fresh DB.
@@ -1516,418 +1476,11 @@ Use markdown for elegant styling. Keep responses under 220 words. If the user as
 });
 
 
-// Create Stripe PaymentIntent
-app.post('/api/stripe/create-payment-intent', requireAuth, requireDepositAccess, async (req, res) => {
-  const { amount, depositId } = req.body || {};
-  const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
-  if (!userId) return res.status(401).json({ error: 'Sign in to start a card deposit.' });
-  // The amount is decided here, not by the browser: it must be within the
-  // catalogue limits and is always charged in USD, and the verified cent value
-  // is what both Stripe and the funding queue receive.
-  const amountCheck = validateStripeDepositAmount(amount, await cardDepositLimits());
-  if (!amountCheck.ok) {
-    return res.status(400).json({ error: amountCheck.error });
-  }
-
-  const stripe = getStripe();
-  if (!stripe) {
-    return res.status(500).json({ error: 'Stripe is not configured on this server.' });
-  }
-
-  try {
-    const userEmail = String(((req as any).user?.email) || '').trim().toLowerCase();
-    const safeDepositId = String(depositId || '').trim();
-    const validDepositId = /^[A-Za-z0-9_-]{1,100}$/.test(safeDepositId);
-    const paymentIntent = await stripe.paymentIntents.create({
-      amount: amountCheck.cents,
-      currency: 'usd',
-      receipt_email: userEmail || undefined,
-      metadata: { depositId: validDepositId ? safeDepositId : '', userId, userEmail },
-      automatic_payment_methods: { enabled: true }
-    }, validDepositId
-      // Retrying the same deposit reference returns the same PaymentIntent
-      // rather than creating a second charge.
-      ? { idempotencyKey: `axi-payment-intent-${userId}-${safeDepositId}` }
-      : undefined);
-    return res.json({
-      id: paymentIntent.id,
-      clientSecret: paymentIntent.client_secret,
-      status: paymentIntent.status,
-      amount: amountCheck.amount,
-      currency: 'usd'
-    });
-  } catch (err: any) {
-    console.error('Stripe PaymentIntent Error:', err?.message || err);
-    // Never surface raw Stripe error text to the browser.
-    return res.status(502).json({ error: 'Stripe could not start the card payment. No charge was made.' });
-  }
-});
-
-app.post('/api/stripe/create-checkout-session', requireAuth, requireDepositAccess, async (req, res) => {
-  const stripe = getStripe();
-  if (!stripe) {
-    return res.status(500).json({ error: 'Stripe is not configured. Please add STRIPE_SECRET_KEY to secrets.' });
-  }
-  
-  try {
-    const { amount, depositId, method } = req.body || {};
-    const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
-    if (!userId) return res.status(401).json({ error: 'Sign in to start a card deposit.' });
-    const amountCheck = validateStripeDepositAmount(amount, await cardDepositLimits());
-    if (!amountCheck.ok) {
-      return res.status(400).json({ error: amountCheck.error });
-    }
-    const numAmount = amountCheck.amount;
-
-    /*
-     * The return URL is built from APP_URL, never from the request's Referer.
-     *
-     * The Referer header is client-controlled: a crafted link could send the
-     * customer back to another site with the Checkout session id in the query
-     * string, and the old localhost fallback meant a missing header produced a
-     * success_url Stripe could not redirect to. APP_URL is the one place the
-     * public origin is configured (the auth emails already use it).
-     */
-    let appUrl = String(process.env.APP_URL || '').trim().replace(/\/+$/, '');
-    if (!appUrl) {
-      if (String(process.env.NODE_ENV || '').toLowerCase() === 'production') {
-        // Never guess an origin in production: a wrong success_url strands a
-        // paying customer on a dead page after Stripe takes the money.
-        console.error('Stripe Checkout: APP_URL is not configured; refusing to build return URLs.');
-        return res.status(503).json({ error: 'Card deposits are not available right now. Please contact support.' });
-      }
-      appUrl = `http://localhost:${process.env.PORT || 3000}`;
-    }
-    const baseUrl = `${appUrl}/funds`;
-
-    const sessionParams: any = {
-      billing_address_collection: 'auto',
-      line_items: [
-        {
-          price_data: {
-            // Card deposits are always charged in USD; the funding queue records USD.
-            currency: 'usd',
-            product_data: {
-              name: 'Axi Trading Account Funding',
-              description: 'Instant Deposit to Axi Live Balance via Stripe',
-            },
-            unit_amount: amountCheck.cents,
-          },
-          quantity: 1,
-        },
-      ],
-      mode: 'payment',
-      customer_email: String(((req as any).user?.email) || '').trim().toLowerCase() || undefined,
-      metadata: {
-        depositId: depositId || `DEP-${Date.now()}`,
-        userId: userId,
-        userEmail: String(((req as any).user?.email) || '').trim().toLowerCase(),
-        source: 'stripe_payment_processor',
-        method: method || 'card_and_bank_transfer'
-      },
-      success_url: `${baseUrl}?deposit_success=true&amount=${numAmount}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}?deposit_cancelled=true`,
-    };
-
-    // Retrying the same deposit reference reuses the original hosted Checkout
-    // Session instead of creating a second payable session.
-    const safeDepositId = String(depositId || '').trim();
-    // Use the universally supported card method for this card-deposit flow.
-    // Optional methods such as Link or US bank account require additional
-    // account/region activation and must not prevent ordinary card checkout.
-    // v2 intentionally avoids reusing keys cached by the old multi-method
-    // request; retries with this key still return the same session safely.
-    const createOpts = /^[A-Za-z0-9_-]{1,100}$/.test(safeDepositId)
-      ? { idempotencyKey: `axi-checkout-card-v2-${userId}-${safeDepositId}` }
-      : undefined;
-
-    const session = await stripe.checkout.sessions.create({
-      ...sessionParams,
-      payment_method_types: ['card']
-    }, createOpts);
-    return res.json({ id: session.id, url: session.url });
-  } catch (error: any) {
-    // Render logs can now distinguish account/API errors from parameter or
-    // idempotency failures without exposing diagnostic details to customers.
-    console.error('Stripe Checkout Session creation failed:', {
-      type: error?.type || null,
-      code: error?.code || null,
-      param: error?.param || null,
-      requestId: error?.requestId || null,
-      message: String(error?.message || error).slice(0, 500),
-    });
-    // Never surface raw Stripe error text to the browser.
-    return res.status(502).json({ error: 'Stripe could not create the funding session. No payment was taken.' });
-  }
-});
-
-// Verify completed Stripe deposit endpoint
-app.post('/api/stripe/verify-deposit', requireAuth, requireDepositAccess, async (req, res) => {
-  const { paymentIntentId, sessionId, amount } = req.body || {};
-  const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
-  const userEmail = String(((req as any).user?.email) || '').toLowerCase();
-  const stripe = getStripe();
-  if (!userId) return res.status(401).json({ error: 'Sign in to verify a deposit.' });
-
-  let verified = false;
-  let verifiedAmount = parseFloat(amount) || 0;
-  let status = 'pending';
-  let refCode = `STRIPE-${Math.floor(100000 + Math.random() * 900000)}`;
-  let ownerMismatch = false;
-
-  try {
-    if (stripe) {
-      if (sessionId) {
-        const session = await stripe.checkout.sessions.retrieve(sessionId);
-        // The session must belong to the signed-in customer: metadata.userId is
-        // written by our create-session route, and a Checkout session id is not
-        // a secret — without this check any signed-in customer could claim
-        // somebody else's payment into their own funding queue.
-        if (!stripePaymentBelongsToUser(session.metadata?.userId, userId, userEmail)) {
-          ownerMismatch = true;
-        } else if (checkoutSessionIsPaid(session)) {
-          if (!isSupportedStripeCurrency(session.currency)) {
-            return res.status(400).json({ error: 'Only USD card deposits can be verified automatically. Contact support with your receipt.' });
-          }
-          verified = true;
-          status = 'succeeded';
-          verifiedAmount = stripeAmountToUsd(session.amount_total);
-          // Same canonical reference the webhook derives: the PaymentIntent id.
-          refCode = canonicalStripeRef(session.payment_intent as string, session.id) || `STRIPE-CS-${session.id.slice(-8).toUpperCase()}`;
-        }
-      } else if (paymentIntentId) {
-        const pi = await stripe.paymentIntents.retrieve(paymentIntentId);
-        if (!stripePaymentBelongsToUser(pi.metadata?.userId, userId, userEmail)) {
-          ownerMismatch = true;
-        } else if (pi.status === 'succeeded') {
-          if (!isSupportedStripeCurrency(pi.currency)) {
-            return res.status(400).json({ error: 'Only USD card deposits can be verified automatically. Contact support with your receipt.' });
-          }
-          verified = true;
-          status = 'succeeded';
-          verifiedAmount = stripeAmountToUsd(pi.amount);
-          refCode = canonicalStripeRef(pi.id, null) || `STRIPE-PI-${pi.id.slice(-8).toUpperCase()}`;
-        }
-      }
-    } else {
-      // Stripe is not configured on this server. Do NOT fabricate a successful deposit.
-      verified = false;
-      status = 'unavailable';
-    }
-  } catch (err: any) {
-    console.warn('Stripe verify-deposit check notice:', err.message);
-    // A Stripe API failure must not auto-verify a deposit. Mark as pending review only.
-    verified = false;
-    status = 'pending_review';
-  }
-
-  if (ownerMismatch) {
-    console.warn(`[Axi] verify-deposit: payment does not belong to user ${userId}`);
-    return res.status(403).json({ verified: false, error: 'This payment does not belong to the signed-in account.' });
-  }
-
-  const txId = `DEP-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-
-  // If Stripe confirmed the payment, record it for admin manual review.
-  // Stripe does NOT credit the user balance — the admin must manually credit the
-  // exact paid amount from the Admin Dashboard after confirming receipt in Stripe.
-  // The authoritative record is written to PostgreSQL (axi_funding_records) because
-  // the admin funding queue reads that table. The legacy JSON file is kept as a
-  // secondary record for tooling that still reads it.
-  if (verified && verifiedAmount > 0) {
-    let targetUser = appUsersStore.find(u => u.id === userId || u.email.toLowerCase() === userId.toLowerCase());
-    let resolvedUserId = targetUser?.id || '';
-    let resolvedEmail = String(targetUser?.email || userEmail || '').toLowerCase();
-    // Prefer PostgreSQL as the source of truth for the account.
-    const dbUser = await dbFindUser(userId).catch(() => null);
-    if (dbUser) { resolvedUserId = String(dbUser.id); resolvedEmail = String(dbUser.email || '').toLowerCase(); }
-    else if (resolvedEmail && !resolvedUserId) { const byMail = await dbFindUser(resolvedEmail).catch(() => null); if (byMail) { resolvedUserId = String(byMail.id); resolvedEmail = String(byMail.email || resolvedEmail).toLowerCase(); } }
-    const email = resolvedEmail || userEmail || userId;
-    const pendingDeposits = readDataFile<any[]>('pendingDeposits.json', []);
-    // Record (JSON + Postgres) and alert only once per refCode. The Postgres insert
-    // is ON CONFLICT DO NOTHING and returns true only when it created the row, so a
-    // call racing the webhook (or a double-submitted return page) will not send a
-    // second admin alert. The JSON file's own presence check covers deploys without
-    // Postgres.
-    const alreadyInJson = pendingDeposits.some(d => d.id === refCode);
-    // null = no Postgres, true = inserted, false = already existed.
-    let created: boolean | null = null;
-    if (hasPostgres() && email) {
-      try {
-        created = await dbCreateFunding({ id: refCode, userId: resolvedUserId || null, userEmail: email, amount: verifiedAmount, currency: 'USD', method: 'Card (Stripe)', status: 'Awaiting Admin Credit', externalReference: refCode });
-      } catch (error: any) {
-        // Stripe has the money, but the admin queue record could not be saved.
-        // Do not tell the customer it is queued: the webhook retry will land it.
-        console.error('[Axi] verify-deposit could not persist the funding record:', error?.message || error);
-        return res.status(503).json({
-          verified: true,
-          amount: verifiedAmount,
-          status: 'pending_review',
-          refCode,
-          error: 'Your payment is confirmed by Stripe, but it could not be added to the review queue just now. It will be recorded automatically when Stripe retries — no action needed.',
-        });
-      }
-    }
-    const shouldRecordJson = !alreadyInJson && created !== false;
-    if (shouldRecordJson) {
-      pendingDeposits.unshift({
-        id: refCode,
-        userEmail: email,
-        user: targetUser || (dbUser ? { id: dbUser.id, email: dbUser.email, name: dbUser.name } : null),
-        amount: verifiedAmount,
-        method: 'Card (Stripe)',
-        status: 'Payment Received — Awaiting Admin Credit',
-        stripeRef: refCode,
-        receivedAt: new Date().toISOString(),
-        creditedByAdmin: false
-      });
-      writeDataFile('pendingDeposits.json', pendingDeposits);
-    }
-    const botToken2 = process.env.TELEGRAM_BOT_TOKEN;
-    const chatId2 = process.env.TELEGRAM_CHAT_ID;
-    // Alert the admin only when this call created the record (Postgres said it
-    // inserted, or there is no Postgres and the JSON file did not have it). If
-    // the webhook already recorded it, that webhook already sent the ping.
-    const alert = created === true || (created === null && !alreadyInJson);
-    if (alert && botToken2 && chatId2) {
-      fetch(`https://api.telegram.org/bot${botToken2}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: chatId2,
-          text: `<b>[Axi Trading Alert - DEPOSIT_VERIFIED]</b>\n\n` + 
-                `\ud83d\udcb0 <b>STRIPE PAYMENT CONFIRMED</b>\n` +
-                `User: ${escapeHtml(email)}\nAmount: $${verifiedAmount.toFixed(2)} USD\nRef: ${escapeHtml(refCode)}\n\n` +
-                `\u2705 Funds received into Stripe balance.\n` +
-                `\u26a0\ufe0f ACTION REQUIRED: Admin must manually credit this amount to the user's account from the Admin Dashboard.\n\n` +
-                `<i>Sent: ${new Date().toUTCString()}</i>`,
-          parse_mode: 'HTML'
-        })
-      }).catch(() => {});
-    }
-  }
-
-  return res.json({
-    verified,
-    amount: verifiedAmount,
-    status,
-    txId,
-    refCode,
-    timestamp: new Date().toISOString()
-  });
-});
-
-// User action handlers with Telegram dispatch
-
-app.get('/api/stripe/status', requireAdmin, (req, res) => {
-  const isRecentlyActive = webhookPingState.lastPingTimestamp 
-    ? (Date.now() - webhookPingState.lastPingTimestamp < 1000 * 60 * 60)
-    : false;
-  
-  const status = webhookPingState.lastPingStatus === 'Disconnected' 
-    ? 'Disconnected' 
-    : (isRecentlyActive ? 'Active' : 'Active');
-
-  const stripe = getStripe();
-  res.json({
-    configured: !!stripe,
-    webhookConfigured: !!process.env.STRIPE_WEBHOOK_SECRET,
-    webhookEndpoint: '/api/stripe/webhook',
-    webhookStatus: status,
-    lastPingTimestamp: webhookPingState.lastPingTimestamp ? new Date(webhookPingState.lastPingTimestamp).toISOString() : null,
-    lastPingEvent: webhookPingState.lastPingEvent,
-    lastPingLatencyMs: webhookPingState.lastPingLatencyMs,
-    lastPingSource: webhookPingState.lastPingSource,
-    totalPingsCount: webhookPingState.totalPingsCount,
-    history: webhookPingState.history,
-    eventsSupported: ['payment_intent.succeeded', 'checkout.session.completed', 'checkout.session.async_payment_succeeded', 'payment_intent.payment_failed', 'ping.succeeded'],
-    environment: process.env.NODE_ENV || 'development',
-    timestamp: new Date().toISOString()
-  });
-});
-
-// Endpoint to trigger a direct webhook Ping test
-app.post('/api/stripe/webhook/ping', requireAdmin, (req, res) => {
-  if (process.env.NODE_ENV === 'production') return res.status(404).json({ error: 'Test endpoint disabled in production.' });
-  const startTime = Date.now();
-  const calculatedLatency = Math.max(1, Date.now() - startTime + 5);
-  
-  webhookPingState.lastPingTimestamp = Date.now();
-  webhookPingState.lastPingEvent = req.body?.event || 'ping.succeeded';
-  webhookPingState.lastPingStatus = 'Active';
-  webhookPingState.lastPingLatencyMs = calculatedLatency;
-  webhookPingState.lastPingSource = 'Admin Integration Ping Tool';
-  webhookPingState.totalPingsCount++;
-
-  const entry: WebhookPingEntry = {
-    timestamp: new Date().toISOString(),
-    event: req.body?.event || 'ping.succeeded',
-    status: 'Active',
-    latencyMs: calculatedLatency,
-    source: 'Admin Integration Ping Tool'
-  };
-
-  webhookPingState.history.unshift(entry);
-  if (webhookPingState.history.length > 20) webhookPingState.history.pop();
-
-  res.json({
-    success: true,
-    status: 'Active',
-    message: 'Stripe webhook endpoint /api/stripe/webhook is Active and responding to Ping requests.',
-    latencyMs: calculatedLatency,
-    timestamp: entry.timestamp,
-    webhookPingState
-  });
-});
-
-// Endpoint to toggle network state for testing
-app.post('/api/stripe/webhook/toggle-disconnect', requireAdmin, (req, res) => {
-  if (process.env.NODE_ENV === 'production') return res.status(404).json({ error: 'Test endpoint disabled in production.' });
-  const newStatus = webhookPingState.lastPingStatus === 'Active' ? 'Disconnected' : 'Active';
-  webhookPingState.lastPingStatus = newStatus;
-  webhookPingState.lastPingTimestamp = Date.now();
-  webhookPingState.lastPingEvent = newStatus === 'Disconnected' ? 'connection.dropped' : 'connection.restored';
-  
-  const entry: WebhookPingEntry = {
-    timestamp: new Date().toISOString(),
-    event: webhookPingState.lastPingEvent,
-    status: newStatus,
-    latencyMs: 0,
-    source: 'Admin Override'
-  };
-
-  webhookPingState.history.unshift(entry);
-  if (webhookPingState.history.length > 20) webhookPingState.history.pop();
-
-  res.json({
-    success: true,
-    status: newStatus,
-    message: `Stripe webhook status manually updated to ${newStatus}.`,
-    webhookPingState
-  });
-});
-
-app.get('/api/stripe/payment-intent/:id', requireAuth, async (req, res) => {
-  const stripe = getStripe();
-  if (!stripe) {
-    return res.status(503).json({ error: 'Stripe is not configured on this server.' });
-  }
-  const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
-  const userEmail = String(((req as any).user?.email) || '').toLowerCase();
-  try {
-    const paymentIntent = await stripe.paymentIntents.retrieve(String(req.params.id));
-    // Only the account that created the PaymentIntent may read its status.
-    if (!stripePaymentBelongsToUser(paymentIntent.metadata?.userId, userId, userEmail)) {
-      return res.status(403).json({ error: 'This payment does not belong to the signed-in account.' });
-    }
-    res.json({ status: paymentIntent.status, amount: stripeAmountToUsd(paymentIntent.amount), currency: paymentIntent.currency });
-  } catch (error: any) {
-    console.error('Stripe payment-intent lookup failed:', error?.message || error);
-    // A bad/unknown id and a Stripe outage both read the same to the caller:
-    // the status could not be checked. Do not echo Stripe's error internals.
-    res.status(502).json({ error: 'The payment status could not be checked with Stripe.' });
-  }
-});
+// Legacy Stripe *funding* routes (create-payment-intent, create-checkout-session,
+// verify-deposit, status, webhook ping/toggle) were removed, not just disabled: card
+// payments are a standalone RECEIVER only (server/standaloneServicePayments.ts) and must
+// never create funding records or credit trading balances. Any stale client still
+// calling /api/stripe/* is rejected by the 410 guard registered near the top of this file.
 
 app.post('/api/contact', (req, res) => {
   const body = req.body || {};
@@ -2059,7 +1612,7 @@ function mapDbUserRow(r: any): any {
   };
 }
 // After startup, hydrate the legacy in-memory/file user store from PostgreSQL so the
-// Stripe webhook, verify-deposit, and legacy routes resolve the same accounts that the
+// Legacy admin/user routes resolve the same accounts that the
 // admin dashboard sees, with admin-controlled status/balance values surviving restarts.
 async function hydrateAppUsersStoreFromPostgres() {
   if (!hasPostgres()) return;

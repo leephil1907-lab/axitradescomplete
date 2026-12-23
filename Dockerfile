@@ -4,6 +4,12 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
+# MT browser-session URLs are Vite build-time variables: declare them as ARGs
+# so Render's docker build receives the service env vars. Empty = fail-closed.
+ARG VITE_MT4_WEB_TERMINAL_URL=
+ARG VITE_MT5_WEB_TERMINAL_URL=
+ENV VITE_MT4_WEB_TERMINAL_URL=$VITE_MT4_WEB_TERMINAL_URL
+ENV VITE_MT5_WEB_TERMINAL_URL=$VITE_MT5_WEB_TERMINAL_URL
 RUN NODE_ENV=production npm run build
 
 FROM node:22-alpine AS runner

@@ -583,14 +583,17 @@ export default function FundsView({
 
   // Keep the selected deposit method valid once the server list arrives.
   useEffect(() => {
+    // Card payments are a standalone RECEIVER only (service payments). The
+    // option is shown only while the server reports them enabled; it never
+    // appears as a way to fund a trading account.
     const availableIds = [
       ...(paymentConfig.paymentMethods || []).filter((m: any) => m && m.active).map((m: any) => String(m.id)),
-      'stripe_card',
+      ...(stripePricing.enabled ? ['stripe_card'] : []),
     ];
     if (availableIds.length && !availableIds.includes(String(selectedMethodId))) {
       setSelectedMethodId(availableIds[0]);
     }
-  }, [paymentConfig, selectedMethodId]);
+  }, [paymentConfig, selectedMethodId, stripePricing.enabled]);
 
   const quickAmounts = ['100', '250', '500', '1000', '2500', '5000', '10000'];
 
@@ -598,7 +601,10 @@ export default function FundsView({
   // No wallet, bank account, processor or fee is fabricated in the client.
   const depositMethods = [
     ...(paymentConfig.paymentMethods || []).filter((method: any) => method && method.active),
-    { id: 'stripe_card', name: 'Stripe Card Payment', category: 'card', type: 'card', iconName: 'stripe', catalogIcon: 'stripe', processingTime: 'Secure checkout', feePercent: 0, active: true },
+    // Receiver-only card payments, offered only when enabled server-side.
+    ...(stripePricing.enabled
+      ? [{ id: 'stripe_card', name: 'Stripe Card Payment', category: 'card', type: 'card', iconName: 'stripe', catalogIcon: 'stripe', processingTime: 'Secure checkout', feePercent: 0, active: true }]
+      : []),
   ].map((method: any) => {
       const isCrypto = method.category === 'crypto' || method.type === 'crypto';
       /*
@@ -1243,7 +1249,7 @@ export default function FundsView({
                     </div>
                   </dl>
                   <p className="mt-4 border-t border-[#EEF0F1] pt-3 text-[0.75rem] leading-5 text-[#8A8A8E]">
-                    {selectedMethodId === 'stripe_card' ? 'Your trading balance is not affected by this card payment.' : 'Your balance stays unchanged until a person confirms the payment arrived.'}
+                    {selectedMethodId === 'stripe_card' ? 'Standalone service payment: AxiTrades receives this card payment, but it does not fund your trading account or wallet and your trading balance is not affected.' : 'Your balance stays unchanged until a person confirms the payment arrived.'}
                   </p>
                 </div>
 

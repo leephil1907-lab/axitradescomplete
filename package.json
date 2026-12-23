@@ -13,7 +13,6 @@
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test:e2e:stripe": "node scripts/e2e-stripe-funding.mjs",
     "test:e2e:account": "node scripts/e2e-account.mjs",
     "test": "vitest run",
     "verify": "npm run lint && npm test && npm run build",
