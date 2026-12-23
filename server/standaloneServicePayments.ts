@@ -13,11 +13,15 @@ function config() {
   const description = String(process.env.STRIPE_SERVICE_DESCRIPTION || '').trim().slice(0, 500);
   const min = Number(process.env.STRIPE_SERVICE_MIN_AMOUNT_USD || 10);
   const max = Number(process.env.STRIPE_SERVICE_MAX_AMOUNT_USD || 5000);
+  const monthly = Number(process.env.STRIPE_SUBSCRIPTION_MONTHLY_USD || 0);
+  const annual = Number(process.env.STRIPE_SUBSCRIPTION_ANNUAL_USD || 0);
   return {
     enabled: process.env.STRIPE_SERVICE_PAYMENTS_ENABLED === 'true',
-    name, description, min, max,
+    name, description, min, max, monthly, annual,
     ready: Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET && name && description
-      && Number.isFinite(min) && Number.isFinite(max) && min >= 1 && max >= min && max <= 100000),
+      && Number.isFinite(min) && Number.isFinite(max) && min >= 1 && max >= min && max <= 100000
+      && Number.isFinite(monthly) && Number.isFinite(annual) && monthly > 0 && annual > 0
+      && monthly <= 100000 && annual <= 100000),
   };
 }
 
@@ -45,11 +49,17 @@ async function ensureTable() {
       currency TEXT NOT NULL DEFAULT 'usd',
       stripe_session_id TEXT UNIQUE,
       stripe_payment_intent_id TEXT,
+      payment_type TEXT NOT NULL DEFAULT 'one_time',
+      billing_interval TEXT,
+      stripe_subscription_id TEXT,
       status TEXT NOT NULL DEFAULT 'pending',
       paid_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE axi_service_payment_orders ADD COLUMN IF NOT EXISTS payment_type TEXT NOT NULL DEFAULT 'one_time';
+    ALTER TABLE axi_service_payment_orders ADD COLUMN IF NOT EXISTS billing_interval TEXT;
+    ALTER TABLE axi_service_payment_orders ADD COLUMN IF NOT EXISTS stripe_subscription_id TEXT;
     CREATE INDEX IF NOT EXISTS axi_service_payment_orders_status_idx
       ON axi_service_payment_orders(status, created_at DESC);
   `);
@@ -141,18 +151,68 @@ export function registerStandaloneServiceRoutes(app: AppLike) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${name} | AxiTrades</title>
 <style>body{margin:0;background:#f4f6f9;color:#172033;font:16px Inter,system-ui,sans-serif}.wrap{max-width:520px;margin:7vh auto;padding:20px}.card{background:#fff;border:1px solid #e2e7ef;border-radius:18px;padding:30px;box-shadow:0 18px 55px #17203312}h1{font-size:27px;margin:0 0 12px}.muted{color:#657086;line-height:1.6}label{display:block;font-weight:650;margin:20px 0 8px}input{box-sizing:border-box;width:100%;padding:14px;border:1px solid #ccd4e0;border-radius:10px;font:inherit}button{width:100%;margin-top:22px;padding:15px;border:0;border-radius:10px;background:#c8102e;color:#fff;font-weight:750;font-size:15px}button:disabled{opacity:.55}small{display:block;color:#657086;margin-top:14px;line-height:1.5}.status{margin-top:16px;color:#a11}</style></head>
 <body><main class="wrap"><section class="card"><p style="color:#c8102e;font-weight:800;letter-spacing:.12em;font-size:12px">AXITRADES · SERVICE PAYMENT</p><h1>${name}</h1><p class="muted">${description}</p>
-<form id="payment"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">
+<form id="payment"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">\n<label for="paymentType">Payment type</label><select id="paymentType" name="paymentType"><option value="one_time">One-time service payment — enter amount</option><option value="subscription_monthly">Monthly subscription — ${c.monthly.toFixed(2)} / month</option><option value="subscription_annual">Annual subscription — ${c.annual.toFixed(2)} / year</option></select>
 <label for="amount">Payment amount (USD)</label><input id="amount" name="amount" type="number" min="${min}" max="${max}" step="0.01" required placeholder="${min}">
 <small>Enter the agreed service payment. Minimum: $${min}; maximum: $${max}. Card payment is processed by Stripe. This payment is separate from trading deposits and account balances.</small>
 <button id="submit" type="submit">Continue to secure card payment</button><p id="status" class="status" role="status" aria-live="polite"></p></form>
 <small>After Stripe confirms payment, AxiTrades receives an order notification and begins service fulfilment. Payment does not fund a trading account or wallet.</small></section></main>
 <script>
-const form=document.getElementById('payment'),button=document.getElementById('submit'),status=document.getElementById('status');
-form.addEventListener('submit',async(e)=>{e.preventDefault();button.disabled=true;status.textContent='Preparing secure checkout…';try{const r=await fetch('/api/service-payments/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:form.email.value,amount:form.amount.value})});const d=await r.json();if(!r.ok||!d.url)throw new Error(d.error||'Checkout could not be started.');location.assign(d.url);}catch(err){status.textContent=err.message||'Checkout failed.';button.disabled=false;}});
+const form=document.getElementById('payment'),button=document.getElementById('submit'),status=document.getElementById('status'),amountInput=document.getElementById('amount'),paymentType=document.getElementById('paymentType');
+paymentType.addEventListener('change',()=>{const recurring=paymentType.value!=='one_time';amountInput.disabled=recurring;amountInput.required=!recurring;amountInput.closest('label').style.display=recurring?'none':'';amountInput.style.display=recurring?'none':'';});
+form.addEventListener('submit',async(e)=>{e.preventDefault();button.disabled=true;status.textContent='Preparing secure checkout…';try{const recurring=paymentType.value!=='one_time';const route=recurring?'/api/service-payments/subscription':'/api/service-payments/checkout';const payload=recurring?{email:form.email.value,interval:paymentType.value==='subscription_monthly'?'month':'year'}:{email:form.email.value,amount:form.amount.value};const r=await fetch(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok||!d.url)throw new Error(d.error||'Checkout could not be started.');location.assign(d.url);}catch(err){status.textContent=err.message||'Checkout failed.';button.disabled=false;}});
 </script></body></html>`);
   });
 
   app.get('/service-payment/success', (_req, res) => res.redirect('/service-payment?payment=processing'));
+  app.post('/api/service-payments/subscription', async (req: any, res: any) => {
+    const c = config();
+    if (!c.enabled || !c.ready) return res.status(503).json({ error: 'Standalone card payments are not enabled.' });
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const interval = String(req.body?.interval || '');
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+    if (interval !== 'month' && interval !== 'year') return res.status(400).json({ error: 'Choose a valid subscription interval.' });
+    const amount = interval === 'month' ? c.monthly : c.annual;
+    const stripe = getStripe();
+    if (!stripe) return res.status(503).json({ error: 'Stripe is not configured.' });
+    const amountMinor = Math.round(amount * 100);
+    const orderId = `SUB-${randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase()}`;
+    try {
+      const db = await ensureTable();
+      await db.query(
+        `INSERT INTO axi_service_payment_orders(id,service_name,service_description,customer_email,amount_minor,currency,payment_type,billing_interval,status)
+         VALUES($1,$2,$3,$4,$5,'usd','subscription',$6,'pending')`,
+        [orderId, c.name, c.description, email, amountMinor, interval]
+      );
+      const appUrl = String(process.env.APP_URL || 'https://axitrades.com').replace(/\\/$/, '');
+      const session = await stripe.checkout.sessions.create({
+        mode: 'subscription',
+        payment_method_types: ['card'],
+        customer_email: email,
+        line_items: [{
+          quantity: 1,
+          price_data: {
+            currency: 'usd',
+            unit_amount: amountMinor,
+            recurring: { interval },
+            product_data: { name: c.name, description: c.description }
+          }
+        }],
+        metadata: { paymentPurpose: 'standalone_service', serviceOrderId: orderId, paymentType: 'subscription', billingInterval: interval },
+        subscription_data: { metadata: { paymentPurpose: 'standalone_service', serviceOrderId: orderId } },
+        success_url: `${appUrl}/service-payment?payment=processing&order=${orderId}`,
+        cancel_url: `${appUrl}/service-payment?payment=cancelled`
+      }, { idempotencyKey: `axi-service-subscription-${orderId}` });
+      await db.query(
+        `UPDATE axi_service_payment_orders SET stripe_session_id=$2, stripe_subscription_id=$3, updated_at=NOW() WHERE id=$1`,
+        [orderId, session.id, String(session.subscription || '') || null]
+      );
+      return res.json({ url: session.url });
+    } catch (error: any) {
+      console.error('[Service payments] Subscription checkout creation failed:', error);
+      return res.status(503).json({ error: 'Subscription checkout is temporarily unavailable. No payment was started.' });
+    }
+  });
+
   app.post('/api/service-payments/checkout', async (req: any, res: any) => {
     const c = config();
     if (!c.enabled || !c.ready) return res.status(503).json({ error: 'Standalone card payments are not enabled.' });
@@ -169,6 +229,11 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();button.disabled=tru
     try {
       const db = await ensureTable();
       const appUrl = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/$/, '');
+      await db.query(
+        `INSERT INTO axi_service_payment_orders(id,service_name,service_description,customer_email,amount_minor,currency,payment_type,status)
+         VALUES($1,$2,$3,$4,$5,'usd','one_time','pending')`,
+        [orderId, c.name, c.description, email, amountMinor]
+      );
       const session = await stripe.checkout.sessions.create({
         mode: 'payment',
         payment_method_types: ['card'],
@@ -187,9 +252,8 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();button.disabled=tru
         cancel_url: `${appUrl}/service-payment?payment=cancelled`
       });
       await db.query(
-        `INSERT INTO axi_service_payment_orders(id,service_name,service_description,customer_email,amount_minor,currency,stripe_session_id,status)
-         VALUES($1,$2,$3,$4,$5,'usd',$6,'pending')`,
-        [orderId, c.name, c.description, email, amountMinor, session.id]
+        `UPDATE axi_service_payment_orders SET stripe_session_id=$2, updated_at=NOW() WHERE id=$1`,
+        [orderId, session.id]
       );
       return res.json({ url: session.url });
     } catch (error: any) {
