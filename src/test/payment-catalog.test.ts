@@ -92,14 +92,12 @@ describe('the server joins the catalogue with admin configuration', () => {
     expect(server).toContain("String(st.address || st.walletAddress || '').trim()");
   });
 
-  it('never treats card as configured without Stripe keys', () => {
-    // The gate moved into stripeKeysConfigured(): it still requires the secret
-    // key AND a publishable key, but now accepts either the runtime
-    // STRIPE_PUBLISHABLE_KEY or the build-time VITE_STRIPE_PUBLISHABLE_KEY.
-    expect(server).toContain("if (entry.category === 'card') return stripeKeysConfigured();");
-    expect(server).toContain("return Boolean(process.env.STRIPE_SECRET_KEY && getStripePublishableKey());");
-    expect(server).toContain("return String(process.env.VITE_STRIPE_PUBLISHABLE_KEY || process.env.STRIPE_PUBLISHABLE_KEY || '').trim();");
-    expect(server).not.toContain("entry.category === 'card') return Boolean(process.env.STRIPE_SECRET_KEY && process.env.VITE_STRIPE_PUBLISHABLE_KEY);");
+  it('keeps Stripe/card funding disabled regardless of configured credentials', () => {
+    expect(server).toContain("if (entry.category === 'card') continue;");
+    expect(server).toContain("function stripeKeysConfigured(): boolean {");
+    expect(server).toContain("// Card processing is intentionally disabled for the trading platform.");
+    expect(server).toContain("return false;");
+    expect(server).toContain("stripePublishableKey:null");
   });
 
   it('persists the catalogue blob under its own method_type', () => {
