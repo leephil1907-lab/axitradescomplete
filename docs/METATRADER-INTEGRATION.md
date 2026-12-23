@@ -41,6 +41,19 @@ MetaTrader connection.
 Credentials must be stored as Render secrets, never committed to Git, returned to
 the browser, or stored as customer website passwords.
 
+## Browser terminal entry points
+
+The MT4 and MT5 customer pages provide optional browser-terminal links configured
+with the Vite build-time variables `VITE_MT4_WEB_TERMINAL_URL` and
+`VITE_MT5_WEB_TERMINAL_URL`. Each value must be the broker's official HTTPS
+WebTerminal URL for the corresponding platform. The UI validates HTTPS and
+keeps the link disabled when no URL is configured. These are external broker
+terminal links opened in a new browser tab; AxiTrades does not collect MetaTrader
+credentials. Do not set either variable to a generic MetaQuotes demo terminal
+for live accounts. The broker must confirm the terminal supports its own server
+and customer account types. Configure the variables in the Render service's
+build environment and trigger a new deployment only after the URLs are verified.
+
 ## Data and migration policy
 
 No database migration is included in this foundation. Before introducing trading
