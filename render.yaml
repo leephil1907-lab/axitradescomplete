@@ -78,6 +78,11 @@ services:
         value: "10"
       - key: STRIPE_SERVICE_MAX_AMOUNT_USD
         value: "5000"
+      # Fixed recurring prices are configured only after service terms are approved.
+      - key: STRIPE_SUBSCRIPTION_MONTHLY_USD
+        sync: false
+      - key: STRIPE_SUBSCRIPTION_ANNUAL_USD
+        sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID
