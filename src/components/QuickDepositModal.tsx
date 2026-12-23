@@ -8,7 +8,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { subscribePaymentConfig, defaultBankSettings } from '../services/paymentConfigService';
 import { 
-  X, CreditCard, ArrowRight, ShieldCheck, CheckCircle2, Lock, Smartphone, 
+  X, ArrowRight, ShieldCheck, CheckCircle2, Lock, 
   Landmark, RefreshCw, AlertCircle, Copy, Check, Zap, ArrowLeft,
   QrCode, ExternalLink, Clock, Info, ChevronRight, FileText
 } from 'lucide-react';
@@ -76,7 +76,7 @@ export default function QuickDepositModal({
   const [bankSettings, setBankSettings] = useState(defaultBankSettings);
   const [maintenanceMode, setMaintenanceMode] = useState<any>(null);
 
-  // Card payment processing security
+  // Funding request state
   const [isProcessing, setIsProcessing] = useState(false);
   const [txReceipt, setTxReceipt] = useState<any>(null);
   const [copiedTxId, setCopiedTxId] = useState(false);
@@ -200,7 +200,7 @@ export default function QuickDepositModal({
     }
   };
 
-  // Handler for Direct Crypto Transfer confirmation (Completely independent from Stripe)
+  // Handler for direct cryptocurrency transfer confirmation
   const handleConfirmCryptoPayment = async () => {
     const numAmount = Number(amount);
     if (!Number.isFinite(numAmount) || numAmount < 10 || !currentCrypto?.address || !txHashInput.trim()) {
@@ -547,7 +547,7 @@ export default function QuickDepositModal({
             </div>
           )}
 
-          {/* STEP 2: Dedicated Direct Crypto Gateway (Independent of Stripe) */}
+          {/* STEP 2: Direct cryptocurrency transfer gateway */}
           {step === 'crypto_gateway' && (
             <div className="space-y-5">
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
