@@ -627,8 +627,8 @@ export default function FundsView({
         iconId: isCrypto
           ? cryptoIcon
           : (catalogIcon || method.iconName || method.id),
-        description: method.id === 'stripe_card' ? '' : (method.instructions || catalogEntry(String(method.id))?.blurb || 'Payment method configured by the platform.'),
-        badge: method.id === 'stripe_card' ? '' : (method.processingTime || 'Configured'),
+        description: method.id === 'stripe_card' ? 'Card checkout for AxiTrades services (e.g. trading bot purchases). Does not fund your trading account.' : (method.instructions || catalogEntry(String(method.id))?.blurb || 'Payment method configured by the platform.'),
+        badge: method.id === 'stripe_card' ? 'Service payment' : (method.processingTime || 'Configured'),
         fee: Number(method.feePercent || 0) > 0 ? `${Number(method.feePercent)}% fee` : 'No fee',
       };
     });

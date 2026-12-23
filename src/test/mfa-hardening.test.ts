@@ -108,8 +108,8 @@ describe('dead code is gone', () => {
   const removed = [
     'AdminDashboardView', 'AdminLiveSiteEditor', 'AdminManageWallet', 'AdminPaymentMethods',
     'AdminSystemIntegrationStatus', 'AdminUserDetailDrawer', 'AdminUserPnlControl',
-    'AxiHamburgerIcon', 'EmailNotificationModal', 'FinancialNewsTicker', 'InactivityTimerModal',
-    'MarketSentimentWidget', 'MarketSessionsTracker', 'MilestoneProgressBar', 'OnboardingTourModal',
+    'AxiHamburgerIcon', 'DepositPage', 'EmailNotificationModal', 'FinancialNewsTicker', 'InactivityTimerModal',
+    'MarketSentimentWidget', 'MarketSessionsTracker', 'MilestoneProgressBar', 'NewsTicker', 'OnboardingTourModal',
     'PortfolioCompositionChart', 'QuickSettingsDrawer', 'ReferAFriendModal', 'RiskDisclosureModal',
     'TawkToWidget', 'TradeConfirmationDrawer', 'TradingPerformanceHeatmap', 'ViewErrorBoundary',
     'VoiceNoteRecorderModal',

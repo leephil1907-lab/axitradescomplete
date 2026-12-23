@@ -664,6 +664,20 @@ select, option, optgroup { font-family: var(--font-sans); }
 }
 .market-ribbon-viewport[data-paused='true'] .market-ribbon-track,
 .market-ribbon-viewport:focus-within .market-ribbon-track { animation-play-state: paused; }
+.market-ribbon-viewport:hover .market-ribbon-track { animation-play-state: paused; }
+
+/* Site-wide live price ticker (LivePriceTicker): cells are buttons. */
+button.market-ribbon-cell { font: inherit; background: none; border: none; }
+section[aria-label='Live market prices'] .market-ribbon-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+section[aria-label='Live market prices'] .market-ribbon-cell:hover { background: #F6F5F1; }
+section[aria-label='Live market prices'] .market-ribbon-track { animation-duration: 30s; }
 .market-ribbon-strip { display: flex; }
 .market-ribbon-repeat { aria-hidden: true; }
 @keyframes ribbon-scroll {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import Header from './components/Header';
+import LivePriceTicker from './components/LivePriceTicker';
 import Footer from './components/Footer';
 import HomeView from './components/HomeView';
 import ProfileSettings from './components/ProfileSettings';
@@ -536,6 +537,9 @@ function App() {
   return (
     <div className="min-h-screen bg-white dark:bg-[#0B0C0F] flex flex-col transition-colors">
       <Header currentView={activeTab} setView={setView} openSignUp={openSignUp} user={user} sessionChecked={sessionChecked} sessionUnavailable={sessionUnavailable} openCommand={() => setCommandOpen(true)} logout={logout} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} navigate={navigateSection} />
+      {activeTab !== 'home' && activeTab !== 'trading' && activeTab !== 'mobile-trading' ? (
+        <LivePriceTicker quotes={quotes} onSelectSymbol={(symbol) => { setMarketEntrySymbol(symbol); setView('trading'); }} />
+      ) : null}
 
       <main className="axi-content flex-grow">
         <AnimatePresence mode="wait">
