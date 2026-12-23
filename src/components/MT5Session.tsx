@@ -7,7 +7,7 @@ interface MT5SessionProps {
 
 const DOWNLOADS = [
   { name: 'Android', icon: Smartphone, href: 'https://play.google.com/store/apps/details?id=net.metaquotes.metatrader5', detail: 'Google Play · MetaQuotes' },
-  { name: 'iPhone / iPad', icon: Smartphone, href: 'https://apps.apple.com/app/metatrader-4/id413251709', detail: 'App Store · MetaQuotes' },
+  { name: 'iPhone / iPad', icon: Smartphone, href: 'https://apps.apple.com/app/metatrader-5/id413251709', detail: 'App Store · MetaQuotes' },
   { name: 'Windows / Mac', icon: Monitor, href: 'https://www.metatrader5.com/en/download', detail: 'Official MetaTrader website' },
 ];
 
