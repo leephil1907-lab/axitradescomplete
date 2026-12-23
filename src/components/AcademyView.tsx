@@ -2,10 +2,11 @@ import PageHero from './axi/PageHero';
 import { FINANCIAL_GLOSSARY } from './ToolsView';
 import React, { useState } from 'react';
 import { ViewType } from '../types';
-import { BookOpen, PlayCircle, CheckCircle2, ChevronRight, Award, GraduationCap, Clock, MonitorPlay } from 'lucide-react';
+import { BookOpen, PlayCircle, CheckCircle2, ChevronRight, Award, GraduationCap, Clock, MonitorPlay, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowUpRight } from 'lucide-react';
 import { ACADEMY_PAGES, type AcademySlug } from '../config/sectionRoutes';
+import AcademyVideoPlayer from './AcademyVideoPlayer';
 
 interface AcademyViewProps {
   setView: (view: ViewType) => void;
@@ -30,7 +31,8 @@ export default function AcademyView({ setView, showToast, navigate }: AcademyVie
       lessons: 5,
       level: 'Beginner',
       image: 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&q=80&w=800',
-      description: 'Learn the fundamental concepts of Contracts for Difference (CFDs), how they work, and why traders use them.'
+      description: 'Learn the fundamental concepts of Contracts for Difference (CFDs), how they work, and why traders use them.',
+      playlistId: 'PLnSelbHUB6GQuVB5eX0aZSR-mpHRzgyI3'
     },
     {
       id: 2,
@@ -39,7 +41,8 @@ export default function AcademyView({ setView, showToast, navigate }: AcademyVie
       lessons: 12,
       level: 'Intermediate',
       image: 'https://images.unsplash.com/photo-1535320903710-d993d3d77d29?auto=format&fit=crop&q=80&w=800',
-      description: 'Master chart patterns, Japanese candlesticks, and technical indicators to improve your market timing.'
+      description: 'Master chart patterns, Japanese candlesticks, and technical indicators to improve your market timing.',
+      courseUrl: 'https://www.axi.com/int/learn-to-trade/axi-academy/technical-analysis'
     },
     {
       id: 3,
@@ -48,9 +51,19 @@ export default function AcademyView({ setView, showToast, navigate }: AcademyVie
       lessons: 8,
       level: 'Advanced',
       image: 'https://images.unsplash.com/photo-1590283603385-17ffb3a7f29f?auto=format&fit=crop&q=80&w=800',
-      description: 'Discover how professional traders manage their capital, set stop losses, and protect their downside.'
+      description: 'Discover how professional traders manage their capital, set stop losses, and protect their downside.',
+      courseUrl: 'https://www.axi.com/int/learn-to-trade/axi-academy/risk-management'
     }
   ];
+
+  const activeCourseData = COURSES.find((course) => course.id === activeCourse) ?? null;
+
+  React.useEffect(() => {
+    if (activeCourse === null) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setActiveCourse(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeCourse]);
 
   const QUIZ_QUESTIONS = [
     {
@@ -332,30 +345,45 @@ export default function AcademyView({ setView, showToast, navigate }: AcademyVie
         </div>
       </div>
 
-      {/* Video Modal Placeholder */}
+      {/* Course video modal */}
       <AnimatePresence>
-        {activeCourse !== null && (
+        {activeCourseData && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               className="absolute inset-0 bg-slate-900/90 backdrop-blur-sm"
               onClick={() => setActiveCourse(null)}
             />
-            <motion.div 
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label={activeCourseData.title}
               initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-black w-full max-w-4xl aspect-video relative z-10 rounded-xl overflow-hidden shadow-2xl flex items-center justify-center border border-slate-700"
+              className="bg-black w-full max-w-4xl relative z-10 rounded-xl overflow-hidden shadow-2xl border border-slate-700"
             >
-              <button 
-                onClick={() => setActiveCourse(null)}
-                className="absolute top-4 right-4 text-white hover:text-[#E3000F] z-20 bg-black/50 p-2 rounded-full"
-              >
-                Close
-              </button>
-              <div className="text-center text-white p-8">
-                <PlayCircle className="w-20 h-20 text-[#E3000F] mx-auto mb-4 opacity-80" />
-                <h3 className="text-2xl font-bold mb-2">Axi Academy Video Player</h3>
-                <p className="text-slate-400">Course {activeCourse} video content would play here.</p>
+              <div className="flex items-center justify-between gap-4 px-5 py-4 text-white">
+                <div className="min-w-0">
+                  <h3 className="truncate text-lg font-bold">{activeCourseData.title}</h3>
+                  <p className="text-xs text-slate-400">{activeCourseData.level} · {activeCourseData.lessons} Lessons · {activeCourseData.duration}</p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => setActiveCourse(null)}
+                  className="shrink-0 rounded-full bg-white/10 p-2 text-white hover:bg-[#E3000F]"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
               </div>
+              <div className="aspect-video w-full">
+                <AcademyVideoPlayer
+                  title={activeCourseData.title}
+                  poster={activeCourseData.image}
+                  playlistId={'playlistId' in activeCourseData ? activeCourseData.playlistId : undefined}
+                  courseUrl={'courseUrl' in activeCourseData ? activeCourseData.courseUrl : undefined}
+                />
+              </div>
+              <p className="px-5 py-4 text-sm leading-6 text-slate-300">{activeCourseData.description}</p>
             </motion.div>
           </div>
         )}

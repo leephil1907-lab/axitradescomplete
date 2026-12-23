@@ -103,6 +103,16 @@ services:
         sync: false
       - key: MT5_WEB_TERMINAL_URL
         sync: false
+      # Broker server names users select in the MT4/MT5 apps (partner-broker
+      # model). Leave unset to show "provided with your account" instead.
+      - key: VITE_MT4_SERVER_NAME
+        sync: false
+      - key: VITE_MT5_SERVER_NAME
+        sync: false
+      - key: MT4_SERVER_NAME
+        sync: false
+      - key: MT5_SERVER_NAME
+        sync: false
       - key: TRADING_BOT_KILL_SWITCH
         sync: false
       - key: TRADING_BOT_WEBHOOK_SECRET

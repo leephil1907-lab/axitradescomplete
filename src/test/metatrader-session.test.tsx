@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import MetaTraderTerminalPanel, { resolveWebTerminalUrl } from '../components/MetaTraderTerminalPanel';
+import MT5Session from '../components/MT5Session';
 
 describe('resolveWebTerminalUrl', () => {
   it('accepts only HTTPS terminal URLs', () => {
@@ -77,5 +78,33 @@ describe('MetaTraderTerminalPanel (in-site MT session)', () => {
     render(<MetaTraderTerminalPanel platform="MT4" terminalUrl="https://broker.example/mt4-terminal" />);
     fireEvent(window, new CustomEvent('axi:open-mt-session', { detail: 'MT4' }));
     await waitFor(() => expect(screen.getByRole('button', { name: /Close session/i })).toBeTruthy());
+  });
+
+  it('names the configured partner-broker server in the setup guidance', async () => {
+    render(<MetaTraderTerminalPanel platform="MT5" terminalUrl={null} serverName="AxiTrades-MT5-Live" />);
+    fireEvent.click(screen.getByRole('button', { name: /Open MT5 session/i }));
+    await waitFor(() => expect(screen.getAllByText(/AxiTrades-MT5-Live/).length).toBeGreaterThan(0));
+    expect(screen.getByText(/AxiTrades issues your MT5 login through our partner MT5 broker/)).toBeTruthy();
+  });
+});
+
+describe('MT5Session (partner-broker model)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        mt4: { webTerminalUrl: null, serverName: null },
+        mt5: { webTerminalUrl: null, serverName: 'AxiTrades-MT5-Live' },
+      }),
+    })));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('presents AxiTrades-issued credentials, the official app and server selection', async () => {
+    render(<MT5Session showToast={() => {}} setView={() => {}} />);
+    expect(screen.getAllByText(/Your MT5 login is issued by AxiTrades/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Download the official MT5 app/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Account management & funding stay with AxiTrades/)).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText(/AxiTrades-MT5-Live/).length).toBeGreaterThan(0));
   });
 });

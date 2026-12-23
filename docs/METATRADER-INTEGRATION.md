@@ -14,6 +14,26 @@ The account model is hybrid:
 - Copy trading uses a shared orchestration/risk layer with separate MT4 and MT5
   execution adapters.
 
+### Operating model (partner broker)
+
+AxiTrades partners with an MT5 broker / white-label provider:
+
+- Users receive their MT5 trading credentials from AxiTrades (managed accounts
+  provisioned by the authorized provider on behalf of AxiTrades).
+- Users download the official MetaTrader 5 app from MetaQuotes, select the
+  partner broker server (`MT5_SERVER_NAME`) and sign in with those credentials.
+- AxiTrades connects account management and funding to the broker's
+  infrastructure; the MT5 password is entered only inside MetaTrader itself.
+
+The server name is public display configuration served by
+`GET /api/metatrader/terminal-config` (`serverName` per platform, from
+`MT4_SERVER_NAME` / `MT5_SERVER_NAME`, with `VITE_*` build-time fallbacks) and
+shown on the MT4/MT5 pages and account setup. When unset, the UI states the
+server is provided with the account instead of naming one. Actual credential
+provisioning remains behind the provider registry (`PROVIDER_NOT_CONFIGURED`
+until an authorized adapter is installed) — see "Current implementation
+boundary".
+
 ## Current implementation boundary
 
 The initial foundation adds:

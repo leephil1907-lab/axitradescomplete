@@ -15,6 +15,11 @@ function renderLanguageApp() {
   );
 }
 
+function chooseLanguage(optionName: RegExp) {
+  fireEvent.click(screen.getByRole('button', { name: 'Language' }));
+  fireEvent.click(screen.getByRole('option', { name: optionName }));
+}
+
 function LocalizedValue() {
   return <span>{useLocalizedText('Explore Deposits and Withdrawals today.')}</span>;
 }
@@ -51,7 +56,7 @@ describe('offline Axi site translations', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     renderLanguageApp();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), { target: { value: 'fr' } });
+    chooseLanguage(/Français/);
     expect(await screen.findByText('Marchés')).toBeTruthy();
     expect(localStorage.getItem('axi_language')).toBe('fr');
     expect(document.documentElement.lang).toBe('fr');
@@ -82,7 +87,7 @@ describe('offline Axi site translations', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     renderLanguageApp();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), { target: { value: 'ar' } });
+    chooseLanguage(/العربية/);
     expect(await screen.findByText('الأسواق')).toBeTruthy();
     expect(document.documentElement.dir).toBe('rtl');
     expect(await screen.findByText('Unknown phrase stays English')).toBeTruthy();
@@ -169,7 +174,7 @@ describe('offline Axi site translations', () => {
       </LanguageProvider>,
     );
     expect(await screen.findByText('Marchés')).toBeTruthy();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), { target: { value: 'en' } });
+    chooseLanguage(/English/);
     expect(await screen.findByText('Markets')).toBeTruthy();
   });
 
