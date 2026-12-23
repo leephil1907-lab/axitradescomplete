@@ -58,6 +58,13 @@ jobs:
                 exit 1
               fi
 
+              service_checkout_status="$(curl -sS -o /tmp/service-checkout-disabled.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8080/api/service-payments/checkout)"
+              if [ "$service_checkout_status" != "503" ]; then
+                echo "Expected standalone service checkout to remain disabled without explicit approval/configuration; received $service_checkout_status."
+                cat /tmp/service-checkout-disabled.json
+                exit 1
+              fi
+
               promo_status="$(curl -sS -o /tmp/promo-disabled.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8080/api/promos/claim)"
               if [ "$promo_status" != "410" ]; then
                 echo "Expected public promotion claim endpoint to return 410; received $promo_status."
