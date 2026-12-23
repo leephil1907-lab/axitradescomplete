@@ -609,8 +609,8 @@ export default function FundsView({
         iconId: isCrypto
           ? cryptoIcon
           : (catalogIcon || method.iconName || method.id),
-        description: method.instructions || catalogEntry(String(method.id))?.blurb || 'Payment method configured by the platform.',
-        badge: method.processingTime || 'Configured',
+        description: method.id === 'stripe_card' ? '' : (method.instructions || catalogEntry(String(method.id))?.blurb || 'Payment method configured by the platform.'),
+        badge: method.id === 'stripe_card' ? '' : (method.processingTime || 'Configured'),
         fee: Number(method.feePercent || 0) > 0 ? `${Number(method.feePercent)}% fee` : 'No fee',
       };
     });
@@ -1158,20 +1158,24 @@ export default function FundsView({
                           <span className="mt-3 text-[0.9rem] font-medium leading-snug text-[#131315]">
                             {method.name}
                           </span>
-                          <span className="mt-1 line-clamp-2 text-[0.75rem] leading-5 text-[#8A8A8E]">
-                            {method.description}
-                          </span>
+                          {method.description && (
+                            <span className="mt-1 line-clamp-2 text-[0.75rem] leading-5 text-[#8A8A8E]">
+                              {method.description}
+                            </span>
+                          )}
 
-                          <span className="mt-3 flex items-center gap-1.5 text-[0.7rem] text-[#54595E]">
-                            <Clock className="h-3 w-3" aria-hidden="true" />
-                            {badge.label}
-                            {Number(method.feePercent || 0) > 0 && (
-                              <>
-                                <span className="text-[#C4C8CC]">·</span>
-                                <span className="text-[#0F6B3A]">{method.fee}</span>
-                              </>
-                            )}
-                          </span>
+                          {method.id !== 'stripe_card' && (
+                            <span className="mt-3 flex items-center gap-1.5 text-[0.7rem] text-[#54595E]">
+                              <Clock className="h-3 w-3" aria-hidden="true" />
+                              {badge.label}
+                              {Number(method.feePercent || 0) > 0 && (
+                                <>
+                                  <span className="text-[#C4C8CC]">·</span>
+                                  <span className="text-[#0F6B3A]">{method.fee}</span>
+                                </>
+                              )}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -1185,7 +1189,7 @@ export default function FundsView({
               <div className="sticky top-6 space-y-5">
                 <div className="rounded-[4px] border border-[#DCDCE0] bg-white p-6">
                   <div className="flex items-center justify-between gap-4 border-b border-[#EEF0F1] pb-4">
-                    <h3 className="text-[1.05rem] font-medium text-[#131315]">Your deposit</h3>
+                    <h3 className="text-[1.05rem] font-medium text-[#131315]">{selectedMethodId === 'stripe_card' ? 'Payment' : 'Your deposit'}</h3>
                     <span className="rounded-[2px] border border-[#E4E4E6] bg-[#F9F9F9] px-2 py-0.5 text-[0.62rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">
                       Awaiting payment
                     </span>
@@ -1214,11 +1218,11 @@ export default function FundsView({
                     )}
                     <div className="flex justify-between gap-4">
                       <dt className="text-[#54595E]">Fees</dt>
-                      <dd className="font-medium text-[#0F6B3A]">Free</dd>
+                      <dd className="font-medium text-[#131315]">{selectedMethodId === 'stripe_card' ? 'Shown at checkout' : 'Free'}</dd>
                     </div>
                   </dl>
                   <p className="mt-4 border-t border-[#EEF0F1] pt-3 text-[0.75rem] leading-5 text-[#8A8A8E]">
-                    Your balance stays unchanged until a person confirms the payment arrived.
+                    {selectedMethodId === 'stripe_card' ? 'Your trading balance is not affected by this card payment.' : 'Your balance stays unchanged until a person confirms the payment arrived.'}
                   </p>
                 </div>
 
