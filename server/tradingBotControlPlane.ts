@@ -209,6 +209,20 @@ export function validateBotConfig(
   };
 }
 
+/**
+ * Whether saving `next` should clear the persisted drawdown peak. The peak
+ * is tracked against the balance of the mode the bot trades in, so it must
+ * reset when (a) a stopped bot is manually (re)started — otherwise a bot the
+ * drawdown guard stopped would re-trip instantly because the balance is
+ * still below the old peak floor — and (b) the mode changes, because demo
+ * and live balances differ wildly (a 100,000 demo peak would instantly trip
+ * the guard against a small live balance). The next run reseeds the peak
+ * from the current balance.
+ */
+export function shouldResetBotPeak(existing: TradingBotConfig, next: TradingBotConfig): boolean {
+  return next.mode !== existing.mode || (next.enabled && !existing.enabled);
+}
+
 // ---------------------------------------------------------------------------
 // Price samples + signal evaluation (pure, unit-testable)
 // ---------------------------------------------------------------------------
@@ -1075,6 +1089,9 @@ export function registerTradingBotControlPlane(app: Express, getQuote: QuoteLook
           config.riskPerTradePct, config.maxDailyLossPct, config.maxDrawdownPct, config.trailingStopPct,
         ],
       );
+      if (shouldResetBotPeak(existing, config)) {
+        await d.query('UPDATE axi_trading_bot_configs SET peak_balance=NULL WHERE user_id=$1', [userId]);
+      }
       return res.json({ success: true, config });
     } catch (error: any) {
       console.error('[Axi bot] config save failed:', error?.message || error);

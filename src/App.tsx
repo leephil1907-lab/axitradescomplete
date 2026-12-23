@@ -458,7 +458,7 @@ function App() {
       case 'mt5':
         return <MT5Session showToast={showToast} setView={setView} />;
       case 'bot':
-        return <TradingBotView showToast={showToast} setView={setView} user={user} />;
+        return <TradingBotView showToast={showToast} setView={setView} user={user} quotes={quotes} />;
       case 'webtrade':
         return <WebTrade showToast={showToast} setView={setView} />;
       case 'assets':
