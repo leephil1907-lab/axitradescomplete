@@ -92,8 +92,9 @@ export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
         `UPDATE axi_service_payment_orders
            SET status='paid', stripe_payment_intent_id=$2, paid_at=COALESCE(paid_at,NOW()), updated_at=NOW()
          WHERE id=$1 AND stripe_session_id=$3 AND status='pending'
+             AND amount_minor=$4 AND lower(currency)=lower($5)
          RETURNING id, service_name, customer_email, amount_minor, currency`,
-        [String(session.metadata.serviceOrderId || ''), String(session.payment_intent || ''), session.id]
+        [String(session.metadata.serviceOrderId || ''), String(session.payment_intent || ''), session.id, Number(session.amount_total || 0), String(session.currency || 'usd')]
       );
       const order = result.rows[0];
       if (order) {
@@ -148,8 +149,16 @@ export function registerStandaloneServiceRoutes(app: AppLike) {
     });
   });
 
-  app.get('/service-payment', (_req, res) => {
+  app.get('/service-payment', (req: any, res: any) => {
     const c = config();
+    if (req.query?.payment === 'processing') {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).type('html').send('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment submitted | AxiTrades</title><body style="font:16px system-ui;max-width:620px;margin:12vh auto;padding:24px;color:#172033"><h1>Payment submitted</h1><p>Stripe is confirming the payment. AxiTrades will notify the administrator after confirmation.</p><p>This payment does not change any trading account or wallet balance.</p><a href="/dashboard">Return to AxiTrades</a></body></html>');
+    }
+    if (req.query?.payment === 'cancelled') {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).type('html').send('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment cancelled | AxiTrades</title><body style="font:16px system-ui;max-width:620px;margin:12vh auto;padding:24px;color:#172033"><h1>Payment cancelled</h1><p>No payment was completed.</p><a href="/dashboard">Return to AxiTrades</a></body></html>');
+    }
     res.setHeader('Cache-Control', 'no-store');
     if (!c.enabled || !c.ready) {
       return res.status(503).type('html').send('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Card payments unavailable</title><body style="font:16px system-ui;max-width:620px;margin:12vh auto;padding:24px;color:#172033"><h1>Card payments are temporarily unavailable</h1><p>AxiTrades has not enabled this service payment option.</p><a href="/">Return to AxiTrades</a></body></html>');
@@ -195,7 +204,7 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();button.disabled=tru
          VALUES($1,$2,$3,$4,$5,'usd','subscription',$6,'pending')`,
         [orderId, c.name, c.description, email, amountMinor, interval]
       );
-      const appUrl = String(process.env.APP_URL || 'https://axitrades.com').replace(/\\/$/, '');
+      const appUrl = String(process.env.APP_URL || 'https://axitrades.com').replace(/\/$/, '');
       const session = await stripe.checkout.sessions.create({
         mode: 'subscription',
         payment_method_types: ['card'],
