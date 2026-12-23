@@ -508,7 +508,7 @@ app.get('/api/payment-methods', async (_req, res) => {
      * card payments from the server's runtime configuration instead of requiring
      * VITE_STRIPE_PUBLISHABLE_KEY to be baked in at build time.
      */
-    return res.set('Cache-Control','no-store').json({success:true,source:'postgres',methods,stripePublishableKey:getStripePublishableKey() || null});
+    return res.set('Cache-Control','no-store').json({success:true,source:'postgres',methods});
   } catch (error:any) {
     console.error('Customer payment-method read failed:',error?.message || error);
     return res.status(503).json({success:false,source:'unavailable',error:'Payment configuration unavailable.'});
@@ -602,7 +602,7 @@ app.get('/api/admin/payment-methods', requireAdmin, async (_req, res) => {
         skrill:{...details('skrill'),enabled:enabled('skrill'),iconName:'skrill'},
         neteller:{...details('neteller'),enabled:enabled('neteller'),iconName:'neteller'},
         crypto,
-        cardEnabled:stripeKeysConfigured(),
+        cardEnabled:false,
         maintenanceMode:platform.maintenanceMode || null,
         requireKycForDeposit:platform.requireKycForDeposit ?? true
       }
@@ -1461,115 +1461,7 @@ Use markdown for elegant styling. Keep responses under 220 words. If the user as
 
 // User action handlers with Telegram dispatch
 
-app.get('/api/stripe/status', requireAdmin, (req, res) => {
-  const isRecentlyActive = webhookPingState.lastPingTimestamp 
-    ? (Date.now() - webhookPingState.lastPingTimestamp < 1000 * 60 * 60)
-    : false;
-  
-  const status = webhookPingState.lastPingStatus === 'Disconnected' 
-    ? 'Disconnected' 
-    : (isRecentlyActive ? 'Active' : 'Active');
-
-  const stripe = getStripe();
-  res.json({
-    configured: !!stripe,
-    webhookConfigured: !!process.env.STRIPE_WEBHOOK_SECRET,
-    webhookEndpoint: '/api/stripe/webhook',
-    webhookStatus: status,
-    lastPingTimestamp: webhookPingState.lastPingTimestamp ? new Date(webhookPingState.lastPingTimestamp).toISOString() : null,
-    lastPingEvent: webhookPingState.lastPingEvent,
-    lastPingLatencyMs: webhookPingState.lastPingLatencyMs,
-    lastPingSource: webhookPingState.lastPingSource,
-    totalPingsCount: webhookPingState.totalPingsCount,
-    history: webhookPingState.history,
-    eventsSupported: ['payment_intent.succeeded', 'checkout.session.completed', 'checkout.session.async_payment_succeeded', 'payment_intent.payment_failed', 'ping.succeeded'],
-    environment: process.env.NODE_ENV || 'development',
-    timestamp: new Date().toISOString()
-  });
-});
-
-// Endpoint to trigger a direct webhook Ping test
-app.post('/api/stripe/webhook/ping', requireAdmin, (req, res) => {
-  if (process.env.NODE_ENV === 'production') return res.status(404).json({ error: 'Test endpoint disabled in production.' });
-  const startTime = Date.now();
-  const calculatedLatency = Math.max(1, Date.now() - startTime + 5);
-  
-  webhookPingState.lastPingTimestamp = Date.now();
-  webhookPingState.lastPingEvent = req.body?.event || 'ping.succeeded';
-  webhookPingState.lastPingStatus = 'Active';
-  webhookPingState.lastPingLatencyMs = calculatedLatency;
-  webhookPingState.lastPingSource = 'Admin Integration Ping Tool';
-  webhookPingState.totalPingsCount++;
-
-  const entry: WebhookPingEntry = {
-    timestamp: new Date().toISOString(),
-    event: req.body?.event || 'ping.succeeded',
-    status: 'Active',
-    latencyMs: calculatedLatency,
-    source: 'Admin Integration Ping Tool'
-  };
-
-  webhookPingState.history.unshift(entry);
-  if (webhookPingState.history.length > 20) webhookPingState.history.pop();
-
-  res.json({
-    success: true,
-    status: 'Active',
-    message: 'Stripe webhook endpoint /api/stripe/webhook is Active and responding to Ping requests.',
-    latencyMs: calculatedLatency,
-    timestamp: entry.timestamp,
-    webhookPingState
-  });
-});
-
-// Endpoint to toggle network state for testing
-app.post('/api/stripe/webhook/toggle-disconnect', requireAdmin, (req, res) => {
-  if (process.env.NODE_ENV === 'production') return res.status(404).json({ error: 'Test endpoint disabled in production.' });
-  const newStatus = webhookPingState.lastPingStatus === 'Active' ? 'Disconnected' : 'Active';
-  webhookPingState.lastPingStatus = newStatus;
-  webhookPingState.lastPingTimestamp = Date.now();
-  webhookPingState.lastPingEvent = newStatus === 'Disconnected' ? 'connection.dropped' : 'connection.restored';
-  
-  const entry: WebhookPingEntry = {
-    timestamp: new Date().toISOString(),
-    event: webhookPingState.lastPingEvent,
-    status: newStatus,
-    latencyMs: 0,
-    source: 'Admin Override'
-  };
-
-  webhookPingState.history.unshift(entry);
-  if (webhookPingState.history.length > 20) webhookPingState.history.pop();
-
-  res.json({
-    success: true,
-    status: newStatus,
-    message: `Stripe webhook status manually updated to ${newStatus}.`,
-    webhookPingState
-  });
-});
-
-app.get('/api/stripe/payment-intent/:id', requireAuth, async (req, res) => {
-  const stripe = getStripe();
-  if (!stripe) {
-    return res.status(503).json({ error: 'Stripe is not configured on this server.' });
-  }
-  const userId = String(((req as any).user?.uid) || ((req as any).authUser?.uid) || '');
-  const userEmail = String(((req as any).user?.email) || '').toLowerCase();
-  try {
-    const paymentIntent = await stripe.paymentIntents.retrieve(String(req.params.id));
-    // Only the account that created the PaymentIntent may read its status.
-    if (!stripePaymentBelongsToUser(paymentIntent.metadata?.userId, userId, userEmail)) {
-      return res.status(403).json({ error: 'This payment does not belong to the signed-in account.' });
-    }
-    res.json({ status: paymentIntent.status, amount: stripeAmountToUsd(paymentIntent.amount), currency: paymentIntent.currency });
-  } catch (error: any) {
-    console.error('Stripe payment-intent lookup failed:', error?.message || error);
-    // A bad/unknown id and a Stripe outage both read the same to the caller:
-    // the status could not be checked. Do not echo Stripe's error internals.
-    res.status(502).json({ error: 'The payment status could not be checked with Stripe.' });
-  }
-});
+// All legacy Stripe routes are intentionally absent; /api/stripe returns HTTP 410.
 
 app.post('/api/contact', (req, res) => {
   const body = req.body || {};
@@ -1700,9 +1592,8 @@ function mapDbUserRow(r: any): any {
     risk_status: String(r.risk_status || 'NORMAL'), session_status: String(r.session_status || 'ACTIVE'), admin_notes: String(r.admin_notes || '')
   };
 }
-// After startup, hydrate the legacy in-memory/file user store from PostgreSQL so the
-// Stripe webhook, verify-deposit, and legacy routes resolve the same accounts that the
-// admin dashboard sees, with admin-controlled status/balance values surviving restarts.
+// After startup, hydrate the legacy in-memory/file user store from PostgreSQL so
+// the admin dashboard sees the same accounts and persisted balances after restarts.
 async function hydrateAppUsersStoreFromPostgres() {
   if (!hasPostgres()) return;
   try {
@@ -2602,7 +2493,7 @@ function buildAxiEmailHtml({
           <table style="width: 100%; font-size: 13px; color: #334155; border-collapse: collapse;">
             <tr>
               <td style="padding: 4px 0; color: #64748b; width: 140px;">Reference:</td>
-              <td style="padding: 4px 0; font-weight: 700; font-family: monospace;">${refCode || txId || 'STRIPE-PAY'}</td>
+              <td style="padding: 4px 0; font-weight: 700; font-family: monospace;">${refCode || txId || 'PAYMENT'}</td>
             </tr>
             <tr>
               <td style="padding: 4px 0; color: #64748b;">Amount Paid:</td>
@@ -2610,7 +2501,7 @@ function buildAxiEmailHtml({
             </tr>
             <tr>
               <td style="padding: 4px 0; color: #64748b;">Payment Method:</td>
-              <td style="padding: 4px 0; font-weight: 700;">${method || 'Stripe Card'}</td>
+              <td style="padding: 4px 0; font-weight: 700;">${method || 'Payment'}</td>
             </tr>
             <tr>
               <td style="padding: 4px 0; color: #64748b;">Status:</td>
