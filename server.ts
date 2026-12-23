@@ -495,10 +495,8 @@ app.get('/api/payment-methods', async (_req, res) => {
     methods.sort((a, b) => GLOBAL_FIRST_ORDER.indexOf(a.id) - GLOBAL_FIRST_ORDER.indexOf(b.id));
 
     /*
-     * The publishable key is public by design (it is embedded in every browser
-     * that renders Stripe Elements). Returning it here lets the Funds page mount
-     * card payments from the server's runtime configuration instead of requiring
-     * VITE_STRIPE_PUBLISHABLE_KEY to be baked in at build time.
+     * Payment destinations are server-authoritative. Card processing is disabled
+     * and no Stripe credentials or publishable keys are returned to the browser.
      */
     return res.set('Cache-Control','no-store').json({success:true,source:'postgres',methods});
   } catch (error:any) {
