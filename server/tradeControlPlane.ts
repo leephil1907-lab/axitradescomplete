@@ -136,6 +136,13 @@ async function ensureSchema() {
       -- the same engine and settled against axi_users.demo_balance, never the
       -- real balance, so a demo trade can never move customer money.
       ALTER TABLE axi_trade_positions ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE;
+      -- Provenance + idempotency (bot v2): source tags bot-opened positions so
+      -- the bot's risk manager can attribute PnL/fees to itself, and
+      -- client_order_id lets a retried request return the original position
+      -- instead of placing a duplicate (the timeout-retry hazard).
+      ALTER TABLE axi_trade_positions ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'terminal';
+      ALTER TABLE axi_trade_positions ADD COLUMN IF NOT EXISTS client_order_id TEXT;
+      CREATE UNIQUE INDEX IF NOT EXISTS axi_trade_client_order_idx ON axi_trade_positions(user_id, client_order_id) WHERE client_order_id IS NOT NULL;
       ALTER TABLE axi_users ADD COLUMN IF NOT EXISTS demo_granted BOOLEAN NOT NULL DEFAULT FALSE;
       CREATE INDEX IF NOT EXISTS axi_trade_user_idx ON axi_trade_positions(user_id, opened_at DESC);
       CREATE INDEX IF NOT EXISTS axi_trade_open_idx ON axi_trade_positions(status, opened_at DESC);
@@ -167,6 +174,8 @@ function shape(row: any) {
     status: row.status,
     orderType: row.order_type || 'MARKET',
     demo: Boolean(row.is_demo),
+    source: row.source || 'terminal',
+    clientOrderId: row.client_order_id || null,
     swapAccrued: Number(row.swap_accrued || 0),
     swapRate: Number(row.swap_rate || 0),
     expiresAt: row.expires_at || null,
@@ -204,6 +213,19 @@ export interface PlaceTradeInput {
   /** Audit tag: 'terminal' for the order ticket, 'bot' for the trading bot. */
   source?: 'terminal' | 'bot';
   botStrategy?: string | null;
+  /**
+   * Caller-supplied idempotency key. When the same user submits the same key
+   * again (e.g. a client retry after a timeout), the original position is
+   * returned instead of a duplicate being placed.
+   */
+  clientOrderId?: string | null;
+}
+
+/** Sanitise a caller-supplied idempotency key; anything unusable becomes null (no dedupe). */
+export function normalizeClientOrderId(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim().slice(0, 64);
+  return trimmed.length >= 4 && /^[A-Za-z0-9:_-]+$/.test(trimmed) ? trimmed : null;
 }
 
 /**
@@ -311,6 +333,26 @@ export async function placeTradeOrder(
       await client.query('ROLLBACK');
       return reply(403, { success: false, error: 'Trading is not enabled for this account.' });
     }
+    // Idempotency: a retried request carrying the same client order ID gets
+    // the original position back instead of a duplicate (the timeout-retry
+    // hazard). Checked under the account row lock; the unique partial index
+    // on (user_id, client_order_id) is the backstop.
+    const clientOrderId = normalizeClientOrderId(input.clientOrderId);
+    if (clientOrderId) {
+      const existing = await client.query(
+        'SELECT * FROM axi_trade_positions WHERE user_id=$1 AND client_order_id=$2',
+        [account.id, clientOrderId],
+      );
+      if (existing.rows[0]) {
+        await client.query('ROLLBACK');
+        return reply(200, {
+          success: true,
+          duplicate: true,
+          position: shape(existing.rows[0]),
+          message: 'This order was already placed — the duplicate request was ignored and no new position was opened.',
+        });
+      }
+    }
     // A demo order is margin-tested against the practice balance and nothing
     // else; a live order is tested against the real balance.
     const balance = Number((isDemo ? account.demo_balance : account.balance) || 0);
@@ -330,13 +372,13 @@ export async function placeTradeOrder(
     const swapRate = swapRateFor(symbol, side);
     const expiresAt = new Date(Date.now() + 30 * 86400000).toISOString();
     const inserted = await client.query(
-      `INSERT INTO axi_trade_positions(id,user_id,user_email,symbol,side,volume,open_price,stop_loss,take_profit,leverage,contract_size,margin_used,status,order_type,swap_rate,expires_at,is_demo)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
-      [id, account.id, String(account.email || user.email || ''), symbol, side, volume, price, stopLoss, takeProfit, leverage, contractSize, fillable ? marginUsed : 0, status, orderType, swapRate, expiresAt, isDemo]
+      `INSERT INTO axi_trade_positions(id,user_id,user_email,symbol,side,volume,open_price,stop_loss,take_profit,leverage,contract_size,margin_used,status,order_type,swap_rate,expires_at,is_demo,source,client_order_id)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *`,
+      [id, account.id, String(account.email || user.email || ''), symbol, side, volume, price, stopLoss, takeProfit, leverage, contractSize, fillable ? marginUsed : 0, status, orderType, swapRate, expiresAt, isDemo, input.source || 'terminal', clientOrderId]
     );
     await client.query(
       `INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'TRADE_OPENED',$2,$3,$4)`,
-      [String(account.email || ''), account.id, String(account.email || ''), JSON.stringify({ positionId: id, symbol, side, volume, price, leverage, marginUsed, demo: isDemo, source: input.source || 'terminal', botStrategy: input.botStrategy || null })]
+      [String(account.email || ''), account.id, String(account.email || ''), JSON.stringify({ positionId: id, symbol, side, volume, price, leverage, marginUsed, demo: isDemo, source: input.source || 'terminal', botStrategy: input.botStrategy || null, clientOrderId: clientOrderId || null })]
     );
     await client.query('COMMIT');
 
@@ -424,6 +466,7 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
       limitPrice: req.body?.limitPrice,
       stopPrice: req.body?.stopPrice,
       source: 'terminal',
+      clientOrderId: req.body?.clientOrderId,
     });
     return res.status(result.status).json(result.body);
   });

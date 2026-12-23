@@ -2,15 +2,19 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_BOT_CONFIG,
   botKillSwitchActive,
+  botWindowClientOrderId,
   clearPriceSamples,
+  emaSeries,
   evaluateBotDecision,
   observePriceSample,
   priceSamplesFor,
   registerTradingBotControlPlane,
+  trailedStopPrice,
   validateBotConfig,
   type BotDecisionContext,
   type TradingBotConfig,
 } from './tradingBotControlPlane';
+import { normalizeClientOrderId } from './tradeControlPlane';
 
 /**
  * The bot's own logic is pure and unit-tested here (validation, signal
@@ -224,5 +228,343 @@ describe('bot handlers fail closed without a database', () => {
     const res = mockRes();
     await handler({ user: { uid: 'u1', email: 'a@b.com' }, body: {} }, res);
     expect(res.statusCode).toBe(503);
+  });
+});
+
+describe('validateBotConfig v2 risk fields', () => {
+  it('accepts the trend/webhook strategies and risk parameters (including 0 = off)', () => {
+    for (const strategy of ['ema_trend', 'donchian', 'webhook']) {
+      expect(validateBotConfig({ strategy }).ok).toBe(true);
+    }
+    const result = validateBotConfig({
+      riskPerTradePct: 1.5, maxDailyLossPct: 3, maxDrawdownPct: 15, trailingStopPct: 1.2,
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      config: { riskPerTradePct: 1.5, maxDailyLossPct: 3, maxDrawdownPct: 15, trailingStopPct: 1.2 },
+    });
+    expect(validateBotConfig({ riskPerTradePct: 0, maxDailyLossPct: 0, maxDrawdownPct: 0, trailingStopPct: 0 }).ok).toBe(true);
+  });
+
+  it('rejects out-of-range risk parameters', () => {
+    expect(validateBotConfig({ riskPerTradePct: 5.01 }).ok).toBe(false);
+    expect(validateBotConfig({ riskPerTradePct: -0.1 }).ok).toBe(false);
+    expect(validateBotConfig({ maxDailyLossPct: 20.1 }).ok).toBe(false);
+    expect(validateBotConfig({ maxDrawdownPct: 50.1 }).ok).toBe(false);
+    expect(validateBotConfig({ maxDrawdownPct: -1 }).ok).toBe(false);
+    expect(validateBotConfig({ trailingStopPct: 10.1 }).ok).toBe(false);
+  });
+});
+
+function series(prices: number[], stepMs = 10_000) {
+  return prices.map((price, i) => ({ ts: NOW.getTime() - (prices.length - 1 - i) * stepMs, price }));
+}
+
+describe('ema_trend strategy', () => {
+  it('opens BUY on a fresh upward EMA cross with price above the slow EMA', () => {
+    // Gentle decline (fast below slow), then one decisive jump bar so the
+    // cross lands on the final sample with ≥ threshold separation.
+    const values = [...Array.from({ length: 30 }, (_, i) => 100.3 - i * 0.01), 103.2];
+    const fast = emaSeries(values, 12);
+    const slow = emaSeries(values, 26);
+    const last = values.length - 1;
+    // Precondition: the cross happens exactly on the last sample.
+    expect(fast[last - 1]).toBeLessThanOrEqual(slow[last - 1]!);
+    expect(fast[last]).toBeGreaterThan(slow[last]!);
+    const decision = evaluateBotDecision(ctx({
+      config: config({ strategy: 'ema_trend' }),
+      quote: { price: 103.2, stale: false },
+      samples: series(values),
+    }));
+    expect(decision.action).toBe('open');
+    if (decision.action !== 'open') throw new Error('unreachable');
+    expect(decision.side).toBe('BUY');
+    expect(decision.reason).toContain('EMA trend');
+  });
+
+  it('opens SELL on a fresh downward EMA cross', () => {
+    const values = [...Array.from({ length: 30 }, (_, i) => 99.7 + i * 0.01), 96.8];
+    const fast = emaSeries(values, 12);
+    const slow = emaSeries(values, 26);
+    const last = values.length - 1;
+    expect(fast[last - 1]).toBeGreaterThanOrEqual(slow[last - 1]!);
+    expect(fast[last]).toBeLessThan(slow[last]!);
+    const decision = evaluateBotDecision(ctx({
+      config: config({ strategy: 'ema_trend' }),
+      quote: { price: 96.8, stale: false },
+      samples: series(values),
+    }));
+    expect(decision.action).toBe('open');
+    if (decision.action !== 'open') throw new Error('unreachable');
+    expect(decision.side).toBe('SELL');
+  });
+
+  it('skips when the EMAs are too close together or history is short', () => {
+    const gentle = Array.from({ length: 40 }, (_, i) => 100 + i * 0.01);
+    const decision = evaluateBotDecision(ctx({
+      config: config({ strategy: 'ema_trend' }),
+      quote: { price: gentle[gentle.length - 1], stale: false },
+      samples: series(gentle),
+    }));
+    expect(decision.action).toBe('skip');
+    if (decision.action === 'skip') expect(decision.reason).toContain('apart');
+
+    const short = evaluateBotDecision(ctx({
+      config: config({ strategy: 'ema_trend' }),
+      samples: series(Array(20).fill(100)),
+    }));
+    expect(short.action).toBe('skip');
+  });
+});
+
+describe('donchian strategy', () => {
+  it('opens on a breakout beyond the prior 20-sample range, skips inside it', () => {
+    const prior = Array.from({ length: 20 }, (_, i) => (i % 2 === 0 ? 100 : 101));
+    const breakout = evaluateBotDecision(ctx({
+      config: config({ strategy: 'donchian' }),
+      quote: { price: 101.5, stale: false },
+      samples: series([...prior, 101.5]),
+    }));
+    expect(breakout.action).toBe('open');
+    if (breakout.action !== 'open') throw new Error('unreachable');
+    expect(breakout.side).toBe('BUY');
+
+    const inside = evaluateBotDecision(ctx({
+      config: config({ strategy: 'donchian' }),
+      quote: { price: 100.5, stale: false },
+      samples: series([...prior, 100.5]),
+    }));
+    expect(inside.action).toBe('skip');
+    if (inside.action === 'skip') expect(inside.reason).toContain('inside');
+
+    const breakdown = evaluateBotDecision(ctx({
+      config: config({ strategy: 'donchian' }),
+      quote: { price: 99.5, stale: false },
+      samples: series([...prior, 99.5]),
+    }));
+    expect(breakdown).toMatchObject({ action: 'open', side: 'SELL' });
+  });
+});
+
+describe('webhook strategy evaluation', () => {
+  it('never self-triggers — entries only arrive via POST /api/bot/webhook', () => {
+    const decision = evaluateBotDecision(ctx({ config: config({ strategy: 'webhook' }) }));
+    expect(decision.action).toBe('skip');
+    if (decision.action === 'skip') expect(decision.reason).toContain('webhook');
+  });
+});
+
+describe('risk-based sizing', () => {
+  const momentumCtx = (over: Partial<BotDecisionContext> = {}) => ctx({
+    quote: { price: 1.1, stale: false },
+    samples: [
+      { ts: NOW.getTime() - 60_000, price: 1.0945 },
+      { ts: NOW.getTime() - 30_000, price: 1.097 },
+    ],
+    ...over,
+  });
+
+  it('sizes the trade so % risked matches the stop distance', () => {
+    // price 1.1000, SL 0.5% away → distance 0.0055. 1% of 10,000 = 100 risk.
+    // 100 / (0.0055 × 100000) = 0.1818… → floored to 0.18 lots.
+    const decision = evaluateBotDecision(momentumCtx({
+      config: config({ riskPerTradePct: 1 }),
+      accountBalance: 10_000,
+      contractSize: 100_000,
+    }));
+    expect(decision.action).toBe('open');
+    if (decision.action !== 'open') throw new Error('unreachable');
+    expect(decision.volume).toBeCloseTo(0.18, 10);
+    expect(decision.reason).toContain('Risk sizing');
+  });
+
+  it('caps the size at the 1 lot bot maximum', () => {
+    const decision = evaluateBotDecision(momentumCtx({
+      config: config({ riskPerTradePct: 1 }),
+      accountBalance: 100_000,
+      contractSize: 100_000,
+    }));
+    expect(decision.action).toBe('open');
+    if (decision.action !== 'open') throw new Error('unreachable');
+    expect(decision.volume).toBe(1);
+    expect(decision.reason).toContain('capped');
+  });
+
+  it('fails closed below the minimum lot or without a balance', () => {
+    const tiny = evaluateBotDecision(momentumCtx({
+      config: config({ riskPerTradePct: 1 }),
+      accountBalance: 500,
+      contractSize: 100_000,
+    }));
+    expect(tiny.action).toBe('skip');
+    if (tiny.action === 'skip') expect(tiny.reason).toContain('below the 0.01 lot minimum');
+
+    const noBalance = evaluateBotDecision(momentumCtx({
+      config: config({ riskPerTradePct: 1 }),
+      accountBalance: null,
+      contractSize: 100_000,
+    }));
+    expect(noBalance.action).toBe('skip');
+    if (noBalance.action === 'skip') expect(noBalance.reason).toContain('Risk-based sizing unavailable');
+  });
+
+  it('keeps fixed-volume mode when risk % is 0', () => {
+    const decision = evaluateBotDecision(momentumCtx({ config: config({ volume: 0.05 }) }));
+    expect(decision.action).toBe('open');
+    if (decision.action !== 'open') throw new Error('unreachable');
+    expect(decision.volume).toBe(0.05);
+  });
+});
+
+describe('daily loss limit and drawdown kill switch', () => {
+  const momentumCtx = (over: Partial<BotDecisionContext> = {}) => ctx({
+    quote: { price: 1.1, stale: false },
+    samples: [
+      { ts: NOW.getTime() - 60_000, price: 1.0945 },
+      { ts: NOW.getTime() - 30_000, price: 1.097 },
+    ],
+    ...over,
+  });
+
+  it('blocks entries once today’s bot losses hit the limit', () => {
+    const blocked = evaluateBotDecision(momentumCtx({
+      config: config({ maxDailyLossPct: 2 }),
+      accountBalance: 10_000,
+      botDailyRealizedPnl: -250,
+    }));
+    expect(blocked.action).toBe('skip');
+    if (blocked.action === 'skip') expect(blocked.reason).toContain('Daily loss limit');
+
+    const ok = evaluateBotDecision(momentumCtx({
+      config: config({ maxDailyLossPct: 2 }),
+      accountBalance: 10_000,
+      botDailyRealizedPnl: -199,
+    }));
+    expect(ok.action).toBe('open');
+  });
+
+  it('drawdown kill switch skips and flags the bot for auto-disable', () => {
+    const killed = evaluateBotDecision(momentumCtx({
+      config: config({ maxDrawdownPct: 10 }),
+      accountBalance: 8_900,
+      peakBalance: 10_000,
+    }));
+    expect(killed.action).toBe('skip');
+    if (killed.action === 'skip') {
+      expect(killed.disableBot).toBe(true);
+      expect(killed.reason).toContain('Drawdown kill switch');
+    }
+
+    const alive = evaluateBotDecision(momentumCtx({
+      config: config({ maxDrawdownPct: 10 }),
+      accountBalance: 9_100,
+      peakBalance: 10_000,
+    }));
+    expect(alive.action).toBe('open');
+  });
+});
+
+describe('trailedStopPrice', () => {
+  it('only ever tightens the stop, in both directions', () => {
+    expect(trailedStopPrice('BUY', 100, 110, 2)).toBeCloseTo(107.8, 8);
+    expect(trailedStopPrice('BUY', 108, 110, 2)).toBe(108);
+    expect(trailedStopPrice('SELL', 100, 90, 2)).toBeCloseTo(91.8, 8);
+    expect(trailedStopPrice('SELL', 91, 90, 2)).toBe(91);
+  });
+
+  it('leaves the stop untouched when trailing is off or invalid', () => {
+    expect(trailedStopPrice('BUY', 100, 110, 0)).toBe(100);
+    expect(trailedStopPrice('BUY', null, 110, 2)).toBeNull();
+    expect(trailedStopPrice('BUY', 100, 0, 2)).toBe(100);
+  });
+});
+
+describe('idempotency keys', () => {
+  it('bot window keys are stable inside a window and rotate after it', () => {
+    const a = botWindowClientOrderId('user-1', 'EURUSD', 'BUY', NOW, 15);
+    const b = botWindowClientOrderId('user-1', 'EURUSD', 'BUY', new Date(NOW.getTime() + 5 * 60000), 15);
+    const c = botWindowClientOrderId('user-1', 'EURUSD', 'BUY', new Date(NOW.getTime() + 16 * 60000), 15);
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+    expect(normalizeClientOrderId(a)).toBe(a);
+  });
+
+  it('normalizeClientOrderId rejects unusable keys', () => {
+    expect(normalizeClientOrderId('bot:user:EURUSD:BUY:123')).toBe('bot:user:EURUSD:BUY:123');
+    expect(normalizeClientOrderId('ab')).toBeNull();
+    expect(normalizeClientOrderId('has space in it')).toBeNull();
+    expect(normalizeClientOrderId(42)).toBeNull();
+    expect(normalizeClientOrderId(undefined)).toBeNull();
+    expect(normalizeClientOrderId('x'.repeat(80))?.length).toBe(64);
+  });
+});
+
+describe('webhook handler authentication', () => {
+  const savedSecret = process.env.TRADING_BOT_WEBHOOK_SECRET;
+  const savedDatabaseUrl = process.env.DATABASE_URL;
+
+  afterEach(() => {
+    if (savedSecret === undefined) delete process.env.TRADING_BOT_WEBHOOK_SECRET;
+    else process.env.TRADING_BOT_WEBHOOK_SECRET = savedSecret;
+    if (savedDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = savedDatabaseUrl;
+  });
+
+  function webhookHandler() {
+    const posts = new Map<string, any[]>();
+    const app = {
+      get: (_path: string, ..._h: any[]) => undefined,
+      post: (path: string, ...h: any[]) => posts.set(path, h),
+    };
+    registerTradingBotControlPlane(app as any, () => ({ price: 100, stale: false }));
+    return posts.get('/api/bot/webhook')?.[posts.get('/api/bot/webhook')!.length - 1];
+  }
+
+  function mockRes() {
+    const res: any = {
+      statusCode: 200,
+      body: undefined,
+      set() { return this; },
+      status(code: number) { this.statusCode = code; return this; },
+      json(payload: unknown) { this.body = payload; return this; },
+    };
+    return res;
+  }
+
+  const req = (headers: Record<string, string> = {}) => ({
+    headers,
+    ip: '127.0.0.1',
+    socket: {},
+    body: { email: 'a@b.com', side: 'BUY' },
+  });
+
+  it('is disabled (503) when no webhook secret is configured', async () => {
+    delete process.env.TRADING_BOT_WEBHOOK_SECRET;
+    delete process.env.DATABASE_URL;
+    const handler = webhookHandler();
+    expect(handler).toBeTruthy();
+    const res = mockRes();
+    await handler(req({ authorization: 'Bearer anything' }), res);
+    expect(res.statusCode).toBe(503);
+    expect(res.body).toMatchObject({ success: false });
+  });
+
+  it('rejects a wrong secret with 401', async () => {
+    process.env.TRADING_BOT_WEBHOOK_SECRET = 'test-secret-value';
+    delete process.env.DATABASE_URL;
+    const handler = webhookHandler();
+    const res = mockRes();
+    await handler(req({ authorization: 'Bearer wrong-secret-value' }), res);
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('accepts x-bot-secret and then fails closed without a database', async () => {
+    process.env.TRADING_BOT_WEBHOOK_SECRET = 'test-secret-value';
+    delete process.env.DATABASE_URL;
+    const handler = webhookHandler();
+    const res = mockRes();
+    await handler(req({ 'x-bot-secret': 'test-secret-value' }), res);
+    expect(res.statusCode).toBe(503);
+    expect(res.body).toMatchObject({ success: false });
   });
 });

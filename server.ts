@@ -2373,6 +2373,7 @@ app.post('/api/orders', requireAuth, async (req: any, res) => {
     limitPrice: body.limitPrice ?? body.price ?? body.entryPrice,
     stopPrice: body.stopPrice ?? body.stop,
     source: 'terminal',
+    clientOrderId: body.clientOrderId,
   });
   return res.status(result.status).json(result.body);
 });
