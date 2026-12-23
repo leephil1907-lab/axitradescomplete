@@ -68,8 +68,6 @@ export default function PaymentSettingsPanel({ methods, source, busy, onSave }: 
     setAccounts(next);
   };
 
-  const cardDisabled = !draft.cardEnabled;
-
   return (
     <div className="payment-settings">
       {/* ── Bank transfer ─────────────────────────────────────────────── */}
