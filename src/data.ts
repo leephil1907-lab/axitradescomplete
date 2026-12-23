@@ -598,7 +598,7 @@ export const AXI_COMPANY_PROFILE = {
     note: 'Check the applicable customer agreement for the contracting entity and scope of service. An FSP registration number should not be read as an endorsement or as proof that every product is available.',
   },
   contact: {
-    email: 'success@axi.com',
+    email: 'support@axitrades.com',
     hours: '24/7 support is stated on Axi Australia’s contact page.',
     source: 'https://www.axi.com/au/contact-us',
   },

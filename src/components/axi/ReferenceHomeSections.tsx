@@ -37,22 +37,6 @@ function ReferenceArt({ asset, fallback, alt = '' }: { asset?: string; fallback:
   return <img key={asset ?? fallback} loading="lazy" src={asset ? `https://media.axiglobal.net/media/${asset}` : fallback} alt={alt} onError={event => { if (event.currentTarget.getAttribute('src') !== fallback) event.currentTarget.src = fallback; }} />;
 }
 
-function Trustpilot() {
-  /* The reference renders this as one borderless inline row: the rating word,
-     the green stars, the review count and the Trustpilot wordmark. */
-  return (
-    <a className="reference-trustpilot" href="https://www.trustpilot.com/review/axi.com?utm_medium=trustbox&utm_source=MicroCombo" target="_blank" rel="noopener noreferrer">
-      <strong className="reference-trustpilot-word">Great</strong>
-      <span className="reference-trustpilot-stars" aria-hidden="true">
-        {[0, 1, 2, 3].map(i => <i key={i}>★</i>)}
-        <i style={{ background: 'linear-gradient(90deg, #00B67A 10%, #E3E3E3 10%)' }}>★</i>
-      </span>
-      <span className="reference-trustpilot-copy"><b>4.1</b> out of 5 · <b>8,540</b> reviews on</span>
-      <span className="reference-trustpilot-brand"><i aria-hidden="true">★</i> Trustpilot</span>
-    </a>
-  );
-}
-
 export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }: { setView: (view: ViewType) => void; openSignUp: () => void; signedIn?: boolean }) {
   const [platform, setPlatform] = useState(0);
   const [product, setProduct] = useState(0);
@@ -63,7 +47,6 @@ export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }:
       <div className="home-shell reference-intro-center">
         <h2 className="home-heading" data-reveal="wipe">Trade <em>CFDs, Crypto and Forex</em> with a Global Online Broker</h2>
         <p className="reference-lede">*AxiTrader LLC (Company) is part of Axi (Group), which operates its business globally.</p>
-        <Trustpilot />
         <div className="reference-intro-art"><ReferenceArt fallback={watchlist} alt="Axi trading app showing a CFD watchlist and account overview" /></div>
       </div>
       <div className="home-shell reference-metrics">
