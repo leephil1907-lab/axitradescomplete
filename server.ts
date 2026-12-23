@@ -28,6 +28,7 @@ import { registerSupportControlPlane } from './server/supportControlPlane';
 import { initTradeControlPlane, registerTradeControlPlane } from './server/tradeControlPlane';
 import { canonicalStripeRef, checkoutSessionIsPaid, isSupportedStripeCurrency, parseCatalogUsdLimit, stripeAmountToUsd, stripePaymentBelongsToUser, validateStripeDepositAmount } from './server/stripePayment';
 import { clientIp as trustedClientIp, escapeHtml, sanitizeUserRecord, sameOriginMutationGuard } from './server/security';
+import { registerStandaloneServiceWebhook, registerStandaloneServiceRoutes } from './server/standaloneServicePayments';
 import { CoinGeckoApiError, coinGeckoBackoffMs, coinGeckoMarketState, fetchCoinGeckoQuotes, resolveCoinGeckoAuthMode } from './server/coinGecko';
 import { yahooPriceInDisplayCurrency } from './server/yahoo';
 
@@ -280,6 +281,10 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), (_req
   return res.status(410).json({ received: false, error: 'Card payments are disabled.' });
 });
 
+// Standalone service payments use their own raw-body verified webhook.
+// Register it before express.json so Stripe signature verification sees the exact bytes.
+registerStandaloneServiceWebhook(app, express);
+
 // Parse JSON and reject cross-site mutations before any customer or admin
 // route is registered. The Stripe webhook above intentionally stays outside
 // this middleware because it verifies Stripe's signature instead.
@@ -288,6 +293,7 @@ app.use(express.json({ limit: '1mb' }));
 // Keep the route namespace inert so stale clients cannot create funding records.
 app.use('/api/stripe', (_req, res) => res.status(410).json({ error: 'Card payments are disabled.' }));
 app.use('/api', sameOriginMutationGuard(() => adminConsoleOrigins));
+registerStandaloneServiceRoutes(app);
 
 // Welcome mail originates from completed authenticated registration only.
 app.post('/api/email/registration', (_req, res) => res.status(410).json({ error: 'Registration notifications are sent after account submission.' }));
