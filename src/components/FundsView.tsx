@@ -4,7 +4,7 @@ const authenticatedFetch = async (input: RequestInfo | URL, init: RequestInit = 
   const headers = await authHeaders(init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : {});
   return fetch(input, { ...init, credentials: 'include', headers });
 };
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 
 async function readApiJson(response: Response) {
   const text = await response.text();
@@ -19,7 +19,6 @@ async function readApiJson(response: Response) {
   return data;
 }
 import { 
-  CreditCard, 
   ArrowDownRight, 
   ArrowUpRight, 
   Clock, 
@@ -822,51 +821,6 @@ export default function FundsView({
     }
   };
 
-  // Real-world Stripe Deposit Submission
-  const handleStripeDeposit = async () => {
-    const amountNum = numericDepositUSD;
-    const minimumUsd = Number(activeMethod?.minDeposit) > 0 ? Number(activeMethod.minDeposit) : 5;
-    const maximumUsd = Number(activeMethod?.maxDeposit) > 0 ? Number(activeMethod.maxDeposit) : 100000;
-    if (!Number.isFinite(amountNum) || amountNum < minimumUsd) {
-      showToast(`Minimum card payment is ${minimumUsd.toFixed(2)} USD.`, 'error');
-      return;
-    }
-    if (amountNum > maximumUsd) {
-      showToast(`Maximum card payment is ${maximumUsd.toFixed(2)} USD.`, 'error');
-      return;
-    }
-
-    setIsProcessingDeposit(true);
-    try {
-      const userId = user?.id || '';
-      const depositId = `DEP-${Date.now()}`;
-      const res = await authenticatedFetch('/api/stripe/create-checkout-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: amountNum,
-          currency: 'usd',
-          method: selectedMethodId === 'bank_instant' ? 'bank_transfer' : 'card',
-          userId,
-          depositId
-        })
-      });
-
-      const data = await readApiJson(res);
-      if (data.url) {
-        showToast('Redirecting to secure card processing gateway...', 'info');
-        window.location.href = data.url;
-      } else {
-        showToast(data.error || 'Direct card processing session initialized. Please complete payment.', 'error');
-      }
-    } catch (e: any) {
-      console.error('Stripe Deposit Error:', e);
-      showToast(e.message || 'Payment processor unreachable. Please retry.', 'error');
-    } finally {
-      setIsProcessingDeposit(false);
-    }
-  };
-
   // Withdraw Submission
   const handleWithdrawSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1272,51 +1226,7 @@ export default function FundsView({
                   </p>
                 </div>
 
-                {/* Method 1: Credit/Debit Card */}
-                {/*
-                  Gate on the server list, not the id. Previously this panel and its
-                  "Pay with Card" button rendered whenever selectedMethodId was
-                  'card' -- which is the default -- so it appeared even when card
-                  payments were not enabled at all.
-                */}
-                <div className="rounded-[4px] border border-[#DCDCE0] bg-white p-6 space-y-5">
-                {depositMethods.length === 0 && (
-                  <div className="rounded-[4px] border border-[#EEF0F1] bg-[#F9F9F9] px-4 py-5 text-[0.8rem] leading-6 text-[#54595E]">
-                    Nothing can be paid until a funding method is enabled. Your balance is
-                    unaffected and no payment has been requested.
-                  </div>
-                )}
-
-                {selectedMethodId === 'card' && depositMethods.some(m => m.id === 'card') && (
-                  <div className="space-y-4">
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 leading-relaxed">
-                      <div className="font-bold text-slate-900 mb-1 flex items-center gap-1.5">
-                        <CreditCard className="w-4 h-4 text-brand-red" />
-                        Direct Card Gateway
-                      </div>
-                      Card payments are taken by the payment provider. After the provider confirms the payment, our team reviews and credits it, so your balance does not change at the moment you pay.
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={handleStripeDeposit}
-                      disabled={isProcessingDeposit}
-                      className="w-full bg-[#FCD758] hover:bg-[#F2C94C] active:bg-[#EABF42] text-slate-900 font-black py-4 px-6 rounded-lg text-sm tracking-wide transition flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      {isProcessingDeposit ? (
-                        <>
-                          <RefreshCw className="w-4 h-4 animate-spin" />
-                          Processing Card Gateway...
-                        </>
-                      ) : (
-                        <>
-                          Pay {formatCurrency(numericDepositUSD)} with Card
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
-
+                {/* Card payments are disabled; Stripe is not a funding method. */}
                 {/* Method 2: Skrill / Neteller / Perfect Money */}
                 {([ 'skrill', 'neteller', 'perfectmoney', 'paypal' ].includes(selectedMethodId) || Boolean(activeMethod && activeMethod.category === 'wallet')) && (() => {
                   const customMethodConfig = paymentConfig.paymentMethods?.find(m => m.id === selectedMethodId);
