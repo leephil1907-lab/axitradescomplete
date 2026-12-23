@@ -66,6 +66,21 @@ services:
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
+      # Stripe is used only for standalone service payments, never trading deposits.
+      - key: STRIPE_SERVICE_PAYMENTS_ENABLED
+        value: "false"
+      - key: STRIPE_SERVICE_NAME
+        value: Online trading software platform
+      - key: STRIPE_SERVICE_DESCRIPTION
+        value: Access to the AxiTrades online trading software platform.
+      - key: STRIPE_SERVICE_MIN_AMOUNT_USD
+        value: "10"
+      - key: STRIPE_SERVICE_MAX_AMOUNT_USD
+        value: "5000"
+      - key: STRIPE_SUBSCRIPTION_MONTHLY_USD
+        sync: false
+      - key: STRIPE_SUBSCRIPTION_ANNUAL_USD
+        sync: false
       # Publishable key used by the browser to mount Stripe Elements. VITE_-prefixed
       # variables are inlined by Vite at build time only; the server also accepts
       # STRIPE_PUBLISHABLE_KEY at runtime and returns it from /api/payment-methods,
