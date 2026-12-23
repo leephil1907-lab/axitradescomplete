@@ -334,11 +334,11 @@ export default function QuickDepositModal({
               <div className="flex items-center gap-2">
                 <h3 className="font-extrabold text-sm tracking-tight text-white">Axi Deposit Portal</h3>
                 <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  Instant Clearing
+                  Verification required
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 font-medium">
-                Direct Card, Bank & Cryptocurrency Funding Channels
+                Configured Bank & Cryptocurrency Channels
               </p>
             </div>
           </div>
@@ -527,11 +527,11 @@ export default function QuickDepositModal({
                 {isProcessing ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Connecting Gateway...</span>
+                    <span>Preparing request...</span>
                   </>
                 ) : (
                   <>
-                    <span>Proceed with {selectedMethod === 'crypto' ? 'Crypto Transfer' : selectedMethod === 'wire' ? 'Bank Wire Details' : 'Card Payment'}</span>
+                    <span>Proceed with {selectedMethod === 'wire' ? 'Bank Wire Details' : 'Crypto Transfer'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
