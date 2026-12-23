@@ -2128,58 +2128,7 @@ app.get('/api/promos/list', requireAdmin, (_req, res) => {
   res.json({ success: true, claims: appPromosStore });
 });
 
-app.post('/api/promos/claim', (req, res) => {
-  const body = req.body || {};
-  const promoTitle = leadText(body.promoTitle || body.selectedPromo, 160);
-  const allowedPromotions = new Set([
-    '100% Deposit Bonus',
-    'Axi $100K Global Championship',
-    'Manchester City VIP Experience',
-    '$50 Refer-A-Friend Dual Bonus',
-  ]);
-  if (!allowedPromotions.has(promoTitle)) return res.status(400).json({ error: 'Select a valid promotion.' });
-  const depositAmount = Number(body.depositAmount || 0);
-  if (!Number.isFinite(depositAmount) || depositAmount < 0 || depositAmount > 10000000) {
-    return res.status(400).json({ error: 'Enter a valid deposit amount.' });
-  }
-  const claimId = leadReference('PRM');
-  const claimItem = {
-    claimId,
-    claimRef: claimId,
-    traderName: leadText(body.traderName || body.clientName, 120),
-    email: leadText(body.email || body.clientEmail, 254).toLowerCase(),
-    accountNo: leadText(body.accountNo || body.accountNumber, 80),
-    promoTitle,
-    // Bonus eligibility and amount require server/payment verification. Never
-    // persist a browser-calculated bonus as though it were an approved credit.
-    depositAmount,
-    status: 'Pending Approval',
-    createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC'
-  };
-  if (!claimItem.traderName || !BASIC_EMAIL_RE.test(claimItem.email) || !claimItem.accountNo) {
-    return res.status(400).json({ error: 'Name, a valid email address and trading account number are required.' });
-  }
-  if (hitRateLimit(`promos-ip:${clientIp(req)}`, 10, 60000)) {
-    return res.status(429).json({ error: 'Too many promotion claims. Please try again later.' });
-  }
-  appPromosStore.unshift(claimItem);
-  writeDataFile('promos.json', appPromosStore);
-
-  notifyTelegram('PROMOTION_CLAIM_SUBMITTED', {
-    'Trader': claimItem.traderName || claimItem.email,
-    'Promo Type': claimItem.promoTitle || 'Deposit Match Bonus',
-    'Account': claimItem.accountNo
-  });
-
-  void sendLeadConfirmation(
-    claimItem.email,
-    claimItem.traderName,
-    `Axi promotion claim received [Ref: ${claimItem.claimId}]`,
-    `Your claim for ${claimItem.promoTitle || 'the selected promotion'} has been recorded. Activation remains subject to eligibility review and qualifying deposit verification.`,
-    claimItem.claimId,
-  );
-  res.json({ success: true, claim: claimItem });
-});
+// Public promotion claims are disabled until verified offer terms are published.
 
 // ----------------------------------------------------
 // ADMIN PLATFORM SETTINGS API (persisted to data files)
@@ -2529,7 +2478,7 @@ function buildAxiEmailHtml({
             </tr>
             <tr>
               <td style="padding: 4px 0; color: #64748b;">Payment Method:</td>
-              <td style="padding: 4px 0; font-weight: 700;">${method || 'Credit Card / Instant Gateway'}</td>
+              <td style="padding: 4px 0; font-weight: 700;">${method || 'Payment'}</td>
             </tr>
             <tr>
               <td style="padding: 4px 0; color: #64748b;">Status:</td>
