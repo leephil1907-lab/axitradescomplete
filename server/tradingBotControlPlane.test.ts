@@ -9,6 +9,7 @@ import {
   observePriceSample,
   priceSamplesFor,
   registerTradingBotControlPlane,
+  shouldResetBotPeak,
   trailedStopPrice,
   validateBotConfig,
   type BotDecisionContext,
@@ -566,5 +567,24 @@ describe('webhook handler authentication', () => {
     await handler(req({ 'x-bot-secret': 'test-secret-value' }), res);
     expect(res.statusCode).toBe(503);
     expect(res.body).toMatchObject({ success: false });
+  });
+});
+
+describe('shouldResetBotPeak', () => {
+  const base: TradingBotConfig = { ...DEFAULT_BOT_CONFIG, enabled: false, mode: 'demo' };
+
+  it('resets when a stopped bot is manually (re)started so it cannot instantly re-trip', () => {
+    expect(shouldResetBotPeak(base, { ...base, enabled: true })).toBe(true);
+  });
+
+  it('resets when the mode changes so demo and live peaks never cross-contaminate', () => {
+    expect(shouldResetBotPeak(base, { ...base, mode: 'live' })).toBe(true);
+    expect(shouldResetBotPeak({ ...base, mode: 'live', enabled: true }, { ...base, mode: 'demo', enabled: true })).toBe(true);
+  });
+
+  it('keeps the peak while settings change without a restart or mode change', () => {
+    const running = { ...base, enabled: true };
+    expect(shouldResetBotPeak(running, { ...running, volume: 0.2 })).toBe(false);
+    expect(shouldResetBotPeak(base, { ...base, volume: 0.2 })).toBe(false);
   });
 });
