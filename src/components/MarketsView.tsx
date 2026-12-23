@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import AssetBrandLogo from './AssetBrandLogo';
+import { marketStatus } from '../lib/marketSessions';
 import MarketSessionsPanel from './MarketSessionsPanel';
 import MarketDataAttribution from './MarketDataAttribution';
 import { MarketQuote, TradeOrder, ClosedPosition, PriceAlert, ViewType } from '../types';
@@ -10,7 +11,7 @@ import TradingViewWidget from './TradingViewWidget';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatPrice, formatChange, changeDirection, formatSpread, quoteStatusLabel, feedState, hasPrice, priceDigits } from '../lib/quoteDisplay';
 import { contractSizeFor } from '../lib/market';
-import { Search, Bell, AlertTriangle, X, Plus, ShieldAlert, ShieldCheck, CheckCircle2, RefreshCw, Zap, ArrowRight, CreditCard, Lock, Info, AlertOctagon, Send, ArrowLeftRight, Repeat, TrendingUp, TrendingDown, DollarSign, Wallet, PlayCircle, Sparkles, Gem, Building2, Cpu } from 'lucide-react';
+import { Search, Bell, AlertTriangle, X, Plus, ShieldAlert, ShieldCheck, CheckCircle2, RefreshCw, Zap, ArrowRight, CreditCard, Lock, Info, AlertOctagon, Send, ArrowLeftRight, Repeat, TrendingUp, TrendingDown, DollarSign, Wallet, PlayCircle, Sparkles, Gem, Building2, Cpu, Bot } from 'lucide-react';
 
 /** Real history sparkline for the marketing overview (uses q.history, not synthetic points). */
 const HistorySpark = ({ history, positive }: { history: number[]; positive: boolean }) => {
@@ -727,6 +728,8 @@ interface MarketsViewProps {
   navigateMarket?: (path: string) => void;
   /** Symbol selected from the live Assets directory when opening the terminal. */
   initialSymbol?: string;
+  /** Open the trading bot pre-configured for a symbol (strategies strip / directory). */
+  onOpenBot?: (symbol: string) => void;
 }
 
 export default function MarketsView({
@@ -743,10 +746,11 @@ export default function MarketsView({
   setLiveBalance,
   setView,
   navigateMarket,
-  initialSymbol = 'BTCUSD'
+  initialSymbol = 'BTCUSD',
+  onOpenBot
 }: MarketsViewProps) {
   const [selectedSymbol, setSelectedSymbol] = useState<string>(initialSymbol);
-  const [marketFilter, setMarketFilter] = useState<'All' | 'Top Gainers' | 'Top Losers' | 'FX' | 'Crypto' | 'Commodities' | 'Indices' | 'Shares'>('All');
+  const [marketFilter, setMarketFilter] = useState<'All' | 'Top Gainers' | 'Top Losers' | 'FX' | 'Crypto' | 'Perps' | 'Commodities' | 'Indices' | 'Shares'>('All');
   const [marketSearch, setMarketSearch] = useState('');
   const [showSessionsTracker, setShowSessionsTracker] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -762,6 +766,13 @@ export default function MarketsView({
   const [chartInterval, setChartInterval] = useState<'60' | '240' | 'D' | 'W'>('60');
   const [lotSize, setLotSize] = useState<number>(0.1);
   const [leverage, setLeverage] = useState<number>(100);
+  // Spot settles 1:1 with no margin leverage; leverage trading posts margin
+  // against the chosen leverage. The server enforces the same amounts.
+  const [tradingMode, setTradingMode] = useState<'spot' | 'leverage'>('leverage');
+  const openBotFor = (symbol: string) => {
+    if (onOpenBot) onOpenBot(symbol);
+    else setView('bot');
+  };
   const [stopLoss, setStopLoss] = useState<string>('');
   const [takeProfit, setTakeProfit] = useState<string>('');
   const [isAlertsOpen, setIsAlertsOpen] = useState(false);
@@ -794,7 +805,7 @@ export default function MarketsView({
     return () => unsubscribe();
   }, []);
 
-  const currentQuote = quotes[selectedSymbol] || quotes['BTCUSD'];
+  const currentQuote = quotes[selectedSymbol];
   const state = feedState(quotes as any, OVERVIEW_SYMBOLS);
   const liveQuoteCount = Object.values(quotes).filter(q => hasPrice(q) && q.status === 'live' && !q.stale).length;
   const hasQuotedPrices = Object.values(quotes).some(q => hasPrice(q));
@@ -1045,6 +1056,7 @@ export default function MarketsView({
       if (marketFilter === 'All') return true;
       if (marketFilter === 'FX') return q.category === 'Forex';
       if (marketFilter === 'Crypto') return q.category === 'Crypto';
+      if (marketFilter === 'Perps') return q.category === 'Crypto';
       if (marketFilter === 'Commodities') return q.category === 'Commodities';
       if (marketFilter === 'Indices') return q.category === 'Indices';
       if (marketFilter === 'Shares') return q.category === 'Shares';
@@ -1333,7 +1345,11 @@ export default function MarketsView({
               exit={{ opacity: 0, height: 0 }}
               className="overflow-hidden"
             >
-              <MarketSessionsPanel />
+              <MarketSessionsPanel
+                quotes={quotes}
+                onTrade={(symbol) => setSelectedSymbol(symbol)}
+                onBot={openBotFor}
+              />
             </motion.div>
           )}
         </AnimatePresence>
@@ -1387,7 +1403,7 @@ export default function MarketsView({
                 {marketSearch && <button type="button" onClick={() => setMarketSearch('')} aria-label="Clear market search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"><X className="h-3.5 w-3.5" /></button>}
               </label>
               <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar text-[10px] font-bold py-1">
-                {(['All', 'FX', 'Crypto', 'Commodities', 'Indices', 'Shares', 'Top Gainers', 'Top Losers'] as const).map(filter => (
+                {(['All', 'FX', 'Crypto', 'Perps', 'Commodities', 'Indices', 'Shares', 'Top Gainers', 'Top Losers'] as const).map(filter => (
                   <button 
                     key={filter} 
                     onClick={() => setMarketFilter(filter)}
@@ -1407,6 +1423,8 @@ export default function MarketsView({
               {filteredMarkets.map(q => {
                 const isSelected = selectedSymbol === q.symbol;
                 const isPositive = q.change >= 0;
+                const rowSpread = formatSpread(q.symbol, q);
+                const rowStatus = marketStatus(q.symbol);
                 return (
                   <motion.button
                     type="button"
@@ -1420,7 +1438,10 @@ export default function MarketsView({
                     <div className="flex items-center gap-3 flex-1 min-w-0 pr-2">
                       <AssetBrandLogo symbol={q.symbol} size="md" />
                       <div className="flex-1 min-w-0">
-                        <div className="font-bold text-sm text-slate-900">{marketDisplaySymbol(q.symbol)}</div>
+                        <div className="flex items-center gap-1.5 font-bold text-sm text-slate-900">
+                          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: rowStatus.open ? '#218653' : '#B78335' }} title={rowStatus.open ? 'Market open' : 'Market closed'} aria-hidden="true" />
+                          {marketDisplaySymbol(q.symbol)}
+                        </div>
                         <div className="text-xs text-slate-400 truncate">{q.name}</div>
                         
                       </div>
@@ -1434,6 +1455,9 @@ export default function MarketsView({
                       <div className="term-num" style={{ fontSize: '0.85rem', color: 'var(--term-ink)' }}>{formatPrice(q.symbol, q)}</div>
                       <div className="term-delta" style={{ fontSize: '0.72rem', color: isPositive ? 'var(--term-up)' : 'var(--term-down)' }}>
                         {formatChange(q)}
+                      </div>
+                      <div style={{ fontSize: '0.62rem', color: 'var(--term-muted)' }}>
+                        {rowSpread ? `Spread ${rowSpread}` : 'Spread —'}
                       </div>
                     </div>
                   </motion.button>
@@ -1464,10 +1488,12 @@ export default function MarketsView({
                     {currentQuote ? (currentQuote.price > 1000 ? '$' : '') + formatPrice(currentQuote.symbol, currentQuote) : '—'}
                   </span>
                 </div>
-                {currentQuote && (
+                {currentQuote ? (
                   <div className={`term-delta ${changeDirection(currentQuote)}`} style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>
                     {formatChange(currentQuote)}
                   </div>
+                ) : (
+                  <div style={{ fontSize: '0.72rem', marginTop: '0.2rem', color: 'var(--term-muted)' }}>Waiting for live feed…</div>
                 )}
               </div>
               <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
@@ -1477,6 +1503,10 @@ export default function MarketsView({
                   </button>
                 ))}
               </div>
+              <button type="button" onClick={() => openBotFor(selectedSymbol)} className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer" title={`Run a bot strategy on ${marketDisplaySymbol(selectedSymbol)}`}>
+                <Bot className="w-4 h-4" />
+                Run bot
+              </button>
               <button onClick={() => setIsAlertsOpen(true)} className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ml-4">
                 <Bell className="w-4 h-4" />
                 Manage Alerts
@@ -1495,10 +1525,24 @@ export default function MarketsView({
                 <ShieldCheck size={16} style={{ color: 'var(--term-up)' }} aria-hidden="true" />
                 Order ticket
               </p>
-              <span className="term-chip" style={{ borderColor: '#F2E2BC', background: '#FFF8E8', color: '#8A5A00' }}>
-                <span className="dot" style={{ background: '#D98324' }} aria-hidden="true" />
-                Order submission unavailable
+              <span className="term-chip">
+                <span className="dot" style={{ background: user ? (accountType === 'live' ? '#0B7A4B' : '#D98324') : '#94A3B8' }} aria-hidden="true" />
+                {user ? (accountType === 'live' ? 'Live account' : 'Demo account') : 'Sign in to trade'}
               </span>
+            </div>
+
+            <div className="flex w-full border-b border-slate-100 bg-slate-50/60" role="tablist" aria-label="Trading mode">
+              {([['spot', 'Spot · 1:1'], ['leverage', 'Leverage']] as const).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => { setTradingMode(mode); if (mode === 'spot') setLeverage(1); else if (leverage === 1) setLeverage(100); }}
+                  aria-pressed={tradingMode === mode}
+                  className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-wider transition cursor-pointer ${tradingMode === mode ? 'text-brand-red' : 'text-slate-500 hover:text-slate-900'}`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
             <div className="flex w-full border-b border-slate-100" role="tablist" aria-label="Order type">
@@ -1599,6 +1643,7 @@ export default function MarketsView({
                 </div>
               </div>
 
+              {tradingMode === 'leverage' ? (
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Leverage</label>
                 <div className="flex gap-2">
@@ -1614,6 +1659,11 @@ export default function MarketsView({
                   ))}
                 </div>
               </div>
+              ) : (
+                <p className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 text-[11px] font-semibold text-slate-600" style={{ margin: 0 }}>
+                  Spot trading — settles 1:1. Full notional is required, no margin leverage.
+                </p>
+              )}
 
               {/* Pre-Trade Risk Indicator Bar */}
               {currentQuote && (() => {
@@ -1768,6 +1818,27 @@ export default function MarketsView({
               })()}
 
             </div>
+          </div>
+
+          {/* Bot strategies for the selected instrument */}
+          <div className="term-card" style={{ padding: '1rem 1.15rem' }}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="term-eyebrow" style={{ margin: '0 0 0.15rem' }}>///BOT STRATEGIES</p>
+                <h3 className="term-heading" style={{ fontSize: '1rem' }}>Run a strategy on {marketDisplaySymbol(selectedSymbol)}</h3>
+              </div>
+              <span className="term-chip">Mandatory SL/TP · risk gates on</span>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {['Momentum', 'Mean reversion', 'EMA trend', 'Donchian breakout', 'Webhook'].map(strategy => (
+                <button key={strategy} type="button" onClick={() => openBotFor(selectedSymbol)} className="rounded-full border px-3.5 py-2 text-xs font-bold transition cursor-pointer hover:border-slate-900 hover:text-slate-900" style={{ borderColor: 'var(--term-line)', color: 'var(--term-muted)' }}>
+                  {strategy}
+                </button>
+              ))}
+            </div>
+            <p style={{ fontSize: '0.72rem', color: 'var(--term-muted)', margin: '0.6rem 0 0' }}>
+              Strategies run server-side in the Trading bot with stop-loss, take-profit and daily risk limits enforced on every signal.
+            </p>
           </div>
         </div>
 

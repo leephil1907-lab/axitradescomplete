@@ -62,6 +62,8 @@ export default function TradingAssets({
     }
   });
   const [showFavorites, setShowFavorites] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(24);
+  useEffect(() => { setVisibleCount(24); }, [activeCategory, searchQuery, showFavorites]);
 
   useEffect(() => {
     try { localStorage.setItem('axi_market_favorites', JSON.stringify([...favorites])); } catch { /* storage may be disabled */ }
@@ -76,6 +78,8 @@ export default function TradingAssets({
       return matchesCategory && matchesSearch && (!showFavorites || favorites.has(asset.symbol));
     });
   }, [activeCategory, favorites, searchQuery, showFavorites]);
+
+  const visibleAssets = assets.slice(0, visibleCount);
 
   const liveCount = CANONICAL_INSTRUMENTS.filter((asset) => {
     const quote = quotes[asset.symbol];
@@ -175,7 +179,7 @@ export default function TradingAssets({
 
           <div className="overflow-hidden rounded-xl border border-slate-200">
             <div className="divide-y divide-slate-100 md:hidden">
-              {assets.map(asset => {
+              {visibleAssets.map(asset => {
                 const quote = quotes[asset.symbol];
                 const priceAvailable = Boolean(quote && hasPrice(quote) && quote.lastUpdated && quote.status !== 'unavailable');
                 const freshness = quoteFreshness(quote);
@@ -234,7 +238,7 @@ export default function TradingAssets({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {assets.map(asset => {
+                  {visibleAssets.map(asset => {
                     const quote = quotes[asset.symbol];
                     const priceAvailable = Boolean(quote && hasPrice(quote) && quote.lastUpdated && quote.status !== 'unavailable');
                     const freshness = quoteFreshness(quote);
@@ -304,7 +308,14 @@ export default function TradingAssets({
               </table>
             </div>
           </div>
-          <p className="text-right text-[11px] text-slate-400">Showing {assets.length} of {CANONICAL_INSTRUMENTS.length} instruments · Tickers follow the market symbol, not an emoji label.</p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-slate-400" style={{ margin: 0 }}>Showing {visibleAssets.length} of {assets.length} matching instruments · Tickers follow the market symbol, not an emoji label.</p>
+            {visibleCount < assets.length && (
+              <button type="button" onClick={() => setVisibleCount(count => count + 24)} className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-900 hover:text-slate-900 cursor-pointer">
+                Show more assets
+              </button>
+            )}
+          </div>
         </div>
       </section>
     </main>

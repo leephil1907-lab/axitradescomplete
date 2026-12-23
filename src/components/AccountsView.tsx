@@ -495,10 +495,10 @@ export default function AccountsView({
             <div className="flex items-center gap-2.5 flex-wrap">
               <button
                 type="button"
-                onClick={() => setView && setView('webtrade')}
+                onClick={() => setView && setView('trading')}
                 className="bg-[#FFCC00] hover:bg-[#E6B800] text-slate-950 font-black text-xs uppercase tracking-wider px-5 py-3 rounded-xl shadow-md transition cursor-pointer flex items-center gap-2"
               >
-                <span>View Trading Access</span>
+                <span>Open web terminal</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
@@ -586,9 +586,9 @@ export default function AccountsView({
                     </ul>
                     <div className="mt-4 flex gap-2 border-t border-slate-100 pt-4">
                       <button type="button"
-                        onClick={() => { if (p.key === 'WEB') { setView && setView('platforms'); } else { setSelectedSubPlatform(p.key === 'MT4' ? 'MT4' : 'MT5'); setIsCreatingSubAccount(true); } }}
+                        onClick={() => { if (p.key === 'WEB') { setView && setView('trading'); } else { setSelectedSubPlatform(p.key === 'MT4' ? 'MT4' : 'MT5'); setIsCreatingSubAccount(true); } }}
                         className="flex-1 rounded-lg bg-slate-900 px-3 py-2.5 text-[11px] font-semibold tracking-wider text-white transition hover:bg-slate-800 cursor-pointer">
-                        Open {p.key === 'WEB' ? 'WebTrader' : p.key} account
+                        {p.key === 'WEB' ? 'Open web terminal' : `Open ${p.key} account`}
                       </button>
                       <button type="button" onClick={() => setView && setView('platforms')}
                         className="rounded-lg border border-slate-200 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 transition hover:bg-slate-50 cursor-pointer">

@@ -23,7 +23,7 @@ export const PLATFORM_CONTENT: Record<string, {
   specs: PlatformSpec[];
   devices: string[];
   cta: string;
-  ctaView: 'mt4' | 'mt5' | 'webtrade' | 'platforms';
+  ctaView: 'mt4' | 'mt5' | 'trading' | 'platforms';
 }> = {
   'metatrader-4': {
     heading: 'MetaTrader 4',
@@ -85,8 +85,8 @@ export const PLATFORM_CONTENT: Record<string, {
       { label: 'Account types', value: 'Standard, Pro, Elite' },
     ],
     devices: ['Any modern desktop browser', 'Tablet browsers', 'Mobile browsers'],
-    cta: 'Open WebTrader',
-    ctaView: 'webtrade',
+    cta: 'Open web terminal',
+    ctaView: 'trading',
   },
   mobile: {
     heading: 'Axi Mobile Trading',

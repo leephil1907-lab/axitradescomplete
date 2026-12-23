@@ -56,7 +56,7 @@ const NAV_ITEMS: NavItem[] = [
       { label: 'Platform overview', view: 'platforms', desc: 'Find your terminal' },
       { label: 'MetaTrader 4', view: 'mt4', desc: 'The industry classic' },
       { label: 'MetaTrader 5', view: 'mt5', desc: 'Multi-asset powerhouse' },
-      { label: 'WebTrader', view: 'webtrade', desc: 'Trade in your browser' },
+      { label: 'Web terminal', view: 'trading', desc: 'Trade in your browser — live prices & orders' },
       { label: 'Mobile trading', view: 'platforms', path: '/platforms/mobile', desc: 'iOS & Android apps' },
       { label: 'Platform guides', view: 'platforms', path: '/platforms/metatrader-4', desc: 'Everything on each platform' },
     ]},

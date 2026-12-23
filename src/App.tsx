@@ -9,7 +9,7 @@ import FundingHistory from './components/FundingHistory';
 import MT4Session from './components/MT4Session';
 import MT5Session from './components/MT5Session';
 import TradingBotView from './components/TradingBotView';
-import WebTrade from './components/WebTrade';
+
 import FundingPage from './components/FundingPage';
 import LoginView from './components/LoginView';
 import LoginGate from './components/LoginGate';
@@ -401,7 +401,8 @@ function App() {
       case 'markets':
         return <MarketDirectory quotes={quotes} navigate={navigateMarket} />;
       case 'trading':
-        return <MarketsView quotes={quotes} setQuotes={setQuotes} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} showToast={showToast} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} closedPositions={closedPositions} setClosedPositions={setClosedPositions} priceAlerts={priceAlerts} setPriceAlerts={setPriceAlerts} setView={setView} user={user} navigateMarket={navigateMarket} initialSymbol={marketEntrySymbol} />;
+      case 'webtrade':
+        return <MarketsView quotes={quotes} setQuotes={setQuotes} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} showToast={showToast} balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} closedPositions={closedPositions} setClosedPositions={setClosedPositions} priceAlerts={priceAlerts} setPriceAlerts={setPriceAlerts} setView={setView} user={user} navigateMarket={navigateMarket} initialSymbol={marketEntrySymbol} onOpenBot={(symbol) => { setMarketEntrySymbol(symbol); setView('bot'); }} />;
       case 'platforms':
         return <PlatformsView onViewMarkets={() => setView('markets')} setView={setView} navigate={navigateSection} />;
       case 'accounts':
@@ -440,7 +441,7 @@ function App() {
       case 'settings':
         return <SettingsView user={user} showToast={showToast} setView={setView} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />;
       case 'dashboard':
-        return <DashboardView balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} demoBalance={demoBalance} resetDemoAccount={resetDemoAccount} showToast={showToast} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} closedPositions={closedPositions} transactions={transactions} user={user} quotes={quotes} setView={setView} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
+        return <DashboardView balance={balance} setBalance={setBalance} liveBalance={liveBalance} setLiveBalance={setLiveBalance} demoBalance={demoBalance} resetDemoAccount={resetDemoAccount} showToast={showToast} openPositions={openPositions} setOpenPositions={setOpenPositions} addOpenPosition={addOpenPosition} closedPositions={closedPositions} transactions={transactions} user={user} quotes={quotes} setView={setView} onOpenBot={(symbol) => { setMarketEntrySymbol(symbol); setView('bot'); }} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} formatCurrency={formatCurrency} convertFromUSD={convertFromUSD} />;
       case 'login':
         return <LoginView setView={setView} showToast={showToast} openSignUp={openSignUp} openForgotPassword={() => setForgotOpen(true)} loginWithEmail={loginWithEmail} loginWithSocial={loginWithSocial} />;
       case 'deposit':
@@ -459,8 +460,6 @@ function App() {
         return <MT5Session showToast={showToast} setView={setView} />;
       case 'bot':
         return <TradingBotView showToast={showToast} setView={setView} user={user} quotes={quotes} />;
-      case 'webtrade':
-        return <WebTrade showToast={showToast} setView={setView} />;
       case 'assets':
         return <TradingAssets quotes={quotes} showToast={showToast} onOpenTerminal={(symbol) => { setMarketEntrySymbol(symbol); setView('trading'); }} />;
       default:

@@ -133,12 +133,12 @@ export default function CopyTradingView({ setView }: { setView?: (view: string) 
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/50">Step 1</p>
               <h2 className="mt-2 text-xl font-semibold">Link your trading platform</h2>
               <p className="mt-2 max-w-2xl text-sm text-white/60">
-                Connect an MT4 or MT5 account before copying trades. The account must be connected to a real supported provider before copying can be activated.
+                Open your MT4 or MT5 session to manage your trading account, then return here to follow traders.
               </p>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setLinkedPlatform('MT4')} className={`rounded-lg px-4 py-2 text-sm font-semibold cursor-pointer ${linkedPlatform === 'MT4' ? 'bg-white text-black' : 'border border-white/15 text-white'}`}>Link MT4</button>
-              <button onClick={() => setLinkedPlatform('MT5')} className={`rounded-lg px-4 py-2 text-sm font-semibold cursor-pointer ${linkedPlatform === 'MT5' ? 'bg-white text-black' : 'border border-white/15 text-white'}`}>Link MT5</button>
+              <button onClick={() => { setLinkedPlatform('MT4'); setView?.('mt4'); }} className={`rounded-lg px-4 py-2 text-sm font-semibold cursor-pointer ${linkedPlatform === 'MT4' ? 'bg-white text-black' : 'border border-white/15 text-white'}`}>Open MT4</button>
+              <button onClick={() => { setLinkedPlatform('MT5'); setView?.('mt5'); }} className={`rounded-lg px-4 py-2 text-sm font-semibold cursor-pointer ${linkedPlatform === 'MT5' ? 'bg-white text-black' : 'border border-white/15 text-white'}`}>Open MT5</button>
             </div>
           </div>
         </div>

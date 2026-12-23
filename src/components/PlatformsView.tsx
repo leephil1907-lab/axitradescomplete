@@ -58,7 +58,7 @@ export default function PlatformsView({ onViewMarkets, setView, navigate }: { on
               {[
                 { icon: Monitor, label: 'Desktop', note: 'MT4 / MT5 terminal' },
                 { icon: Smartphone, label: 'Mobile', note: 'iOS & Android apps' },
-                { icon: Laptop, label: 'Browser', note: 'WebTrader, no install' },
+                { icon: Laptop, label: 'Browser', note: 'Web terminal, no install' },
               ].map(device => {
                 const DeviceIcon = device.icon;
                 return (
@@ -91,7 +91,7 @@ export default function PlatformsView({ onViewMarkets, setView, navigate }: { on
                   <p className="mt-3 min-h-[72px] text-sm leading-6 text-slate-600 dark:text-slate-400">{platform.description}</p>
                   <ul className="mt-6 space-y-3 border-t border-slate-100 pt-5 text-sm dark:border-white/10">{platform.features.map(feature => <li key={feature} className="flex gap-3"><Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-red" />{feature}</li>)}</ul>
                   <div className="mt-7 flex flex-wrap items-center gap-3">
-                    <button type="button" onClick={() => setView(platform.key === 'webTrader' ? 'webtrade' : platform.key)} className="home-button home-button-primary">Open {platform.title.replace('Axi Web Trading Platform', 'WebTrader')} <ArrowUpRight size={17} aria-hidden="true" /></button>
+                    <button type="button" onClick={() => setView(platform.key === 'webTrader' ? 'trading' : platform.key)} className="home-button home-button-primary">Open {platform.title.replace('Axi Web Trading Platform', 'Web terminal')} <ArrowUpRight size={17} aria-hidden="true" /></button>
                     <button type="button" onClick={onViewMarkets} className="home-button reference-outline">View markets</button>
                   </div>
                 </div>
