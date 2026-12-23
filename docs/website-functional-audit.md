@@ -43,7 +43,7 @@ Translation now uses the supported Google Cloud Translation v2 API with a bounde
 
 Local signed-out access checks returned 401 for withdrawal and KYC submission and the admin funding, withdrawal and KYC queues. This verifies the logged-out boundary only. For the authenticated sign-off, use an isolated staging database, a separate test payment account, synthetic identity documents, and one ordinary and one administrator test user:
 
-1. **Deposits:** Use `npm run test:e2e:stripe` with the staging URL and Stripe test-mode configuration. Check that a confirmed payment does not credit until approved, webhook replay and duplicate approval do not double-credit, rejection leaves the balance unchanged, and the ledger reconciles.
+1. **Deposits:** Confirm `/api/stripe/*` endpoints return HTTP 410, no Stripe card option appears in customer funding screens, and no Stripe event can create a funding record or change a balance. Test approved non-Stripe funding methods separately in an isolated staging database.
 2. **Withdrawals:** Check invalid amounts and insufficient balances; submit one valid synthetic request, verify its reservation, reject once and verify the release exactly once. On a second request, verify approval and audit trail. Do not infer provider payout from an approved status.
 3. **KYC:** Submit synthetic documents on a disposable account; verify the user cannot view another account’s documents and cannot self-approve. Exercise approval and rejection, check persistence after reload and verify any KYC-gated action.
 4. **Admin:** With the ordinary account, confirm admin queues and mutations remain inaccessible. With the admin account, verify queue visibility, approval/rejection transitions, audit attribution, and expired-session behavior.
