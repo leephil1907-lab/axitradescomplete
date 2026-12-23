@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import MetaTraderTerminalPanel, { resolveWebTerminalUrl } from '../components/MetaTraderTerminalPanel';
 
 describe('resolveWebTerminalUrl', () => {
@@ -15,6 +15,13 @@ describe('resolveWebTerminalUrl', () => {
 });
 
 describe('MetaTraderTerminalPanel (in-site MT session)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ mt4: { webTerminalUrl: null }, mt5: { webTerminalUrl: null } }),
+    })));
+  });
+  afterEach(() => vi.unstubAllGlobals());
   it('fails closed: opening the session without a configured terminal embeds nothing', () => {
     const { container } = render(<MetaTraderTerminalPanel platform="MT5" terminalUrl={null} />);
     expect(screen.getByRole('button', { name: /Open MT5 session/i })).toBeTruthy();
@@ -53,5 +60,15 @@ describe('MetaTraderTerminalPanel (in-site MT session)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Close session/i }));
     expect(container.querySelector('iframe')).toBeNull();
     expect(screen.getByRole('button', { name: /Open MT5 session/i })).toBeTruthy();
+  });
+
+  it('prefers the runtime server terminal config over a missing build-time URL', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ mt4: { webTerminalUrl: null }, mt5: { webTerminalUrl: 'https://runtime.example/mt5' } }),
+    })));
+    const { container } = render(<MetaTraderTerminalPanel platform="MT5" terminalUrl={null} />);
+    fireEvent.click(screen.getByRole('button', { name: /Open MT5 session/i }));
+    await waitFor(() => expect(container.querySelector('iframe')?.getAttribute('src')).toBe('https://runtime.example/mt5'));
   });
 });

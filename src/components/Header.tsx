@@ -41,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
     children: [
       { label: 'Market explorer', view: 'assets', desc: 'Search and filter all instruments' },
       { label: 'Trading terminal', view: 'trading', desc: 'Chart, watchlist and order ticket' },
+      { label: 'Trading bot', view: 'bot', desc: 'Automated strategies, demo & live' },
       { label: 'CFDs', view: 'cfds', desc: 'Forex, indices, commodities' },
       { label: 'Perpetuals', view: 'perpetuals', desc: '24/7 perps, no expiry' },
       { label: 'Spot crypto', view: 'spot', desc: 'BTC, ETH and top tokens' },

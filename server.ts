@@ -24,8 +24,9 @@ import { initControlPlane, registerControlPlane } from './server/controlPlane';
 import { initFundingControlPlane, registerFundingControlPlane } from './server/fundingControlPlane';
 import { registerDepositDetails } from './server/depositDetails';
 import { registerSupportControlPlane } from './server/supportControlPlane';
-import { initTradeControlPlane, registerTradeControlPlane } from './server/tradeControlPlane';
+import { initTradeControlPlane, placeTradeOrder, registerTradeControlPlane } from './server/tradeControlPlane';
 import { registerMetaTraderControlPlane } from './server/metatrader/controlPlane';
+import { initTradingBotControlPlane, registerTradingBotControlPlane } from './server/tradingBotControlPlane';
 import { clientIp as trustedClientIp, escapeHtml, sanitizeUserRecord, sameOriginMutationGuard } from './server/security';
 import { registerStandaloneServiceWebhook, registerStandaloneServiceRoutes } from './server/standaloneServicePayments';
 import { CoinGeckoApiError, coinGeckoBackoffMs, coinGeckoMarketState, fetchCoinGeckoQuotes, resolveCoinGeckoAuthMode } from './server/coinGecko';
@@ -122,7 +123,8 @@ initPostgres()
       hydrateAppUsersStoreFromPostgres(),
       initControlPlane().catch((error: any) => console.error('Control plane initialization failed:', error?.message || error)),
       initFundingControlPlane().catch((error: any) => console.error('Funding control plane initialization failed:', error?.message || error)),
-      initTradeControlPlane().catch((error: any) => console.error('Trading control plane initialization failed:', error?.message || error))
+      initTradeControlPlane().catch((error: any) => console.error('Trading control plane initialization failed:', error?.message || error)),
+      initTradingBotControlPlane().catch((error: any) => console.error('Trading bot initialization failed:', error?.message || error))
     ]);
   })
   .catch((error) => {
@@ -314,6 +316,9 @@ registerSupportControlPlane(app);
 registerTradeControlPlane(app, (symbol) => LIVE_MARKETS[normalizeMarketSymbol(symbol)]);
 // MetaTrader routes remain read-only until an authorized provider adapter is registered.
 registerMetaTraderControlPlane(app);
+// Trading bot routes share the trade control plane's placement path; the bot
+// scheduler additionally observes enabled configs on the server clock.
+registerTradingBotControlPlane(app, (symbol) => LIVE_MARKETS[normalizeMarketSymbol(symbol)]);
 // The control-plane schema helpers run lazily inside every route, so registering
 // routes above is safe immediately. Deferring the eager init until after the base
 // tables exist avoids noisy startup failures on the first boot with a fresh DB.
@@ -2347,13 +2352,29 @@ app.get('/api/orders', requireAdmin, (req, res) => {
   res.json({ success: true, orders: appOrdersStore });
 });
 
-app.post('/api/orders', requireAuth, async (req, res) => {
-  if ((req as any).user?.allow_trading === false) return res.status(403).json({ success: false, code: 'TRADING_DISABLED', error: 'Trading is disabled for this account. Contact Axi support.' });
-  return res.status(503).json({
-    success: false, accepted: false, executionEnabled: false,
-    code: 'BROKER_ADAPTER_UNAVAILABLE',
-    error: 'Order execution is unavailable because no broker execution adapter is connected. No order was created and no balance was changed.'
+app.post('/api/orders', requireAuth, async (req: any, res) => {
+  if (req.user?.allow_trading === false) return res.status(403).json({ success: false, code: 'TRADING_DISABLED', error: 'Trading is disabled for this account. Contact Axi support.' });
+  // Legacy order route: forwards into the same validated execution path as
+  // POST /api/trades/open (account gates, margin, freshness, audit), mapping
+  // the older field names (type/lotSize/sl/tp/entryType) onto the shared input.
+  const body = req.body || {};
+  const result = await placeTradeOrder((symbol) => LIVE_MARKETS[normalizeMarketSymbol(symbol)], {
+    userId: String(req.user?.uid || ''),
+    userEmail: String(req.user?.email || ''),
+    userClaims: req.user || {},
+    demo: body.demo === true || String(body.mode || '').toLowerCase() === 'demo',
+    symbol: body.symbol,
+    side: body.side ?? body.type,
+    volume: body.volume ?? body.lotSize ?? body.lots,
+    leverage: body.leverage,
+    stopLoss: body.stopLoss ?? body.sl,
+    takeProfit: body.takeProfit ?? body.tp,
+    orderType: body.orderType ?? body.entryType,
+    limitPrice: body.limitPrice ?? body.price ?? body.entryPrice,
+    stopPrice: body.stopPrice ?? body.stop,
+    source: 'terminal',
   });
+  return res.status(result.status).json(result.body);
 });
 
 // In-memory SMTP Configuration (Initialized with Google SMTP defaults and env vars)

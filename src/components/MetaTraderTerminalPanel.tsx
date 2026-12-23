@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ExternalLink, Globe, ShieldCheck, X } from 'lucide-react';
 
 /**
@@ -35,6 +35,25 @@ interface MetaTraderTerminalPanelProps {
 
 export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaTraderTerminalPanelProps) {
   const [open, setOpen] = useState(false);
+  // Runtime server config wins over the build-time prop: ops can point the
+  // session at a broker terminal via MT4/MT5_WEB_TERMINAL_URL env vars
+  // without rebuilding the frontend. Undefined = not fetched yet.
+  const [runtimeUrl, setRuntimeUrl] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    if (typeof fetch !== 'function') return;
+    fetch('/api/metatrader/terminal-config', { credentials: 'include' })
+      .then(async (response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const candidate = platform === 'MT4' ? data?.mt4?.webTerminalUrl : data?.mt5?.webTerminalUrl;
+        const resolved = resolveWebTerminalUrl(typeof candidate === 'string' ? candidate : null);
+        if (resolved) setRuntimeUrl(resolved);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [platform]);
+  const effectiveUrl = runtimeUrl ?? terminalUrl;
   const sessionId = `${platform.toLowerCase()}-terminal-session`;
 
   return (
@@ -77,9 +96,9 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {terminalUrl && (
+              {effectiveUrl && (
                 <a
-                  href={terminalUrl}
+                  href={effectiveUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
@@ -97,7 +116,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
             </div>
           </div>
 
-          {terminalUrl ? (
+          {effectiveUrl ? (
             <>
               <p className="mb-3 flex items-start gap-2 text-xs leading-5 text-slate-500">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
@@ -110,7 +129,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
               </p>
               <iframe
                 title={`${platform} WebTerminal`}
-                src={terminalUrl}
+                src={effectiveUrl}
                 className="h-[72vh] min-h-[480px] w-full rounded-xl border border-slate-200 bg-white"
                 loading="lazy"
                 referrerPolicy="strict-origin-when-cross-origin"
