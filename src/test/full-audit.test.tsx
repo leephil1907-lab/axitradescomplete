@@ -142,7 +142,7 @@ describe('navigation (desktop + URL integrity)', () => {
       expect(button, `footer button ${name} missing`).toBeTruthy();
       fireEvent.click(button!);
     };
-    clickFooter('Download MT4');
+    clickFooter('MetaTrader 4');
     expect(window.location.pathname).toBe('/mt4');
     expect(mainText()).toContain('MetaTrader 4');
     clickFooter('Payment Methods');

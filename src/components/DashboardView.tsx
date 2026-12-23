@@ -7,7 +7,7 @@ import {
   Search, Filter, Plus, X, ChevronDown, ChevronRight, Lock, ExternalLink,
   Layers, BarChart2, Activity, Zap, Check, ArrowRight, Award, Users,
   Maximize2, Play, Sliders, AlertTriangle, Bell, Info, Compass, ShieldAlert,
-  ChevronUp, Settings, Eye, HelpCircle, Terminal, Radio, Sparkles
+  ChevronUp, Settings, Eye, HelpCircle, Terminal, Radio, Sparkles, Bot
 } from 'lucide-react';
 import { TradeOrder, ClosedPosition, ViewType, DisplayCurrency, PriceAlert } from '../types';
 import CurrencySelector from './CurrencySelector';
@@ -42,6 +42,8 @@ interface DashboardViewProps {
   user?: any;
   quotes?: Record<string, any>;
   setView: (view: ViewType) => void;
+  /** Open the trading bot pre-configured for a symbol. */
+  onOpenBot?: (symbol: string) => void;
   openReferModal?: () => void;
   openVoiceModal?: () => void;
   openOnboardingTour?: () => void;
@@ -89,6 +91,7 @@ export default function DashboardView({
   user,
   quotes = {},
   setView,
+  onOpenBot,
   openReferModal,
   openVoiceModal,
   openOnboardingTour,
@@ -134,6 +137,9 @@ export default function DashboardView({
   const [pendingPrice, setPendingPrice] = useState<string>('');
   const [tradeVolume, setTradeVolume] = useState<number>(0.10);
   const [oneClickTrading, setOneClickTrading] = useState<boolean>(false);
+  const [lastSide, setLastSide] = useState<'BUY' | 'SELL'>('BUY');
+  const [tradingViewInterval, setTradingViewInterval] = useState<string>('D');
+  const TIMEFRAME_INTERVALS: Record<string, string> = { '1M': '1', '5M': '5', '15M': '15', '1H': '60', '4H': '240', '1D': 'D' };
   
   // Risk Parameters
   const [enableStopLoss, setEnableStopLoss] = useState<boolean>(false);
@@ -209,8 +215,12 @@ export default function DashboardView({
       const pipSize = marketInstrument(selectedSymbol)?.pipSize || 0.0001;
       return {
         price,
-        bid: book.bid,
-        ask: book.ask,
+        // The feed publishes last price only for most instruments. The ticket
+        // shows that last price as the working bid/ask instead of two dashes;
+        // the spread stays unknown (null) until a real book arrives.
+        bid: book.bid ?? price,
+        ask: book.ask ?? price,
+        hasBook: book.bid !== null && book.ask !== null,
         spreadPips: book.spread !== null && pipSize > 0
           ? Number((book.spread / pipSize).toFixed(1))
           : null,
@@ -220,7 +230,7 @@ export default function DashboardView({
         low: Number.isFinite(Number(raw.low)) && Number(raw.low) > 0 ? Number(raw.low) : null
       };
     }
-    return { price: 0, bid: null, ask: null, spreadPips: null, change: 0, changeAvailable: false, high: null, low: null };
+    return { price: 0, bid: null, ask: null, hasBook: false, spreadPips: null, change: 0, changeAvailable: false, high: null, low: null };
   }, [quotes, selectedSymbol]);
  
   // Filtered Instruments List
@@ -292,20 +302,21 @@ export default function DashboardView({
    * A signed-out demo ticket is the one case that stays in this tab: there is no
    * account to own it, and it must never touch the server or a real ledger.
    */
-  const submitOrder = async (type: 'BUY' | 'SELL', options: { orderType?: 'MARKET' | 'LIMIT' | 'STOP'; limitPrice?: number; stopPrice?: number } = {}): Promise<boolean> => {
+  const submitOrder = async (type: 'BUY' | 'SELL', options: { orderType?: 'MARKET' | 'LIMIT' | 'STOP'; limitPrice?: number; stopPrice?: number; symbol?: string; price?: number } = {}): Promise<boolean> => {
+    const orderSymbol = options.symbol ?? selectedSymbol;
     if (accountMode === 'demo' && !user?.id) {
       if (options.orderType && options.orderType !== 'MARKET') {
         if (showToast) showToast('Sign in to a demo account to place pending orders. No order was created.', 'info');
         return false;
       }
-      const price = Number(activeQuote?.price || 0);
+      const price = Number(options.price ?? activeQuote?.price ?? 0);
       if (!Number.isFinite(price) || price <= 0) {
         if (showToast) showToast('No live price is available for this instrument. No demo order was placed.', 'error');
         return false;
       }
       const ticket: TradeOrder = {
         id: 'DEMO-' + Math.random().toString(36).slice(2, 10).toUpperCase(),
-        symbol: selectedSymbol,
+        symbol: orderSymbol,
         type,
         entryPrice: price,
         openPrice: price,
@@ -315,11 +326,11 @@ export default function DashboardView({
         timestamp: new Date().toISOString(),
       };
       setDemoTickets(prev => [ticket, ...prev]);
-      if (showToast) showToast(`[Demo] ${type} ${ticket.volume} lots ${selectedSymbol} opened at ${price}. Practice only — sign in to keep a demo account.`, 'success');
+      if (showToast) showToast(`[Demo] ${type} ${ticket.volume} lots ${orderSymbol} opened at ${price}. Practice only — sign in to keep a demo account.`, 'success');
       return true;
     }
     const result = await engine.openOrder({
-      symbol: selectedSymbol,
+      symbol: orderSymbol,
       side: type,
       volume: Number(tradeVolume) || 0,
       leverage: 100,
@@ -342,6 +353,7 @@ export default function DashboardView({
   };
 
   const handleExecuteMarketOrder = (type: 'BUY' | 'SELL') => {
+    setLastSide(type);
     void submitOrder(type);
   };
 
@@ -608,7 +620,11 @@ export default function DashboardView({
       </section>
 
       <section className="max-w-[1920px] mx-auto w-full px-2 sm:px-3 pt-3" aria-label="Global market sessions">
-        <MarketSessionsPanel />
+        <MarketSessionsPanel
+          quotes={quotes}
+          onTrade={(symbol) => setSelectedSymbol(symbol)}
+          onBot={(symbol) => { if (onOpenBot) onOpenBot(symbol); else setView('bot'); }}
+        />
       </section>
 
       {/* 2. MAIN 3-COLUMN TRADING TERMINAL WORKSPACE */}
@@ -624,7 +640,7 @@ export default function DashboardView({
                 <Compass className="w-4 h-4 text-[#E4002E]" />
                 <span className="text-xs font-black uppercase tracking-wider text-slate-700">Market Watch</span>
               </div>
-              <span className="text-[10px] font-mono text-slate-500">{filteredInstruments.length} Pairs</span>
+              <span className="text-[10px] font-mono text-slate-500">{filteredInstruments.length} instruments</span>
             </div>
 
             {/* Search input */}
@@ -677,8 +693,9 @@ export default function DashboardView({
             {filteredInstruments.map((inst) => {
               const raw = marketQuote(quotes, inst.symbol);
               const book = quoteBook(raw);
-              const bid = book.bid;
-              const ask = book.ask;
+              const lastPrice = raw && Number(raw.price) > 0 ? Number(raw.price) : null;
+              const bid = book.bid ?? lastPrice;
+              const ask = book.ask ?? lastPrice;
               const pipSize = marketInstrument(inst.symbol)?.pipSize || inst.baseSpread / 2;
               const spreadPips = book.spread !== null && pipSize > 0
                 ? Number((book.spread / pipSize).toFixed(1))
@@ -688,7 +705,14 @@ export default function DashboardView({
               return (
                 <div
                   key={inst.symbol}
-                  onClick={() => setSelectedSymbol(inst.symbol)}
+                  onClick={() => {
+                    setSelectedSymbol(inst.symbol);
+                    // 1-Click trading: a watchlist tap trades immediately at
+                    // the current ticket settings in the last-used direction.
+                    if (oneClickTrading && orderMode === 'market') {
+                      void submitOrder(lastSide, { symbol: inst.symbol, price: Number(raw?.price) || 0 });
+                    }
+                  }}
                   className={`grid grid-cols-12 px-3 py-2.5 items-center text-xs transition cursor-pointer select-none ${
                     isSelected
                       ? 'bg-[#E4002E]/10 border-l-2 border-[#E4002E]'
@@ -736,6 +760,9 @@ export default function DashboardView({
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-sm font-black text-slate-900">{selectedSymbol}</h2>
+                  <span className="font-mono text-base font-black text-slate-900" aria-label={activeQuote.price > 0 ? `Live price ${activeQuote.price}` : 'Waiting for live price'}>
+                    {activeQuote.price > 0 ? activeQuote.price.toFixed(activeInstrument.digits) : '—'}
+                  </span>
                   <span className="text-[10px] font-bold uppercase text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
                     {activeInstrument.cat}
                   </span>
@@ -756,11 +783,20 @@ export default function DashboardView({
 
             {/* Timeframe & Chart Style Switcher */}
             <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => { if (onOpenBot) onOpenBot(selectedSymbol); else setView('bot'); }}
+                className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-white transition hover:bg-slate-800 cursor-pointer"
+                title={`Run a bot strategy on ${selectedSymbol}`}
+              >
+                <Bot className="w-3.5 h-3.5" aria-hidden="true" />
+                Run bot
+              </button>
               <div className="flex items-center bg-slate-50 rounded-lg p-0.5 border border-slate-200 text-[10px] font-bold">
                 {['1M', '5M', '15M', '1H', '4H', '1D'].map((tf) => (
                   <button
                     key={tf}
-                    onClick={() => setTimeframe(tf)}
+                    onClick={() => { setTimeframe(tf); setTradingViewInterval(TIMEFRAME_INTERVALS[tf] ?? 'D'); }}
                     className={`px-2 py-1 rounded transition cursor-pointer ${
                       timeframe === tf
                         ? 'bg-[#E4002E] text-white font-black'
@@ -802,6 +838,7 @@ export default function DashboardView({
                 theme="dark" 
                 height="100%" 
                 autosize 
+                interval={tradingViewInterval}
               />
             ) : (
               <div className="h-full p-2">
@@ -843,7 +880,13 @@ export default function DashboardView({
                 <span className="text-slate-500">1-Click</span>
                 <button
                   type="button"
-                  onClick={() => showToast('1-Click trading is currently unavailable.', 'info')}
+                  aria-pressed={oneClickTrading}
+                  title={oneClickTrading ? '1-Click on — tapping a watchlist row trades instantly in the last direction' : '1-Click off — tapping a watchlist row only selects the instrument'}
+                  onClick={() => {
+                    const next = !oneClickTrading;
+                    setOneClickTrading(next);
+                    showToast(next ? '1-Click trading on — tap a watchlist row to trade instantly at ticket settings.' : '1-Click trading off.', 'info');
+                  }}
                   className={`w-7 h-4 rounded-full transition relative cursor-pointer ${
                     oneClickTrading ? 'bg-emerald-500' : 'bg-slate-700'
                   }`}
@@ -885,7 +928,7 @@ export default function DashboardView({
                   {/* SELL BUTTON */}
                   <button
                     type="button"
-                    disabled={isExecutingTrade}
+                    disabled={isExecutingTrade || activeQuote.price <= 0}
                     onClick={() => handleExecuteMarketOrder('SELL')}
                     className="bg-[#E4002E]/15 hover:bg-[#E4002E]/25 border-2 border-[#E4002E] active:scale-98 rounded-xl p-3 text-left transition cursor-pointer group"
                   >
@@ -896,13 +939,13 @@ export default function DashboardView({
                     <div className="font-mono font-black text-lg text-slate-900 mt-1 group-hover:text-[#E4002E] transition">
                       {activeQuote.bid === null ? '—' : activeQuote.bid.toFixed(activeInstrument.digits)}
                     </div>
-                    <div className="text-[9px] text-slate-500 font-medium">Indicative bid</div>
+                    <div className="text-[9px] text-slate-500 font-medium">{activeQuote.hasBook ? 'Bid' : 'Est. bid · last price'}</div>
                   </button>
 
                   {/* BUY BUTTON */}
                   <button
                     type="button"
-                    disabled={isExecutingTrade}
+                    disabled={isExecutingTrade || activeQuote.price <= 0}
                     onClick={() => handleExecuteMarketOrder('BUY')}
                     className="bg-emerald-500/15 hover:bg-emerald-500/25 border-2 border-emerald-500 active:scale-98 rounded-xl p-3 text-left transition cursor-pointer group"
                   >
@@ -913,7 +956,7 @@ export default function DashboardView({
                     <div className="font-mono font-black text-lg text-slate-900 mt-1 group-hover:text-emerald-400 transition">
                       {activeQuote.ask === null ? '—' : activeQuote.ask.toFixed(activeInstrument.digits)}
                     </div>
-                    <div className="text-[9px] text-slate-500 font-medium">Indicative ask</div>
+                    <div className="text-[9px] text-slate-500 font-medium">{activeQuote.hasBook ? 'Ask' : 'Est. ask · last price'}</div>
                   </button>
 
                 </div>

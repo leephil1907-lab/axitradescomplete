@@ -8,7 +8,7 @@ interface TradingViewWidgetProps {
   theme?: 'light' | 'dark';
   height?: number | string;
   autosize?: boolean;
-  interval?: '60' | '240' | 'D' | 'W';
+  interval?: string;
 }
 
 // Map the broker's canonical instrument to an explicit TradingView feed.

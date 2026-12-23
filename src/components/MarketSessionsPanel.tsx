@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, Globe, Zap, ArrowUpRight, Sun, Search } from 'lucide-react';
+import { Clock, Globe, Zap, ArrowUpRight, Sun, Search, Bot, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CANONICAL_INSTRUMENTS } from '../data';
-import type { CanonicalInstrument } from '../types';
+import type { CanonicalInstrument, MarketQuote } from '../types';
+import { marketQuote } from '../lib/market';
+import { formatPrice, formatChange, formatSpread, hasPrice } from '../lib/quoteDisplay';
 import {
   sessionStates, sessionOverlaps, nextSession, formatCountdown,
   canTradeClass, marketStatus, type SessionState,
@@ -21,6 +23,9 @@ import {
  */
 
 const DAY = 24 * 60;
+
+/** Directory rows per page — the full catalogue stays one click away, not one endless scroll. */
+const PAGE_SIZE = 12;
 
 function stripMinutes(m: number) {
   const v = ((m % DAY) + DAY) % DAY;
@@ -60,10 +65,16 @@ function instrumentStatus(instrument: CanonicalInstrument, now: Date) {
   return marketStatus(instrument.symbol, now);
 }
 
-export default function MarketSessionsPanel({ className = '' }: { className?: string }) {
+export default function MarketSessionsPanel({ className = '', quotes, onTrade, onBot }: {
+  className?: string;
+  quotes?: Record<string, MarketQuote>;
+  onTrade?: (symbol: string) => void;
+  onBot?: (symbol: string) => void;
+}) {
   const [now, setNow] = useState(() => new Date());
   const [instrumentQuery, setInstrumentQuery] = useState('');
   const [instrumentClass, setInstrumentClass] = useState('All');
+  const [page, setPage] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(id);
@@ -78,6 +89,19 @@ export default function MarketSessionsPanel({ className = '' }: { className?: st
   const openCount = states.filter(s => s.open).length;
   const peak = overlaps.find(o => o.active && o.intensity === 'peak') ?? overlaps.find(o => o.active);
   const nowPct = ((now.getUTCHours() * 60 + now.getUTCMinutes()) / DAY) * 100;
+
+  const filteredInstruments = useMemo(() => CANONICAL_INSTRUMENTS.filter(instrument => {
+    const matchesClass = instrumentClass === 'All'
+      || (instrumentClass === 'Perps' ? instrument.assetClass === 'Crypto' : instrument.assetClass === instrumentClass);
+    const query = instrumentQuery.trim().toLowerCase();
+    const matchesQuery = !query || [instrument.symbol, instrument.displaySymbol, instrument.name, instrument.exchange]
+      .some(value => value.toLowerCase().includes(query));
+    return matchesClass && matchesQuery;
+  }), [instrumentClass, instrumentQuery]);
+  const pageCount = Math.max(1, Math.ceil(filteredInstruments.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageInstruments = filteredInstruments.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  useEffect(() => { setPage(0); }, [instrumentClass, instrumentQuery]);
 
   return (
     <section className={`term-card ${className}`} aria-labelledby="sessions-title" style={{ padding: '1.15rem 1.15rem 0.9rem' }}>
@@ -214,7 +238,7 @@ export default function MarketSessionsPanel({ className = '' }: { className?: st
         </label>
 
         <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Filter instruments by asset class">
-          {['All', 'Forex', 'Crypto', 'Indices', 'Commodities', 'Shares'].map(category => (
+          {['All', 'Forex', 'Crypto', 'Perps', 'Indices', 'Commodities', 'Shares'].map(category => (
             <button
               key={category}
               type="button"
@@ -233,42 +257,87 @@ export default function MarketSessionsPanel({ className = '' }: { className?: st
         </div>
 
         <div className="mt-3 overflow-hidden rounded-lg border" style={{ borderColor: 'var(--term-line)' }}>
-          <div className="hidden grid-cols-[minmax(0,1.5fr)_0.8fr_1.2fr_0.8fr] gap-3 px-3 py-2 sm:grid" style={{ background: '#F7F5F0', color: 'var(--term-muted)', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase' }}>
-            <span>Instrument</span><span>Asset class</span><span>Trading hours</span><span>Status</span>
+          <div className="hidden grid-cols-[minmax(0,1.7fr)_0.9fr_0.8fr_0.8fr_1.3fr_0.8fr_auto] items-center gap-3 px-3 py-2 lg:grid" style={{ background: '#F7F5F0', color: 'var(--term-muted)', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase' }}>
+            <span>Instrument</span><span>Price</span><span>Change</span><span>Spread</span><span>Trading hours</span><span>Status</span><span aria-hidden="true" />
           </div>
           <ul>
-            {CANONICAL_INSTRUMENTS
-              .filter(instrument => instrumentClass === 'All' || instrument.assetClass === instrumentClass)
-              .filter(instrument => {
-                const query = instrumentQuery.trim().toLowerCase();
-                return !query || [instrument.symbol, instrument.displaySymbol, instrument.name, instrument.exchange]
-                  .some(value => value.toLowerCase().includes(query));
-              })
-              .map(instrument => {
-                const status = instrumentStatus(instrument, now);
-                return (
-                  <li key={instrument.id} className="grid grid-cols-1 gap-1 border-t px-3 py-2.5 sm:grid-cols-[minmax(0,1.5fr)_0.8fr_1.2fr_0.8fr] sm:items-center sm:gap-3" style={{ borderColor: 'var(--term-line)' }}>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold" style={{ color: 'var(--term-ink)' }}>{instrument.displaySymbol}</p>
-                      <p className="truncate text-xs" style={{ color: 'var(--term-muted)' }}>{instrument.name}</p>
-                    </div>
-                    <span className="text-xs" style={{ color: 'var(--term-muted)' }}>{instrument.assetClass}</span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium" style={{ color: 'var(--term-ink)' }}>{status.label}</p>
-                      <p className="text-[0.65rem]" style={{ color: 'var(--term-muted)' }}>{status.timezone}</p>
-                    </div>
-                    <span className="inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-[0.65rem] font-semibold" style={{ background: status.open ? '#EAF5EE' : '#F5F1E8', color: status.open ? '#176B43' : '#8A6226' }}>
+            {pageInstruments.map(instrument => {
+              const status = instrumentStatus(instrument, now);
+              const quote = quotes ? marketQuote(quotes, instrument.symbol) : undefined;
+              const live = hasPrice(quote);
+              const spread = quote ? formatSpread(instrument.symbol, quote) : null;
+              const delta = quote ? formatChange(quote) : '—';
+              const positive = quote?.changeAvailable !== false && (quote?.change ?? 0) >= 0;
+              return (
+                <li
+                  key={instrument.id}
+                  onClick={onTrade ? () => onTrade(instrument.symbol) : undefined}
+                  className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t px-3 py-2.5 lg:grid-cols-[minmax(0,1.7fr)_0.9fr_0.8fr_0.8fr_1.3fr_0.8fr_auto] ${onTrade ? 'cursor-pointer transition-colors hover:bg-[#FBFAF7]' : ''}`}
+                  style={{ borderColor: 'var(--term-line)' }}
+                >
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 truncate text-sm font-semibold" style={{ color: 'var(--term-ink)' }}>
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: status.open ? '#218653' : '#B78335' }} aria-hidden="true" />
+                      {instrument.displaySymbol}
+                      <span className="rounded px-1 py-0.5 text-[0.58rem] font-bold uppercase tracking-wide" style={{ background: '#F5F2EB', color: 'var(--term-muted)' }}>{instrument.assetClass === 'Crypto' ? 'Perps' : instrument.assetClass}</span>
+                    </p>
+                    <p className="truncate text-xs" style={{ color: 'var(--term-muted)' }}>{instrument.name} · {instrument.exchange}</p>
+                    <p className="text-xs lg:hidden" style={{ color: 'var(--term-muted)' }}>
+                      {live && quote ? formatPrice(instrument.symbol, quote) : 'Waiting for live feed'} · <span style={{ color: positive ? 'var(--term-up)' : 'var(--term-down)' }}>{delta}</span>
+                    </p>
+                  </div>
+                  <span className="term-num hidden text-sm font-semibold lg:block" style={{ color: 'var(--term-ink)' }}>{live && quote ? formatPrice(instrument.symbol, quote) : '—'}</span>
+                  <span className="hidden text-xs font-semibold lg:block" style={{ color: positive ? 'var(--term-up)' : 'var(--term-down)' }}>{delta}</span>
+                  <span className="hidden text-xs lg:block" style={{ color: 'var(--term-muted)' }}>{spread ?? '—'}</span>
+                  <div className="hidden min-w-0 lg:block">
+                    <p className="text-xs font-medium" style={{ color: 'var(--term-ink)' }}>{status.label}</p>
+                    <p className="text-[0.65rem]" style={{ color: 'var(--term-muted)' }}>{status.timezone}</p>
+                  </div>
+                  <span className="hidden w-fit items-center gap-1.5 rounded-full px-2 py-1 text-[0.65rem] font-semibold lg:inline-flex" style={{ background: status.open ? '#EAF5EE' : '#F5F1E8', color: status.open ? '#176B43' : '#8A6226' }}>
+                    <i className="h-1.5 w-1.5 rounded-full" style={{ background: status.open ? '#218653' : '#B78335' }} />
+                    {status.open ? 'Open' : 'Closed'}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[0.65rem] font-semibold lg:hidden" style={{ background: status.open ? '#EAF5EE' : '#F5F1E8', color: status.open ? '#176B43' : '#8A6226' }}>
                       <i className="h-1.5 w-1.5 rounded-full" style={{ background: status.open ? '#218653' : '#B78335' }} />
                       {status.open ? 'Open' : 'Closed'}
                     </span>
-                  </li>
-                );
-              })}
+                    {onTrade && (
+                      <button type="button" onClick={event => { event.stopPropagation(); onTrade(instrument.symbol); }} className="rounded-lg px-2.5 py-1.5 text-[0.68rem] font-bold text-white transition cursor-pointer" style={{ background: 'var(--term-ink)' }}>
+                        Trade
+                      </button>
+                    )}
+                    {onBot && (
+                      <button type="button" onClick={event => { event.stopPropagation(); onBot(instrument.symbol); }} className="rounded-lg border p-1.5 transition cursor-pointer hover:border-slate-900" style={{ borderColor: 'var(--term-line)', color: 'var(--term-ink)' }} title={`Run bot strategy on ${instrument.displaySymbol}`} aria-label={`Run bot strategy on ${instrument.displaySymbol}`}>
+                        <Bot size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
-          {CANONICAL_INSTRUMENTS.filter(instrument => (instrumentClass === 'All' || instrument.assetClass === instrumentClass) && (!instrumentQuery.trim() || [instrument.symbol, instrument.displaySymbol, instrument.name, instrument.exchange].some(value => value.toLowerCase().includes(instrumentQuery.trim().toLowerCase())))).length === 0 && (
+          {filteredInstruments.length === 0 && (
             <p className="px-3 py-6 text-center text-sm" style={{ color: 'var(--term-muted)' }}>No instruments match this search.</p>
           )}
         </div>
+
+        {filteredInstruments.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[0.68rem]" style={{ color: 'var(--term-muted)', margin: 0 }}>
+              Showing {safePage * PAGE_SIZE + 1}–{Math.min(filteredInstruments.length, safePage * PAGE_SIZE + PAGE_SIZE)} of {filteredInstruments.length} instruments
+            </p>
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={safePage === 0} aria-label="Previous page of instruments" className="flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[0.68rem] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer" style={{ borderColor: 'var(--term-line)', color: 'var(--term-ink)', background: '#fff' }}>
+                <ChevronLeft size={13} aria-hidden="true" /> Prev
+              </button>
+              <span className="px-1 text-[0.68rem] font-semibold" style={{ color: 'var(--term-muted)' }}>Page {safePage + 1} of {pageCount}</span>
+              <button type="button" onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))} disabled={safePage >= pageCount - 1} aria-label="Next page of instruments" className="flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[0.68rem] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer" style={{ borderColor: 'var(--term-line)', color: 'var(--term-ink)', background: '#fff' }}>
+                Next <ChevronRight size={13} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       <footer className="mt-3 flex flex-wrap items-center justify-between gap-2" style={{ borderTop: '1px solid var(--term-line)', paddingTop: '0.7rem' }}>

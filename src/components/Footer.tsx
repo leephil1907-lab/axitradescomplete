@@ -22,9 +22,9 @@ const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; a
   { title: 'Essentials', links: [
     { label: 'Open Account', action: 'signup' },
     { label: 'Payment Methods', view: 'funds' },
-    { label: 'Download MT4', view: 'mt4' },
-    { label: 'Download MT5', view: 'mt5' },
-    { label: 'Download Axi App', view: 'platforms' },
+    { label: 'MetaTrader 4', view: 'mt4' },
+    { label: 'MetaTrader 5', view: 'mt5' },
+    { label: 'Axi trading app', view: 'platforms' },
   ]},
   { title: 'Trading', links: [
     { label: 'Markets', view: 'markets' },
