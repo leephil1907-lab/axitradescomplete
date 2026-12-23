@@ -93,7 +93,7 @@ describe('every section page renders', () => {
     { path: '/company/csr', text: 'social responsibility' },
     { path: '/company/contact', text: 'Contact us' },
     { path: '/about', text: 'From Sydney to an international group' },
-    { path: '/legal', text: 'Official Axi documents' },
+    { path: '/legal', text: 'privacy policy' },
     { path: '/accounts/islamic-account', text: 'Islamic' },
     { path: '/funds/africa', text: 'Africa' },
     { path: '/funds/europe', text: 'Europe' },
@@ -107,11 +107,13 @@ describe('every section page renders', () => {
       await waitFor(() => expect(document.body.textContent?.toLowerCase()).toContain(c.text.toLowerCase()));
       if (c.path === '/company/contact') {
         expect(document.body.textContent).toContain('Axi Australia');
-        expect(document.body.textContent).toContain('success@axi.com');
+        expect(document.body.textContent).toContain('support@axitrades.com');
       }
       if (c.path === '/legal') {
-        expect(document.querySelector('a[href="https://axidocs.s3.amazonaws.com/media/svg/privacy-policy.pdf"]')).toBeTruthy();
-        expect(document.querySelector('a[href="https://axidocs.s3.ap-southeast-2.amazonaws.com/media/svg/axi-trading-platform-product-schedule.pdf"]')).toBeTruthy();
+        // Legal documents are served on-page under this site's own domain —
+        // never linked out to another company's document bucket.
+        expect(document.querySelector('a[href*="axidocs.s3"]')).toBeNull();
+        expect(document.body.textContent).toContain('support@axitrades.com');
       }
       // The 404 view must not be what rendered.
       expect(document.body.textContent).not.toContain('Page not found');

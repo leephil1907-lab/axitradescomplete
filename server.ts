@@ -3,6 +3,7 @@ import { PAYMENT_CATALOG, GLOBAL_FIRST_ORDER, type PaymentMethodCatalogEntry } f
 import { resolveCryptoAsset, cryptoAssetTitle, displayCryptoNetwork } from './src/data/cryptoAssets';
 import { CANONICAL_INSTRUMENTS } from './src/data';
 import { normalizeMarketSymbol } from './src/data/marketSymbols';
+import { isKnownPath } from './src/config/publicRoutes';
 import { filterMarketQuotes } from './server/marketQuotes';
 import { formatKrakenHistory, formatObservedQuotes, formatYahooHistory } from './server/marketHistory';
 import { buildSitemap, buildRobots } from './server/seoRoutes';
@@ -3232,9 +3233,16 @@ if (!isVercel && process.env.NODE_ENV !== 'test') {
         res.status(404).type('text/plain').send('Application asset not found. Reload to fetch the current version.');
       });
       app.get('*', (req, res) => {
+        // Unknown API paths get a JSON 404, not the SPA shell.
+        if (req.path.startsWith('/api/')) {
+          return res.status(404).json({ success: false, error: 'Not found' });
+        }
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
+        // Unknown page paths still boot the SPA (which renders its NotFound
+        // view) but with a real 404 status instead of a soft-404 200.
+        if (!isKnownPath(req.path)) res.status(404);
         res.sendFile(path.resolve(distPath, 'index.html'));
       });
     }

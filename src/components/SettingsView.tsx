@@ -214,7 +214,7 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
         rp: { name: 'Axitrade' },
         user: {
           id: userId,
-          name: user?.email || 'trader@axi.com',
+          name: user?.email || 'trader@axitrades.com',
           displayName: user?.displayName || user?.name || 'Active Trader'
         },
         pubKeyCredParams: [
