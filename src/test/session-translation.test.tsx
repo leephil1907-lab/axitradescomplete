@@ -33,6 +33,7 @@ describe('failed session translation privacy', () => {
     expect(await screen.findByText('Session unavailable')).toBeTruthy();
     await waitFor(() => expect(document.documentElement.dataset.axiTranslationScope).toBe('private'));
     expect(fetchMock.mock.calls.some(call => String(call[0]).includes('/api/translate'))).toBe(false);
-    expect(screen.getAllByText('Markets').length).toBeGreaterThan(0);
+    // Exact local dictionary entries remain translated in private scope; only phrase-level/public translation is blocked.
+    expect(screen.getAllByText('Marchés').length).toBeGreaterThan(0);
   });
 });
