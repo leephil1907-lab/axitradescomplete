@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MetaTraderProviderRegistry } from './providerRegistry';
-import type { MetaTraderProvider } from './types';
+import type { MetaTraderCapability, MetaTraderProvider } from './types';
 
 function provider(platforms: Array<'MT4' | 'MT5'>): MetaTraderProvider {
   return {
@@ -10,10 +10,10 @@ function provider(platforms: Array<'MT4' | 'MT5'>): MetaTraderProvider {
       configured: true,
       connected: true,
       providerName: 'Test provider',
-      capabilities: ['account_snapshot']
+      capabilities: ['account_snapshot'] as MetaTraderCapability[]
     })),
-    createManagedAccount: vi.fn(),
-    getAccount: vi.fn()
+    createManagedAccount: vi.fn(async () => { throw new Error('not implemented'); }),
+    getAccount: vi.fn(async () => null)
   };
 }
 
