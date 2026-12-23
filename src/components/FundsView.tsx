@@ -586,7 +586,7 @@ export default function FundsView({
   // No wallet, bank account, processor or fee is fabricated in the client.
   const depositMethods = [
     ...(paymentConfig.paymentMethods || []).filter((method: any) => method && method.active),
-    { id: 'stripe_card', name: 'Stripe Card Payment', category: 'card', type: 'card', iconName: 'card', catalogIcon: 'card', processingTime: 'Secure checkout', feePercent: 0, active: true },
+    { id: 'stripe_card', name: 'Stripe Card Payment', category: 'card', type: 'card', iconName: 'stripe', catalogIcon: 'stripe', processingTime: 'Secure checkout', feePercent: 0, active: true },
   ].map((method: any) => {
       const isCrypto = method.category === 'crypto' || method.type === 'crypto';
       /*
