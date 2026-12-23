@@ -22,15 +22,16 @@ describe('MetaTraderTerminalPanel (in-site MT session)', () => {
     })));
   });
   afterEach(() => vi.unstubAllGlobals());
-  it('fails closed: opening the session without a configured terminal embeds nothing', () => {
+  it('fails closed: opening the session without a configured terminal embeds nothing', async () => {
     const { container } = render(<MetaTraderTerminalPanel platform="MT5" terminalUrl={null} />);
     expect(screen.getByRole('button', { name: /Open MT5 session/i })).toBeTruthy();
     expect(container.querySelector('iframe')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Open MT5 session/i }));
 
-    expect(screen.getByText(/Browser terminal setup is pending/i)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/WebTrader is being enabled/i)).toBeTruthy());
     expect(container.querySelector('iframe')).toBeNull();
+    expect(screen.getByRole('button', { name: /Check again/i })).toBeTruthy();
   });
 
   it('opens the broker terminal inside the page when configured, with a new-tab escape hatch', () => {
@@ -70,5 +71,11 @@ describe('MetaTraderTerminalPanel (in-site MT session)', () => {
     const { container } = render(<MetaTraderTerminalPanel platform="MT5" terminalUrl={null} />);
     fireEvent.click(screen.getByRole('button', { name: /Open MT5 session/i }));
     await waitFor(() => expect(container.querySelector('iframe')?.getAttribute('src')).toBe('https://runtime.example/mt5'));
+  });
+
+  it('opens from the page hero CTA event without a second click', async () => {
+    render(<MetaTraderTerminalPanel platform="MT4" terminalUrl="https://broker.example/mt4-terminal" />);
+    fireEvent(window, new CustomEvent('axi:open-mt-session', { detail: 'MT4' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Close session/i })).toBeTruthy());
   });
 });

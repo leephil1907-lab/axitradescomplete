@@ -218,7 +218,7 @@ export function registerStandaloneServiceRoutes(app: AppLike) {
 <label id="amountLabel" for="amount">Payment amount (USD)</label><input id="amount" name="amount" type="number" min="${min}" max="${max}" step="0.01" required placeholder="${min}">
 <small>Enter the agreed service payment. Minimum: $${min}; maximum: $${max}. Card payment is processed by Stripe. This payment is separate from trading deposits and account balances.</small>
 <button id="submit" type="submit">Continue to secure card payment</button><p id="status" class="status" role="status" aria-live="polite"></p></form>
-<small>After Stripe confirms payment, AxiTrades receives an order notification and begins service fulfilment. Payment does not fund a trading account or wallet.</small></section></main>
+<small>After Stripe confirms payment, AxiTrades receives an order notification and begins service fulfilment.</small></section></main>
 <script>
 const form=document.getElementById('payment'),button=document.getElementById('submit'),status=document.getElementById('status'),amountInput=document.getElementById('amount'),paymentType=document.getElementById('paymentType');
 paymentType.addEventListener('change',()=>{const recurring=paymentType.value!=='one_time';amountInput.disabled=recurring;amountInput.required=!recurring;document.getElementById('amountLabel').style.display=recurring?'none':'';amountInput.style.display=recurring?'none':'';});

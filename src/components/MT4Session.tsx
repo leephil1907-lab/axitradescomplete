@@ -27,7 +27,7 @@ export default function MT4Session({ setView }: MT4SessionProps) {
             Trade from your browser using your broker's official MT4 WebTerminal, or use the official MetaTrader app.
             Your MT4 password is entered in MetaTrader, not on AxiTrades.
           </p>
-          <a href="#mt4-terminal-session" className="mt-7 inline-flex items-center gap-2 rounded-lg bg-[#E3000F] px-6 py-3 text-sm font-bold text-white hover:bg-red-700">
+          <a href="#mt4-terminal-session" onClick={() => window.dispatchEvent(new CustomEvent('axi:open-mt-session', { detail: 'MT4' }))} className="mt-7 inline-flex items-center gap-2 rounded-lg bg-[#E3000F] px-6 py-3 text-sm font-bold text-white hover:bg-red-700">
             <Globe className="h-4 w-4" /> Open MT4 session
           </a>
         </div>
