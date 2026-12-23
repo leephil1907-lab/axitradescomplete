@@ -468,12 +468,6 @@ app.get('/api/payment-methods', async (_req, res) => {
         } : {}),
         // flattened for the existing FundsView reader
         ...st,
-        // Keep normalized USD card limits AFTER the saved-details spread so
-        // the admin's text fields cannot overwrite the numeric API contract.
-        ...(entry.id === 'card' ? {
-          minDeposit: parseCatalogUsdLimit(st.minDeposit) ?? parseCatalogUsdLimit(entry.minDeposit) ?? 5,
-          maxDeposit: parseCatalogUsdLimit(st.maxDeposit) ?? parseCatalogUsdLimit(entry.maxDeposit) ?? 100000,
-        } : {}),
       });
     }
 
