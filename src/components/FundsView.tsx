@@ -2114,16 +2114,20 @@ export default function FundsView({
 
                     <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-400">
                       <span>Saved on {m.addedAt}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedMethodId(m.type === 'card' ? 'card' : m.type === 'crypto' ? 'usdt_trc20' : m.type === 'ewallet' ? 'skrill' : 'bank_wire');
-                          setActiveTab('add_funds');
-                        }}
-                        className="font-bold text-brand-red hover:underline flex items-center gap-1 cursor-pointer"
-                      >
-                        Use to Deposit <ChevronRight className="w-3 h-3" />
-                      </button>
+                      {m.type === 'card' ? (
+                        <span className="text-[10px] font-semibold text-slate-400">Card deposits disabled</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedMethodId(m.type === 'crypto' ? 'usdt_trc20' : m.type === 'ewallet' ? 'skrill' : 'bank_wire');
+                            setActiveTab('add_funds');
+                          }}
+                          className="font-bold text-brand-red hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          Use to Deposit <ChevronRight className="w-3 h-3" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
