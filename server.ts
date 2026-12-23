@@ -231,6 +231,9 @@ function recordFrontendError(entry: { message: string; pageUrl: string; browser:
 app.use('/api/stripe', (_req, res) => res.status(410).json({
   error: 'Stripe payments are disabled on AxiTrades. No trading deposits or wallet funding are accepted through Stripe.'
 }));
+app.use('/api/promos/claim', (_req, res) => res.status(410).json({
+  error: 'Promotion claims are unavailable until verified offer terms are published.'
+}));
 
 // Parse JSON and reject cross-site mutations before any customer or admin route is registered.
 app.use(express.json({ limit: '1mb' }));
