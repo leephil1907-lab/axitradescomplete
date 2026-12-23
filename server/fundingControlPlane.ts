@@ -209,7 +209,7 @@ export function registerFundingControlPlane(app: Express) {
       const legacyPaymentMethod = String(f.method || '');
       const legacyPaymentReference = String(f.external_reference || '');
       const legacyProof = f.proof_details && typeof f.proof_details === 'object' ? f.proof_details : {};
-      const isDisabledCardPayment = /stripe|credit.?debit.?card|card payment|payment card/i.test(legacyPaymentMethod)
+      const isDisabledCardPayment = /stripe|card/i.test(legacyPaymentMethod)
         || /^STRIPE-/i.test(legacyPaymentReference)
         || /stripe/i.test(String(legacyProof.paymentProcessor || legacyProof.provider || legacyProof.source || ''));
       if (isDisabledCardPayment) {
