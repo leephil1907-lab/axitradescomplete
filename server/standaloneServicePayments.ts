@@ -1,6 +1,7 @@
 import Stripe from 'stripe';
 import { randomUUID } from 'node:crypto';
 import { getPool } from './postgres';
+import { sendAxiEmail } from '../emailService';
 
 type AppLike = {
   get: (path: string, handler: (req: any, res: any) => any) => void;
@@ -89,6 +90,17 @@ export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
       if (order) {
         const token = process.env.TELEGRAM_BOT_TOKEN;
         const chat = process.env.TELEGRAM_CHAT_ID;
+        const adminEmail = String(process.env.ADMIN_NOTIFICATION_EMAIL || '').trim();
+        if (adminEmail) {
+          const amountText = (Number(order.amount_minor) / 100).toFixed(2) + ' ' + String(order.currency).toUpperCase();
+          const emailBody = '<p><strong>Service:</strong> ' + escapeHtml(String(order.service_name)) + '</p>'
+            + '<p><strong>Amount:</strong> ' + escapeHtml(amountText) + '</p>'
+            + '<p><strong>Customer:</strong> ' + escapeHtml(String(order.customer_email)) + '</p>'
+            + '<p><strong>Order:</strong> ' + escapeHtml(String(order.id)) + '</p>'
+            + '<p>Payment is confirmed in Stripe. Service fulfilment is pending. No trading balance was changed.</p>';
+          await sendAxiEmail(adminEmail, 'AxiTrades service payment received', 'Standalone service payment received', emailBody)
+            .catch((error) => console.error('[Service payments] Email notification failed:', error));
+        }
         if (token && chat) {
           const message = [
             'AXITRADES — STANDALONE SERVICE PAYMENT RECEIVED',
