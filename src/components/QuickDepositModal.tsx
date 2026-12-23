@@ -14,17 +14,6 @@ import {
 } from 'lucide-react';
 import { DisplayCurrency } from '../types';
 import { copyToClipboard } from '../utils/copy';
-import { loadStripe } from '@stripe/stripe-js';
-import { Elements } from '@stripe/react-stripe-js';
-import { StripeCheckoutForm } from './StripeCheckoutForm';
-
-const getStripePromise = () => {
-  const pubKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
-  if (!pubKey) return Promise.resolve(null);
-  return loadStripe(pubKey).catch(() => null);
-};
-
-const stripePromise = getStripePromise();
 
 interface QuickDepositModalProps {
   isOpen: boolean;
@@ -67,10 +56,10 @@ export default function QuickDepositModal({
   formatCurrency = (amt) => `${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
   user
 }: QuickDepositModalProps) {
-  const [step, setStep] = useState<'amount_method' | 'card_details' | 'crypto_gateway' | 'bank_wire' | 'authenticating' | 'receipt'>('amount_method');
+  const [step, setStep] = useState<'amount_method' | 'crypto_gateway' | 'bank_wire' | 'receipt'>('amount_method');
   const [amount, setAmount] = useState('1000');
   const [currency, setCurrency] = useState('USD');
-  const [selectedMethod, setSelectedMethod] = useState<'card' | 'applepay' | 'crypto' | 'wire'>('card');
+  const [selectedMethod, setSelectedMethod] = useState<'crypto' | 'wire'>('crypto');
   
   // Crypto Gateway State
   const [cryptoAsset, setCryptoAsset] = useState<string>('usdt');
@@ -86,7 +75,6 @@ export default function QuickDepositModal({
   const [cryptoConfigAuthoritative, setCryptoConfigAuthoritative] = useState(true);
   const [bankSettings, setBankSettings] = useState(defaultBankSettings);
   const [maintenanceMode, setMaintenanceMode] = useState<any>(null);
-  const [clientSecret, setClientSecret] = useState<string | null>(null);
 
   // Card payment processing security
   const [isProcessing, setIsProcessing] = useState(false);
@@ -212,18 +200,6 @@ export default function QuickDepositModal({
     }
   };
 
-  // Real card deposits are processed exclusively via Stripe Checkout / PaymentIntent.
-  // The previous simulated 3D-Secure OTP step has been removed so that no fake payment
-  // transaction can ever be created. When Stripe is not configured the user receives a
-  // clear error and is routed to a real alternative deposit method (Bank Wire / Crypto).
-  const handleStripeUnavailable = () => {
-    if (showToast) {
-      showToast('Card payments are processed securely via Stripe. The Stripe payment gateway is not configured on this server. Please contact support or use Bank Wire / Crypto deposit.', 'error');
-    }
-    setStep('amount_method');
-    setIsProcessing(false);
-  };
-
   // Handler for Direct Crypto Transfer confirmation (Completely independent from Stripe)
   const handleConfirmCryptoPayment = async () => {
     const numAmount = Number(amount);
@@ -300,150 +276,30 @@ export default function QuickDepositModal({
     } finally { setIsProcessing(false); }
   };
 
-  // Stripe inline card success (PaymentElement confirmPayment returned a terminal state).
-  // Stripe has already collected the money into the merchant Stripe balance. The server is
-  // asked to confirm the PaymentIntent with Stripe so it can (a) record the payment as
-  // "Awaiting Admin Credit" for the admin funding queue and (b) alert the admin on Telegram
-  // to manually credit the exact paid amount. The user balance is NEVER touched on the client.
-  const handleStripeCardSuccess = async (txResult: any) => {
-    const numAmount = Number(txResult.amount || amount) || 0;
-    const paymentIntentId = String(txResult.id || '');
-    setIsProcessing(true);
-    let refCode = '';
-    let verified = false;
-    try {
-      const res = await authenticatedFetch('/api/stripe/verify-deposit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paymentIntentId, sessionId: '', amount: numAmount })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data?.verified !== true || !data?.refCode) {
-        throw new Error('Stripe has not confirmed this payment with the server yet. No deposit has been marked as received and no balance was changed.');
-      }
-      verified = true;
-      refCode = String(data.refCode);
-    } catch (error: any) {
-      console.warn('Stripe payment verification is pending:', error);
-      setIsProcessing(false);
-      setStep('amount_method');
-      if (showToast) showToast(error?.message || 'Payment confirmation is pending. No balance was changed.', 'error');
-      return;
-    }
-
-    const newTx = {
-      id: refCode,
-      type: 'Deposit',
-      amount: numAmount,
-      method: 'Credit/Debit Card (Stripe)',
-      date: String(txResult.date || new Date().toISOString().replace('T', ' ').substring(0, 19)),
-      status: verified ? 'Payment Received — Pending Balance Review' : 'Payment Processing — Awaiting Confirmation',
-      refCode,
-      proofNote: 'Payment verified. Your trading balance will be updated after review.',
-      stripeCard: true
-    };
-
-    // The verification endpoint writes the durable funding record to PostgreSQL.
-    // Do not create a second generic transaction record or rely on local state.
-    if (addTransaction) addTransaction(newTx);
-    setTxReceipt(newTx);
-    setIsProcessing(false);
-    setStep('receipt');
-    if (showToast) {
-      showToast(
-        `Payment verified by Stripe: ${numAmount.toLocaleString()} USD (Ref: ${refCode}). Balance credit is pending review.`,
-        'success'
-      );
-    }
-  };
-
   const handleProceedToDetails = async () => {
     if (maintenanceMode?.active && maintenanceMode?.disableDeposits !== false) {
-      if (showToast) {
-        showToast(`⚠️ ${maintenanceMode.message || 'Deposit requests are currently disabled for maintenance.'}`, 'error');
-      }
+      if (showToast) showToast(`⚠️ ${maintenanceMode.message || 'Deposit requests are currently disabled for maintenance.'}`, 'error');
       return;
     }
-
     const numAmount = Number(amount);
-    if (isNaN(numAmount) || numAmount < 10) {
+    if (!Number.isFinite(numAmount) || numAmount < 10) {
       if (showToast) showToast('Minimum deposit amount is $10 USD', 'error');
       return;
     }
-
     if (selectedMethod === 'crypto') {
       if (!currentCrypto?.address) {
-        if (showToast) {
-          showToast('Crypto deposit is temporarily unavailable — no receiving wallet is configured for this asset. Please use Bank Wire or contact support.', 'error');
-        }
+        if (showToast) showToast('Crypto deposit is temporarily unavailable — no receiving wallet is configured for this asset. Please use Bank Wire or contact support.', 'error');
         return;
       }
       setStep('crypto_gateway');
       return;
     }
-
     if (selectedMethod === 'wire') {
       if (!bankSettings.active || !bankSettings.accountNumber || !bankSettings.bankName) {
-        if (showToast) {
-          showToast('Bank wire deposit is temporarily unavailable — the receiving bank is not configured yet. Please use Crypto or contact support.', 'error');
-        }
+        if (showToast) showToast('Bank wire deposit is temporarily unavailable — the receiving bank is not configured yet. Please use Crypto or contact support.', 'error');
         return;
       }
       setStep('bank_wire');
-      return;
-    }
-
-    // Real card / wallet deposits are processed ONLY through Stripe.
-    // No simulated or fallback payment is ever created. If Stripe is unavailable
-    // the user is shown a clear error and returned to the method selection step.
-    setIsProcessing(true);
-    try {
-      // Identify the logged-in user so the webhook / verify-deposit flow can
-      // credit the correct account balance once Stripe confirms the charge.
-      const userId = user?.id || user?.uid || user?.email || '';
-      const depositId = `DEP-${Date.now()}`;
-      // 1. Preferred path: Stripe Checkout Session (hosted, supports card + Link + ACH)
-      const checkoutRes = await authenticatedFetch('/api/stripe/create-checkout-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: numAmount, currency: 'usd', method: selectedMethod, userId, depositId })
-      });
-      const checkoutData = await checkoutRes.json();
-      if (checkoutRes.ok && checkoutData.url) {
-        if (showToast) showToast('Redirecting to secure Stripe Checkout page...', 'info');
-        window.location.href = checkoutData.url;
-        return;
-      }
-
-      // 2. Embedded path: Stripe PaymentIntent + Elements (inline card form)
-      const res = await authenticatedFetch('/api/stripe/create-payment-intent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: numAmount, currency: "usd", userId, depositId })
-      });
-      const data = await res.json();
-      if (res.ok && data.clientSecret) {
-        setClientSecret(data.clientSecret);
-        setStep('card_details');
-        return;
-      }
-
-      // 3. Stripe genuinely unavailable -> surface the real error, never fake a payment
-      const serverMsg = checkoutData?.error || data?.error || '';
-      if (showToast) {
-        showToast(
-          serverMsg
-            ? `Stripe payment could not be started: ${serverMsg}. Please use Bank Wire or Crypto deposit, or contact support.`
-            : 'The Stripe card payment gateway is not configured on this server. Please use Bank Wire or Crypto deposit, or contact support.',
-          'error'
-        );
-      }
-      handleStripeUnavailable();
-    } catch (e) {
-      if (showToast) showToast('Unable to reach the payment server. Please check your connection and try again, or use Bank Wire / Crypto deposit.', 'error');
-      handleStripeUnavailable();
-    } finally {
-      setIsProcessing(false);
     }
   };
 
@@ -597,52 +453,7 @@ export default function QuickDepositModal({
                 </label>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {/* Option 1: Card via Stripe */}
-                  <div
-                    onClick={() => setSelectedMethod('card')}
-                    className={`p-3 rounded-xl border-2 transition cursor-pointer flex items-center justify-between ${
-                      selectedMethod === 'card'
-                        ? 'border-red-600 bg-red-500/5 shadow-xs'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                        <CreditCard className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-extrabold">Credit / Debit Card</div>
-                        <div className="text-[10px] text-slate-400 font-medium">Visa, Mastercard, Amex (Stripe)</div>
-                      </div>
-                    </div>
-                    <span className="text-[9px] font-black uppercase text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded">
-                      Instant
-                    </span>
-                  </div>
-
-                  {/* Option 2: Apple / Google Pay via Stripe */}
-                  <div
-                    onClick={() => setSelectedMethod('applepay')}
-                    className={`p-3 rounded-xl border-2 transition cursor-pointer flex items-center justify-between ${
-                      selectedMethod === 'applepay'
-                        ? 'border-red-600 bg-red-500/5 shadow-xs'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-slate-100 text-slate-700">
-                        <Smartphone className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-extrabold">Apple / Google Pay</div>
-                        <div className="text-[10px] text-slate-400 font-medium">1-Tap Wallet (Stripe)</div>
-                      </div>
-                    </div>
-                    <span className="text-[9px] font-black uppercase text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded">
-                      Instant
-                    </span>
-                  </div>
-
+                  {/* Card and digital-wallet funding are disabled. */}
                   {/* Option 3: Direct Cryptocurrency Transfer */}
                   <div
                     onClick={() => setSelectedMethod('crypto')}
@@ -937,63 +748,6 @@ export default function QuickDepositModal({
             </div>
           )}
 
-          {/* STEP 4: Stripe Elements Integration (Card Payment Only) */}
-          {step === 'card_details' && clientSecret && (
-            <div className="space-y-5">
-              {!stripePromise ? (
-                <div className="py-8 text-center space-y-4">
-                  <div className="w-16 h-16 mx-auto bg-red-500/10 text-red-600 border border-red-500/20 rounded-full flex items-center justify-center">
-                    <AlertCircle className="w-8 h-8" />
-                  </div>
-                  <h4 className="text-lg font-black text-slate-900 dark:text-white">Stripe Not Initialized</h4>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">Card payments are temporarily unavailable. Please use Bank Wire or Crypto, or contact support for another funding option.</p>
-                  <button onClick={() => setStep('amount_method')} className="bg-slate-900 hover:bg-slate-800 text-white font-extrabold px-4 py-3 rounded-lg text-xs cursor-pointer">Choose Another Method</button>
-                </div>
-              ) : (
-              <Elements stripe={stripePromise} options={{ clientSecret, appearance: { theme: 'stripe' } }}>
-                <StripeCheckoutForm 
-                   amount={Number(amount)} 
-                   currency={currency}
-                   clientSecret={clientSecret}
-                   onSuccess={handleStripeCardSuccess}
-                   onCancel={() => setStep('amount_method')}
-                />
-              </Elements>
-              )}
-            </div>
-          )}
-
-          {/* STEP 5: Stripe-unavailable / payment error flow */}
-          {step === 'authenticating' && (
-            <div className="py-8 text-center space-y-5">
-              <div className="w-16 h-16 mx-auto bg-red-500/10 text-red-600 border border-red-500/20 rounded-full flex items-center justify-center">
-                <AlertCircle className="w-8 h-8" />
-              </div>
-              <div>
-                <h4 className="text-lg font-black text-slate-900 dark:text-white">
-                  Card Payment Gateway Unavailable
-                </h4>
-                <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                  The Stripe card payment gateway could not be reached or is not configured on this server. Your card has not been charged.
-                </p>
-              </div>
-              <div className="flex flex-col gap-2 max-w-xs mx-auto">
-                <button
-                  onClick={() => setStep('amount_method')}
-                  className="bg-slate-900 hover:bg-slate-800 text-white font-extrabold px-4 py-3 rounded-lg text-xs cursor-pointer"
-                >
-                  Choose Another Deposit Method
-                </button>
-                <button
-                  onClick={() => { setSelectedMethod('wire'); setStep('bank_wire'); }}
-                  className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold px-4 py-3 rounded-lg text-xs cursor-pointer"
-                >
-                  Pay by Bank Wire Instead
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* STEP 6: Transaction Receipt & Confirmation */}
           {step === 'receipt' && txReceipt && (
             <div className="space-y-5 text-center py-2">
@@ -1005,17 +759,11 @@ export default function QuickDepositModal({
                 <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${
                   txReceipt.status === 'Completed'
                     ? 'bg-emerald-500/10 text-emerald-500'
-                    : txReceipt.stripeCard
-                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                      : 'bg-amber-500/10 text-amber-500'
+                    : 'bg-amber-500/10 text-amber-500'
                 }`}>
                   {txReceipt.status === 'Completed'
                     ? 'Deposit Completed Successfully'
-                    : txReceipt.stripeCard && String(txReceipt.status || '').startsWith('Payment Received')
-                      ? 'Payment received — balance review pending'
-                      : txReceipt.stripeCard
-                        ? 'Card Payment Recorded'
-                        : 'Deposit Transfer Recorded'}
+                    : 'Deposit Transfer Recorded'}
                 </span>
                 <h3 className="text-2xl font-black text-slate-900 dark:text-white mt-2">
                   ${txReceipt.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })} {currency}
@@ -1023,11 +771,7 @@ export default function QuickDepositModal({
                 <p className="text-xs text-slate-500 font-medium mt-0.5">
                   {txReceipt.status === 'Completed'
                     ? 'Funds credited instantly to Live ECN Trading Account'
-                    : txReceipt.stripeCard && String(txReceipt.status || '').startsWith('Payment Received')
-                      ? 'Received securely by Stripe into the company balance. Our finance team credits your trading balance after verification — no card charge is ever auto-credited.'
-                      : txReceipt.stripeCard
-                        ? 'Your card was not charged. Payment is awaiting final confirmation from your bank.'
-                        : 'Transaction is queued for blockchain / bank verification'}
+                    : 'Transaction is queued for blockchain / bank verification'}
                 </p>
               </div>
 
