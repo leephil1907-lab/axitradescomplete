@@ -1,4 +1,5 @@
 import AxiLogo from './AxiLogo';
+import { resolveServerName, useMetaTraderServerName } from './MetaTraderTerminalPanel';
 import React, { useRef, useState } from 'react';
 import { 
   Users, 
@@ -62,6 +63,8 @@ export default function AccountsView({
   navigate
 }: AccountsViewProps) {
   const [selectedSubPlatform, setSelectedSubPlatform] = useState<'MT5' | 'MT4'>('MT5');
+  const mt5ServerName = useMetaTraderServerName('MT5', resolveServerName(import.meta.env.VITE_MT5_SERVER_NAME));
+  const mt4ServerName = useMetaTraderServerName('MT4', resolveServerName(import.meta.env.VITE_MT4_SERVER_NAME));
   const [selectedSubTier, setSelectedSubTier] = useState<'Standard' | 'Pro'>('Standard');
   // Sheet pattern: a tab strip selects which tier card is featured.
   const [highlightTier, setHighlightTier] = useState<string>(ACCOUNT_TYPES[0].name);
@@ -721,6 +724,12 @@ export default function AccountsView({
                     </div>
                   </div>
 
+                  <p className="text-[11px] leading-5 text-slate-500">
+                    {selectedSubPlatform === 'MT5'
+                      ? 'Your MT5 login and server are issued with your AxiTrades account through our partner MT5 broker — sign in inside the official MT5 app.'
+                      : 'Sign in inside MetaTrader with the login and server for your account.'}
+                  </p>
+
                   <div>
                     <label className="font-bold text-slate-700 block mb-1.5">Account Pricing Tier:</label>
                     <div className="grid grid-cols-2 gap-2">
@@ -750,7 +759,7 @@ export default function AccountsView({
                     </div>
                     <div className="flex justify-between">
                       <span>Server:</span>
-                      <strong className="text-slate-900 font-mono">AxiCorp-Live</strong>
+                      <strong className="text-slate-900 font-mono">{selectedSubPlatform === 'MT5' ? (mt5ServerName ?? 'Provided with your account') : (mt4ServerName ?? 'Provided with your account')}</strong>
                     </div>
                   </div>
 

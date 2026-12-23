@@ -28,10 +28,12 @@ describe('GET /api/metatrader/terminal-config', () => {
   beforeEach(() => {
     delete process.env.MT4_WEB_TERMINAL_URL;
     delete process.env.MT5_WEB_TERMINAL_URL;
+    delete process.env.MT4_SERVER_NAME;
+    delete process.env.MT5_SERVER_NAME;
   });
 
   afterEach(() => {
-    for (const key of ['MT4_WEB_TERMINAL_URL', 'MT5_WEB_TERMINAL_URL']) {
+    for (const key of ['MT4_WEB_TERMINAL_URL', 'MT5_WEB_TERMINAL_URL', 'MT4_SERVER_NAME', 'MT5_SERVER_NAME']) {
       if (saved[key] === undefined) delete process.env[key];
       else process.env[key] = saved[key];
     }
@@ -59,7 +61,10 @@ describe('GET /api/metatrader/terminal-config', () => {
   it('is public (no auth middleware) and reports nulls when unconfigured', async () => {
     const res = mockRes();
     await handler()({}, res);
-    expect(res.body).toEqual({ mt4: { webTerminalUrl: null }, mt5: { webTerminalUrl: null } });
+    expect(res.body).toEqual({
+      mt4: { webTerminalUrl: null, serverName: null },
+      mt5: { webTerminalUrl: null, serverName: null },
+    });
   });
 
   it('reflects runtime env configuration', async () => {
@@ -68,5 +73,13 @@ describe('GET /api/metatrader/terminal-config', () => {
     await handler()({}, res);
     expect(res.body.mt5.webTerminalUrl).toBe('https://broker.example/mt5-terminal');
     expect(res.body.mt4.webTerminalUrl).toBeNull();
+  });
+
+  it('reflects configured broker server names (trimmed)', async () => {
+    process.env.MT5_SERVER_NAME = '  AxiTrades-MT5-Live  ';
+    const res = mockRes();
+    await handler()({}, res);
+    expect(res.body.mt5.serverName).toBe('AxiTrades-MT5-Live');
+    expect(res.body.mt4.serverName).toBeNull();
   });
 });

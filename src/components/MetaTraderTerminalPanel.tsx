@@ -5,10 +5,11 @@ import { ExternalLink, Globe, Monitor, RefreshCw, ShieldCheck, Smartphone, X } f
  * In-site MetaTrader browser session.
  *
  * Clicking "Open … session" mounts the broker-hosted WebTerminal inside this
- * page (an iframe), so the customer stays on AxiTrades and signs in with their
- * MT4/MT5 account number, server and trading password *inside MetaTrader*.
- * AxiTrades never collects or stores MetaTrader credentials — there is
- * deliberately no credential form here.
+ * page (an iframe), so the customer stays on AxiTrades and signs in with
+ * their MT4/MT5 login and server *inside MetaTrader*. AxiTrades partners with
+ * an MT5 broker/white-label provider and issues the MT5 login with the
+ * AxiTrades account; AxiTrades never collects or stores MetaTrader passwords
+ * — there is deliberately no credential form here.
  *
  * Fail-closed behaviour:
  * - No broker terminal URL configured (or a non-HTTPS one) → the panel opens
@@ -30,6 +31,37 @@ export function resolveWebTerminalUrl(raw: string | undefined | null): string | 
   }
 }
 
+/** Normalize a configured broker server name; blank fails closed to null. */
+export function resolveServerName(raw: string | undefined | null): string | null {
+  const value = String(raw || '').trim().slice(0, 80);
+  return value || null;
+}
+
+/**
+ * Runtime broker server name for a platform (from
+ * `GET /api/metatrader/terminal-config`, fed by `MT4_SERVER_NAME` /
+ * `MT5_SERVER_NAME`), falling back to the build-time prop. Null when the
+ * partner server has not been configured yet.
+ */
+export function useMetaTraderServerName(platform: 'MT4' | 'MT5', buildTimeServerName?: string | null): string | null {
+  const [serverName, setServerName] = useState<string | null>(() => resolveServerName(buildTimeServerName));
+  useEffect(() => {
+    let cancelled = false;
+    if (typeof fetch !== 'function') return;
+    fetch('/api/metatrader/terminal-config', { credentials: 'include' })
+      .then(async (response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const candidate = platform === 'MT4' ? data?.mt4?.serverName : data?.mt5?.serverName;
+        const resolved = resolveServerName(typeof candidate === 'string' ? candidate : null);
+        if (resolved) setServerName(resolved);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [platform]);
+  return serverName;
+}
+
 const APP_LINKS: Record<'MT4' | 'MT5', Array<{ label: string; href: string; icon: typeof Monitor }>> = {
   MT4: [
     { label: 'Download MT4 for desktop', href: 'https://www.metatrader4.com/en/download', icon: Monitor },
@@ -47,14 +79,17 @@ interface MetaTraderTerminalPanelProps {
   platform: 'MT4' | 'MT5';
   /** Broker's official HTTPS WebTerminal URL, or null when not configured. */
   terminalUrl: string | null;
+  /** Build-time broker server name fallback (`VITE_MT*_SERVER_NAME`). */
+  serverName?: string | null;
 }
 
-export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaTraderTerminalPanelProps) {
+export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverName }: MetaTraderTerminalPanelProps) {
   const [open, setOpen] = useState(false);
   // Runtime server config wins over the build-time prop: ops can point the
   // session at a broker terminal via MT4/MT5_WEB_TERMINAL_URL env vars
   // without rebuilding the frontend. Undefined = not fetched yet.
   const [runtimeUrl, setRuntimeUrl] = useState<string | null | undefined>(undefined);
+  const [runtimeServerName, setRuntimeServerName] = useState<string | null | undefined>(undefined);
   const [configChecked, setConfigChecked] = useState(false);
   const [checking, setChecking] = useState(false);
   const aliveRef = useRef(true);
@@ -71,8 +106,10 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
       const response = await fetch('/api/metatrader/terminal-config', { credentials: 'include' });
       const data = response.ok ? await response.json() : null;
       if (!aliveRef.current) return;
-      const candidate = platform === 'MT4' ? data?.mt4?.webTerminalUrl : data?.mt5?.webTerminalUrl;
-      const resolved = resolveWebTerminalUrl(typeof candidate === 'string' ? candidate : null);
+      const entry = platform === 'MT4' ? data?.mt4 : data?.mt5;
+      const resolvedServer = resolveServerName(typeof entry?.serverName === 'string' ? entry.serverName : null);
+      if (resolvedServer) setRuntimeServerName(resolvedServer);
+      const resolved = resolveWebTerminalUrl(typeof entry?.webTerminalUrl === 'string' ? entry.webTerminalUrl : null);
       if (resolved) setRuntimeUrl(resolved);
     } catch {
       // Offline or endpoint unavailable: fall back to the build-time URL prop.
@@ -92,8 +129,12 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
   }, [platform]);
 
   const effectiveUrl = runtimeUrl ?? terminalUrl;
+  const effectiveServerName = runtimeServerName ?? resolveServerName(serverName);
   const sessionId = `${platform.toLowerCase()}-terminal-session`;
   const retry = () => { setConfigChecked(false); void loadConfig(); };
+  const serverClause = effectiveServerName
+    ? <> and server <strong>“{effectiveServerName}”</strong></>
+    : <> and the server shown with your account credentials</>;
 
   return (
     <section id={sessionId} aria-label={`${platform} browser session`} className="mb-8 scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -106,7 +147,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
             </div>
             <p className="mt-2 text-sm leading-6 text-slate-600">
               No download and no new website: your {platform} session opens on this page.
-              You will sign in with your MT account number, trading server and trading password
+              You will sign in with the {platform} login issued with your AxiTrades account{serverClause},
               inside the broker-hosted MetaTrader terminal.
             </p>
             <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-500">
@@ -132,7 +173,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
               <h3 className="font-black">{platform} session</h3>
               {effectiveUrl && (
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">
-                  Broker-hosted terminal
+                  {platform === 'MT5' ? 'Partner-broker terminal' : 'Broker-hosted terminal'}
                 </span>
               )}
             </div>
@@ -170,10 +211,10 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
               <p className="mb-3 flex items-start gap-2 text-xs leading-5 text-slate-500">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                 <span>
-                  Sign in with your own {platform} account number, server and trading password inside the
-                  terminal below. If this area stays blank, your broker may block the terminal from being
-                  embedded — use “Open in new tab” instead. Closing this panel ends the embedded view;
-                  it does not log you out of the broker terminal itself.
+                  Sign in inside the terminal below with your {platform} login
+                  {serverClause} and trading password. If this area stays blank, your broker may block
+                  the terminal from being embedded — use “Open in new tab” instead. Closing this panel
+                  ends the embedded view; it does not log you out of the broker terminal itself.
                 </span>
               </p>
               <iframe
@@ -197,10 +238,19 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl }: MetaT
                 <h4 className="font-black">{platform} WebTrader is being enabled</h4>
               </div>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                Your broker&apos;s official {platform} WebTerminal will open right here in your browser once it is
-                enabled. You can start trading right away with the official MetaTrader app — sign in there with your{' '}
-                {platform} account number, trading server and trading password. Use “Check again” any time to see if
-                browser access is ready yet.
+                {platform === 'MT5' ? (
+                  <>
+                    AxiTrades issues your MT5 login through our partner MT5 broker. Browser access opens here
+                    once it is enabled — meanwhile, sign in to the official MT5 app with that login{serverClause}.
+                    Use “Check again” any time to see if browser access is ready yet.
+                  </>
+                ) : (
+                  <>
+                    Your {platform} WebTerminal will open right here in your browser once it is enabled. You can
+                    start trading right away with the official MetaTrader app — sign in there with your {platform} login,
+                    {serverClause} and trading password. Use “Check again” any time to see if browser access is ready yet.
+                  </>
+                )}
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 {APP_LINKS[platform].map(({ label, href, icon: Icon }) => (

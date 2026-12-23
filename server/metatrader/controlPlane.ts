@@ -36,6 +36,25 @@ export function terminalConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Rec
 }
 
 /**
+ * Broker server names users select inside the MT4/MT5 apps (e.g. the partner
+ * broker's MT5 server). AxiTrades partners with an MT5 broker/white-label
+ * provider and issues the MT5 login; the server name is public display
+ * configuration, not a secret. Unset/blank fails closed to null so the UI
+ * says the server is provided with the account instead of naming one.
+ */
+export function resolveServerName(raw: string | undefined | null): string | null {
+  const value = String(raw || '').trim().slice(0, 80);
+  return value || null;
+}
+
+export function terminalServerNamesFromEnv(env: NodeJS.ProcessEnv = process.env): Record<MetaTraderPlatform, string | null> {
+  return {
+    MT4: resolveServerName(env.MT4_SERVER_NAME),
+    MT5: resolveServerName(env.MT5_SERVER_NAME),
+  };
+}
+
+/**
  * Read-only capability/status endpoint. Trading and account provisioning are
  * deliberately not exposed until an authorized provider adapter is installed.
  */
@@ -45,9 +64,10 @@ export function registerMetaTraderControlPlane(app: Express): void {
   // entered only inside the broker terminal itself.
   app.get('/api/metatrader/terminal-config', (_req, res) => {
     const terminals = terminalConfigFromEnv();
+    const serverNames = terminalServerNamesFromEnv();
     return res.set('Cache-Control', 'public, max-age=60').json({
-      mt4: { webTerminalUrl: terminals.MT4 },
-      mt5: { webTerminalUrl: terminals.MT5 },
+      mt4: { webTerminalUrl: terminals.MT4, serverName: serverNames.MT4 },
+      mt5: { webTerminalUrl: terminals.MT5, serverName: serverNames.MT5 },
     });
   });
 
