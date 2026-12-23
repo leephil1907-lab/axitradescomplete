@@ -13,7 +13,7 @@ export default defineConfig(() => {
     },
     build: {
       // Split heavy vendors into cacheable chunks so repeat visits only
-      // re-download the app bundle, not React/Charts/Firebase/Stripe.
+      // re-download the app bundle, not React/Charts/Firebase.
       rollupOptions: {
         output: {
           manualChunks(id: string) {
@@ -22,7 +22,6 @@ export default defineConfig(() => {
             if (id.includes('motion') || id.includes('framer')) return 'motion';
             if (id.includes('recharts') || id.includes('d3-') || id.includes('victory')) return 'charts';
             if (id.includes('firebase')) return 'firebase';
-            if (id.includes('stripe')) return 'stripe';
             if (id.includes('lucide-react')) return 'icons';
             return 'vendor';
           },
