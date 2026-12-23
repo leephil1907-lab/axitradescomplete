@@ -105,6 +105,8 @@ services:
         sync: false
       - key: TRADING_BOT_KILL_SWITCH
         sync: false
+      - key: TRADING_BOT_WEBHOOK_SECRET
+        sync: false
       - key: TRADING_BOT_POLL_SECONDS
         sync: false
       - key: TELEGRAM_BOT_TOKEN

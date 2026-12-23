@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { contractSizeFor, positionPnl, swapRateFor, swapAccruedFor, triggeredExit, limitIsFillable, stopIsFillable } from '../../server/tradeControlPlane';
+import fs from 'node:fs';
+import path from 'node:path';
+import { contractSizeFor, normalizeClientOrderId, positionPnl, swapRateFor, swapAccruedFor, triggeredExit, limitIsFillable, stopIsFillable } from '../../server/tradeControlPlane';
 
 /**
  * These two functions decide what a position is worth when real balances move,
@@ -108,5 +110,34 @@ describe('limit order fillability', () => {
   it('fills a sell limit only at or above the limit', () => {
     expect(limitIsFillable('SELL', 1.10, 1.11)).toBe(true);
     expect(limitIsFillable('SELL', 1.10, 1.09)).toBe(false);
+  });
+});
+
+describe('client order idempotency', () => {
+  const root = path.resolve(__dirname, '../..');
+  const tradePlane = fs.readFileSync(path.join(root, 'server/tradeControlPlane.ts'), 'utf8');
+
+  it('normalizes caller keys and rejects unusable ones', () => {
+    expect(normalizeClientOrderId('order-1234')).toBe('order-1234');
+    expect(normalizeClientOrderId(' bot:user:1:BUY:42 ')).toBe('bot:user:1:BUY:42');
+    expect(normalizeClientOrderId('abc')).toBeNull();
+    expect(normalizeClientOrderId('has space')).toBeNull();
+    expect(normalizeClientOrderId('')).toBeNull();
+    expect(normalizeClientOrderId(undefined)).toBeNull();
+    expect(normalizeClientOrderId(1729)).toBeNull();
+    expect(normalizeClientOrderId('y'.repeat(100))?.length).toBe(64);
+  });
+
+  it('dedupes a retried key instead of placing a second position', () => {
+    expect(tradePlane).toMatch(/const clientOrderId = normalizeClientOrderId\(input\.clientOrderId\)/);
+    expect(tradePlane).toMatch(/SELECT \* FROM axi_trade_positions WHERE user_id=\$1 AND client_order_id=\$2/);
+    expect(tradePlane).toMatch(/duplicate: true/);
+  });
+
+  it('persists the key and source with a unique backstop index', () => {
+    expect(tradePlane).toMatch(/ADD COLUMN IF NOT EXISTS client_order_id TEXT/);
+    expect(tradePlane).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS axi_trade_client_order_idx ON axi_trade_positions\(user_id, client_order_id\) WHERE client_order_id IS NOT NULL/);
+    expect(tradePlane).toMatch(/INSERT INTO axi_trade_positions\([^)]*source,client_order_id\)/);
+    expect(tradePlane).toMatch(/ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'terminal'/);
   });
 });

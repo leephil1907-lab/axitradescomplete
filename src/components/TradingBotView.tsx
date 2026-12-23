@@ -17,7 +17,7 @@ async function readJson(response: Response): Promise<any> {
 interface BotConfig {
   enabled: boolean;
   mode: 'demo' | 'live';
-  strategy: 'momentum' | 'mean_reversion';
+  strategy: 'momentum' | 'mean_reversion' | 'ema_trend' | 'donchian' | 'webhook';
   symbol: string;
   volume: number;
   leverage: number;
@@ -27,6 +27,10 @@ interface BotConfig {
   maxOpenPositions: number;
   maxTradesPerDay: number;
   cooldownMinutes: number;
+  riskPerTradePct: number;
+  maxDailyLossPct: number;
+  maxDrawdownPct: number;
+  trailingStopPct: number;
 }
 
 interface BotDecisionRow {
@@ -50,6 +54,9 @@ interface BotStatus {
   openPositionCount: number;
   botTradesToday: number;
   lastBotOpenAt: string | null;
+  accountBalance?: number | null;
+  peakBalance?: number | null;
+  botDailyRealizedPnl?: number | null;
 }
 
 interface TradingBotViewProps {
@@ -63,6 +70,9 @@ const LEVERAGE_OPTIONS = [1, 2, 5, 10, 20, 30, 50, 100, 200, 300, 400, 500];
 const STRATEGY_HELP: Record<BotConfig['strategy'], string> = {
   momentum: 'Buys/rises and sells/falls: opens a trade when the price has moved at least the threshold % from its price ~20+ seconds ago.',
   mean_reversion: 'Fades extremes: opens a trade against the move when the price is at least the threshold % away from its recent average.',
+  ema_trend: 'Trend-following: buys when the fast EMA crosses above the slow EMA with price above the slow EMA (separation at least the threshold %); sells on the opposite cross.',
+  donchian: 'Breakout: buys when price breaks above the highest of the last 20 observed prices; sells when it breaks below the lowest.',
+  webhook: 'Your own alerts decide: a TradingView-style webhook POST /api/bot/webhook requests BUY or SELL. Your risk limits below still apply before any order is placed.',
 };
 
 export default function TradingBotView({ showToast, setView, user }: TradingBotViewProps) {
@@ -221,6 +231,11 @@ export default function TradingBotView({ showToast, setView, user }: TradingBotV
                 <p className="text-[0.7rem] font-bold uppercase tracking-wider text-slate-400">Bot trades today</p>
                 <p className="mt-1 text-lg font-black text-slate-800">{status?.botTradesToday ?? 0} <span className="text-sm font-bold text-slate-400">/ {form.maxTradesPerDay}</span></p>
                 <p className="text-xs text-slate-500">Daily limit you set below</p>
+                {status?.botDailyRealizedPnl !== null && status?.botDailyRealizedPnl !== undefined && (
+                  <p className={`mt-0.5 text-xs font-bold ${status.botDailyRealizedPnl < 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                    Bot P&amp;L today: {status.botDailyRealizedPnl >= 0 ? '+' : ''}{status.botDailyRealizedPnl.toFixed(2)}
+                  </p>
+                )}
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <p className="text-[0.7rem] font-bold uppercase tracking-wider text-slate-400">Strategy</p>
@@ -255,8 +270,20 @@ export default function TradingBotView({ showToast, setView, user }: TradingBotV
                   <select id="bot-strategy" className={inputCls} value={form.strategy} onChange={(e) => patch({ strategy: e.target.value as BotConfig['strategy'] })}>
                     <option value="momentum">Momentum</option>
                     <option value="mean_reversion">Mean reversion</option>
+                    <option value="ema_trend">EMA trend</option>
+                    <option value="donchian">Donchian breakout</option>
+                    <option value="webhook">Webhook (TradingView alerts)</option>
                   </select>
                   <p className="mt-2 text-xs leading-5 text-slate-500">{STRATEGY_HELP[form.strategy]}</p>
+                  {form.strategy === 'webhook' && (
+                    <div className="mt-3 rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-700">
+                      <p className="font-bold text-slate-800">TradingView alert setup</p>
+                      <p>Webhook URL: <span className="font-mono">POST /api/bot/webhook</span></p>
+                      <p>Header: <span className="font-mono">Authorization: Bearer {'<your bot webhook secret>'}</span></p>
+                      <p>Message (JSON): <span className="font-mono">{'{"email":"you@example.com","side":"BUY"}'}</span></p>
+                      <p className="mt-1 text-slate-500">The secret is issued by AxiTrades support. Your alert still passes every risk limit below before any order is placed.</p>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -305,6 +332,34 @@ export default function TradingBotView({ showToast, setView, user }: TradingBotV
                 </div>
               </div>
 
+              <h3 className="mt-8 text-sm font-black uppercase tracking-tight text-slate-900">Risk manager</h3>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                These limits are checked before every order — the strategy cannot override them.
+                Set a field to 0 to switch that protection off.
+              </p>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label className={labelCls} htmlFor="bot-riskpct">Risk per trade (%)</label>
+                  <input id="bot-riskpct" type="number" min={0} max={5} step={0.1} className={inputCls} value={form.riskPerTradePct ?? 0} onChange={(e) => patch({ riskPerTradePct: Number(e.target.value) })} />
+                  <p className="mt-1 text-xs text-slate-500">0 = fixed volume above. Otherwise the lot size is calculated from this % of your balance at risk, using your stop-loss distance (max 1 lot).</p>
+                </div>
+                <div>
+                  <label className={labelCls} htmlFor="bot-dailyloss">Max daily loss (%)</label>
+                  <input id="bot-dailyloss" type="number" min={0} max={20} step={0.5} className={inputCls} value={form.maxDailyLossPct ?? 0} onChange={(e) => patch({ maxDailyLossPct: Number(e.target.value) })} />
+                  <p className="mt-1 text-xs text-slate-500">Stops new bot trades for the day once today's bot losses reach this % of balance. 0 = off.</p>
+                </div>
+                <div>
+                  <label className={labelCls} htmlFor="bot-drawdown">Max drawdown (%)</label>
+                  <input id="bot-drawdown" type="number" min={0} max={50} step={1} className={inputCls} value={form.maxDrawdownPct ?? 0} onChange={(e) => patch({ maxDrawdownPct: Number(e.target.value) })} />
+                  <p className="mt-1 text-xs text-slate-500">Kill switch: automatically stops the bot if your balance falls this % below its peak. 0 = off.</p>
+                </div>
+                <div>
+                  <label className={labelCls} htmlFor="bot-trailing">Trailing stop (%)</label>
+                  <input id="bot-trailing" type="number" min={0} max={10} step={0.1} className={inputCls} value={form.trailingStopPct ?? 0} onChange={(e) => patch({ trailingStopPct: Number(e.target.value) })} />
+                  <p className="mt-1 text-xs text-slate-500">While the bot runs, it moves your stop loss to stay this % behind price — it only ever tightens, never loosens. 0 = off.</p>
+                </div>
+              </div>
+
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 {form.enabled ? (
                   <button type="button" disabled={saving} onClick={() => void save(false)} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-3 text-sm font-bold text-white hover:bg-slate-700 disabled:opacity-60">
@@ -339,6 +394,76 @@ export default function TradingBotView({ showToast, setView, user }: TradingBotV
             </div>
 
             <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h2 className="text-base font-black uppercase tracking-tight text-slate-900">Bot strategies</h2>
+              <p className="mt-1 text-sm leading-6 text-slate-600">
+                Whichever strategy you pick, every entry passes the same risk manager above plus a mandatory
+                stop loss and take profit. Built-in strategies are judged on observed prices sampled about
+                every minute — treat them as starting points, test in demo mode first, and remember automated
+                trading can lose money.
+              </p>
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-[0.7rem] uppercase tracking-wider text-slate-500">
+                      <th className="py-2 pr-3 font-bold">Strategy</th>
+                      <th className="py-2 pr-3 font-bold">Entry</th>
+                      <th className="py-2 pr-3 font-bold">Exit</th>
+                      <th className="py-2 pr-3 font-bold">Stop loss</th>
+                      <th className="py-2 pr-3 font-bold">Take profit</th>
+                      <th className="py-2 font-bold">Best for</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                    <tr>
+                      <td className="py-2.5 pr-3 font-bold text-slate-900">Momentum</td>
+                      <td className="py-2.5 pr-3">Price moved at least the threshold % from its ~20s+ reference price</td>
+                      <td className="py-2.5 pr-3">Opposite move of the same size, or stop / take profit</td>
+                      <td className="py-2.5 pr-3">Your stop % (optional trailing)</td>
+                      <td className="py-2.5 pr-3">Your take-profit %</td>
+                      <td className="py-2.5">Fast moves</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2.5 pr-3 font-bold text-slate-900">Mean reversion</td>
+                      <td className="py-2.5 pr-3">Price stretched at least the threshold % from its recent average</td>
+                      <td className="py-2.5 pr-3">Price returns within the threshold of the average, or stop / take profit</td>
+                      <td className="py-2.5 pr-3">Your stop % (optional trailing)</td>
+                      <td className="py-2.5 pr-3">Your take-profit %</td>
+                      <td className="py-2.5">Range-bound markets</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2.5 pr-3 font-bold text-slate-900">EMA trend</td>
+                      <td className="py-2.5 pr-3">Fast EMA crosses above the slow EMA with price above the slow EMA (separation ≥ threshold)</td>
+                      <td className="py-2.5 pr-3">Stop / take profit (opposite cross does not force an exit)</td>
+                      <td className="py-2.5 pr-3">Your stop % — trailing recommended</td>
+                      <td className="py-2.5 pr-3">Your take-profit %</td>
+                      <td className="py-2.5">Trending markets</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2.5 pr-3 font-bold text-slate-900">Donchian breakout</td>
+                      <td className="py-2.5 pr-3">Price breaks above the prior 20-sample high (or below the low)</td>
+                      <td className="py-2.5 pr-3">Stop / take profit (same side)</td>
+                      <td className="py-2.5 pr-3">Your stop % (optional trailing)</td>
+                      <td className="py-2.5 pr-3">Your take-profit %</td>
+                      <td className="py-2.5">Strong breakouts</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2.5 pr-3 font-bold text-slate-900">Webhook (TradingView)</td>
+                      <td className="py-2.5 pr-3">Your external alert sends BUY or SELL to /api/bot/webhook</td>
+                      <td className="py-2.5 pr-3">Stop / take profit, as configured on your account</td>
+                      <td className="py-2.5 pr-3">Your stop % (optional trailing)</td>
+                      <td className="py-2.5 pr-3">Your take-profit %</td>
+                      <td className="py-2.5">Your own Pine Script logic</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-3 text-xs leading-5 text-slate-500">
+                A Supertrend strategy needs historical candle (ATR) data, which the bot does not collect yet,
+                so it is not offered. No strategy works in every market — judge yours in the decisions log below.
+              </p>
+            </div>
+
+            <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="text-base font-black uppercase tracking-tight text-slate-900">Recent bot decisions</h2>
               {decisions.length === 0 ? (
                 <p className="mt-3 text-sm text-slate-500">No checks yet. Start the bot or press “Run one check now” — every decision (including “no trade” skips) is recorded here with its reason.</p>
@@ -347,9 +472,9 @@ export default function TradingBotView({ showToast, setView, user }: TradingBotV
                   {decisions.map((d) => (
                     <li key={d.id} className="py-3">
                       <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${d.action === 'open' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
-                          {d.action === 'open' ? `Opened ${d.side || ''} ${d.symbol}` : 'No trade'}
-                        </span>
+                      <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${d.action === 'open' ? 'bg-emerald-100 text-emerald-800' : d.action === 'trail' ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600'}`}>
+                        {d.action === 'open' ? `Opened ${d.side || ''} ${d.symbol}` : d.action === 'trail' ? `Stop trailed · ${d.symbol}` : 'No trade'}
+                      </span>
                         {d.price !== null && <span className="font-bold text-slate-800">{d.price}</span>}
                         {d.tradeId && <span className="font-mono text-xs text-slate-500">{d.tradeId}</span>}
                         <span className="ml-auto text-xs text-slate-400">{new Date(d.createdAt).toLocaleString()}</span>
