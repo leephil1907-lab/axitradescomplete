@@ -34,7 +34,7 @@ export const defaultBankSettings: BankSettingsConfig = {
   instructions:'',supportEmail:'support@axitrades.com',active:false
 };
 export const defaultPaymentMethods: PaymentMethodItem[] = [
-  {id:'card',name:'Card Payment',type:'card',currency:'USD',active:false,minDeposit:10,maxDeposit:100000,feePercent:0,processingTime:'Stripe confirmation',instructions:'Secure card payment processed by Stripe. Payment confirmation is required before the deposit can be reviewed by the platform.',iconName:'card'},
+  {id:'card',name:'Card Payment',type:'card',currency:'USD',active:false,minDeposit:10,maxDeposit:100000,feePercent:0,processingTime:'Disabled',instructions:'Card payments are currently unavailable. Stripe is not accepted for trading deposits, wallet top-ups or balance credits.',iconName:'card'},
   {id:'crypto',name:'Crypto Wallet',type:'crypto',currency:'USDC / BTC / USDT / ETH / BNB / SOL / XRP',active:false,minDeposit:10,maxDeposit:1000000,feePercent:0,processingTime:'Blockchain confirmation',instructions:'Select a supported cryptocurrency, copy the displayed receiving wallet address, and send the payment from your external wallet or exchange.',iconName:'crypto'},
   {id:'skrill',name:'Skrill',type:'wallet',currency:'USD',active:false,minDeposit:10,maxDeposit:100000,feePercent:0,processingTime:'Provider confirmation',instructions:'Enable only after the live Skrill merchant account is configured.',iconName:'skrill'},
   {id:'neteller',name:'Neteller',type:'wallet',currency:'USD',active:false,minDeposit:10,maxDeposit:100000,feePercent:0,processingTime:'Provider confirmation',instructions:'Enable only after the live Neteller merchant account is configured.',iconName:'neteller'},

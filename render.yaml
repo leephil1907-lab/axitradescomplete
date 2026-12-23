@@ -62,18 +62,22 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      # Stripe is reserved for separately approved, standalone service payments.
+      # Disabled by default; never used by deposits, wallets or trading balances.
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
-      # Publishable key used by the browser to mount Stripe Elements. VITE_-prefixed
-      # variables are inlined by Vite at build time only; the server also accepts
-      # STRIPE_PUBLISHABLE_KEY at runtime and returns it from /api/payment-methods,
-      # so card deposits can be switched on without rebuilding the frontend.
-      - key: VITE_STRIPE_PUBLISHABLE_KEY
+      - key: STRIPE_SERVICE_PAYMENTS_ENABLED
+        value: "false"
+      - key: STRIPE_SERVICE_NAME
         sync: false
-      - key: STRIPE_PUBLISHABLE_KEY
+      - key: STRIPE_SERVICE_DESCRIPTION
         sync: false
+      - key: STRIPE_SERVICE_MIN_AMOUNT_USD
+        value: "10"
+      - key: STRIPE_SERVICE_MAX_AMOUNT_USD
+        value: "5000"
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID

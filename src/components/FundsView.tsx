@@ -4,7 +4,7 @@ const authenticatedFetch = async (input: RequestInfo | URL, init: RequestInit = 
   const headers = await authHeaders(init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : {});
   return fetch(input, { ...init, credentials: 'include', headers });
 };
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 
 async function readApiJson(response: Response) {
   const text = await response.text();
@@ -19,7 +19,7 @@ async function readApiJson(response: Response) {
   return data;
 }
 import { 
-  CreditCard, 
+  CreditCard,
   ArrowDownRight, 
   ArrowUpRight, 
   Clock, 
@@ -269,7 +269,7 @@ export default function FundsView({
   
   // Add Funds State
   const [depositAmount, setDepositAmount] = useState<string>('500');
-  const [selectedMethodId, setSelectedMethodId] = useState<string>('card');
+  const [selectedMethodId, setSelectedMethodId] = useState<string>('crypto');
   const [isProcessingDeposit, setIsProcessingDeposit] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -371,7 +371,7 @@ export default function FundsView({
 
   // Modal to Add Custom Payment Method
   const [isAddMethodModalOpen, setIsAddMethodModalOpen] = useState<boolean>(false);
-  const [newMethodType, setNewMethodType] = useState<'card' | 'bank' | 'crypto' | 'ewallet'>('card');
+  const [newMethodType, setNewMethodType] = useState<'card' | 'bank' | 'crypto' | 'ewallet'>('bank');
   const [newMethodName, setNewMethodName] = useState<string>('');
   const [newMethodIdentifier, setNewMethodIdentifier] = useState<string>('');
   const [newMethodNetworkOrBank, setNewMethodNetworkOrBank] = useState<string>('');
@@ -567,8 +567,7 @@ export default function FundsView({
   const cryptoWallets = paymentConfig.cryptoWallets || defaultCryptoWallets;
   const bankSettings = paymentConfig.bankSettings || defaultBankSettings;
 
-  // Keep the selected deposit method valid once the server list arrives (the
-  // default 'card' may not exist when card processing is unconfigured).
+  // Keep the selected deposit method valid once the server list arrives.
   useEffect(() => {
     const availableIds = (paymentConfig.paymentMethods || [])
       .filter((m: any) => m && m.active).map((m: any) => String(m.id));
@@ -576,97 +575,6 @@ export default function FundsView({
       setSelectedMethodId(availableIds[0]);
     }
   }, [paymentConfig, selectedMethodId]);
-
-  /*
-   * Stripe sends the customer back here from two different places:
-   *   - hosted Checkout:            ?deposit_success=true&amount=..&session_id=cs_...
-   *   - inline PaymentElement (3DS): ?payment_intent_result=true&payment_intent=pi_...
-   *
-   * In both cases the browser is back before (or instead of) the webhook, so the
-   * page asks the server to confirm the payment with Stripe. The server is the
-   * only place that decides whether the payment is real (it re-reads the
-   * Checkout session / PaymentIntent from Stripe and checks it belongs to the
-   * signed-in account), records it in the admin funding queue and alerts the
-   * admin. Nothing here credits a balance.
-   *
-   * The query string is stripped BEFORE the request is made. That makes the
-   * request run-once even under React StrictMode double-mounting, and a reload
-   * cannot replay a stale session id.
-   */
-  const returnCheckStarted = useRef(false);
-  useEffect(() => {
-    if (typeof window === 'undefined' || returnCheckStarted.current) return;
-    const urlParams = new URLSearchParams(window.location.search);
-    const depositSuccess = urlParams.get('deposit_success');
-    const sessionId = urlParams.get('session_id') || '';
-    const paymentIntentResult = urlParams.get('payment_intent_result');
-    const paymentIntentId = urlParams.get('payment_intent') || '';
-    const depositCancelled = urlParams.get('deposit_cancelled');
-
-    const checkoutReturn = Boolean(depositSuccess && sessionId);
-    const paymentIntentReturn = Boolean(paymentIntentResult && paymentIntentId);
-    if (!checkoutReturn && !paymentIntentReturn && !depositCancelled) return;
-
-    returnCheckStarted.current = true;
-    window.history.replaceState({}, document.title, window.location.pathname || '/');
-
-    if (depositCancelled && !checkoutReturn && !paymentIntentReturn) {
-      showToast('Card deposit session was cancelled.', 'info');
-      return;
-    }
-
-    const verifyReturnedPayment = async () => {
-      try {
-        const res = await authenticatedFetch('/api/stripe/verify-deposit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(
-            checkoutReturn
-              ? { sessionId, paymentIntentId: '', amount: 0 }
-              : { paymentIntentId, sessionId: '', amount: 0 }
-          ),
-        });
-        const data = await readApiJson(res).catch(() => ({} as any));
-        if (!res.ok) {
-          throw new Error(data?.error || `Your payment could not be confirmed (HTTP ${res.status}).`);
-        }
-        if (data?.verified === true) {
-          const paidAmount = Number(data.amount || 0);
-          const refCode = String(data.refCode || '');
-          addTransaction({
-            id: refCode || `STRIPE-${Date.now()}`,
-            type: 'Deposit',
-            amount: paidAmount,
-            method: 'Credit/Debit Card (Stripe)',
-            date: new Date().toISOString(),
-            status: 'Payment Received — Pending Balance Review',
-            refCode,
-            stripeCard: true,
-            proofNote: 'Payment confirmed. Your trading balance will be updated after review.',
-          });
-          showToast(
-            `Payment received${paidAmount > 0 ? `: $${paidAmount.toFixed(2)} USD` : ''}${refCode ? ` (Ref: ${refCode})` : ''}. It is queued for review — your balance changes once it is credited.`,
-            'success'
-          );
-          setActiveTab('history');
-        } else {
-          // Stripe has not marked the payment as succeeded yet (e.g. a delayed
-          // method). The webhook will still queue it when the money arrives.
-          showToast('Your payment is still being confirmed by Stripe. If you were charged, it will appear here once the payment clears.', 'info');
-        }
-      } catch (error: any) {
-        showToast(
-          error?.message
-            ? `${error.message} If you completed a payment it will still be recorded when Stripe confirms it.`
-            : 'Your payment could not be confirmed yet. If you were charged, it will still be recorded when Stripe confirms it.',
-          'error'
-        );
-      }
-    };
-    void verifyReturnedPayment();
-    // Runs once on mount; the URL parameters are consumed at that point.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const quickAmounts = ['100', '250', '500', '1000', '2500', '5000', '10000'];
 
@@ -908,51 +816,6 @@ export default function FundsView({
       setActiveTab('history');
     } catch (error: any) {
       showToast(error.message || 'Deposit request could not be saved. Your balance has not changed.', 'error');
-    } finally {
-      setIsProcessingDeposit(false);
-    }
-  };
-
-  // Real-world Stripe Deposit Submission
-  const handleStripeDeposit = async () => {
-    const amountNum = numericDepositUSD;
-    const minimumUsd = Number(activeMethod?.minDeposit) > 0 ? Number(activeMethod.minDeposit) : 5;
-    const maximumUsd = Number(activeMethod?.maxDeposit) > 0 ? Number(activeMethod.maxDeposit) : 100000;
-    if (!Number.isFinite(amountNum) || amountNum < minimumUsd) {
-      showToast(`Minimum card payment is ${minimumUsd.toFixed(2)} USD.`, 'error');
-      return;
-    }
-    if (amountNum > maximumUsd) {
-      showToast(`Maximum card payment is ${maximumUsd.toFixed(2)} USD.`, 'error');
-      return;
-    }
-
-    setIsProcessingDeposit(true);
-    try {
-      const userId = user?.id || '';
-      const depositId = `DEP-${Date.now()}`;
-      const res = await authenticatedFetch('/api/stripe/create-checkout-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: amountNum,
-          currency: 'usd',
-          method: selectedMethodId === 'bank_instant' ? 'bank_transfer' : 'card',
-          userId,
-          depositId
-        })
-      });
-
-      const data = await readApiJson(res);
-      if (data.url) {
-        showToast('Redirecting to secure card processing gateway...', 'info');
-        window.location.href = data.url;
-      } else {
-        showToast(data.error || 'Direct card processing session initialized. Please complete payment.', 'error');
-      }
-    } catch (e: any) {
-      console.error('Stripe Deposit Error:', e);
-      showToast(e.message || 'Payment processor unreachable. Please retry.', 'error');
     } finally {
       setIsProcessingDeposit(false);
     }
@@ -1218,21 +1081,12 @@ export default function FundsView({
                     value={depositAmount}
                     onChange={(e) => setDepositAmount(e.target.value)}
                     placeholder="500.00"
-                    min={selectedMethodId === 'card'
-                      ? String(convertFromUSD(Number(activeMethod?.minDeposit) > 0 ? Number(activeMethod.minDeposit) : 5, displayCurrency).toFixed(2))
-                      : "1"}
-                    max={selectedMethodId === 'card'
-                      ? String(convertFromUSD(Number(activeMethod?.maxDeposit) > 0 ? Number(activeMethod.maxDeposit) : 100000, displayCurrency).toFixed(2))
-                      : undefined}
+                    min="1"
+                    max={activeMethod?.maxDeposit ? String(convertFromUSD(Number(activeMethod.maxDeposit), displayCurrency).toFixed(2)) : undefined}
                     className="w-full rounded-[4px] border border-[#DCDCE0] bg-white py-3.5 pl-9 pr-4 text-[1.35rem] font-medium text-[#131315] outline-none transition focus:border-[#131315]"
                   />
                 </div>
-                {selectedMethodId === 'card' && (
-                  <p className="mt-2 text-[0.75rem] text-[#73777C]">
-                    Card payment limits: {formatCurrency(convertFromUSD(Number(activeMethod?.minDeposit) > 0 ? Number(activeMethod.minDeposit) : 5, displayCurrency), displayCurrency)} minimum
-                    · {formatCurrency(convertFromUSD(Number(activeMethod?.maxDeposit) > 0 ? Number(activeMethod.maxDeposit) : 100000, displayCurrency), displayCurrency)} maximum.
-                  </p>
-                )}
+
 
                 <div className="flex flex-wrap gap-2">
                   {quickAmounts.map((amt) => {
@@ -1363,51 +1217,7 @@ export default function FundsView({
                   </p>
                 </div>
 
-                {/* Method 1: Credit/Debit Card */}
-                {/*
-                  Gate on the server list, not the id. Previously this panel and its
-                  "Pay with Card" button rendered whenever selectedMethodId was
-                  'card' -- which is the default -- so it appeared even when card
-                  payments were not enabled at all.
-                */}
-                <div className="rounded-[4px] border border-[#DCDCE0] bg-white p-6 space-y-5">
-                {depositMethods.length === 0 && (
-                  <div className="rounded-[4px] border border-[#EEF0F1] bg-[#F9F9F9] px-4 py-5 text-[0.8rem] leading-6 text-[#54595E]">
-                    Nothing can be paid until a funding method is enabled. Your balance is
-                    unaffected and no payment has been requested.
-                  </div>
-                )}
-
-                {selectedMethodId === 'card' && depositMethods.some(m => m.id === 'card') && (
-                  <div className="space-y-4">
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 leading-relaxed">
-                      <div className="font-bold text-slate-900 mb-1 flex items-center gap-1.5">
-                        <CreditCard className="w-4 h-4 text-brand-red" />
-                        Direct Card Gateway
-                      </div>
-                      Card payments are taken by the payment provider. After the provider confirms the payment, our team reviews and credits it, so your balance does not change at the moment you pay.
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={handleStripeDeposit}
-                      disabled={isProcessingDeposit}
-                      className="w-full bg-[#FCD758] hover:bg-[#F2C94C] active:bg-[#EABF42] text-slate-900 font-black py-4 px-6 rounded-lg text-sm tracking-wide transition flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      {isProcessingDeposit ? (
-                        <>
-                          <RefreshCw className="w-4 h-4 animate-spin" />
-                          Processing Card Gateway...
-                        </>
-                      ) : (
-                        <>
-                          Pay {formatCurrency(numericDepositUSD)} with Card
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
-
+                {/* Card payments are disabled; Stripe is not a funding method. */}
                 {/* Method 2: Skrill / Neteller / Perfect Money */}
                 {([ 'skrill', 'neteller', 'perfectmoney', 'paypal' ].includes(selectedMethodId) || Boolean(activeMethod && activeMethod.category === 'wallet')) && (() => {
                   const customMethodConfig = paymentConfig.paymentMethods?.find(m => m.id === selectedMethodId);
@@ -1610,7 +1420,7 @@ export default function FundsView({
                           Please contact support for an alternative funding method.
                         </p>
                         <p className="text-slate-600 text-[11px]">
-                          For immediate balance funding, please select <strong>Credit/Debit Card (Instant Gateway)</strong> or <strong>Cryptocurrency (USDT, BTC, ETH)</strong>.
+                          Your account balance is updated only after a configured payment method has been independently verified and approved.
                         </p>
                       </div>
                     ) : (
@@ -1818,7 +1628,6 @@ export default function FundsView({
                     </form>
                   </div>
                 )}
-                </div>
                 </div>
               </div>
             </div>
@@ -2306,16 +2115,20 @@ export default function FundsView({
 
                     <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-400">
                       <span>Saved on {m.addedAt}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedMethodId(m.type === 'card' ? 'card' : m.type === 'crypto' ? 'usdt_trc20' : m.type === 'ewallet' ? 'skrill' : 'bank_wire');
-                          setActiveTab('add_funds');
-                        }}
-                        className="font-bold text-brand-red hover:underline flex items-center gap-1 cursor-pointer"
-                      >
-                        Use to Deposit <ChevronRight className="w-3 h-3" />
-                      </button>
+                      {m.type === 'card' ? (
+                        <span className="text-[10px] font-semibold text-slate-400">Card deposits disabled</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedMethodId(m.type === 'crypto' ? 'usdt_trc20' : m.type === 'ewallet' ? 'skrill' : 'bank_wire');
+                            setActiveTab('add_funds');
+                          }}
+                          className="font-bold text-brand-red hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          Use to Deposit <ChevronRight className="w-3 h-3" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}

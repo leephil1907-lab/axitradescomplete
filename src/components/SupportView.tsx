@@ -74,13 +74,13 @@ const FAQ_ENTRIES: FAQItem[] = [
     id: 'faq-8',
     category: 'Axi Select & Funding',
     question: 'What is Axi Select and how do I qualify for live capital allocation?',
-    answer: 'Axi Select is our premier capital allocation incubator program. Unlike traditional prop firms, there are zero entry fees or evaluation assessments. You trade on a real live account, prove your skill parameters to generate an Edge Score of 50+, and we back you with up to €200,000 capital, keeping up to 90% of the profits.'
+    answer: 'Programme availability, eligibility, evaluation criteria, any capital allocation and any applicable profit-sharing terms are subject to the current official programme documents and the relevant customer agreement. No allocation, trading outcome or return is guaranteed.'
   },
   {
     id: 'faq-9',
     category: 'Axi Select & Funding',
     question: 'What is the Edge Score and how is it calculated?',
-    answer: 'The Edge Score is a weighted institutional score (0-100) assessing five skill vectors: Risk Control (25% weight), Consistency of gains (25%), Discipline to guidelines (20%), trade Experience (15%), and Growth recovery curves (15%). Higher Edge scores unlock higher funding stages.'
+    answer: 'Any programme score or assessment criteria are defined in the current official programme rules. An assessment score does not guarantee capital allocation, trading performance or returns.'
   },
   {
     id: 'faq-10',
@@ -92,7 +92,7 @@ const FAQ_ENTRIES: FAQItem[] = [
     id: 'faq-11',
     category: 'Leverage & Risk Control',
     question: 'How does Negative Balance Protection safeguard my trading profile?',
-    answer: 'Negative Balance Protection is a mandatory risk buffer. If extreme market gaps or volatility causes your account balance to fall below zero, our automated risk engine clears the deficit, resetting your balance back to zero so you can never lose more than your initial capital.'
+    answer: 'Negative balance protection, where applicable, is governed by the protections and exclusions in the relevant customer agreement and jurisdiction-specific terms. It should not be interpreted as a guarantee against all trading losses.'
   },
   {
     id: 'faq-12',

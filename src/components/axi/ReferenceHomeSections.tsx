@@ -126,25 +126,23 @@ export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }:
       <div className="home-shell reference-split">
         <div>
           <p className="home-kicker">///AXI SELECT</p>
-          <h2 className="home-heading">Free funded trader program with up to $1 million in capital</h2>
-          <p className="reference-lede">Join for free, trade on a live account from day one and progress through six stages as your Edge Score grows. Reach Pro M and you'll be trading up to $1,000,000 of our capital and keeping up to 80% of your profits.*</p>
+          <h2 className="home-heading">Explore the Axi Select programme</h2>
+          <p className="reference-lede">Review the programme structure, eligibility criteria and assessment process. Any participation, allocation and profit-sharing arrangements are subject to the current official programme documents and individual approval. Trading outcomes are not guaranteed.</p>
           <button type="button" onClick={() => setView('select')} className="home-button home-button-primary">Join Axi Select <ArrowUpRight size={17} aria-hidden="true" /></button>
         </div>
         <div className="reference-select-steps">{[
-          ['Open live account', 'Free to join with no registration or membership fees. Deposit from $500 to get started.'],
+          ['Review eligibility', 'Read the current programme rules, customer agreement and applicable fees before applying.'],
           ['Build your Edge Score', 'Your personalised Edge Score measures skill, consistency, risk management and experience as you trade.'],
-          ['Get funded', "Progress from Seed to Pro M across six stages and trade up to $1,000,000 of Axi's capital.*"],
+          ['Programme review', 'Any progression or capital allocation is subject to assessment, approval and the official programme terms.'],
         ].map(([title, text], i) => <article className="reference-cut" key={title}>
           <h3>{title}</h3><p>{text}</p>
           {i < 2 && <ReferenceArt asset={i === 0 ? 'Frame_2147204759_67ebe9d7e9.webp' : 'Frame_2147204760_ab5d7b0d65.webp'} fallback={i === 0 ? app : watchlist} />}
-          {/* The reference's "Get funded" card carries a stat strip above the
-              CTA (80% profit share, 40K+ active traders, $0 entry fee) and a
-              full-width arrow-ended button. */}
+          {/* Programme information is presented without performance or allocation promises. */}
           {i === 2 && <>
             <ul className="reference-select-chips">
-              <li>80% profit share</li>
-              <li>40K+ active traders</li>
-              <li>$0 entry fee</li>
+              <li>Eligibility criteria apply</li>
+              <li>Programme terms govern</li>
+              <li>No outcome guaranteed</li>
             </ul>
             <button type="button" className="reference-select-cta" onClick={() => setView('select')}>
               <span>Join Axi Select</span><ArrowRight size={17} aria-hidden="true" />
@@ -154,9 +152,9 @@ export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }:
       </div>
       <div className="home-shell">
         <div className="reference-select-stats">
-          {[['$0', 'entry fee'], ['$1M', 'max funding'], ['80%', 'profit share'], ['40K+', 'active traders']].map(([value, label]) => <div key={label}><strong>{value}</strong><span>{label}</span></div>)}
+          {[['Eligibility', 'review required'], ['Allocation', 'subject to approval'], ['Profit sharing', 'see programme terms'], ['Outcomes', 'not guaranteed']].map(([value, label]) => <div key={label}><strong>{value}</strong><span>{label}</span></div>)}
         </div>
-        <p className="reference-select-footnote">*The Axi Select program is only available to clients of AxiTrader LLC. CFDs carry a high risk of investment loss.</p>
+        <p className="reference-select-footnote">Programme availability and eligibility depend on the contracting entity, customer location and current official terms. Trading involves risk and outcomes are not guaranteed.</p>
       </div>
     </section>
 

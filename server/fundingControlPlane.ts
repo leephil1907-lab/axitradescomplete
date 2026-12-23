@@ -203,6 +203,20 @@ export function registerFundingControlPlane(app: Express) {
       if (['Credited', 'Rejected'].includes(String(f.status))) { await client.query('ROLLBACK'); return res.status(409).json({ success: false, error: `Funding record is already ${String(f.status).toLowerCase()}` }); }
       if (!f.account_id) { await client.query('ROLLBACK'); return res.status(409).json({ success: false, error: 'Funding record has no valid user account' }); }
 
+      // Block legacy card/Stripe records too, not only new checkout attempts.
+      // Historical pending entries must not be manually credited after Stripe
+      // has been removed as an approved payment route.
+      const legacyPaymentMethod = String(f.method || '');
+      const legacyPaymentReference = String(f.external_reference || '');
+      const legacyProof = f.proof_details && typeof f.proof_details === 'object' ? f.proof_details : {};
+      const isDisabledCardPayment = /stripe|card/i.test(legacyPaymentMethod)
+        || /^STRIPE-/i.test(legacyPaymentReference)
+        || /stripe/i.test(String(legacyProof.paymentProcessor || legacyProof.provider || legacyProof.source || ''));
+      if (isDisabledCardPayment) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ success: false, error: 'Card funding is disabled on AxiTrades. This legacy payment record cannot be credited.' });
+      }
+
       // Require a verifiable payment reference/evidence at the API boundary. The
       // admin console confirmation is not the only guard; direct API calls must
       // not be able to credit an empty or unsupported declaration.

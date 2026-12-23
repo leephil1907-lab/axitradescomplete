@@ -92,14 +92,13 @@ describe('the server joins the catalogue with admin configuration', () => {
     expect(server).toContain("String(st.address || st.walletAddress || '').trim()");
   });
 
-  it('never treats card as configured without Stripe keys', () => {
-    // The gate moved into stripeKeysConfigured(): it still requires the secret
-    // key AND a publishable key, but now accepts either the runtime
-    // STRIPE_PUBLISHABLE_KEY or the build-time VITE_STRIPE_PUBLISHABLE_KEY.
-    expect(server).toContain("if (entry.category === 'card') return stripeKeysConfigured();");
-    expect(server).toContain("return Boolean(process.env.STRIPE_SECRET_KEY && getStripePublishableKey());");
-    expect(server).toContain("return String(process.env.VITE_STRIPE_PUBLISHABLE_KEY || process.env.STRIPE_PUBLISHABLE_KEY || '').trim();");
-    expect(server).not.toContain("entry.category === 'card') return Boolean(process.env.STRIPE_SECRET_KEY && process.env.VITE_STRIPE_PUBLISHABLE_KEY);");
+  it('keeps card processing disabled and rejects all legacy Stripe API routes', () => {
+    expect(server).toContain("if (entry.category === 'card') return false;");
+    expect(server).toContain("app.use('/api/stripe', (_req, res) => res.status(410).json({");
+    expect(server).toContain('cardEnabled:false,');
+    expect(server).not.toContain('stripeKeysConfigured');
+    expect(server).not.toContain('/api/stripe/create-checkout-session');
+    expect(server).not.toContain('/api/stripe/create-payment-intent');
   });
 
   it('persists the catalogue blob under its own method_type', () => {

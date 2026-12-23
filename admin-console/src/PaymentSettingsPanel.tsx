@@ -68,8 +68,6 @@ export default function PaymentSettingsPanel({ methods, source, busy, onSave }: 
     setAccounts(next);
   };
 
-  const cardDisabled = !draft.cardEnabled;
-
   return (
     <div className="payment-settings">
       {/* ── Bank transfer ─────────────────────────────────────────────── */}
@@ -249,9 +247,7 @@ export default function PaymentSettingsPanel({ methods, source, busy, onSave }: 
           <div className="form-field full-span">
             <span>Card payments</span>
             <p className="muted-inline">
-              {cardDisabled
-                ? 'Card payments are off: STRIPE_SECRET_KEY and a publishable key (STRIPE_PUBLISHABLE_KEY or VITE_STRIPE_PUBLISHABLE_KEY) are not both set on the server.'
-                : 'Card payments are on, processed by Stripe.'}
+              'Stripe card processing is disabled in this application. Do not use Stripe for trading deposits, wallet top-ups or balance credits.'
             </p>
           </div>
         </div>

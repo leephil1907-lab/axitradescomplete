@@ -16,7 +16,7 @@ function originValue(value: string): string {
 
 /**
  * Same-origin check for cookie-authenticated mutations. Bearer-token API
- * clients and the signed Stripe webhook do not need a browser Origin header.
+ * clients and signed payment-provider webhooks do not need a browser Origin header.
  * A missing Origin is allowed only when the browser does not explicitly say
  * that the request came from another site.
  */

@@ -8,10 +8,7 @@ interface LeaderboardTrader {
   rank: number;
   name: string;
   country: string;
-  winRate: number;
-  roi: string;
   stage: string;
-  fundedAmount: string;
 }
 
 interface AxiSelectViewProps {
@@ -40,15 +37,15 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
     (growth * 0.15)
   );
 
-  // Qualifications based on Edge Score
+  // This planner is illustrative only and does not determine programme eligibility.
   const getQualificationStage = (score: number) => {
-    if (score >= 90) return { stage: 'Master', funding: 'Up to $1,000,000', profitShare: '90%', nextGoal: 'Highest tier reached' };
-    if (score >= 85) return { stage: 'Pro 500', funding: 'Up to $500,000', profitShare: '90%', nextGoal: 'Score 90+ to unlock $1,000,000 Master tier' };
-    if (score >= 80) return { stage: 'Pro', funding: 'Up to $200,000', profitShare: '80%', nextGoal: 'Score 85+ to unlock $500,000 Pro 500 tier' };
-    if (score >= 70) return { stage: 'Acceleration', funding: 'Up to $100,000', profitShare: '70%', nextGoal: 'Score 80+ to unlock $200,000 Pro tier' };
-    if (score >= 60) return { stage: 'Incubator', funding: 'Up to $50,000', profitShare: '60%', nextGoal: 'Score 70+ to unlock $100,000 Acceleration tier' };
-    if (score >= 50) return { stage: 'Seed', funding: 'Up to $20,000', profitShare: '50%', nextGoal: 'Score 60+ to unlock $50,000 Incubator tier' };
-    return { stage: 'Qualifying', funding: '$0', profitShare: '0%', nextGoal: 'Score 50+ to qualify for Seed Funding' };
+    if (score >= 90) return { stage: 'Master', funding: 'Subject to approval', profitShare: 'See programme terms', nextGoal: 'Further review under the official programme rules' };
+    if (score >= 85) return { stage: 'Pro 500', funding: 'Subject to approval', profitShare: 'See programme terms', nextGoal: 'Further review under the official programme rules' };
+    if (score >= 80) return { stage: 'Pro', funding: 'Subject to approval', profitShare: 'See programme terms', nextGoal: 'Further review under the official programme rules' };
+    if (score >= 70) return { stage: 'Acceleration', funding: 'Subject to approval', profitShare: 'See programme terms', nextGoal: 'Further review under the official programme rules' };
+    if (score >= 60) return { stage: 'Incubator', funding: 'Subject to approval', profitShare: 'See programme terms', nextGoal: 'Further review under the official programme rules' };
+    if (score >= 50) return { stage: 'Seed', funding: 'Subject to approval', profitShare: 'See programme terms', nextGoal: 'Further review under the official programme rules' };
+    return { stage: 'Qualifying', funding: 'Not determined', profitShare: 'See programme terms', nextGoal: 'Review the official programme eligibility requirements' };
   };
 
   const currentQualification = getQualificationStage(calculatedEdgeScore);
@@ -68,10 +65,7 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
           rank: Number(t.rank) || i + 1,
           name: String(t.name || 'Trader'),
           country: String(t.country || '—'),
-          winRate: Number(t.winRate) || 0,
-          roi: `${Number(t.roiYear) >= 0 ? '+' : ''}${Number(t.roiYear) || 0}%`,
           stage: String(t.stage || t.badge || 'Funded'),
-          fundedAmount: String(t.allocatedCapitalTotal || '—'),
         })));
         setLeaderboardLoading(false);
       })
@@ -84,12 +78,12 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
     : liveTraders.filter(t => t.stage === selectedStageFilter);
 
   const STAGES = [
-    { name: 'Seed', minScore: 50, funding: 'Up to $20,000', profitShare: '50% Profit Share', requiredEquity: '$500', maxLoss: '10%' },
-    { name: 'Incubator', minScore: 60, funding: 'Up to $50,000', profitShare: '60% Profit Share', requiredEquity: '$1,000', maxLoss: '10%' },
-    { name: 'Acceleration', minScore: 70, funding: 'Up to $100,000', profitShare: '70% Profit Share', requiredEquity: '$2,000', maxLoss: '10%' },
-    { name: 'Pro', minScore: 80, funding: 'Up to $200,000', profitShare: '80% Profit Share', requiredEquity: '$4,000', maxLoss: '10%' },
-    { name: 'Pro 500', minScore: 85, funding: 'Up to $500,000', profitShare: '90% Profit Share', requiredEquity: '$10,000', maxLoss: '10%' },
-    { name: 'Master', minScore: 90, funding: 'Up to $1,000,000', profitShare: '90% Profit Share', requiredEquity: '$20,000', maxLoss: '10%' },
+    { name: 'Seed', minScore: 50, funding: 'Subject to approval', profitShare: 'See programme terms' },
+    { name: 'Incubator', minScore: 60, funding: 'Subject to approval', profitShare: 'See programme terms' },
+    { name: 'Acceleration', minScore: 70, funding: 'Subject to approval', profitShare: 'See programme terms' },
+    { name: 'Pro', minScore: 80, funding: 'Subject to approval', profitShare: 'See programme terms' },
+    { name: 'Pro 500', minScore: 85, funding: 'Subject to approval', profitShare: 'See programme terms' },
+    { name: 'Master', minScore: 90, funding: 'Subject to approval', profitShare: 'See programme terms' },
   ];
 
   return (
@@ -111,10 +105,10 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
                 <span>Interactive Allocation Model</span>
               </div>
               <h2 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight mt-1">
-                Axi Edge Score Planner
+                Illustrative Edge Score Planner
               </h2>
               <p className="text-xs sm:text-[13px] text-neutral-400 mt-1">
-                Adjust parameters to calculate your personalized Edge Score and determine your starting capital bracket.
+                Adjust the indicators to see an illustrative score only. This does not determine eligibility or capital allocation.
               </p>
             </div>
 
@@ -137,7 +131,7 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
                   onChange={(e) => setRisk(Number(e.target.value))}
                   className="w-full accent-[#C8102E] cursor-pointer h-2 bg-neutral-800 rounded-lg appearance-none"
                 />
-                <span className="text-[11px] text-neutral-400">Strict max drawdown discipline, defensive leverage, and stop-loss rigor.</span>
+                <span className="text-[11px] text-neutral-400">Risk controls, position sizing and adherence to a documented plan.</span>
               </div>
 
               {/* Slider 2: Consistency */}
@@ -158,7 +152,7 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
                   onChange={(e) => setConsistency(Number(e.target.value))}
                   className="w-full accent-[#C8102E] cursor-pointer h-2 bg-neutral-800 rounded-lg appearance-none"
                 />
-                <span className="text-[11px] text-neutral-400">Steady equity curve progression over minimum required active trading days.</span>
+                <span className="text-[11px] text-neutral-400">Consistency of process across the review period.</span>
               </div>
 
               {/* Slider 3: Discipline */}
@@ -221,7 +215,7 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
                   onChange={(e) => setGrowth(Number(e.target.value))}
                   className="w-full accent-[#C8102E] cursor-pointer h-2 bg-neutral-800 rounded-lg appearance-none"
                 />
-                <span className="text-[11px] text-neutral-400">Ability to compound gains steadily and scale position sizing effectively.</span>
+                <span className="text-[11px] text-neutral-400">Ability to review decisions, manage exposure and follow a consistent process.</span>
               </div>
             </div>
           </div>
@@ -248,18 +242,18 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
 
               <div className="flex flex-col gap-4 mt-6">
                 <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
-                  <div className="text-[10px] uppercase text-neutral-400 font-bold tracking-wider">Unlocked Qualification Level</div>
+                  <div className="text-[10px] uppercase text-neutral-400 font-bold tracking-wider">Illustrative Score Band</div>
                   <div className="flex items-center justify-between mt-1">
                     <span className="text-sm sm:text-base font-black text-white uppercase tracking-tight flex items-center gap-1.5">
                       <Award className="w-4 h-4 text-[#F5CE47]" />
-                      Stage {currentQualification.stage}
+                      Indicative band: {currentQualification.stage}
                     </span>
                     <span className="text-xs font-mono font-bold text-[#F5CE47] bg-[#F5CE47]/10 border border-[#F5CE47]/30 px-2.5 py-1 rounded">
                       {currentQualification.funding}
                     </span>
                   </div>
                   <div className="text-[11px] text-neutral-400 font-medium mt-2">
-                    Profit Split: <strong className="text-white">{currentQualification.profitShare}</strong> (to Trader)
+                    Programme terms: <strong className="text-white">{currentQualification.profitShare}</strong>
                   </div>
                 </div>
 
@@ -274,7 +268,7 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
                   }}
                   className="w-full bg-[#C8102E] hover:bg-[#A60012] text-white font-bold text-xs uppercase tracking-wider py-3 rounded-lg shadow-md transition cursor-pointer"
                 >
-                  Apply For Stage {currentQualification.stage}
+                  Review Programme Requirements
                 </button>
               </div>
             </div>
@@ -282,7 +276,7 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
             {/* Incubation Stage Qualifications Map */}
             <div className="bg-[#161616] border border-neutral-800 rounded-2xl p-6 shadow-xl flex flex-col gap-4">
               <h3 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5">
-                <Target className="w-4 h-4 text-[#F5CE47]" /> Axi Scaling Ladder
+                <Target className="w-4 h-4 text-[#F5CE47]" /> Programme Stages (Illustrative)
               </h3>
               <div className="flex flex-col gap-2">
                 {STAGES.map((stage) => {
@@ -305,7 +299,7 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
                       </div>
                       <div className="text-right">
                         <div className="font-mono text-white">{stage.funding}</div>
-                        <div className="text-[10px] text-neutral-400">Min Edge: {stage.minScore}</div>
+                        <div className="text-[10px] text-neutral-400">Indicative score: {stage.minScore}</div>
                       </div>
                     </div>
                   );
@@ -328,7 +322,7 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
                 Axi Select Trader Leaderboard
               </h2>
               <p className="text-xs text-neutral-400 mt-1">
-                Live rankings of funded clients managing institutional capital allocations.
+                Verified programme participants may be listed here when approved performance data is available. Historical results are not a guarantee of future outcomes.
               </p>
             </div>
 
@@ -358,18 +352,15 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
                   <th className="py-3 px-4">Rank</th>
                   <th className="py-3 px-4">Trader</th>
                   <th className="py-3 px-4">Country</th>
-                  <th className="py-3 px-4 text-center">Win Rate</th>
-                  <th className="py-3 px-4 text-center">ROI</th>
                   <th className="py-3 px-4">Stage</th>
-                  <th className="py-3 px-4 text-right">Funded Capital</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-800/60 font-medium">
                 {leaderboardLoading && (
-                  <tr><td colSpan={7} className="py-10 text-center text-neutral-500">Fetching live Axi Select rankings…</td></tr>
+                  <tr><td colSpan={4} className="py-10 text-center text-neutral-500">Fetching live Axi Select rankings…</td></tr>
                 )}
                 {!leaderboardLoading && liveTraders.length === 0 && (
-                  <tr><td colSpan={7} className="py-10 text-center text-neutral-400 leading-relaxed">No funded traders are listed yet. Rankings appear only after real, compliance-verified traders are onboarded by the Axi Select team — nothing here is simulated.</td></tr>
+                  <tr><td colSpan={4} className="py-10 text-center text-neutral-400 leading-relaxed">No verified programme participants are listed yet. No performance or allocation figures are displayed.</td></tr>
                 )}
                 {!leaderboardLoading && filteredLeaderboard.map((trader) => (
                   <tr key={`${trader.rank}-${trader.name}`} className="hover:bg-neutral-900/50 transition">
@@ -378,14 +369,11 @@ export default function AxiSelectView({ setView, openSignUp, showToast, signedIn
                     </td>
                     <td className="py-3.5 px-4 font-bold text-white">{trader.name}</td>
                     <td className="py-3.5 px-4 text-neutral-400">{trader.country}</td>
-                    <td className="py-3.5 px-4 text-center font-mono font-bold text-[#F5CE47]">{trader.winRate}%</td>
-                    <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-400">{trader.roi}</td>
                     <td className="py-3.5 px-4">
                       <span className="bg-neutral-800 text-neutral-200 px-2 py-0.5 rounded text-[11px] font-bold border border-neutral-700">
                         {trader.stage}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono font-bold text-white">{trader.fundedAmount}</td>
                   </tr>
                 ))}
               </tbody>

@@ -34,13 +34,10 @@ Set these in the Render dashboard (**Environment** tab). Variables marked `sync:
 | `GEMINI_API_KEY` | Yes | Google Gemini AI API key |
 | `RESEND_API_KEY` | Yes | Resend API key for email delivery |
 | `RESEND_FROM_EMAIL` | Yes | Verified sender email (e.g. `no-reply@axitrades.com`) |
-| `STRIPE_SECRET_KEY` | For payments | Stripe live or test secret key |
-| `STRIPE_WEBHOOK_SECRET` | For payments | Stripe webhook signing secret |
 | `COINGECKO_API_KEY` / `COINGECKO_PRO_API_KEY` | Optional for CoinGecko fallback | Demo/pro key for higher limits; keyless batched fallback is rate-limited and attributed |
 | `TELEGRAM_BOT_TOKEN` | Optional | Telegram bot token for admin alerts |
 | `TELEGRAM_CHAT_ID` | Optional | Telegram chat ID for admin alerts |
 | `GOOGLE_TRANSLATE_API_KEY` | For remote public-copy translation | Server-side Google Cloud Translation v2 API key, restricted to the Translation API. Curated navigation and English fallback work without it; never expose this key to Vite. |
-| `VITE_STRIPE_PUBLISHABLE_KEY` | For payments | Stripe publishable key |
 | `ADMIN_NOTIFICATION_EMAIL` | Optional | Email for admin notifications |
 
 ### CoinGecko fallback
