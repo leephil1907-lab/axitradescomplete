@@ -510,44 +510,6 @@ export default function AccountsView({
             </div>
           </div>
 
-          {/* 100% Deposit Bonus promo */}
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#FFD250] via-[#F5CE47] to-[#E8B93A] p-[1px] shadow-lg">
-            <div className="relative overflow-hidden rounded-[15px] bg-[#FFF7DE] px-6 py-6">
-              <div className="absolute -right-10 -top-14 h-44 w-44 rounded-full bg-[#F5CE47]/40 blur-2xl" />
-              <div className="absolute -bottom-16 right-24 h-40 w-40 rounded-full bg-[#E3000F]/10 blur-2xl" />
-              <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex items-start gap-4">
-                  <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-[#E3000F] text-white shadow-md">
-                    <Gift className="h-7 w-7" />
-                  </div>
-                  <div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E3000F] px-2.5 py-1 text-[9px] font-semibold tracking-widest text-white">
-                      Limited-time offer
-                    </span>
-                    <h2 className="mt-2 text-xl font-semibold tracking-tight text-slate-950">
-                      100% Deposit Bonus
-                    </h2>
-                    <p className="mt-1 max-w-2xl text-xs font-semibold text-slate-600 leading-relaxed">
-                      Deposit funds and receive a <span className="font-black text-slate-950">100% match as non-withdrawable trading credit</span> (up to the
-                      published bonus cap) — doubling your buying power instantly. Bonus is credited as leverage-boosting trading credit;
-                      profits are yours to keep. Standard T&amp;Cs and eligibility apply.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-col gap-2.5 sm:flex-row lg:flex-col lg:items-end">
-                  <button type="button" onClick={() => setView && setView('funds')}
-                    className="rounded-xl bg-[#E3000F] px-6 py-3 text-xs font-semibold tracking-wider text-white shadow-md transition hover:bg-red-700 cursor-pointer flex items-center justify-center gap-2">
-                    <Wallet className="h-4 w-4" /> Claim 100% bonus
-                  </button>
-                  <button type="button" onClick={() => { showToast('100% matched as trading credit on qualifying deposits. Bonus is not withdrawable — profits are. Full terms apply.', 'info'); }}
-                    className="rounded-xl border border-slate-300 bg-white/70 px-6 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-700 transition hover:bg-white cursor-pointer">
-                    Read how it works
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
           {/* Trading Platforms — MT4 / MT5 / WebTrader */}
           <div>
             <div className="mb-4 flex items-end justify-between">
