@@ -23,6 +23,9 @@ import {
   defaultAiTraderSampleStore,
   type AiTraderSampleStore,
 } from './aiTrader/sampleStore';
+import { evaluateRiskGate, drawdownPctFromPeak, type RiskEvaluation } from './aiTrader/riskEngine';
+import { runBacktest, type BacktestResult } from './aiTrader/backtest';
+import { CANONICAL_INSTRUMENTS } from '../src/data';
 
 /**
  * Axi AI Trader control plane (Stage 1–2 of docs/AI-TRADER.md).
@@ -353,6 +356,51 @@ async function ensureSchema(d: Db): Promise<void> {
       ALTER TABLE ai_bot_signals ADD COLUMN IF NOT EXISTS confidence NUMERIC(6,4);
       ALTER TABLE ai_bot_signals ADD COLUMN IF NOT EXISTS stop_loss NUMERIC(20,8);
       ALTER TABLE ai_bot_signals ADD COLUMN IF NOT EXISTS take_profit NUMERIC(20,8);
+      ALTER TABLE ai_bot_orders ADD COLUMN IF NOT EXISTS signal_id TEXT;
+      ALTER TABLE ai_bot_orders ADD COLUMN IF NOT EXISTS strategy_key TEXT;
+      CREATE TABLE IF NOT EXISTS ai_bot_positions(
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        external_position_id TEXT NOT NULL,
+        symbol TEXT NOT NULL DEFAULT '',
+        side TEXT NOT NULL DEFAULT 'BUY',
+        volume NUMERIC(18,8) NOT NULL DEFAULT 0,
+        open_price NUMERIC(20,8),
+        current_price NUMERIC(20,8),
+        stop_loss NUMERIC(20,8),
+        take_profit NUMERIC(20,8),
+        profit NUMERIC(20,8) NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'open',
+        realized_profit NUMERIC(20,8),
+        realized_source TEXT NOT NULL DEFAULT '',
+        opened_at TIMESTAMPTZ,
+        closed_at TIMESTAMPTZ,
+        last_synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(account_id, external_position_id)
+      );
+      CREATE INDEX IF NOT EXISTS ai_bot_positions_account_idx ON ai_bot_positions(account_id, status);
+      CREATE TABLE IF NOT EXISTS ai_bot_performance(
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        account_id TEXT NOT NULL,
+        day DATE NOT NULL,
+        balance NUMERIC(20,8),
+        equity NUMERIC(20,8),
+        day_start_balance NUMERIC(20,8),
+        realized_pnl NUMERIC(20,8) NOT NULL DEFAULT 0,
+        floating_pnl NUMERIC(20,8) NOT NULL DEFAULT 0,
+        peak_equity NUMERIC(20,8),
+        drawdown_pct NUMERIC(10,4) NOT NULL DEFAULT 0,
+        open_positions INTEGER NOT NULL DEFAULT 0,
+        closed_trades INTEGER NOT NULL DEFAULT 0,
+        winning_trades INTEGER NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(account_id, day)
+      );
+      CREATE INDEX IF NOT EXISTS ai_bot_performance_account_idx ON ai_bot_performance(account_id, day DESC);
       CREATE TABLE IF NOT EXISTS ai_bot_orders(
         id TEXT PRIMARY KEY,
         execution_id TEXT NOT NULL UNIQUE,
@@ -610,6 +658,144 @@ export function shapeSignalRow(row: any): Record<string, unknown> {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Stage 4 (risk) / Stage 5 (execution) / Stage 8 (performance) helpers
+// ---------------------------------------------------------------------------
+
+/** Scheduler-driven strategy execution requires this explicit env opt-in. */
+export function aiTraderStrategyExecutionEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return String(env.AI_TRADER_STRATEGY_EXECUTION_ENABLED || '').toLowerCase() === 'true';
+}
+
+export function aiTraderSyncPollMs(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.AI_TRADER_SYNC_POLL_SECONDS);
+  const seconds = Number.isFinite(n) && n > 0 ? Math.min(3600, Math.max(30, Math.floor(n))) : 300;
+  return seconds * 1000;
+}
+
+export function aiTraderMaxExecutionAgeMs(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.AI_TRADER_SIGNAL_MAX_EXECUTION_AGE_MINUTES);
+  const minutes = Number.isFinite(n) && n > 0 ? Math.min(1440, n) : 15;
+  return minutes * 60 * 1000;
+}
+
+export function aiTraderMaxVolume(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.AI_TRADER_MAX_VOLUME);
+  return Number.isFinite(n) && n > 0 ? Math.min(500, n) : 5;
+}
+
+export function aiTraderPipValueUsd(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.AI_TRADER_PIP_VALUE_USD);
+  return Number.isFinite(n) && n > 0 ? n : 10;
+}
+
+const PIP_SIZE_BY_SYMBOL: Map<string, number> = (() => {
+  const map = new Map<string, number>();
+  for (const instrument of CANONICAL_INSTRUMENTS) {
+    if (instrument.pipSize && instrument.pipSize > 0) map.set(instrument.symbol.toUpperCase(), instrument.pipSize);
+  }
+  return map;
+})();
+
+export function pipSizeForSymbol(symbol: string): number {
+  return PIP_SIZE_BY_SYMBOL.get(String(symbol || '').toUpperCase()) ?? 0.0001;
+}
+
+export interface AiTraderExecutionSummary {
+  ran: boolean;
+  reason?: string;
+  ranAt: string;
+  signalsConsidered: number;
+  submitted: number;
+  blocked: number;
+  blockedMissingStops: number;
+  failed: number;
+  skippedNotConnected: number;
+  skippedExpired: number;
+  duplicates: number;
+  orders: Array<Record<string, unknown>>;
+}
+
+export interface AiTraderSyncSummary {
+  ran: boolean;
+  reason?: string;
+  ranAt: string;
+  accountsSynced: number;
+  accountsFailed: number;
+  positionsOpen: number;
+  positionsClosed: number;
+}
+
+export function shapeOrderRow(row: any): Record<string, unknown> {
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return {
+    id: row?.id ?? null,
+    executionId: row?.execution_id ?? null,
+    signalId: row?.signal_id ?? null,
+    strategyKey: row?.strategy_key ?? null,
+    userId: row?.user_id ?? null,
+    accountId: row?.account_id ?? null,
+    symbol: row?.symbol ?? '',
+    side: row?.side ?? null,
+    volume: num(row?.volume),
+    stopLoss: num(row?.stop_loss),
+    takeProfit: num(row?.take_profit),
+    status: row?.status ?? 'pending',
+    externalOrderId: row?.external_order_id ?? null,
+    externalPositionId: row?.external_position_id ?? null,
+    detail: row?.detail ?? '',
+    createdAt: row?.created_at ?? null,
+    updatedAt: row?.updated_at ?? null,
+  };
+}
+
+export function shapePositionRow(row: any): Record<string, unknown> {
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return {
+    id: row?.id ?? null,
+    accountId: row?.account_id ?? null,
+    userId: row?.user_id ?? null,
+    externalPositionId: row?.external_position_id ?? null,
+    symbol: row?.symbol ?? '',
+    side: row?.side ?? null,
+    volume: num(row?.volume),
+    openPrice: num(row?.open_price),
+    currentPrice: num(row?.current_price),
+    stopLoss: num(row?.stop_loss),
+    takeProfit: num(row?.take_profit),
+    profit: num(row?.profit),
+    status: row?.status ?? 'open',
+    realizedProfit: num(row?.realized_profit),
+    realizedSource: row?.realized_source ?? '',
+    openedAt: row?.opened_at ?? null,
+    closedAt: row?.closed_at ?? null,
+    lastSyncedAt: row?.last_synced_at ?? null,
+  };
+}
+
+export function shapePerformanceRow(row: any): Record<string, unknown> {
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return {
+    id: row?.id ?? null,
+    userId: row?.user_id ?? null,
+    accountId: row?.account_id ?? null,
+    day: row?.day ?? null,
+    balance: num(row?.balance),
+    equity: num(row?.equity),
+    dayStartBalance: num(row?.day_start_balance),
+    realizedPnl: num(row?.realized_pnl),
+    floatingPnl: num(row?.floating_pnl),
+    peakEquity: num(row?.peak_equity),
+    drawdownPct: num(row?.drawdown_pct),
+    openPositions: row?.open_positions != null ? Number(row.open_positions) : null,
+    closedTrades: row?.closed_trades != null ? Number(row.closed_trades) : null,
+    winningTrades: row?.winning_trades != null ? Number(row.winning_trades) : null,
+    updatedAt: row?.updated_at ?? null,
+  };
+}
+
+type SignalRowLike = Record<string, any>;
+
 function parseStrategyParams(raw: unknown): Record<string, any> {
   if (raw && typeof raw === 'object') return raw as Record<string, any>;
   if (typeof raw === 'string') {
@@ -649,6 +835,8 @@ export function registerAiTraderControlPlane(app: Express, deps: AiTraderControl
     : aiTraderSignalSymbols(env);
   const lastSignalPersistedAt = new Map<string, number>();
   let signalCycleRunning = false;
+  let executionCycleRunning = false;
+  let syncCycleRunning = false;
 
   /**
    * One Stage 3 signal cycle: enabled strategies × dense samples → candidate
@@ -739,6 +927,422 @@ export function registerAiTraderControlPlane(app: Express, deps: AiTraderControl
     }
   }
 
+  // -- Stage 8: account/position sync + performance ---------------------------
+
+  function positionNumber(...values: unknown[]): number | null {
+    for (const value of values) {
+      const n = Number(value);
+      if (value !== null && value !== undefined && Number.isFinite(n)) return n;
+    }
+    return null;
+  }
+
+  function positionOpenedAt(raw: any): string {
+    const candidates = [raw?.timeMsc, raw?.time, raw?.openedAt, raw?.openTime];
+    for (const candidate of candidates) {
+      const n = Number(candidate);
+      if (Number.isFinite(n) && n > 0) return new Date(n > 1e12 ? n : n * 1000).toISOString();
+      if (typeof candidate === 'string' && candidate && !Number.isNaN(Date.parse(candidate))) return new Date(candidate).toISOString();
+    }
+    return new Date().toISOString();
+  }
+
+  async function recomputePerformance(d: Db, accountRow: AccountRow, info: any): Promise<void> {
+    const accountId = String(accountRow.id);
+    const balance = positionNumber(info?.balance);
+    const equity = positionNumber(info?.equity) ?? balance;
+    const prevToday = await d.query(
+      'SELECT day_start_balance, peak_equity FROM ai_bot_performance WHERE account_id=$1 AND day=CURRENT_DATE LIMIT 1',
+      [accountId],
+    );
+    const dayStartBalance = positionNumber(prevToday.rows[0]?.day_start_balance) ?? balance ?? 0;
+    const peakRows = await d.query(
+      'SELECT COALESCE(MAX(peak_equity),0) AS peak FROM ai_bot_performance WHERE account_id=$1',
+      [accountId],
+    );
+    const priorPeak = Math.max(Number(prevToday.rows[0]?.peak_equity || 0), Number(peakRows.rows[0]?.peak || 0));
+    const peakEquity = Math.max(priorPeak, equity && Number.isFinite(equity) ? equity : 0);
+
+    const agg = await d.query(
+      `SELECT
+         COALESCE(SUM(realized_profit),0) AS realized,
+         COUNT(*) FILTER (WHERE realized_profit > 0) AS wins,
+         COUNT(*) AS closed_count
+       FROM ai_bot_positions
+       WHERE account_id=$1 AND status='closed' AND closed_at::date = CURRENT_DATE`,
+      [accountId],
+    );
+    const openRows = await d.query(
+      "SELECT COUNT(*)::int AS open_count, COALESCE(SUM(profit),0) AS floating FROM ai_bot_positions WHERE account_id=$1 AND status='open'",
+      [accountId],
+    );
+    const realizedPnl = Number(agg.rows[0]?.realized || 0);
+    const floatingPnl = Number(openRows.rows[0]?.floating || 0);
+    const drawdownPct = equity !== null && equity !== undefined ? drawdownPctFromPeak(equity, peakEquity) : 0;
+    const today = new Date().toISOString().slice(0, 10);
+    await d.query(
+      `INSERT INTO ai_bot_performance(id, user_id, account_id, day, balance, equity, day_start_balance, realized_pnl, floating_pnl, peak_equity, drawdown_pct, open_positions, closed_trades, winning_trades, updated_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,NOW())
+       ON CONFLICT(account_id, day) DO UPDATE SET
+         balance=EXCLUDED.balance, equity=EXCLUDED.equity, realized_pnl=EXCLUDED.realized_pnl,
+         floating_pnl=EXCLUDED.floating_pnl, peak_equity=EXCLUDED.peak_equity, drawdown_pct=EXCLUDED.drawdown_pct,
+         open_positions=EXCLUDED.open_positions, closed_trades=EXCLUDED.closed_trades,
+         winning_trades=EXCLUDED.winning_trades, updated_at=NOW()`,
+      [
+        `aiperf_${accountId}_${today}`, String(accountRow.user_id), accountId, today,
+        balance, equity, dayStartBalance, realizedPnl, floatingPnl, peakEquity || null,
+        drawdownPct, Number(openRows.rows[0]?.open_count || 0),
+        Number(agg.rows[0]?.closed_count || 0), Number(agg.rows[0]?.wins || 0),
+      ],
+    );
+  }
+
+  async function syncOneAccount(d: Db, accountRow: AccountRow): Promise<{ open: number; closed: number }> {
+    const externalId = String(accountRow.external_account_id || '');
+    const info = await provider.getAccountInformation(externalId);
+    const livePositions: any[] = await provider.getPositions(externalId);
+    const liveIds = new Set<string>();
+    let open = 0;
+
+    for (const raw of livePositions) {
+      const externalPositionId = String(raw?.id ?? '');
+      if (!externalPositionId) continue;
+      liveIds.add(externalPositionId);
+      open += 1;
+      const side = typeof raw?.type === 'string' && raw.type.includes('SELL') ? 'SELL' : 'BUY';
+      await d.query(
+        `INSERT INTO ai_bot_positions(id, account_id, user_id, external_position_id, symbol, side, volume, open_price, current_price, stop_loss, take_profit, profit, status, opened_at, last_synced_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'open',$13,NOW())
+         ON CONFLICT(account_id, external_position_id) DO UPDATE SET
+           symbol=EXCLUDED.symbol, side=EXCLUDED.side, volume=EXCLUDED.volume,
+           open_price=COALESCE(ai_bot_positions.open_price, EXCLUDED.open_price),
+           current_price=EXCLUDED.current_price, stop_loss=EXCLUDED.stop_loss,
+           take_profit=EXCLUDED.take_profit, profit=EXCLUDED.profit,
+           last_synced_at=EXCLUDED.last_synced_at, updated_at=NOW()`,
+        [
+          `aipos_${accountRow.id}_${externalPositionId}`.slice(0, 120),
+          String(accountRow.id), String(accountRow.user_id), externalPositionId,
+          String(raw?.symbol || ''), side,
+          positionNumber(raw?.volume) ?? 0,
+          positionNumber(raw?.openPrice, raw?.priceOpen),
+          positionNumber(raw?.currentPrice, raw?.priceCurrent),
+          positionNumber(raw?.stopLoss),
+          positionNumber(raw?.takeProfit),
+          positionNumber(raw?.profit) ?? 0,
+          positionOpenedAt(raw),
+        ],
+      );
+    }
+
+    // Positions that vanished from the broker are closed: realize profit from
+    // broker history-deals when available, else the last synced snapshot
+    // (labelled honestly in realized_source).
+    const previouslyOpen = await d.query(
+      "SELECT external_position_id, profit FROM ai_bot_positions WHERE account_id=$1 AND status='open'",
+      [String(accountRow.id)],
+    );
+    let closed = 0;
+    for (const row of previouslyOpen.rows) {
+      const externalPositionId = String(row.external_position_id);
+      if (liveIds.has(externalPositionId)) continue;
+      let realized: number | null = null;
+      let source = 'last_sync_snapshot';
+      try {
+        const deals: any[] = await provider.getPositionHistory(externalId, externalPositionId);
+        let sum = 0;
+        let found = false;
+        for (const deal of deals) {
+          const profit = Number(deal?.profit);
+          if (Number.isFinite(profit)) { sum += profit; found = true; }
+        }
+        if (found) { realized = sum; source = 'history_deals'; }
+      } catch {
+        realized = null; // fall through to last snapshot below
+      }
+      if (realized === null) realized = Number(row.profit || 0);
+      await d.query(
+        "UPDATE ai_bot_positions SET status='closed', realized_profit=$2, realized_source=$3, closed_at=NOW(), last_synced_at=NOW(), updated_at=NOW() WHERE account_id=$1 AND external_position_id=$4",
+        [String(accountRow.id), realized, source, externalPositionId],
+      );
+      closed += 1;
+    }
+
+    await recomputePerformance(d, accountRow, info);
+    await recordEvent(d, String(accountRow.id), String(accountRow.user_id), 'account_synced', `Synced ${open} open position(s), closed ${closed}.`, { open, closed });
+    return { open, closed };
+  }
+
+  async function runSyncCycle(actor?: string): Promise<AiTraderSyncSummary> {
+    const ranAt = new Date().toISOString();
+    const empty: AiTraderSyncSummary = { ran: false, ranAt, accountsSynced: 0, accountsFailed: 0, positionsOpen: 0, positionsClosed: 0 };
+    if (syncCycleRunning) return { ...empty, ran: true, reason: 'sync_already_running' };
+    const d = getPool();
+    if (!d) return { ...empty, reason: 'database_unavailable' };
+    syncCycleRunning = true;
+    try {
+      await ensureSchema(d);
+      const { rows } = await d.query(
+        "SELECT * FROM ai_bot_accounts WHERE status='connected' AND external_account_id IS NOT NULL ORDER BY created_at ASC LIMIT 200",
+      );
+      let synced = 0;
+      let failed = 0;
+      let positionsOpen = 0;
+      let positionsClosed = 0;
+      for (const row of rows) {
+        try {
+          const result = await syncOneAccount(d, row);
+          synced += 1;
+          positionsOpen += result.open;
+          positionsClosed += result.closed;
+        } catch (error: any) {
+          failed += 1;
+          console.error('[Axi AI Trader] account sync failed:', String(row.id), error?.message || error);
+          await recordEvent(d, String(row.id), String(row.user_id), 'sync_failed', String(error?.message || 'sync failed').slice(0, 500)).catch(() => undefined);
+        }
+      }
+      if (actor) {
+        await audit(d, actor, 'AI_TRADER_SYNC_RUN', null, { synced, failed, positionsOpen, positionsClosed });
+      }
+      return { ran: true, ranAt, accountsSynced: synced, accountsFailed: failed, positionsOpen, positionsClosed };
+    } finally {
+      syncCycleRunning = false;
+    }
+  }
+
+  // -- Stage 5: strategy execution (approved signals → gated orders) ----------
+
+  async function loadTodayPerformance(d: Db, accountId: string): Promise<any | null> {
+    const { rows } = await d.query(
+      'SELECT * FROM ai_bot_performance WHERE account_id=$1 AND day=CURRENT_DATE LIMIT 1',
+      [accountId],
+    );
+    return rows[0] || null;
+  }
+
+  async function runExecutionCycle(actor?: string, manual = false): Promise<AiTraderExecutionSummary> {
+    const ranAt = new Date().toISOString();
+    const empty: AiTraderExecutionSummary = {
+      ran: false, ranAt, signalsConsidered: 0, submitted: 0, blocked: 0,
+      blockedMissingStops: 0, failed: 0, skippedNotConnected: 0, skippedExpired: 0,
+      duplicates: 0, orders: [],
+    };
+    if (executionCycleRunning) return { ...empty, ran: true, reason: 'execution_already_running' };
+    // Emergency stop first: with the kill switch on, nothing is even
+    // considered for execution (aiTraderExecutionEnabled also folds the kill
+    // switch in, but this names the real reason).
+    if (aiTraderKillSwitchActive(env)) return { ...empty, ran: true, reason: 'kill_switch_active' };
+    if (!aiTraderExecutionEnabled(env)) return { ...empty, ran: true, reason: 'execution_disabled' };
+    if (!manual && !aiTraderStrategyExecutionEnabled(env)) return { ...empty, ran: true, reason: 'strategy_execution_disabled' };
+    const d = getPool();
+    if (!d) return { ...empty, reason: 'database_unavailable' };
+    executionCycleRunning = true;
+    try {
+      await ensureSchema(d);
+      // Fresh risk inputs (positions, daily P&L, drawdown) before any order.
+      await runSyncCycle().catch(() => undefined);
+
+      const signalRows = await d.query(
+        "SELECT * FROM ai_bot_signals WHERE status='approved' ORDER BY created_at ASC LIMIT 200",
+      );
+      const strategyRows = await d.query(
+        'SELECT strategy_key, enabled FROM ai_bot_strategies WHERE is_active=TRUE',
+      );
+      const strategyEnabled = new Map<string, boolean>();
+      for (const row of strategyRows.rows) strategyEnabled.set(String(row.strategy_key), row.enabled === true || row.enabled === 'true');
+      const accountRows = await d.query(
+        "SELECT * FROM ai_bot_accounts WHERE status='connected' AND external_account_id IS NOT NULL ORDER BY created_at ASC LIMIT 200",
+      );
+
+      const nowMs = Date.now();
+      const maxAgeMs = aiTraderMaxExecutionAgeMs(env);
+      const maxVolume = aiTraderMaxVolume(env);
+      const pipValue = aiTraderPipValueUsd(env);
+      const killSwitch = aiTraderKillSwitchActive(env);
+      const permissionsCache = new Map<string, any>();
+      const infoCache = new Map<string, any>();
+      const openCountCache = new Map<string, number>();
+      const performanceCache = new Map<string, any | null>();
+      const submittedByAccount = new Map<string, number>();
+      const actedOrders: Array<Record<string, unknown>> = [];
+      let submitted = 0;
+      let blocked = 0;
+      let blockedMissingStops = 0;
+      let failed = 0;
+      let skippedNotConnected = 0;
+      let skippedExpired = 0;
+      let duplicates = 0;
+      let signalsConsidered = 0;
+
+      const recordedExecutionIds = new Set<string>();
+      for (const existing of (await d.query('SELECT execution_id FROM ai_bot_orders ORDER BY created_at DESC LIMIT 500')).rows) {
+        recordedExecutionIds.add(String(existing.execution_id));
+      }
+
+      async function insertOrderRow(params: {
+        executionId: string; accountRow: AccountRow; signal: any; volume: number;
+        stopLoss: number; takeProfit: number; status: string; detail: string;
+      }): Promise<boolean> {
+        if (recordedExecutionIds.has(params.executionId)) return false;
+        const orderId = `aiord_${crypto.randomUUID()}`;
+        const inserted = await d.query(
+          `INSERT INTO ai_bot_orders(id, execution_id, user_id, account_id, symbol, side, volume, stop_loss, take_profit, status, signal_id, strategy_key, detail)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+           ON CONFLICT(execution_id) DO NOTHING RETURNING id`,
+          [
+            orderId, params.executionId, String(params.accountRow.user_id), String(params.accountRow.id),
+            String(params.signal.symbol || ''), String(params.signal.side || ''),
+            params.volume, params.stopLoss, params.takeProfit, params.status,
+            params.signal.id ?? null, params.signal.strategy_key ?? params.signal.strategyKey ?? null,
+            params.detail.slice(0, 500),
+          ],
+        );
+        if (!inserted.rows.length) return false;
+        recordedExecutionIds.add(params.executionId);
+        return true;
+      }
+
+      for (const signal of signalRows.rows) {
+        const createdMs = new Date(signal.created_at).getTime();
+        if (!Number.isFinite(createdMs) || nowMs - createdMs > maxAgeMs) { skippedExpired += 1; continue; }
+        const stopLoss = signal.stop_loss !== null && signal.stop_loss !== undefined ? Number(signal.stop_loss) : null;
+        const takeProfit = signal.take_profit !== null && signal.take_profit !== undefined ? Number(signal.take_profit) : null;
+        const price = Number(signal.price);
+        const side = String(signal.side || '').toUpperCase() === 'SELL' ? 'SELL' : 'BUY';
+        const strategyKey = String(signal.strategy_key || '');
+
+        for (const accountRow of accountRows.rows) {
+          signalsConsidered += 1;
+          const accountId = String(accountRow.id);
+          const userId = String(accountRow.user_id);
+          const executionId = `sigexec_${signal.id}_${accountId}`.slice(0, 200);
+
+          if (stopLoss === null || takeProfit === null || !Number.isFinite(price) || price <= 0) {
+            blockedMissingStops += 1; // ai_bot_orders requires SL/TP; count, never fabricate
+            continue;
+          }
+
+          if (!permissionsCache.has(userId)) permissionsCache.set(userId, await loadPermissions(d, userId));
+          const permissions = permissionsCache.get(userId);
+          const gate = evaluateExecutionGate({
+            providerConfigured,
+            executionEnabled: true,
+            killSwitchActive: killSwitch,
+            permissionAuthorized: Boolean(permissions?.[accountRow.platform]?.authorized),
+            accountStatus: String(accountRow.status || ''),
+            accountType: accountRow.account_type === 'live' ? 'live' : 'demo',
+            demoOnly: true,
+            strategyEnabled: strategyEnabled.get(strategyKey) === true,
+          });
+          if (!gate.allowed) {
+            if (gate.blockedBy.length === 1 && gate.blockedBy[0] === 'account_not_connected') {
+              skippedNotConnected += 1;
+              continue;
+            }
+            const insertedBlocked = await insertOrderRow({
+              executionId, accountRow, signal, volume: 0, stopLoss, takeProfit,
+              status: 'blocked', detail: `Execution gate blocked: ${gate.blockedBy.join(', ')}`,
+            });
+            if (insertedBlocked) blocked += 1; else duplicates += 1;
+            continue;
+          }
+
+          if (!infoCache.has(accountId)) {
+            infoCache.set(accountId, await provider.getAccountInformation(String(accountRow.external_account_id)).catch(() => null));
+          }
+          const info = infoCache.get(accountId);
+          const balance = Number(info?.balance);
+          if (!Number.isFinite(balance) || balance <= 0) {
+            const insertedBlocked = await insertOrderRow({
+              executionId, accountRow, signal, volume: 0, stopLoss, takeProfit,
+              status: 'blocked', detail: 'Execution blocked: account balance unavailable from provider at execution time.',
+            });
+            if (insertedBlocked) blocked += 1; else duplicates += 1;
+            continue;
+          }
+
+          if (!openCountCache.has(accountId)) {
+            const openRows = await d.query(
+              "SELECT external_position_id FROM ai_bot_positions WHERE account_id=$1 AND status='open'",
+              [accountId],
+            );
+            openCountCache.set(accountId, openRows.rows.length);
+          }
+          if (!performanceCache.has(accountId)) {
+            performanceCache.set(accountId, await loadTodayPerformance(d, accountId));
+          }
+          const perf = performanceCache.get(accountId);
+          const profile = await loadEffectiveRisk(d, userId);
+          const risk: RiskEvaluation = evaluateRiskGate({
+            profile,
+            balance,
+            openPositions: (openCountCache.get(accountId) || 0) + (submittedByAccount.get(accountId) || 0),
+            dailyRealizedPnl: Number(perf?.realized_pnl || 0),
+            dayStartBalance: Number(perf?.day_start_balance || balance),
+            currentDrawdownPct: Number(perf?.drawdown_pct || 0),
+            candidate: { symbol: String(signal.symbol || ''), side, price, stopLoss, takeProfit },
+          }, {
+            pipSize: pipSizeForSymbol(String(signal.symbol || '')),
+            pipValuePerLotUsd: pipValue,
+            maxVolume,
+          });
+          if (!risk.allowed || risk.volume === null) {
+            const insertedBlocked = await insertOrderRow({
+              executionId, accountRow, signal, volume: 0, stopLoss, takeProfit,
+              status: 'blocked',
+              detail: `Risk engine blocked: ${risk.blockedBy.join(', ')}${risk.notes.length ? ` — ${risk.notes.join(' ')}` : ''}`,
+            });
+            if (insertedBlocked) blocked += 1; else duplicates += 1;
+            continue;
+          }
+
+          const inserted = await insertOrderRow({
+            executionId, accountRow, signal, volume: risk.volume, stopLoss, takeProfit,
+            status: 'pending', detail: `Strategy execution for signal ${signal.id} (risk ${risk.riskAmountUsd.toFixed(2)} USD, ${risk.stopDistancePips.toFixed(1)} pip stop).`,
+          });
+          if (!inserted) { duplicates += 1; continue; }
+          const { rows: pendingRows } = await d.query('SELECT * FROM ai_bot_orders WHERE execution_id=$1', [executionId]);
+          const orderId = String(pendingRows[0]?.id || '');
+
+          try {
+            const placed: any = await provider.placeMarketOrder(String(accountRow.external_account_id), {
+              symbol: String(signal.symbol || ''), side, volume: risk.volume, stopLoss, takeProfit,
+            });
+            const detail = placed && typeof placed === 'object' ? JSON.stringify(placed).slice(0, 500) : '';
+            await d.query(
+              "UPDATE ai_bot_orders SET status='submitted', external_order_id=$2, external_position_id=$3, detail=$4, updated_at=NOW() WHERE id=$1",
+              [orderId, placed?.orderId != null ? String(placed.orderId) : null, placed?.positionId != null ? String(placed.positionId) : placed?.orderId != null ? String(placed.orderId) : null, detail],
+            );
+            await recordEvent(d, accountId, userId, 'strategy_order_submitted', `${side} ${risk.volume} ${signal.symbol} submitted via MetaApi for signal ${signal.id}.`, { signalId: signal.id, strategyKey });
+            submitted += 1;
+            submittedByAccount.set(accountId, (submittedByAccount.get(accountId) || 0) + 1);
+            actedOrders.push({ executionId, accountId, userId, symbol: signal.symbol, side, volume: risk.volume, status: 'submitted' });
+          } catch (error: any) {
+            const message = String(error?.message || 'MetaApi trade failed.');
+            await d.query(
+              "UPDATE ai_bot_orders SET status='failed', detail=$2, updated_at=NOW() WHERE id=$1",
+              [orderId, message.slice(0, 500)],
+            );
+            await recordEvent(d, accountId, userId, 'strategy_order_failed', message, { signalId: signal.id, strategyKey });
+            failed += 1;
+            actedOrders.push({ executionId, accountId, userId, symbol: signal.symbol, side, volume: risk.volume, status: 'failed', detail: message.slice(0, 200) });
+          }
+        }
+      }
+
+      if (actor) {
+        await audit(d, actor, 'AI_TRADER_EXECUTION_CYCLE_RUN', null, {
+          manual, signalsConsidered, submitted, blocked, blockedMissingStops, failed, duplicates, skippedExpired, skippedNotConnected,
+        });
+      }
+      return {
+        ran: true, ranAt, signalsConsidered, submitted, blocked, blockedMissingStops,
+        failed, skippedNotConnected, skippedExpired, duplicates, orders: actedOrders,
+      };
+    } finally {
+      executionCycleRunning = false;
+    }
+  }
+
   // Periodic signal scheduler. Defaults ON for the production registration
   // (no injected pool); tests inject a fake pool and pass
   // startSignalScheduler:false, or force it with startSignalScheduler:true.
@@ -748,11 +1352,24 @@ export function registerAiTraderControlPlane(app: Express, deps: AiTraderControl
   const schedulerEnabled = schedulerWanted && String(env.AI_TRADER_SIGNAL_SCHEDULER ?? '').toLowerCase() !== 'false';
   if (schedulerEnabled) {
     const timer = setInterval(() => {
-      runSignalCycle().catch((error: any) => {
-        console.error('[Axi AI Trader] signal cycle failed:', error?.message || error);
-      });
+      runSignalCycle()
+        .then(async () => {
+          // Strategy execution only when the operator opted in via env;
+          // the execution gate + risk engine still apply to every order.
+          if (aiTraderStrategyExecutionEnabled(env)) await runExecutionCycle();
+        })
+        .catch((error: any) => {
+          console.error('[Axi AI Trader] signal cycle failed:', error?.message || error);
+        });
     }, aiTraderSignalPollMs(env));
     if (typeof (timer as any)?.unref === 'function') (timer as any).unref();
+
+    const syncTimer = setInterval(() => {
+      runSyncCycle().catch((error: any) => {
+        console.error('[Axi AI Trader] sync cycle failed:', error?.message || error);
+      });
+    }, aiTraderSyncPollMs(env));
+    if (typeof (syncTimer as any)?.unref === 'function') (syncTimer as any).unref();
   }
 
   const getPool = (): Db | null => (deps.pool !== undefined ? deps.pool : defaultPool());
@@ -1393,6 +2010,188 @@ export function registerAiTraderControlPlane(app: Express, deps: AiTraderControl
     } catch (error: any) {
       console.error('[Axi AI Trader] manual signal cycle failed:', error?.message || error);
       return res.status(500).json({ success: false, error: 'Signal cycle could not be run.' });
+    }
+  });
+
+  // -- Orders (Stage 5) --------------------------------------------------------
+
+  app.get('/api/ai-trader/orders', requireAuth, async (req: any, res) => {
+    const d = getPool();
+    if (!d) return unavailable(res);
+    const userId = String(req.user?.uid || '');
+    if (!userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    const limit = Math.min(100, Math.max(1, Number(req.query?.limit) || 25));
+    try {
+      await ensureSchema(d);
+      const { rows } = await d.query(
+        'SELECT * FROM ai_bot_orders WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2',
+        [userId, limit],
+      );
+      return res.json({ success: true, orders: rows.map(shapeOrderRow) });
+    } catch (error: any) {
+      console.error('[Axi AI Trader] customer orders failed:', error?.message || error);
+      return res.status(500).json({ success: false, error: 'Orders could not be loaded.' });
+    }
+  });
+
+  app.get('/api/admin/ai-trader/orders', requireAdmin, async (req: any, res) => {
+    const d = getPool();
+    if (!d) return unavailable(res);
+    const limit = Math.min(200, Math.max(1, Number(req.query?.limit) || 50));
+    const accountId = typeof req.query?.accountId === 'string' && req.query.accountId ? String(req.query.accountId) : null;
+    const statusFilter = typeof req.query?.status === 'string' && req.query.status ? String(req.query.status) : null;
+    try {
+      await ensureSchema(d);
+      const { rows } = await d.query(
+        `SELECT * FROM ai_bot_orders
+         WHERE ($2::text IS NULL OR account_id=$2) AND ($3::text IS NULL OR status=$3)
+         ORDER BY created_at DESC LIMIT $1`,
+        [limit, accountId, statusFilter],
+      );
+      return res.json({ success: true, orders: rows.map(shapeOrderRow) });
+    } catch (error: any) {
+      console.error('[Axi AI Trader] admin orders failed:', error?.message || error);
+      return res.status(500).json({ success: false, error: 'Orders could not be loaded.' });
+    }
+  });
+
+  app.post('/api/admin/ai-trader/execution/run', requireAdmin, async (req: any, res) => {
+    const d = getPool();
+    if (!d) return unavailable(res);
+    try {
+      const summary = await runExecutionCycle(String(req.adminEmail || 'admin'), true);
+      return res.json({ success: true, ...summary });
+    } catch (error: any) {
+      console.error('[Axi AI Trader] execution cycle failed:', error?.message || error);
+      return res.status(500).json({ success: false, error: 'Execution cycle could not be run.' });
+    }
+  });
+
+  // -- Performance & positions (Stage 8) ---------------------------------------
+
+  app.get('/api/ai-trader/performance', requireAuth, async (req: any, res) => {
+    const d = getPool();
+    if (!d) return unavailable(res);
+    const userId = String(req.user?.uid || '');
+    if (!userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    try {
+      await ensureSchema(d);
+      const [perfRows, positionRows] = await Promise.all([
+        d.query(
+          "SELECT * FROM ai_bot_performance WHERE user_id=$1 AND day >= CURRENT_DATE - INTERVAL '30 days' ORDER BY day DESC LIMIT 100",
+          [userId],
+        ),
+        d.query(
+          "SELECT * FROM ai_bot_positions WHERE user_id=$1 AND status='open' ORDER BY opened_at DESC LIMIT 100",
+          [userId],
+        ),
+      ]);
+      return res.json({
+        success: true,
+        performance: perfRows.rows.map(shapePerformanceRow),
+        openPositions: positionRows.rows.map(shapePositionRow),
+      });
+    } catch (error: any) {
+      console.error('[Axi AI Trader] customer performance failed:', error?.message || error);
+      return res.status(500).json({ success: false, error: 'Performance could not be loaded.' });
+    }
+  });
+
+  app.get('/api/admin/ai-trader/performance', requireAdmin, async (req: any, res) => {
+    const d = getPool();
+    if (!d) return unavailable(res);
+    const limit = Math.min(200, Math.max(1, Number(req.query?.limit) || 50));
+    try {
+      await ensureSchema(d);
+      const { rows } = await d.query(
+        'SELECT * FROM ai_bot_performance ORDER BY day DESC, updated_at DESC LIMIT $1',
+        [limit],
+      );
+      return res.json({ success: true, performance: rows.map(shapePerformanceRow) });
+    } catch (error: any) {
+      console.error('[Axi AI Trader] admin performance failed:', error?.message || error);
+      return res.status(500).json({ success: false, error: 'Performance could not be loaded.' });
+    }
+  });
+
+  app.post('/api/admin/ai-trader/sync/run', requireAdmin, async (req: any, res) => {
+    const d = getPool();
+    if (!d) return unavailable(res);
+    try {
+      const summary = await runSyncCycle(String(req.adminEmail || 'admin'));
+      return res.json({ success: true, ...summary });
+    } catch (error: any) {
+      console.error('[Axi AI Trader] sync cycle failed:', error?.message || error);
+      return res.status(500).json({ success: false, error: 'Sync cycle could not be run.' });
+    }
+  });
+
+  // -- Backtest (Stage 10 code-side) --------------------------------------------
+
+  app.post('/api/admin/ai-trader/backtest', requireAdmin, async (req: any, res) => {
+    const d = getPool();
+    if (!d) return unavailable(res);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const symbol = normalizeMarketSymbol(String(body.symbol || '').trim()).toUpperCase();
+    if (!symbol) return res.status(400).json({ success: false, error: 'A valid symbol is required.' });
+    const strategyKey = typeof body.strategyKey === 'string' && body.strategyKey ? String(body.strategyKey) : null;
+    if (strategyKey && !AI_TRADER_STRATEGY_SEEDS.some((s) => s.key === strategyKey)) {
+      return res.status(400).json({ success: false, error: `Unknown strategy. Allowed: ${AI_TRADER_STRATEGY_SEEDS.map((s) => s.key).join(', ')}.` });
+    }
+    try {
+      await ensureSchema(d);
+      const { rows } = strategyKey
+        ? await d.query('SELECT strategy_key, version, params FROM ai_bot_strategies WHERE is_active=TRUE AND strategy_key=$1', [strategyKey])
+        : await d.query('SELECT strategy_key, version, params FROM ai_bot_strategies WHERE is_active=TRUE ORDER BY strategy_key');
+      const strategies = rows.map((r: any) => ({
+        key: String(r.strategy_key),
+        version: Number(r.version || 1),
+        params: parseStrategyParams(r.params),
+      }));
+      if (!strategies.length) {
+        return res.status(400).json({ success: false, error: 'No active strategy version found to backtest.' });
+      }
+
+      let samples: Array<{ ts: number; price: number }>;
+      if (Array.isArray(body.samples)) {
+        if (body.samples.length > 10_000) {
+          return res.status(400).json({ success: false, error: 'samples is limited to 10000 points per run.' });
+        }
+        samples = (body.samples as any[])
+          .map((s) => ({ ts: Number(s?.ts), price: Number(s?.price) }))
+          .filter((s) => Number.isFinite(s.ts) && Number.isFinite(s.price) && s.price > 0);
+        if (samples.length < 2) {
+          return res.status(400).json({ success: false, error: 'Supply at least 2 valid samples ({ts, price}) in the request body.' });
+        }
+      } else {
+        samples = sampleStore.samplesFor(symbol, {});
+        if (samples.length < 2) {
+          return res.status(400).json({
+            success: false,
+            error: `Only ${samples.length} stored sample(s) are available for ${symbol}. The live sample store keeps a ~45-minute window; supply historical samples in the request body for a meaningful run.`,
+          });
+        }
+      }
+
+      const result: BacktestResult = runBacktest({
+        symbol,
+        samples,
+        strategies,
+        minConfidence: typeof body.minConfidence === 'number' ? body.minConfidence : undefined,
+        initialBalance: typeof body.initialBalance === 'number' ? body.initialBalance : undefined,
+        riskPerTradePct: typeof body.riskPerTradePct === 'number' ? body.riskPerTradePct : undefined,
+        costPerTradeR: typeof body.costPerTradeR === 'number' ? body.costPerTradeR : undefined,
+      });
+      await audit(d, String(req.adminEmail || 'admin'), 'AI_TRADER_BACKTEST_RUN', null, {
+        symbol, strategyKey, samplesUsed: result.samplesUsed, trades: result.metrics.trades,
+      });
+      return res.json({
+        success: true,
+        backtest: { ...result, trades: result.trades.slice(0, 500), tradesTruncated: result.trades.length > 500 },
+      });
+    } catch (error: any) {
+      console.error('[Axi AI Trader] backtest failed:', error?.message || error);
+      return res.status(500).json({ success: false, error: 'Backtest could not be run.' });
     }
   });
 }

@@ -60,9 +60,19 @@ Admin console    ──admin─────▶ /api/admin/ai-trader/*        │
   the confidence floor before persistence to `ai_bot_signals`
   (`approved`/`rejected`, with confidence + suggested SL/TP). Signals are
   advisory only — no order is placed at this stage.
-- UI: `src/components/AiTraderPanel.tsx` (customer, incl. latest-signals feed),
-  `admin-console/src/AiTraderAdminPanel.tsx` (admin, incl. signal table +
-  manual cycle run).
+- `server/aiTrader/riskEngine.ts` — pure Stage 4 gate + sizing (see roadmap).
+  Wired into execution after a fresh Stage 8 sync so balance/positions/
+  daily-loss/drawdown inputs are minutes-old at most.
+- `server/aiTrader/backtest.ts` — sample-replay backtester (Stage 10 code-side):
+  real evaluators + reconciliation, SL-first ambiguity rule, R-multiple
+  accounting with optional flat per-trade cost. Honest limits in every result.
+- Execution (Stage 5) lives in the control plane (`runExecutionCycle`):
+  approved, fresh signals fan out to every connected, customer-authorized
+  **demo** account; each attempt is recorded in `ai_bot_orders` under a
+  deterministic idempotency key, then submitted via `placeMarketOrder`.
+- UI: `src/components/AiTraderPanel.tsx` (customer: signals, orders,
+  performance), `admin-console/src/AiTraderAdminPanel.tsx` (admin: signals,
+  execution/sync runs, orders, performance, backtest).
 
 ## 3. Endpoints
 
@@ -75,6 +85,8 @@ Customer (`requireAuth`):
 - `GET /api/ai-trader/accounts/:id/snapshot` — live balance/equity/margin + open positions from MetaApi.
 - `POST /api/ai-trader/accounts/:id/demo-order` — Stage-5 harness: demo accounts only, full gate, idempotent via `executionId`. Body: `{symbol, side, volume ≤1, stopLoss, takeProfit, executionId}` (SL/TP mandatory).
 - `GET /api/ai-trader/signals?limit=&status=` — latest persisted strategy signals (Stage 3, read-only).
+- `GET /api/ai-trader/orders?limit=` — the customer's strategy orders incl. blocked attempts with reasons (Stage 5).
+- `GET /api/ai-trader/performance` — last-30-days daily performance rows + open positions (Stage 8).
 
 Administrator (`requireAdmin`):
 - `GET /api/admin/ai-trader/accounts` (+ provider/execution state)
@@ -83,6 +95,10 @@ Administrator (`requireAdmin`):
 - `GET /api/admin/ai-trader/risk-profile`, `PUT .../risk-profile/global`, `PUT .../risk-profile/user/:userId` (hard-capped)
 - `GET /api/admin/ai-trader/signals?limit=&status=` — latest persisted signals
 - `POST /api/admin/ai-trader/signals/run` — run one signal cycle now (audited); the scheduler also runs automatically (`AI_TRADER_SIGNAL_*` env, see `.env.example`)
+- `GET /api/admin/ai-trader/orders?limit=&accountId=&status=`, `GET /api/admin/ai-trader/performance?limit=`
+- `POST /api/admin/ai-trader/execution/run` — run one execution cycle now (audited; needs `AI_TRADER_EXECUTION_ENABLED=true`)
+- `POST /api/admin/ai-trader/sync/run` — sync all connected accounts now (audited)
+- `POST /api/admin/ai-trader/backtest` — `{symbol, strategyKey?, samples?, minConfidence?, costPerTradeR?, initialBalance?, riskPerTradePct?}`; without `samples` it replays the stored ~45-minute window
 - `GET /api/admin/ai-trader/audit-log`
 
 Every mutation writes `ai_bot_audit_logs`; connection lifecycle writes `ai_bot_events`.
@@ -101,6 +117,9 @@ Every mutation writes `ai_bot_audit_logs`; connection lifecycle writes `ai_bot_e
 3. Link a **demo** MT4/MT5 account from Trading Bot → Axi AI Trader (or via API). Confirm status reaches `connected` (MetaApi broker detection can return 202 — press Refresh after ~60s).
 4. Set `AI_TRADER_EXECUTION_ENABLED=true` only for the demo-order test: `POST /api/ai-trader/accounts/:id/demo-order` with a unique `executionId`; verify the order in the MT terminal and that a retry with the same `executionId` returns `duplicate:true` without a second order.
 5. Only after backtesting + demo forward tests (Stage 10 criteria) enable execution for live accounts.
+6. **Strategy execution on demo (Stage 5):** enable a strategy (Admin → AI Trader), confirm signals appear (Admin → Strategy signals), then set `AI_TRADER_EXECUTION_ENABLED=true` and press **Run execution** (or set `AI_TRADER_STRATEGY_EXECUTION_ENABLED=true` for scheduler-driven execution). Verify exactly one order per signal+account in Strategy orders, and that a second run reports duplicates without new trades. Test the kill switch (`AI_TRADER_KILL_SWITCH=true`) halts the next cycle with reason `kill_switch_active`.
+7. **Backtest before trusting any strategy (Stage 10):** Admin → Backtest with supplied historical samples (≥ several hundred), include a realistic `costPerTradeR` (e.g. 0.05–0.15). A 45-minute stored window is a smoke test only. Run out-of-sample data the strategy never saw during tuning.
+8. **Sizing check:** confirm `AI_TRADER_PIP_VALUE_USD` against your broker's contract spec per symbol (gold/indices differ from FX majors) before any live consideration.
 
 ## 6. Deviations from the plan, honestly
 
@@ -115,11 +134,11 @@ Every mutation writes `ai_bot_audit_logs`; connection lifecycle writes `ai_bot_e
 | --- | --- | --- |
 | 1. MT4/MT5 cloud connection | **Built** (pending live token test) | §5 steps 1–3 with a demo account |
 | 2. Authorization + admin/customer surfaces | **Built** | — |
-| 3. Strategy engine (Trend / Breakout / Reversal) | **Built (v1)** | Evaluators + reconciliation + `ai_bot_signals` persistence + scheduler/manual run + customer/admin surfaces done. Next: backtesting harness over stored samples (Stage 10 gate) before any execution use |
-| 4. Risk engine | Caps + gate built | Wire effective profiles into signal approval (per-trade sizing from balance + stop distance, daily-loss/drawdown counters) |
-| 5. Execution engine | Demo-order harness built | Strategy-driven orders through the same gate + idempotency |
-| 6. Admin dashboard | **Built (v1)** | Strategy version diff/rollback UI polish |
-| 7. Customer dashboard | **Built (v1)** | Performance charts once Stage 8 data exists |
-| 8. Performance engine | Deferred | Sync job → positions/performance tables; reconcile with MT history |
-| 9. Security & recovery | Encryption, gates, audit built | Reconnection/duplicate-order chaos tests against a demo terminal |
-| 10. Production release | Gated | Backtest, out-of-sample, demo forward test, reconciliation, emergency-stop drill — all must pass; no guaranteed-return claims |
+| 3. Strategy engine (Trend / Breakout / Reversal) | **Built (v1)** | Evaluators + reconciliation + `ai_bot_signals` persistence + scheduler/manual run + customer/admin surfaces done |
+| 4. Risk engine | **Built (v1)** | `server/aiTrader/riskEngine.ts`: mandatory SL/TP side checks, balance-based sizing (risk % ÷ stop distance, rounded DOWN to step, capped), max-positions / daily-loss / drawdown hard blocks with no auto-recovery. Sizing assumes $10/pip/lot (`AI_TRADER_PIP_VALUE_USD`) — verify vs broker contract spec before live |
+| 5. Execution engine | **Built (v1)** | Approved signals → per-customer orders through gate + risk engine + local idempotency (`sigexec_<signal>_<account>`), demo accounts only. Scheduler path additionally needs `AI_TRADER_STRATEGY_EXECUTION_ENABLED=true`; manual admin run needs `AI_TRADER_EXECUTION_ENABLED=true`. Blocked attempts are recorded with reasons |
+| 6. Admin dashboard | **Built (v1)** | + signals/execution runs, orders, performance, sync, backtest controls |
+| 7. Customer dashboard | **Built (v1)** | + latest signals, strategy orders, synced performance |
+| 8. Performance engine | **Built (v1)** | Sync job → `ai_bot_positions` (open upsert; closed from `history-deals/position/{id}` profit sum, else last snapshot labelled) + `ai_bot_performance` daily rows (balance/equity, day-start, realized/floating, peak equity, drawdown, trade counts) |
+| 9. Security & recovery | Tests built | Duplicate-execution, kill-switch halt, env-gate refusal, daily-loss/max-position blocks, fail-closed endpoints all covered by automated tests. Remaining: chaos tests against a real demo terminal (operator) |
+| 10. Production release | **Code-side built; operator gates remain** | Backtest harness (`server/aiTrader/backtest.ts`, sample-based, cost-in-R option) + admin endpoint. Still required before live: out-of-sample runs, demo forward test on a real MetaApi demo account, reconciliation drill, emergency-stop drill with real credentials. **Live execution stays off** — no env default enables it |
