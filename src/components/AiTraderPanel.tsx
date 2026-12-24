@@ -47,6 +47,37 @@ interface AiSignal {
   createdAt?: string | null;
 }
 
+interface AiOrder {
+  id?: string;
+  executionId?: string;
+  symbol?: string;
+  side?: string | null;
+  volume?: number | null;
+  status?: string;
+  strategyKey?: string | null;
+  detail?: string;
+  createdAt?: string | null;
+}
+
+interface AiPerformanceRow {
+  accountId?: string | null;
+  day?: string | null;
+  balance?: number | null;
+  equity?: number | null;
+  realizedPnl?: number | null;
+  floatingPnl?: number | null;
+  drawdownPct?: number | null;
+  openPositions?: number | null;
+}
+
+interface AiOpenPosition {
+  id?: string;
+  symbol?: string;
+  side?: string | null;
+  volume?: number | null;
+  profit?: number | null;
+}
+
 interface AiStatus {
   providerConfigured: boolean;
   encryptionConfigured: boolean;
@@ -88,6 +119,9 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
   const [snapshot, setSnapshot] = useState<Record<string, any>>({});
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
   const [signals, setSignals] = useState<AiSignal[]>([]);
+  const [orders, setOrders] = useState<AiOrder[]>([]);
+  const [performance, setPerformance] = useState<AiPerformanceRow[]>([]);
+  const [openPositions, setOpenPositions] = useState<AiOpenPosition[]>([]);
 
   const [platform, setPlatform] = useState<'MT4' | 'MT5'>('MT5');
   const [server, setServer] = useState('');
@@ -126,7 +160,23 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
     }
   }, []);
 
-  useEffect(() => { void load(); void loadSignals(); }, [load, loadSignals]);
+  const loadOrdersPerformance = useCallback(async () => {
+    try {
+      const [ordersRes, perfRes] = await Promise.all([
+        authenticatedFetch('/api/ai-trader/orders?limit=10').then(readJson).catch(() => null),
+        authenticatedFetch('/api/ai-trader/performance').then(readJson).catch(() => null),
+      ]);
+      if (ordersRes?.success && Array.isArray(ordersRes.orders)) setOrders(ordersRes.orders);
+      if (perfRes?.success) {
+        if (Array.isArray(perfRes.performance)) setPerformance(perfRes.performance);
+        if (Array.isArray(perfRes.openPositions)) setOpenPositions(perfRes.openPositions);
+      }
+    } catch {
+      // Orders/performance are supplementary; the panel stays usable without them.
+    }
+  }, []);
+
+  useEffect(() => { void load(); void loadSignals(); void loadOrdersPerformance(); }, [load, loadSignals, loadOrdersPerformance]);
 
   const linkAccount = async () => {
     if (linking) return;
@@ -429,6 +479,58 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
             ))}
           </ul>
         )}
+      </div>
+
+      {/* Strategy orders + performance (Stages 5/8) — read-only */}
+      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        <div className="rounded-xl bg-slate-50 p-4">
+          <h4 className="text-sm font-black text-slate-800">AI Trader orders</h4>
+          <p className="mt-0.5 text-xs leading-5 text-slate-500">Orders placed by enabled strategies on your linked accounts, after every safety gate and risk check.</p>
+          {orders.length === 0 ? (
+            <p className="mt-2 text-sm text-slate-500">No strategy orders placed yet.</p>
+          ) : (
+            <ul className="mt-2 space-y-1.5">
+              {orders.slice(0, 6).map((order, index) => (
+                <li key={order.id || order.executionId || index} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs">
+                  <span className="font-black text-slate-900">{order.symbol}</span>
+                  <span className={`font-bold ${order.side === 'SELL' ? 'text-rose-700' : 'text-emerald-700'}`}>{order.side === 'SELL' ? 'SELL' : 'BUY'}</span>
+                  <span className="text-slate-500">{order.volume} lot</span>
+                  <span className={`rounded-full px-2 py-0.5 font-bold ${order.status === 'submitted' ? 'bg-emerald-50 text-emerald-700' : order.status === 'blocked' ? 'bg-amber-50 text-amber-700' : order.status === 'failed' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>
+                    {order.status}
+                  </span>
+                  {order.strategyKey && <span className="text-slate-400">{order.strategyKey}</span>}
+                  {order.status === 'blocked' && order.detail && (
+                    <span className="w-full text-slate-500">{order.detail}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="rounded-xl bg-slate-50 p-4">
+          <h4 className="text-sm font-black text-slate-800">Performance <span className="font-semibold text-slate-400">(synced from your broker)</span></h4>
+          {performance.length === 0 ? (
+            <p className="mt-2 text-sm text-slate-500">No synced performance yet. Link an account and refresh — figures appear after the next broker sync.</p>
+          ) : (
+            <ul className="mt-2 space-y-1.5">
+              {performance.slice(0, 4).map((row, index) => (
+                <li key={row.accountId || index} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                  <span className="font-bold text-slate-800">{row.day || 'today'}</span>
+                  {typeof row.balance === 'number' && <> · Balance <strong className="text-slate-900">{row.balance}</strong></>}
+                  {typeof row.equity === 'number' && <> · Equity <strong className="text-slate-900">{row.equity}</strong></>}
+                  {typeof row.realizedPnl === 'number' && <> · Realized today <strong className={row.realizedPnl < 0 ? 'text-rose-700' : 'text-emerald-700'}>{row.realizedPnl}</strong></>}
+                  {typeof row.floatingPnl === 'number' && <> · Floating <strong className={row.floatingPnl < 0 ? 'text-rose-700' : 'text-emerald-700'}>{row.floatingPnl}</strong></>}
+                  {typeof row.openPositions === 'number' && <> · Open {row.openPositions}</>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {openPositions.length > 0 && (
+            <p className="mt-2 text-xs leading-5 text-slate-500">
+              Open now: {openPositions.map((p) => `${p.side === 'SELL' ? 'SELL' : 'BUY'} ${p.symbol} ${p.volume}`).join(' · ')}
+            </p>
+          )}
+        </div>
       </div>
     </section>
   );

@@ -178,6 +178,8 @@ interface FakeState {
   userRisk: Map<string, any>;
   orders: any[];
   signals: any[];
+  positions: any[];
+  performance: any[];
 }
 
 function makeFakePool() {
@@ -191,6 +193,8 @@ function makeFakePool() {
     userRisk: new Map(),
     orders: [],
     signals: [],
+    positions: [],
+    performance: [],
   };
 
   const query = vi.fn(async (sql: string, params: any[] = []) => {
@@ -255,6 +259,9 @@ function makeFakePool() {
       const row = state.accounts.find((a) => a.id === params[0]);
       return { rows: row ? [row] : [] };
     }
+    if (s.includes("status='connected'")) {
+      return { rows: state.accounts.filter((a) => a.status === 'connected' && a.external_account_id) };
+    }
     if (s.includes('FROM ai_bot_accounts ORDER BY')) {
       return { rows: [...state.accounts].reverse() };
     }
@@ -281,7 +288,15 @@ function makeFakePool() {
     if (s.includes('INSERT INTO ai_bot_orders')) {
       const [id, execution_id, user_id, account_id, symbol, side, volume, stop_loss, take_profit] = params;
       if (state.orders.some((o) => o.execution_id === execution_id)) return { rows: [] };
-      state.orders.push({ id, execution_id, user_id, account_id, symbol, side, volume, stop_loss, take_profit, status: 'pending', external_order_id: null, external_position_id: null, detail: '' });
+      // Execution-cycle inserts pass status as $10 (params[9]); the older
+      // demo-order insert hardcodes 'pending' in SQL with only 9 params.
+      state.orders.push({
+        id, execution_id, user_id, account_id, symbol, side, volume, stop_loss, take_profit,
+        status: typeof params[9] === 'string' ? params[9] : 'pending',
+        external_order_id: null, external_position_id: null, detail: params[12] || '',
+        signal_id: params[10] ?? null, strategy_key: params[11] ?? null,
+        created_at: new Date(), updated_at: new Date(),
+      });
       return { rows: [{ id }] };
     }
     if (s.includes('UPDATE ai_bot_orders')) {
@@ -295,11 +310,91 @@ function makeFakePool() {
       }
       return { rows: [] };
     }
-    if (s.includes('FROM ai_bot_orders')) return { rows: state.orders.filter((o) => !params.length || o.execution_id === params[0] || o.id === params[0]) };
+    if (s.includes('FROM ai_bot_orders')) {
+      const reversed = [...state.orders].reverse();
+      if (!params.length) return { rows: reversed.map((o) => ({ execution_id: o.execution_id, id: o.id })) };
+      if (typeof params[0] === 'number') {
+        // Admin list: [limit, accountId|null, status|null]
+        let listed = reversed;
+        if (params[1]) listed = listed.filter((o) => o.account_id === params[1]);
+        if (params[2]) listed = listed.filter((o) => o.status === params[2]);
+        return { rows: listed.slice(0, params[0]) };
+      }
+      if (s.includes('user_id=$1')) {
+        return { rows: reversed.filter((o) => o.user_id === params[0]).slice(0, Number(params[1] || 25)) };
+      }
+      return { rows: state.orders.filter((o) => o.execution_id === params[0] || o.id === params[0]) };
+    }
+    if (s.includes('INSERT INTO ai_bot_positions')) {
+      const [id, account_id, user_id, external_position_id, symbol, side, volume, open_price, current_price, stop_loss, take_profit, profit, opened_at] = params;
+      const existing = state.positions.find((p) => p.account_id === account_id && p.external_position_id === external_position_id);
+      if (existing) {
+        Object.assign(existing, { symbol, side, volume, current_price, stop_loss, take_profit, profit });
+      } else {
+        state.positions.push({
+          id, account_id, user_id, external_position_id, symbol, side, volume, open_price, current_price,
+          stop_loss, take_profit, profit, status: 'open', realized_profit: null, realized_source: '',
+          opened_at: opened_at ? new Date(opened_at) : new Date(), closed_at: null, last_synced_at: new Date(),
+        });
+      }
+      return { rows: [] };
+    }
+    if (s.includes("UPDATE ai_bot_positions SET status='closed'")) {
+      const [account_id, realized_profit, realized_source, external_position_id] = params;
+      const row = state.positions.find((p) => p.account_id === account_id && p.external_position_id === external_position_id);
+      if (row) Object.assign(row, { status: 'closed', realized_profit, realized_source, closed_at: new Date() });
+      return { rows: [] };
+    }
+    if (s.includes('SUM(realized_profit)')) {
+      const rows = state.positions.filter((p) => p.account_id === params[0] && p.status === 'closed');
+      return { rows: [{
+        realized: rows.reduce((sum, p) => sum + Number(p.realized_profit || 0), 0),
+        wins: rows.filter((p) => Number(p.realized_profit || 0) > 0).length,
+        closed_count: rows.length,
+      }] };
+    }
+    if (s.includes('FROM ai_bot_positions')) {
+      if (s.includes('COUNT(*)')) {
+        const rows = state.positions.filter((p) => p.account_id === params[0] && p.status === 'open');
+        return { rows: [{ open_count: rows.length, floating: rows.reduce((sum, p) => sum + Number(p.profit || 0), 0) }] };
+      }
+      if (s.includes('user_id=$1')) {
+        return { rows: state.positions.filter((p) => p.user_id === params[0] && p.status === 'open') };
+      }
+      return { rows: state.positions.filter((p) => p.account_id === params[0] && p.status === 'open') };
+    }
+    if (s.includes('INSERT INTO ai_bot_performance')) {
+      const [id, user_id, account_id, day, balance, equity, day_start_balance, realized_pnl, floating_pnl, peak_equity, drawdown_pct, open_positions, closed_trades, winning_trades] = params;
+      const existing = state.performance.find((p) => p.account_id === account_id && String(p.day).slice(0, 10) === String(day).slice(0, 10));
+      const row = {
+        id, user_id, account_id, day, balance, equity, day_start_balance, realized_pnl, floating_pnl,
+        peak_equity, drawdown_pct, open_positions, closed_trades, winning_trades, updated_at: new Date(),
+      };
+      if (existing) Object.assign(existing, row); else state.performance.push(row);
+      return { rows: [] };
+    }
+    if (s.includes('FROM ai_bot_performance')) {
+      if (s.includes('MAX(peak_equity)')) {
+        const peak = state.performance.filter((p) => p.account_id === params[0]).reduce((m, p) => Math.max(m, Number(p.peak_equity || 0)), 0);
+        return { rows: [{ peak }] };
+      }
+      if (s.includes('INTERVAL')) {
+        return { rows: [...state.performance].reverse().filter((p) => p.user_id === params[0]).slice(0, 100) };
+      }
+      if (s.includes('day=CURRENT_DATE')) {
+        const today = new Date().toISOString().slice(0, 10);
+        const row = state.performance.find((p) => p.account_id === params[0] && String(p.day).slice(0, 10) === today);
+        return { rows: row ? [row] : [] };
+      }
+      return { rows: [...state.performance].reverse().slice(0, Number(params[0] || 50)) };
+    }
     if (s.includes('INSERT INTO ai_bot_signals')) {
       const [id, strategy_key, strategy_version, symbol, side, price, status, reason, confidence, stop_loss, take_profit] = params;
       state.signals.push({ id, strategy_key, strategy_version, symbol, side, price, status, reason, confidence, stop_loss, take_profit, created_at: new Date() });
       return { rows: [] };
+    }
+    if (s.includes('FROM ai_bot_signals') && s.includes("status='approved'")) {
+      return { rows: state.signals.filter((r) => r.status === 'approved') };
     }
     if (s.includes('FROM ai_bot_signals')) {
       const limit = Number(params[0] || 20);
@@ -326,6 +421,8 @@ function makeFakePool() {
     state.events = [];
     state.orders = [];
     state.signals = [];
+    state.positions = [];
+    state.performance = [];
     state.userRisk.clear();
     state.globalRisk = {
       risk_per_trade_pct: AI_TRADER_DEFAULT_RISK.riskPerTradePct,
@@ -748,5 +845,299 @@ describe('AI Trader Stage 3 signal cycle (fake pool + dense sample store)', () =
     const run = mockRes();
     await routes.post('/api/admin/ai-trader/signals/run')(adminReq(), run);
     expect(run.statusCode).toBe(503);
+  });
+});
+
+describe('AI Trader Stages 4/5/8/9/10 — risk, execution, sync, recovery, backtest', () => {
+  const fake = makeFakePool();
+  const TREND_TEST_PARAMS = {
+    emaFast: 3, emaMid: 5, emaSlow: 9,
+    macd: { fast: 3, slow: 6, signal: 3 },
+    atrPeriod: 5, atrMultiplier: 2, requireMultiTimeframe: true, qualityScalePct: 0.5,
+  };
+  const adminReq = (overrides: any = {}) => ({ adminEmail: 'root@axi', user: USER, params: {}, query: {}, body: {}, ...overrides });
+
+  // Mutable MetaApi stub: balance + live positions under test control.
+  const live = {
+    balance: 10_000,
+    positions: [] as any[],
+    tradeCalls: 0,
+  };
+  function mutableFetch(url: string, init: any) {
+    const json = (body: unknown, status = 200) => ({
+      status,
+      headers: { get: () => null },
+      json: async () => body,
+    });
+    if (url.endsWith('/users/current/accounts') && init.method === 'POST') return json({ id: 'ext-1', state: 'DEPLOYED' }, 201);
+    if (url.endsWith('/users/current/servers/mt-client-api')) return json({ domain: 'agiliumtrade.ai' });
+    if (url.endsWith('/users/current/regions')) return json(['new-york']);
+    if (url.includes('/history-deals/position/')) return json([{ profit: 42 }]);
+    if (url.includes('/account-information')) {
+      return json({ balance: live.balance, equity: live.balance, currency: 'USD', leverage: 100, server: 'Broker-Demo', broker: 'Broker Ltd', login: 123456, tradeAllowed: true, type: 'ACCOUNT_TRADE_MODE_DEMO' });
+    }
+    if (url.endsWith('/positions')) return json(live.positions);
+    if (url.endsWith('/trade')) { live.tradeCalls += 1; return json({ orderId: '555', positionId: '555' }, 201); }
+    if (url.includes('/deploy') || url.includes('/undeploy')) return json({});
+    if (url.includes('/users/current/accounts/')) {
+      return json({ _id: 'ext-1', server: 'Broker-Demo', login: 123456, replicas: [{ connectionStatus: 'CONNECTED', state: 'DEPLOYED' }] });
+    }
+    return json({ message: 'not found' }, 404);
+  }
+
+  function execRoutes(envOver: Record<string, string> = {}) {
+    return collectRoutes({
+      pool: fake.pool,
+      provider: new MetaApiProvider({ token: 'tok', provisioningBase: 'https://provisioning.example' }, mutableFetch as any),
+      env: {
+        AI_TRADER_ENCRYPTION_KEY: KEY_HEX,
+        AI_TRADER_EXECUTION_ENABLED: 'true',
+        METAAPI_TOKEN: 'tok',
+        ...envOver,
+      } as NodeJS.ProcessEnv,
+      sampleStore: createAiTraderSampleStore(),
+      signalSymbols: ['EURUSD'],
+      startSignalScheduler: false,
+    });
+  }
+
+  function seedStrategyRows() {
+    if (fake.state.strategies.length) return;
+    for (const seed of AI_TRADER_STRATEGY_SEEDS) {
+      fake.state.strategies.push({
+        id: `ai_strat_${seed.key}_v1`, strategy_key: seed.key, version: 1,
+        title: seed.title, params: { ...seed.params }, enabled: false, is_active: true, published_by: 'test-seed',
+      });
+    }
+  }
+
+  function enableTrend() {
+    seedStrategyRows();
+    const trend = fake.state.strategies.find((s: any) => s.strategy_key === 'trend_following');
+    trend.enabled = true;
+    trend.params = { ...TREND_TEST_PARAMS };
+  }
+
+  function seedConnectedAccount(over: any = {}) {
+    fake.state.accounts.push({
+      id: 'acc-1', user_id: 'user-1', user_email: 'customer@example.com', platform: 'MT5', provider: 'metaapi',
+      external_account_id: 'ext-1', pending_transaction_id: null, server_name: 'Broker-Demo',
+      login: '123456', login_last4: '3456', credentials_encrypted: 'x', account_type: 'demo',
+      status: 'connected', connection_status: 'CONNECTED', magic: 123456, last_error: null,
+      created_at: new Date(), updated_at: new Date(), ...over,
+    });
+    fake.state.permissions.set('user-1:MT5', {
+      user_id: 'user-1', platform: 'MT5', authorized: true, source: 'link',
+      authorized_at: new Date(), revoked_at: null,
+    });
+  }
+
+  function seedApprovedSignal(over: any = {}) {
+    fake.state.signals.push({
+      id: 'ai_sig_test1', strategy_key: 'trend_following', strategy_version: 1, symbol: 'EURUSD',
+      side: 'BUY', price: 1.1, status: 'approved', reason: 'test signal', confidence: 0.9,
+      stop_loss: 1.095, take_profit: 1.11, created_at: new Date(), ...over,
+    });
+  }
+
+  const ONE_POSITION = [{
+    id: 'pos-1', symbol: 'EURUSD', type: 'POSITION_TYPE_BUY', volume: 0.05,
+    openPrice: 1.08, currentPrice: 1.081, stopLoss: 1.075, takeProfit: 1.09, profit: 5.0,
+  }];
+
+  beforeEach(() => {
+    fake.reset();
+    seedStrategyRows();
+    live.balance = 10_000;
+    live.positions = [...ONE_POSITION];
+    live.tradeCalls = 0;
+  });
+
+  it('execution submits a risk-sized order once; a re-run is duplicate-safe (Stage 9)', async () => {
+    enableTrend();
+    seedConnectedAccount();
+    seedApprovedSignal();
+    const routes = execRoutes();
+
+    const run = mockRes();
+    await routes.post('/api/admin/ai-trader/execution/run')(adminReq(), run);
+    expect(run.statusCode).toBe(200);
+    // $50 risk budget ÷ (50 pips × $10) = 0.10 lots.
+    expect(run.body).toMatchObject({ success: true, ran: true, submitted: 1, blocked: 0, failed: 0 });
+    expect(live.tradeCalls).toBe(1);
+    expect(fake.state.orders).toHaveLength(1);
+    expect(fake.state.orders[0]).toMatchObject({
+      status: 'submitted', symbol: 'EURUSD', side: 'BUY', signal_id: 'ai_sig_test1', strategy_key: 'trend_following',
+    });
+    expect(Number(fake.state.orders[0].volume)).toBeCloseTo(0.1, 6);
+    expect(fake.state.audits.some((a: any) => a.action === 'AI_TRADER_EXECUTION_CYCLE_RUN')).toBe(true);
+
+    const again = mockRes();
+    await routes.post('/api/admin/ai-trader/execution/run')(adminReq(), again);
+    expect(again.body).toMatchObject({ submitted: 0, duplicates: 1 });
+    expect(live.tradeCalls).toBe(1);
+    expect(fake.state.orders).toHaveLength(1);
+  });
+
+  it('kill switch halts the execution cycle without trading (Stage 9 emergency stop)', async () => {
+    enableTrend();
+    seedConnectedAccount();
+    seedApprovedSignal();
+    const routes = execRoutes({ AI_TRADER_KILL_SWITCH: 'true' });
+
+    const run = mockRes();
+    await routes.post('/api/admin/ai-trader/execution/run')(adminReq(), run);
+    // Emergency stop halts the whole cycle before any order consideration.
+    expect(run.body).toMatchObject({ reason: 'kill_switch_active', submitted: 0, blocked: 0 });
+    expect(live.tradeCalls).toBe(0);
+    expect(fake.state.orders).toHaveLength(0);
+  });
+
+  it('refuses to run at all while the global execution env gate is off', async () => {
+    enableTrend();
+    seedConnectedAccount();
+    seedApprovedSignal();
+    const routes = execRoutes({ AI_TRADER_EXECUTION_ENABLED: 'false' });
+
+    const run = mockRes();
+    await routes.post('/api/admin/ai-trader/execution/run')(adminReq(), run);
+    expect(run.body).toMatchObject({ reason: 'execution_disabled', submitted: 0 });
+    expect(live.tradeCalls).toBe(0);
+    expect(fake.state.orders).toHaveLength(0);
+  });
+
+  it('risk engine blocks at the max-open-positions limit after sync (Stage 4)', async () => {
+    enableTrend();
+    seedConnectedAccount();
+    seedApprovedSignal();
+    // Per-user profile allows only 1 open position; sync will find pos-1 open.
+    fake.state.userRisk.set('user-1', {
+      risk_per_trade_pct: 0.5, max_daily_loss_pct: 2, max_drawdown_pct: 5, max_open_positions: 1,
+    });
+    const routes = execRoutes();
+
+    const run = mockRes();
+    await routes.post('/api/admin/ai-trader/execution/run')(adminReq(), run);
+    expect(run.body).toMatchObject({ submitted: 0, blocked: 1 });
+    expect(live.tradeCalls).toBe(0);
+    expect(fake.state.orders[0].detail).toContain('max_open_positions_reached');
+  });
+
+  it('risk engine blocks when today\'s realized loss breaches the daily limit (Stage 4)', async () => {
+    enableTrend();
+    seedConnectedAccount();
+    seedApprovedSignal();
+    live.positions = [];
+    // Yesterday-seeded day-start balance + a closed loser today (-$250 < -2% of $10k).
+    fake.state.performance.push({
+      id: 'aiperf_acc-1_seed', user_id: 'user-1', account_id: 'acc-1', day: new Date().toISOString().slice(0, 10),
+      balance: 9750, equity: 9750, day_start_balance: 10_000, realized_pnl: 0, floating_pnl: 0,
+      peak_equity: 10_000, drawdown_pct: 0, open_positions: 0, closed_trades: 0, winning_trades: 0,
+    });
+    fake.state.positions.push({
+      id: 'aipos_acc-1_old', account_id: 'acc-1', user_id: 'user-1', external_position_id: 'pos-old',
+      symbol: 'EURUSD', side: 'BUY', volume: 0.1, open_price: 1.09, current_price: 1.085,
+      stop_loss: 1.085, take_profit: 1.11, profit: -250, status: 'closed',
+      realized_profit: -250, realized_source: 'history_deals', opened_at: new Date(), closed_at: new Date(),
+    });
+    const routes = execRoutes();
+
+    const run = mockRes();
+    await routes.post('/api/admin/ai-trader/execution/run')(adminReq(), run);
+    expect(run.body).toMatchObject({ submitted: 0, blocked: 1 });
+    expect(live.tradeCalls).toBe(0);
+    expect(fake.state.orders[0].detail).toContain('max_daily_loss_reached');
+  });
+
+  it('sync upserts live positions and closes vanished ones from broker history (Stage 8)', async () => {
+    seedConnectedAccount();
+    const routes = execRoutes();
+
+    const first = mockRes();
+    await routes.post('/api/admin/ai-trader/sync/run')(adminReq(), first);
+    expect(first.body).toMatchObject({ success: true, ran: true, accountsSynced: 1, positionsOpen: 1, positionsClosed: 0 });
+    expect(fake.state.positions).toHaveLength(1);
+    expect(fake.state.positions[0]).toMatchObject({ external_position_id: 'pos-1', symbol: 'EURUSD', status: 'open' });
+    expect(fake.state.performance).toHaveLength(1);
+    expect(Number(fake.state.performance[0].floating_pnl)).toBe(5);
+
+    live.positions = [];
+    const second = mockRes();
+    await routes.post('/api/admin/ai-trader/sync/run')(adminReq(), second);
+    expect(second.body).toMatchObject({ positionsOpen: 0, positionsClosed: 1 });
+    expect(fake.state.positions[0]).toMatchObject({ status: 'closed', realized_source: 'history_deals' });
+    expect(Number(fake.state.positions[0].realized_profit)).toBe(42);
+    expect(Number(fake.state.performance[0].realized_pnl)).toBe(42);
+  });
+
+  it('customer orders + performance endpoints return shaped rows (Stage 5/8 UI feed)', async () => {
+    enableTrend();
+    seedConnectedAccount();
+    seedApprovedSignal();
+    const routes = execRoutes();
+    const run = mockRes();
+    await routes.post('/api/admin/ai-trader/execution/run')(adminReq(), run);
+    expect(run.body.submitted).toBe(1);
+
+    const orders = mockRes();
+    await routes.get('/api/ai-trader/orders')(customerReq({ query: { limit: '10' } }), orders);
+    expect(orders.statusCode).toBe(200);
+    expect(orders.body.orders).toHaveLength(1);
+    expect(orders.body.orders[0]).toMatchObject({ symbol: 'EURUSD', side: 'BUY', status: 'submitted', strategyKey: 'trend_following' });
+    expect(orders.body.orders[0].executionId).toContain('sigexec_ai_sig_test1_acc-1');
+
+    const perf = mockRes();
+    await routes.get('/api/ai-trader/performance')(customerReq(), perf);
+    expect(perf.statusCode).toBe(200);
+    expect(perf.body.performance).toHaveLength(1);
+    expect(perf.body.performance[0]).toMatchObject({ accountId: 'acc-1' });
+    expect(perf.body.openPositions).toHaveLength(1);
+    expect(perf.body.openPositions[0]).toMatchObject({ externalPositionId: 'pos-1', symbol: 'EURUSD' });
+  });
+
+  it('backtest endpoint replays supplied samples and validates input (Stage 10)', async () => {
+    enableTrend();
+    const routes = execRoutes();
+    const start = 1_800_000_000_000;
+    const samples = Array.from({ length: 120 }, (_, i) => ({ ts: start + i * 1000, price: 100 + 0.3 * i }));
+
+    const ok = mockRes();
+    await routes.post('/api/admin/ai-trader/backtest')(adminReq({ body: { symbol: 'EURUSD', strategyKey: 'trend_following', samples } }), ok);
+    expect(ok.statusCode).toBe(200);
+    expect(ok.body.backtest.samplesUsed).toBe(120);
+    expect(ok.body.backtest.metrics.trades).toBeGreaterThanOrEqual(1);
+    expect(ok.body.backtest.assumptions.join(' ')).toContain('not evidence of future profitability');
+    expect(fake.state.audits.some((a: any) => a.action === 'AI_TRADER_BACKTEST_RUN')).toBe(true);
+
+    const bad = mockRes();
+    await routes.post('/api/admin/ai-trader/backtest')(adminReq({ body: { symbol: 'EURUSD', samples: [{ ts: 1, price: -5 }] } }), bad);
+    expect(bad.statusCode).toBe(400);
+
+    const unknown = mockRes();
+    await routes.post('/api/admin/ai-trader/backtest')(adminReq({ body: { symbol: 'EURUSD', strategyKey: 'nope', samples } }), unknown);
+    expect(unknown.statusCode).toBe(400);
+
+    const emptyStore = mockRes();
+    await routes.post('/api/admin/ai-trader/backtest')(adminReq({ body: { symbol: 'GBPUSD' } }), emptyStore);
+    expect(emptyStore.statusCode).toBe(400);
+    expect(emptyStore.body.error).toContain('stored sample');
+  });
+
+  it('Stage 4/5/8/10 endpoints fail closed without a database (Stage 9)', async () => {
+    const routes = collectRoutes({ pool: null, provider: new UnconfiguredMetaApiProvider(), env: {}, startSignalScheduler: false });
+    const checks: Array<[any, any]> = [
+      [routes.post('/api/admin/ai-trader/execution/run'), adminReq()],
+      [routes.post('/api/admin/ai-trader/sync/run'), adminReq()],
+      [routes.post('/api/admin/ai-trader/backtest'), adminReq({ body: { symbol: 'EURUSD' } })],
+      [routes.get('/api/ai-trader/orders'), customerReq()],
+      [routes.get('/api/ai-trader/performance'), customerReq()],
+      [routes.get('/api/admin/ai-trader/orders'), adminReq()],
+      [routes.get('/api/admin/ai-trader/performance'), adminReq()],
+    ];
+    for (const [handler, req] of checks) {
+      const res = mockRes();
+      await handler(req, res);
+      expect(res.statusCode).toBe(503);
+    }
   });
 });

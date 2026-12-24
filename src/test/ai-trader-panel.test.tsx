@@ -88,4 +88,36 @@ describe('AiTraderPanel', () => {
     expect(screen.getByText('Rejected')).toBeTruthy();
     expect(screen.getByText(/Trend stack EMA3/)).toBeTruthy();
   });
+
+  it('shows strategy orders and synced performance when available', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown) => {
+      const url = String(input);
+      let payload: unknown = FULL_STATUS;
+      if (url.includes('/api/ai-trader/orders')) {
+        payload = {
+          success: true,
+          orders: [
+            { id: 'o1', executionId: 'sigexec_s1_acc', symbol: 'EURUSD', side: 'BUY', volume: 0.1, status: 'submitted', strategyKey: 'trend_following', detail: '' },
+            { id: 'o2', executionId: 'sigexec_s2_acc', symbol: 'GBPUSD', side: 'SELL', volume: 0, status: 'blocked', strategyKey: 'reversal', detail: 'Risk engine blocked: max_daily_loss_reached' },
+          ],
+        };
+      } else if (url.includes('/api/ai-trader/performance')) {
+        payload = {
+          success: true,
+          performance: [{ accountId: 'acc-1', day: '2026-12-24', balance: 10000, equity: 10025, realizedPnl: -250, floatingPnl: 5, drawdownPct: 1.2, openPositions: 1 }],
+          openPositions: [{ id: 'p1', symbol: 'EURUSD', side: 'BUY', volume: 0.1, profit: 5 }],
+        };
+      } else if (url.includes('/api/ai-trader/signals')) {
+        payload = { success: true, signals: [] };
+      }
+      return { ok: true, json: async () => payload };
+    }));
+    render(<AiTraderPanel showToast={() => {}} />);
+
+    await waitFor(() => expect(screen.getByText(/AI Trader orders/)).toBeTruthy());
+    expect(screen.getByText(/max_daily_loss_reached/)).toBeTruthy();
+    expect(screen.getAllByText('submitted').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Realized today/)).toBeTruthy();
+    expect(screen.getByText(/Open now: BUY EURUSD 0.1/)).toBeTruthy();
+  });
 });

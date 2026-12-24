@@ -52,6 +52,11 @@ export default function AiTraderAdminPanel({ token }: { token: string }) {
   const [risk, setRisk] = useState<Row | null>(null);
   const [audit, setAudit] = useState<Row[]>([]);
   const [signals, setSignals] = useState<Row[]>([]);
+  const [orders, setOrders] = useState<Row[]>([]);
+  const [performance, setPerformance] = useState<Row[]>([]);
+  const [backtestSymbol, setBacktestSymbol] = useState('EURUSD');
+  const [backtestStrategy, setBacktestStrategy] = useState('');
+  const [backtestOutput, setBacktestOutput] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState('');
@@ -67,14 +72,18 @@ export default function AiTraderAdminPanel({ token }: { token: string }) {
   const load = useCallback(async () => {
     setError('');
     try {
-      const [acc, strats, riskRes, auditRes, signalsRes] = await Promise.all([
+      const [acc, strats, riskRes, auditRes, signalsRes, ordersRes, perfRes] = await Promise.all([
         api('/api/admin/ai-trader/accounts', token),
         api('/api/admin/ai-trader/strategies', token),
         api('/api/admin/ai-trader/risk-profile', token),
         api('/api/admin/ai-trader/audit-log?limit=30', token),
         api('/api/admin/ai-trader/signals?limit=25', token).catch(() => ({ signals: [] })),
+        api('/api/admin/ai-trader/orders?limit=25', token).catch(() => ({ orders: [] })),
+        api('/api/admin/ai-trader/performance?limit=25', token).catch(() => ({ performance: [] })),
       ]);
       setSignals(Array.isArray(signalsRes.signals) ? signalsRes.signals : []);
+      setOrders(Array.isArray(ordersRes.orders) ? ordersRes.orders : []);
+      setPerformance(Array.isArray(perfRes.performance) ? perfRes.performance : []);
       setAccounts(acc.accounts || []);
       setSystem({ providerConfigured: acc.providerConfigured, executionEnabled: acc.executionEnabled, killSwitchActive: acc.killSwitchActive });
       setStrategies(strats.strategies || []);
@@ -133,6 +142,40 @@ export default function AiTraderAdminPanel({ token }: { token: string }) {
         ? `Signal cycle finished: ${res.reason} (no enabled strategies or no fresh samples).`
         : `Signal cycle persisted ${res.persisted ?? 0} signal(s) — ${res.approved ?? 0} approved, ${res.rejected ?? 0} rejected${res.skippedDuplicates ? `, ${res.skippedDuplicates} duplicate(s) skipped` : ''}.`;
       setNotice(detail);
+    });
+  };
+
+  const runExecutionCycle = () => {
+    void run('execution-run', async () => {
+      const res = await api('/api/admin/ai-trader/execution/run', token, { method: 'POST', body: JSON.stringify({}) });
+      if (res.reason === 'kill_switch_active') {
+        setNotice('Execution halted: the AI Trader kill switch is ON (AI_TRADER_KILL_SWITCH). No orders were considered.');
+      } else if (res.reason === 'execution_disabled') {
+        setNotice('Execution refused: AI_TRADER_EXECUTION_ENABLED is not "true" on the server. No orders were placed.');
+      } else {
+        setNotice(`Execution cycle: ${res.submitted ?? 0} submitted, ${res.blocked ?? 0} blocked by gates/risk, ${res.failed ?? 0} failed, ${res.duplicates ?? 0} duplicates skipped.`);
+      }
+    });
+  };
+
+  const runSyncCycle = () => {
+    void run('sync-run', async () => {
+      const res = await api('/api/admin/ai-trader/sync/run', token, { method: 'POST', body: JSON.stringify({}) });
+      setNotice(`Sync complete: ${res.accountsSynced ?? 0} account(s) synced, ${res.accountsFailed ?? 0} failed, ${res.positionsOpen ?? 0} open, ${res.positionsClosed ?? 0} newly closed.`);
+    });
+  };
+
+  const runBacktest = () => {
+    void run('backtest-run', async () => {
+      const res = await api('/api/admin/ai-trader/backtest', token, {
+        method: 'POST',
+        body: JSON.stringify({ symbol: backtestSymbol.trim().toUpperCase(), strategyKey: backtestStrategy || undefined }),
+      });
+      const bt = res.backtest || {};
+      const m = bt.metrics || {};
+      setBacktestOutput(
+        `${bt.symbol}: ${bt.samplesUsed ?? 0} samples replayed · ${m.trades ?? 0} trades · win rate ${m.winRatePct ?? '—'}% · net ${m.netR ?? '—'}R · max drawdown ${m.maxDrawdownPct ?? '—'}% · final balance ${m.finalBalance ?? '—'} (from ${m.initialBalance ?? '—'}). Sample-based simulation only — not evidence of future profitability.`,
+      );
     });
   };
 
@@ -315,7 +358,10 @@ export default function AiTraderAdminPanel({ token }: { token: string }) {
       <article className="panel">
         <div className="panel-head">
           <div><h3>Strategy signals</h3><p>Stage 3 signal engine output — enabled strategies over live samples, reconciled before persistence. Signals are not orders.</p></div>
-          <button className="text-button" onClick={runSignalCycle} disabled={Boolean(busy)}><Play size={14} /> Run signal cycle</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="text-button" onClick={runSignalCycle} disabled={Boolean(busy)}><Play size={14} /> Run signal cycle</button>
+            <button className="text-button" onClick={runExecutionCycle} disabled={Boolean(busy)}><PlayCircle size={14} /> Run execution</button>
+          </div>
         </div>
         <div className="table-wrap">
           <table>
@@ -340,6 +386,72 @@ export default function AiTraderAdminPanel({ token }: { token: string }) {
           <Activity size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
           The scheduler runs automatically every ~30s when enabled (<code>AI_TRADER_SIGNAL_POLL_SECONDS</code>). Execution gates still block every order until Stage 4/5 checks pass.
         </p>
+      </article>
+
+      <article className="panel">
+        <div className="panel-head">
+          <div><h3>Strategy orders</h3><p>Execution of approved signals — every order passed the execution gate and the Stage 4 risk engine. Blocked rows show exactly why.</p></div>
+          <button className="text-button" onClick={runSyncCycle} disabled={Boolean(busy)}><RefreshCw size={14} /> Sync accounts now</button>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Symbol</th><th>Side</th><th>Volume</th><th>Strategy</th><th>Status</th><th>Detail</th></tr></thead>
+            <tbody>
+              {orders.map((row, i) => (
+                <tr key={row.id ?? i}>
+                  <td><b>{row.symbol}</b><small>{row.createdAt ? new Date(row.createdAt).toLocaleString() : ''}</small></td>
+                  <td><span className={row.side === 'SELL' ? 'status danger' : 'status success'}>{row.side === 'SELL' ? 'SELL' : 'BUY'}</span></td>
+                  <td>{row.volume}</td>
+                  <td>{row.strategyKey || '—'}<small>{row.signalId ? `signal ${String(row.signalId).slice(0, 18)}…` : ''}</small></td>
+                  <td><span className={row.status === 'submitted' ? 'status success' : row.status === 'failed' ? 'status danger' : row.status === 'blocked' ? 'status warning' : 'status'}>{row.status}</span></td>
+                  <td>{row.detail || '—'}</td>
+                </tr>
+              ))}
+              {orders.length === 0 && <tr><td colSpan={6} className="empty-cell">No strategy orders yet. Execution also requires AI_TRADER_EXECUTION_ENABLED=true on the server.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <h3 style={{ marginTop: 18 }}>Performance by account</h3>
+        <p style={{ color: '#697281', fontSize: 12 }}>Synced from brokers (Stage 8). Realized P&L closes from broker history-deals when available.</p>
+        <div className="table-wrap" style={{ marginTop: 8 }}>
+          <table>
+            <thead><tr><th>Account</th><th>Day</th><th>Balance</th><th>Equity</th><th>Realized</th><th>Floating</th><th>Drawdown</th><th>Open</th></tr></thead>
+            <tbody>
+              {performance.map((row, i) => (
+                <tr key={row.id ?? i}>
+                  <td><b>{row.accountId}</b></td>
+                  <td>{row.day}</td>
+                  <td>{row.balance ?? '—'}</td>
+                  <td>{row.equity ?? '—'}</td>
+                  <td>{row.realizedPnl ?? '—'}<small>{row.closedTrades ?? 0} closed · {row.winningTrades ?? 0} won</small></td>
+                  <td>{row.floatingPnl ?? '—'}</td>
+                  <td>{row.drawdownPct ?? '—'}%</td>
+                  <td>{row.openPositions ?? '—'}</td>
+                </tr>
+              ))}
+              {performance.length === 0 && <tr><td colSpan={8} className="empty-cell">No synced performance yet — run a sync once an account is connected.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="adjust-box">
+          <h3>Backtest (stored samples)</h3>
+          <p>Replays the stored live samples (~45-minute window) through the selected strategy. For longer history, supply samples via the API. Simulation only — never a profitability claim.</p>
+          <div className="control-fields">
+            <label className="form-field">Symbol
+              <input value={backtestSymbol} onChange={(e) => setBacktestSymbol(e.target.value)} placeholder="EURUSD" />
+            </label>
+            <label className="form-field">Strategy
+              <select value={backtestStrategy} onChange={(e) => setBacktestStrategy(e.target.value)}>
+                <option value="">All active</option>
+                {STRATEGY_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}
+              </select>
+            </label>
+          </div>
+          <button className="primary" disabled={busy === 'backtest-run'} onClick={runBacktest} style={{ marginTop: 10 }}>
+            <Activity size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Run backtest
+          </button>
+          {backtestOutput && <p style={{ marginTop: 10, fontSize: 13 }}>{backtestOutput}</p>}
+        </div>
       </article>
 
       <article className="panel">

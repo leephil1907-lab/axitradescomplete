@@ -262,6 +262,19 @@ export class MetaApiProvider {
   }
 
   /**
+   * Realized history for one position: GET .../history-deals/position/{id}.
+   * Used by the Stage 8 sync to close positions with broker-reported profit
+   * instead of estimates. Deal shape is broker-dependent; callers sum any
+   * numeric `profit` fields defensively.
+   */
+  async getPositionHistory(externalAccountId: string, positionId: string): Promise<any[]> {
+    const base = await this.clientApiBase();
+    const { status, data } = await this.request(base, `/users/current/accounts/${encodeURIComponent(externalAccountId)}/history-deals/position/${encodeURIComponent(positionId)}`);
+    if (status < 200 || status >= 300) throw new MetaApiError(`MetaApi getPositionHistory failed with HTTP ${status}.`, status, data);
+    return Array.isArray(data) ? data : [];
+  }
+
+  /**
    * Market order via POST .../trade. Body fields are the SDK-verified
    * actionType payload: {actionType:'ORDER_TYPE_BUY'|'ORDER_TYPE_SELL',
    * symbol, volume, stopLoss, takeProfit}. Mandatory SL/TP are enforced by
@@ -300,6 +313,7 @@ export class UnconfiguredMetaApiProvider {
   async clientApiBase(): Promise<never> { return this.fail(); }
   async getAccountInformation(): Promise<never> { return this.fail(); }
   async getPositions(): Promise<never> { return this.fail(); }
+  async getPositionHistory(): Promise<never> { return this.fail(); }
   async placeMarketOrder(): Promise<never> { return this.fail(); }
 }
 

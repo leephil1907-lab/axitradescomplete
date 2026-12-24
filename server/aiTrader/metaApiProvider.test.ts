@@ -142,6 +142,18 @@ describe('MetaApiProvider lifecycle + client API', () => {
       actionType: 'ORDER_TYPE_SELL', symbol: 'EURUSD', volume: 0.05, stopLoss: 1.1, takeProfit: 1.05,
     });
   });
+
+  it('reads position history deals for Stage 8 reconciliation', async () => {
+    const { calls, fetchFn } = recordingFetch([
+      jsonResponse(200, { domain: 'agiliumtrade.ai' }),
+      jsonResponse(200, ['new-york']),
+      jsonResponse(200, [{ profit: 12.5 }, { profit: -2.5 }]),
+    ]);
+    const provider = new MetaApiProvider(CONFIG, fetchFn);
+    const deals = await provider.getPositionHistory('acc-1', 'pos 9');
+    expect(deals).toEqual([{ profit: 12.5 }, { profit: -2.5 }]);
+    expect(calls[2].url).toBe('https://mt-client-api-v1.new-york.agiliumtrade.ai/users/current/accounts/acc-1/history-deals/position/pos%209');
+  });
 });
 
 describe('fail-closed behaviour', () => {
@@ -150,6 +162,7 @@ describe('fail-closed behaviour', () => {
     const provider = resolveAiTraderProvider({} as NodeJS.ProcessEnv, fetchFn);
     expect(provider).toBeInstanceOf(UnconfiguredMetaApiProvider);
     await expect(provider.getAccountInformation('x')).rejects.toBeInstanceOf(MetaApiNotConfigured);
+    await expect(provider.getPositionHistory('x', 'p1')).rejects.toBeInstanceOf(MetaApiNotConfigured);
     await expect(provider.createAccount({ name: 'n', login: '1', password: 'p', server: 's', platform: 'mt5', magic: 1 } as any))
       .rejects.toBeInstanceOf(MetaApiNotConfigured);
     expect(fetchFn).not.toHaveBeenCalled();
