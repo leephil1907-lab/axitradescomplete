@@ -342,6 +342,23 @@ async function ensureSchema(d: Db): Promise<void> {
       );
       CREATE UNIQUE INDEX IF NOT EXISTS ai_bot_risk_global_uidx ON ai_bot_risk_profiles(scope) WHERE scope = 'global';
       CREATE UNIQUE INDEX IF NOT EXISTS ai_bot_risk_user_uidx ON ai_bot_risk_profiles(user_id) WHERE scope = 'user';
+      CREATE TABLE IF NOT EXISTS ai_bot_orders(
+        id TEXT PRIMARY KEY,
+        execution_id TEXT NOT NULL UNIQUE,
+        user_id TEXT NOT NULL,
+        account_id TEXT NOT NULL,
+        symbol TEXT NOT NULL,
+        side TEXT NOT NULL,
+        volume NUMERIC(18,8) NOT NULL,
+        stop_loss NUMERIC(20,8) NOT NULL,
+        take_profit NUMERIC(20,8) NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        external_order_id TEXT,
+        external_position_id TEXT,
+        detail TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
       CREATE TABLE IF NOT EXISTS ai_bot_signals(
         id TEXT PRIMARY KEY,
         strategy_key TEXT NOT NULL,
@@ -401,23 +418,6 @@ async function ensureSchema(d: Db): Promise<void> {
         UNIQUE(account_id, day)
       );
       CREATE INDEX IF NOT EXISTS ai_bot_performance_account_idx ON ai_bot_performance(account_id, day DESC);
-      CREATE TABLE IF NOT EXISTS ai_bot_orders(
-        id TEXT PRIMARY KEY,
-        execution_id TEXT NOT NULL UNIQUE,
-        user_id TEXT NOT NULL,
-        account_id TEXT NOT NULL,
-        symbol TEXT NOT NULL,
-        side TEXT NOT NULL,
-        volume NUMERIC(18,8) NOT NULL,
-        stop_loss NUMERIC(20,8) NOT NULL,
-        take_profit NUMERIC(20,8) NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending',
-        external_order_id TEXT,
-        external_position_id TEXT,
-        detail TEXT NOT NULL DEFAULT '',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      );
       CREATE TABLE IF NOT EXISTS ai_bot_audit_logs(
         id BIGSERIAL PRIMARY KEY,
         actor TEXT NOT NULL DEFAULT 'system',
