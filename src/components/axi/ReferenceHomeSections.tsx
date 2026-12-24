@@ -110,7 +110,7 @@ export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }:
     <section id="home-perpetuals" tabIndex={-1} className="reference-band reference-perps scroll-mt-24">
       <div className="home-shell">
         <h2 className="home-heading">24/7 trading<br />with no expiry dates</h2>
-        <div className="reference-perps-grid">{perpsCards.map(([name, text, image, button]) => <article key={name}><ReferenceArt asset={image} fallback={perps} /><h3>{name}</h3><p>{text}</p>{button && !signedIn && <button type="button" className="reference-link" onClick={openSignUp}>{button} <ArrowUpRight size={17} aria-hidden="true" /></button>}</article>)}</div>
+        <div className="reference-perps-grid">{perpsCards.map(([name, text, image, button]) => <article key={name}><ReferenceArt asset={image} fallback={perps} /><h3>{name}</h3><p>{text}</p>{button ? (!signedIn && <button type="button" className="reference-link" onClick={openSignUp}>{button} <ArrowUpRight size={17} aria-hidden="true" /></button>) : <span className="reference-link" aria-disabled="true" style={{ cursor: 'default', opacity: 0.75 }}>Coming soon</span>}</article>)}</div>
         <button type="button" className="reference-link mt-6" onClick={() => setView('perpetuals')}>Explore perps <ArrowUpRight size={17} aria-hidden="true" /></button>
       </div>
     </section>

@@ -121,6 +121,7 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
   const [signals, setSignals] = useState<AiSignal[]>([]);
   const [orders, setOrders] = useState<AiOrder[]>([]);
   const [performance, setPerformance] = useState<AiPerformanceRow[]>([]);
+  const [refreshedAt, setRefreshedAt] = useState('');
   const [openPositions, setOpenPositions] = useState<AiOpenPosition[]>([]);
 
   const [platform, setPlatform] = useState<'MT4' | 'MT5'>('MT5');
@@ -176,7 +177,22 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
     }
   }, []);
 
-  useEffect(() => { void load(); void loadSignals(); void loadOrdersPerformance(); }, [load, loadSignals, loadOrdersPerformance]);
+  useEffect(() => {
+    void load();
+    void loadSignals();
+    void loadOrdersPerformance();
+    setRefreshedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+  }, [load, loadSignals, loadOrdersPerformance]);
+
+  // Keep signals/orders/performance moving while the page stays open.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      void loadSignals();
+      void loadOrdersPerformance();
+      setRefreshedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [loadSignals, loadOrdersPerformance]);
 
   const linkAccount = async () => {
     if (linking) return;
@@ -300,9 +316,17 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
         </div>
         <div className="flex flex-wrap gap-1.5">
           <StatusChip on={Boolean(status?.providerConfigured)} label={status?.providerConfigured ? 'MetaApi cloud connected' : 'MetaApi not configured yet'} />
-          <StatusChip on={Boolean(status?.executionEnabled)} label={status?.killSwitchActive ? 'Kill switch ON' : status?.executionEnabled ? 'Execution enabled' : 'Execution gated off'} />
+          <StatusChip on={Boolean(status?.executionEnabled)} label={status?.killSwitchActive ? 'Kill switch ON' : status?.executionEnabled ? 'Auto-trading ON' : 'Auto-trading paused'} />
+          {refreshedAt && <span className="self-center text-[11px] text-slate-400">Updated {refreshedAt}</span>}
         </div>
       </div>
+
+      {status && !status.executionEnabled && !status.killSwitchActive && (
+        <p className="mt-2 text-xs leading-5 text-slate-500">
+          Auto-trading is currently paused by AxiTrades (operator switch) — no orders will be placed on linked
+          accounts until it is switched back on. The internal Trading Bot on this page works independently.
+        </p>
+      )}
 
       {/* Link form */}
       <div className="mt-4 grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-5">

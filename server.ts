@@ -1673,7 +1673,6 @@ let appTawkToConfigStore: any = readDataFile('tawkto.json', {
 // Admin platform settings stores (persisted to data files)
 let appBotConfigStore: any = readDataFile('adminBotConfig.json', { active: false });
 
-let appTradingBotSettingsStore: any = readDataFile('adminTradingBotSettings.json', { automatedTradingEnabled: false, circuitBreakerEnabled: true });
 
 let appInvestmentPlansStore: any[] = readDataFile('adminInvestmentPlans.json', []);
 
@@ -2243,17 +2242,6 @@ app.post('/api/admin/bot-config', requireAdmin, (req, res) => {
     'Active': appBotConfigStore.active ? 'YES' : 'NO'
   });
   res.json({ success: true, config: appBotConfigStore });
-});
-
-// --- Global Trading Bot Settings ---
-app.get('/api/admin/trading-bot-settings', requireAdmin, (req, res) => {
-  res.json({ success: true, settings: appTradingBotSettingsStore });
-});
-
-app.post('/api/admin/trading-bot-settings', requireAdmin, (req, res) => {
-  appTradingBotSettingsStore = { ...appTradingBotSettingsStore, ...req.body, updatedAt: new Date().toISOString() };
-  writeDataFile('adminTradingBotSettings.json', appTradingBotSettingsStore);
-  res.json({ success: true, settings: appTradingBotSettingsStore });
 });
 
 // --- Investment Plans ---

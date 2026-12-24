@@ -37,7 +37,7 @@ describe('AiTraderPanel', () => {
     expect(screen.getByText(/••••3456/)).toBeTruthy();
     expect(screen.getByText(/Connected/)).toBeTruthy();
     expect(screen.getByText(/MetaApi cloud connected/)).toBeTruthy();
-    expect(screen.getByText(/Execution gated off/)).toBeTruthy();
+    expect(screen.getByText(/Auto-trading paused/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Revoke MT5 authorization/i })).toBeTruthy();
     // Admin-owned risk limits stay visible; the strategies write-up was
     // removed from the customer page (page slimming) and must not render.
