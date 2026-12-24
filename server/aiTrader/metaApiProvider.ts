@@ -173,7 +173,13 @@ export class MetaApiProvider {
         server: input.server,
         platform: input.platform,
         magic: input.magic,
-        ...(input.type ? { type: input.type } : {}),
+        // MetaApi account creation requires a cloud API server. The previous
+        // adapter omitted this field when callers did not pass input.type,
+        // causing otherwise valid MT4/MT5 links to fail provisioning.
+        type: input.type || 'cloud',
+        application: 'MetaApi',
+        quoteStreamingIntervalInSeconds: 2.5,
+        reliability: 'high',
         ...(input.region ? { region: input.region } : {}),
         ...(input.keywords?.length ? { keywords: input.keywords } : {}),
       },

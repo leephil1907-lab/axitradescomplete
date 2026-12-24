@@ -240,7 +240,7 @@ export default function AiTraderAdminPanel({ token }: { token: string }) {
         </div>
         <span className={system.providerConfigured ? 'source-good' : 'source-warn'}>
           {system.providerConfigured
-            ? (system.executionEnabled ? 'MetaApi connected · execution enabled' : 'MetaApi connected · execution gated off')
+            ? (system.executionEnabled ? 'MetaApi configured · execution enabled' : 'MetaApi configured · execution gated off')
             : 'MetaApi not configured'}
         </span>
       </div>
