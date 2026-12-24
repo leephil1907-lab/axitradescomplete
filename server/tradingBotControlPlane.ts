@@ -67,7 +67,7 @@ export function botKillSwitchActive(env: NodeJS.ProcessEnv = process.env): boole
 // Configuration
 // ---------------------------------------------------------------------------
 
-export type BotStrategy = 'momentum' | 'mean_reversion' | 'ema_trend' | 'donchian' | 'webhook';
+export type BotStrategy = 'momentum' | 'mean_reversion' | 'ema_trend' | 'donchian' | 'swing_breakout' | 'webhook';
 export type BotMode = 'demo' | 'live';
 
 export interface TradingBotConfig {
@@ -116,7 +116,7 @@ export const DEFAULT_BOT_CONFIG: TradingBotConfig = {
 /** Hard ceiling for bot volume, far below the terminal's manual maximum. */
 export const BOT_MAX_VOLUME = 1;
 
-const BOT_STRATEGIES: readonly BotStrategy[] = ['momentum', 'mean_reversion', 'ema_trend', 'donchian', 'webhook'];
+const BOT_STRATEGIES: readonly BotStrategy[] = ['momentum', 'mean_reversion', 'ema_trend', 'donchian', 'swing_breakout', 'webhook'];
 
 function numInRange(value: unknown, fallback: number, min: number, max: number): number | null {
   const n = Number(value);
@@ -256,9 +256,17 @@ export function clearPriceSamples(): void {
   samplesBySymbol.clear();
 }
 
+export interface BotPendingStopLeg {
+  side: 'BUY' | 'SELL';
+  triggerPrice: number;
+  stopLoss: number;
+  takeProfit: number;
+  volume: number;
+}
+
 export type BotDecision =
-  | { action: 'skip'; reason: string; disableBot?: boolean }
-  | { action: 'open'; side: 'BUY' | 'SELL'; price: number; stopLoss: number; takeProfit: number; volume: number; reason: string };
+  | { action: 'skip'; reason: string; disableBot?: boolean; cancelSwingBracket?: boolean }
+  | { action: 'open'; side: 'BUY' | 'SELL'; price: number; stopLoss: number; takeProfit: number; volume: number; reason: string; pendingStops?: BotPendingStopLeg[] };
 
 export interface BotDecisionContext {
   config: TradingBotConfig;
@@ -367,6 +375,47 @@ function preSignalSkip(ctx: BotDecisionContext): BotDecision | null {
  * then sizing — fixed volume, or risk-% of balance converted to lots from
  * the stop distance (floored to the 0.01 lot step, capped at BOT_MAX_VOLUME).
  */
+/**
+ * SL/TP levels and volume for one entry anchored at `anchorPrice` — the
+ * current price for market entries, the trigger price for pending stops.
+ * Mandatory stop-loss/take-profit come from the config percentages; sizing
+ * is the fixed config volume or the risk-% conversion.
+ */
+function computeBotOrderLevels(
+  ctx: BotDecisionContext,
+  side: 'BUY' | 'SELL',
+  anchorPrice: number,
+): { stopLoss: number; takeProfit: number; volume: number; sizingNote: string } | { skipReason: string } {
+  const { config } = ctx;
+  const stopLoss = roundPrice(side === 'BUY' ? anchorPrice * (1 - config.stopLossPct / 100) : anchorPrice * (1 + config.stopLossPct / 100));
+  const takeProfit = roundPrice(side === 'BUY' ? anchorPrice * (1 + config.takeProfitPct / 100) : anchorPrice * (1 - config.takeProfitPct / 100));
+
+  let volume = config.volume;
+  let sizingNote = '';
+  if (config.riskPerTradePct > 0) {
+    const balance = ctx.accountBalance;
+    const contractSize = Number(ctx.contractSize || 0);
+    if (balance == null || !Number.isFinite(balance) || balance <= 0 || !(contractSize > 0)) {
+      return { skipReason: 'Risk-based sizing unavailable: the account balance could not be loaded, so no order was placed.' };
+    }
+    const distance = Math.abs(anchorPrice - stopLoss);
+    if (!(distance > 0)) return { skipReason: 'Risk-based sizing unavailable: the stop distance is zero.' };
+    const riskUsd = balance * (config.riskPerTradePct / 100);
+    let sized = Math.floor((riskUsd / (distance * contractSize)) * 100) / 100;
+    if (sized < 0.01) {
+      return { skipReason: `Risk-based size would be ${sized.toFixed(2)} lots — below the 0.01 lot minimum at this stop distance. No order placed.` };
+    }
+    let cappedNote = '';
+    if (sized > BOT_MAX_VOLUME) {
+      sized = BOT_MAX_VOLUME;
+      cappedNote = ` Size capped at the ${BOT_MAX_VOLUME} lot bot maximum.`;
+    }
+    volume = sized;
+    sizingNote = ` Risk sizing: ${config.riskPerTradePct}% of balance (${riskUsd.toFixed(2)}) at risk → ${volume} lots.${cappedNote}`;
+  }
+  return { stopLoss, takeProfit, volume, sizingNote };
+}
+
 function finalizeBotDecision(ctx: BotDecisionContext, side: 'BUY' | 'SELL', price: number, reason: string): BotDecision {
   const { config, now } = ctx;
   const skip = (r: string): BotDecision => ({ action: 'skip', reason: r });
@@ -388,34 +437,61 @@ function finalizeBotDecision(ctx: BotDecisionContext, side: 'BUY' | 'SELL', pric
   );
   if (sameSideOpen) return skip(`A ${side} position on ${config.symbol} is already open.`);
 
-  const stopLoss = roundPrice(side === 'BUY' ? price * (1 - config.stopLossPct / 100) : price * (1 + config.stopLossPct / 100));
-  const takeProfit = roundPrice(side === 'BUY' ? price * (1 + config.takeProfitPct / 100) : price * (1 - config.takeProfitPct / 100));
+  const levels = computeBotOrderLevels(ctx, side, price);
+  if ('skipReason' in levels) return skip(levels.skipReason);
+  return { action: 'open', side, price, stopLoss: levels.stopLoss, takeProfit: levels.takeProfit, volume: levels.volume, reason: reason + levels.sizingNote };
+}
 
-  let volume = config.volume;
-  let sizingNote = '';
-  if (config.riskPerTradePct > 0) {
-    const balance = ctx.accountBalance;
-    const contractSize = Number(ctx.contractSize || 0);
-    if (balance == null || !Number.isFinite(balance) || balance <= 0 || !(contractSize > 0)) {
-      return skip('Risk-based sizing unavailable: the account balance could not be loaded, so no order was placed.');
+export interface SwingBracketLevels {
+  /** Nearest unbroken swing high above the current price. */
+  swingHigh: number | null;
+  /** Nearest unbroken swing low below the current price. */
+  swingLow: number | null;
+  /** Buy Stop trigger: swing high plus a small entry buffer. */
+  buyTrigger: number | null;
+  /** Sell Stop trigger: swing low minus the same buffer. */
+  sellTrigger: number | null;
+}
+
+/**
+ * Structure levels from observed prices: a sample is a swing high when it is
+ * the maximum of its `wing`-neighbourhood (and strictly above its left
+ * neighbour, so flat stretches cannot repeat the same level), likewise for
+ * swing lows. The armed triggers are the nearest *unbroken* levels — the
+ * lowest swing high still above price and the highest swing low still below
+ * it — offset by a small buffer so the stop sits just through the level.
+ */
+export function findSwingBracket(samples: PriceSample[], price: number, wing = 2, lookback = 120): SwingBracketLevels {
+  const values = [...samples]
+    .sort((a, b) => a.ts - b.ts)
+    .filter((sample) => sample.price > 0)
+    .slice(-lookback)
+    .map((sample) => sample.price);
+  const highs: number[] = [];
+  const lows: number[] = [];
+  for (let i = wing; i < values.length - wing; i += 1) {
+    const value = values[i];
+    let isHigh = value > values[i - 1];
+    let isLow = value < values[i - 1];
+    for (let j = i - wing; j <= i + wing && (isHigh || isLow); j += 1) {
+      if (j === i) continue;
+      if (values[j] > value) isHigh = false;
+      if (values[j] < value) isLow = false;
     }
-    const distance = Math.abs(price - stopLoss);
-    if (!(distance > 0)) return skip('Risk-based sizing unavailable: the stop distance is zero.');
-    const riskUsd = balance * (config.riskPerTradePct / 100);
-    let sized = Math.floor((riskUsd / (distance * contractSize)) * 100) / 100;
-    if (sized < 0.01) {
-      return skip(`Risk-based size would be ${sized.toFixed(2)} lots — below the 0.01 lot minimum at this stop distance. No order placed.`);
-    }
-    let cappedNote = '';
-    if (sized > BOT_MAX_VOLUME) {
-      sized = BOT_MAX_VOLUME;
-      cappedNote = ` Size capped at the ${BOT_MAX_VOLUME} lot bot maximum.`;
-    }
-    volume = sized;
-    sizingNote = ` Risk sizing: ${config.riskPerTradePct}% of balance (${riskUsd.toFixed(2)}) at risk → ${volume} lots.${cappedNote}`;
+    if (isHigh) highs.push(value);
+    if (isLow) lows.push(value);
   }
-
-  return { action: 'open', side, price, stopLoss, takeProfit, volume, reason: reason + sizingNote };
+  const overhead = highs.filter((high) => high > price);
+  const below = lows.filter((low) => low < price);
+  const swingHigh = overhead.length ? Math.min(...overhead) : null;
+  const swingLow = below.length ? Math.max(...below) : null;
+  const buffer = price * 0.0002;
+  return {
+    swingHigh,
+    swingLow,
+    buyTrigger: swingHigh !== null ? roundPrice(swingHigh + buffer) : null,
+    sellTrigger: swingLow !== null ? roundPrice(swingLow - buffer) : null,
+  };
 }
 
 export function evaluateBotDecision(ctx: BotDecisionContext): BotDecision {
@@ -503,6 +579,51 @@ export function evaluateBotDecision(ctx: BotDecisionContext): BotDecision {
     } else {
       return skip(`No Donchian signal: ${config.symbol} is still inside its ${prior.length}-sample range (${low}–${high}).`);
     }
+  } else if (config.strategy === 'swing_breakout') {
+    // Scrap-style structure breakout: arm pending Buy/Sell Stops just beyond
+    // the nearest unbroken swing levels. Nothing opens until price trades
+    // through a level; the bracket is refreshed (and stale legs cancelled)
+    // by the runner on each pass.
+    if (samples.length < 21) return skip('Insufficient price history yet — the swing breakout strategy needs at least 21 observed prices to identify swing structure.');
+    const bracket = findSwingBracket(samples, price);
+    const sameSideOpen = (legSide: 'BUY' | 'SELL') => ctx.openPositions.some(
+      (p) => normalizeMarketSymbol(p.symbol) === config.symbol && String(p.side).toUpperCase() === legSide,
+    );
+    const wanted: Array<{ side: 'BUY' | 'SELL'; triggerPrice: number }> = [];
+    if (bracket.buyTrigger !== null && !sameSideOpen('BUY')) wanted.push({ side: 'BUY', triggerPrice: bracket.buyTrigger });
+    if (bracket.sellTrigger !== null && !sameSideOpen('SELL')) wanted.push({ side: 'SELL', triggerPrice: bracket.sellTrigger });
+    if (!wanted.length) {
+      const structure = bracket.swingHigh !== null || bracket.swingLow !== null
+        ? ` (nearest unbroken swing high ${bracket.swingHigh}, swing low ${bracket.swingLow})`
+        : '';
+      return skip(`No breakout trigger armed on ${config.symbol}: price (${price}) has no unbroken swing level reachable right now${structure}, or a same-side position is already open.`);
+    }
+    if (ctx.openPositions.length >= config.maxOpenPositions) {
+      return { action: 'skip', cancelSwingBracket: true, reason: `Maximum open positions reached (${config.maxOpenPositions}). Any armed breakout orders were cancelled.` };
+    }
+    if (ctx.botTradesToday >= config.maxTradesPerDay) {
+      return { action: 'skip', cancelSwingBracket: true, reason: `Daily bot trade limit reached (${config.maxTradesPerDay}). Any armed breakout orders were cancelled.` };
+    }
+    const pendingStops: BotPendingStopLeg[] = [];
+    let sizingNotes = '';
+    for (const leg of wanted) {
+      const levels = computeBotOrderLevels(ctx, leg.side, leg.triggerPrice);
+      if ('skipReason' in levels) return skip(levels.skipReason);
+      pendingStops.push({ side: leg.side, triggerPrice: leg.triggerPrice, stopLoss: levels.stopLoss, takeProfit: levels.takeProfit, volume: levels.volume });
+      sizingNotes += levels.sizingNote;
+    }
+    const first = pendingStops[0];
+    const describe = pendingStops.map((l) => `${l.side} Stop @ ${l.triggerPrice} (SL ${l.stopLoss} / TP ${l.takeProfit})`).join('; ');
+    return {
+      action: 'open',
+      side: first.side,
+      price: first.triggerPrice,
+      stopLoss: first.stopLoss,
+      takeProfit: first.takeProfit,
+      volume: first.volume,
+      reason: `Swing breakout bracket armed on ${config.symbol} at ${price}: ${describe}.${sizingNotes}`,
+      pendingStops,
+    };
   } else {
     // webhook strategy: entries only ever arrive via POST /api/bot/webhook.
     return skip('Bot is waiting for a TradingView webhook signal. Send signals to POST /api/bot/webhook with your bot running in Webhook mode.');
@@ -706,6 +827,105 @@ async function logDecision(
   );
 }
 
+function swingClientOrderId(userId: string, symbol: string, leg: BotPendingStopLeg): string {
+  return `bot:swing:${userId}:${symbol}:${leg.side}:${leg.triggerPrice}`.slice(0, 64);
+}
+
+/** Cancel every worked swing-breakout pending order for this bot+symbol. */
+async function cancelSwingBreakoutOrders(d: Db, userId: string, config: TradingBotConfig): Promise<number> {
+  const result = await d.query(
+    `UPDATE axi_trade_positions SET status='CANCELLED', closed_at=NOW(), closed_by='bot'
+      WHERE user_id=$1 AND symbol=$2 AND source='bot' AND status='PENDING' AND is_demo=$3 AND client_order_id LIKE 'bot:swing:%'`,
+    [userId, config.symbol, config.mode === 'demo'],
+  );
+  return Number(result.rowCount || 0);
+}
+
+/**
+ * Reconcile the desired breakout bracket with the orders already working:
+ * cancel stale legs whose trigger the structure has moved away from, then
+ * place any missing legs as pending STOP orders. The cooldown gates only
+ * NEW legs — while it is active the resting bracket is left untouched so a
+ * refresh can never disarm the bot. Returns the decision to log (with the
+ * placement outcome folded into the reason) plus the execution summary.
+ */
+async function placeSwingBracket(
+  d: Db,
+  getQuote: QuoteLookup,
+  userId: string,
+  userEmail: string,
+  user: Awaited<ReturnType<typeof loadUserGates>>,
+  config: TradingBotConfig,
+  decision: Extract<BotDecision, { action: 'open' }>,
+  context: Awaited<ReturnType<typeof loadBotContext>>,
+  now: Date,
+): Promise<{ execution: { status: number; body: any } | null; tradeId: string | null; decision: BotDecision }> {
+  const isDemo = config.mode === 'demo';
+  const legs = decision.pendingStops ?? [];
+  const desired = legs.map((leg) => ({ leg, clientOrderId: swingClientOrderId(userId, config.symbol, leg) }));
+  const existing = await d.query(
+    `SELECT id, client_order_id FROM axi_trade_positions
+      WHERE user_id=$1 AND symbol=$2 AND source='bot' AND status='PENDING' AND is_demo=$3 AND client_order_id LIKE 'bot:swing:%'`,
+    [userId, config.symbol, isDemo],
+  );
+  const existingIds = new Set(existing.rows.map((row: any) => String(row.client_order_id)));
+  const missing = desired.filter((entry) => !existingIds.has(entry.clientOrderId));
+
+  if (missing.length && context.lastBotOpenAt && config.cooldownMinutes > 0) {
+    const elapsedMinutes = (now.getTime() - context.lastBotOpenAt.getTime()) / 60000;
+    if (elapsedMinutes < config.cooldownMinutes) {
+      return {
+        execution: null,
+        tradeId: null,
+        decision: {
+          ...decision,
+          reason: `${decision.reason} New breakout legs are deferred by the ${config.cooldownMinutes} minute cooldown; the resting bracket was left unchanged.`,
+        },
+      };
+    }
+  }
+
+  const desiredIds = new Set(desired.map((entry) => entry.clientOrderId));
+  const staleIds = existing.rows
+    .filter((row: any) => !desiredIds.has(String(row.client_order_id)))
+    .map((row: any) => String(row.id));
+  if (staleIds.length) {
+    await d.query(
+      `UPDATE axi_trade_positions SET status='CANCELLED', closed_at=NOW(), closed_by='bot'
+        WHERE id = ANY($1::text[]) AND user_id=$2 AND status='PENDING'`,
+      [staleIds, userId],
+    );
+  }
+
+  let execution: { status: number; body: any } | null = null;
+  let tradeId: string | null = null;
+  for (const { leg, clientOrderId } of missing) {
+    execution = await placeTradeOrder(getQuote, {
+      userId,
+      userEmail: userEmail || String(user?.email || ''),
+      userClaims: user ? { allow_trading: user.allow_trading, risk_status: user.risk_status } : {},
+      demo: isDemo,
+      symbol: config.symbol,
+      side: leg.side,
+      volume: leg.volume,
+      leverage: config.leverage,
+      stopLoss: leg.stopLoss,
+      takeProfit: leg.takeProfit,
+      orderType: 'STOP',
+      stopPrice: leg.triggerPrice,
+      source: 'bot',
+      botStrategy: config.strategy,
+      clientOrderId,
+    });
+    if (!tradeId) tradeId = execution.body?.position?.id || null;
+  }
+
+  const reason = missing.length
+    ? `${decision.reason} Placed ${missing.length} breakout stop order(s); stale legs cancelled.`
+    : `${decision.reason} Bracket already working at these levels; no new orders placed.`;
+  return { execution, tradeId, decision: { ...decision, reason } };
+}
+
 /**
  * Run one bot evaluation for a customer: observe the price, evaluate the
  * signal with every risk cap, and — only on an "open" decision — place the
@@ -725,6 +945,12 @@ export async function runBotForUser(
     observePriceSample(config.symbol, Number(quote.price), now);
   }
   const context = await loadBotContext(d, userId, config);
+
+  // A stopped swing-breakout bot must not leave armed breakout orders
+  // working in the account. Idempotent: a no-op once the bracket is clear.
+  if (!config.enabled && config.strategy === 'swing_breakout') {
+    await cancelSwingBreakoutOrders(d, userId, config);
+  }
 
   // Trailing-stop pass: while the bot is running it may only TIGHTEN the stop
   // on its own open positions in the configured symbol. The trade engine
@@ -763,7 +989,7 @@ export async function runBotForUser(
   }
 
   const risk = await loadRiskState(d, userId, config, user, true);
-  const decision = evaluateBotDecision({
+  let decision = evaluateBotDecision({
     config,
     quote,
     samples: priceSamplesFor(config.symbol),
@@ -784,10 +1010,18 @@ export async function runBotForUser(
   if (decision.action === 'skip' && decision.disableBot) {
     await disableBot(d, userId);
   }
+  if (decision.action === 'skip' && decision.cancelSwingBracket && config.strategy === 'swing_breakout') {
+    await cancelSwingBreakoutOrders(d, userId, config);
+  }
 
   let execution: { status: number; body: any } | null = null;
   let tradeId: string | null = null;
-  if (decision.action === 'open') {
+  if (decision.action === 'open' && decision.pendingStops?.length) {
+    const bracket = await placeSwingBracket(d, getQuote, userId, userEmail, user, config, decision, context, now);
+    execution = bracket.execution;
+    tradeId = bracket.tradeId;
+    decision = bracket.decision;
+  } else if (decision.action === 'open') {
     execution = await placeTradeOrder(getQuote, {
       userId,
       userEmail: userEmail || String(user?.email || ''),

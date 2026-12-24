@@ -13,6 +13,7 @@ import { TradeOrder, ClosedPosition, ViewType, DisplayCurrency, PriceAlert } fro
 import CurrencySelector from './CurrencySelector';
 import BalanceHistoryChart from './BalanceHistoryChart';
 import TradingViewWidget from './TradingViewWidget';
+import DepthOfMarket from './DepthOfMarket';
 import RechartsCandlestickChart from './RechartsCandlestickChart';
 import AssetBrandLogo from './AssetBrandLogo';
 import MarketSessionsPanel from './MarketSessionsPanel';
@@ -302,7 +303,7 @@ export default function DashboardView({
    * A signed-out demo ticket is the one case that stays in this tab: there is no
    * account to own it, and it must never touch the server or a real ledger.
    */
-  const submitOrder = async (type: 'BUY' | 'SELL', options: { orderType?: 'MARKET' | 'LIMIT' | 'STOP'; limitPrice?: number; stopPrice?: number; symbol?: string; price?: number } = {}): Promise<boolean> => {
+  const submitOrder = async (type: 'BUY' | 'SELL', options: { orderType?: 'MARKET' | 'LIMIT' | 'STOP'; limitPrice?: number; stopPrice?: number; symbol?: string; price?: number; stopLoss?: number; takeProfit?: number } = {}): Promise<boolean> => {
     const orderSymbol = options.symbol ?? selectedSymbol;
     if (accountMode === 'demo' && !user?.id) {
       if (options.orderType && options.orderType !== 'MARKET') {
@@ -323,6 +324,8 @@ export default function DashboardView({
         currentPrice: price,
         volume: Number(tradeVolume) || 0.1,
         profit: 0,
+        sl: options.stopLoss,
+        tp: options.takeProfit,
         timestamp: new Date().toISOString(),
       };
       setDemoTickets(prev => [ticket, ...prev]);
@@ -337,8 +340,8 @@ export default function DashboardView({
       orderType: options.orderType,
       limitPrice: options.limitPrice,
       stopPrice: options.stopPrice,
-      stopLoss: enableStopLoss ? Number(stopLossPrice) : undefined,
-      takeProfit: enableTakeProfit ? Number(takeProfitPrice) : undefined,
+      stopLoss: options.stopLoss ?? (enableStopLoss ? Number(stopLossPrice) : undefined),
+      takeProfit: options.takeProfit ?? (enableTakeProfit ? Number(takeProfitPrice) : undefined),
     });
     if (showToast) showToast(result.message, result.ok ? 'success' : 'error');
     return result.ok;
@@ -1130,6 +1133,22 @@ export default function DashboardView({
         </div>
 
       </div>
+
+      {/* Depth of Market ladder for the selected instrument */}
+      <section className="max-w-[1920px] mx-auto w-full px-2 sm:px-3 pb-2" aria-label="Depth of market">
+        <DepthOfMarket
+          className="max-w-[480px]"
+          symbol={selectedSymbol}
+          quote={quotes ? marketQuote(quotes, selectedSymbol) : undefined}
+          volume={Number(tradeVolume) || 0.1}
+          onVolumeChange={(value) => setTradeVolume(value)}
+          disabled={isExecutingTrade}
+          onMarket={(side, levels) => { setLastSide(side); void submitOrder(side, { orderType: 'MARKET', stopLoss: levels.stopLoss, takeProfit: levels.takeProfit }); }}
+          onPending={(side, orderType, price, levels) => { void submitOrder(side, orderType === 'LIMIT' ? { orderType: 'LIMIT', limitPrice: price, stopLoss: levels.stopLoss, takeProfit: levels.takeProfit } : { orderType: 'STOP', stopPrice: price, stopLoss: levels.stopLoss, takeProfit: levels.takeProfit }); }}
+          workingOrders={pendingOrders.filter(order => order.symbol === selectedSymbol).map(order => ({ id: order.id, side: order.type.startsWith('BUY') ? 'BUY' as const : 'SELL' as const, orderType: order.type.endsWith('STOP') ? 'STOP' as const : 'LIMIT' as const, price: order.targetPrice, volume: order.volume }))}
+          positionLevels={openPositions.filter(pos => pos.symbol === selectedSymbol).map(pos => ({ side: pos.type, stopLoss: pos.sl ?? null, takeProfit: pos.tp ?? null }))}
+        />
+      </section>
 
       {/* 3. BOTTOM FULL-WIDTH TERMINAL WORKSPACE (LEDGER & ANALYTICS) */}
       <div className="max-w-[1920px] w-full mx-auto p-2 sm:p-3 flex-1 flex flex-col">

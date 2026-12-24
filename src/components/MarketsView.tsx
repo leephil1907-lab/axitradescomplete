@@ -8,6 +8,7 @@ import { CANONICAL_INSTRUMENTS } from '../data';
 import { subscribePaymentConfig } from '../services/paymentConfigService';
 import { authHeaders } from '../utils/authHeaders';
 import TradingViewWidget from './TradingViewWidget';
+import DepthOfMarket from './DepthOfMarket';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatPrice, formatChange, changeDirection, formatSpread, quoteStatusLabel, feedState, hasPrice, priceDigits } from '../lib/quoteDisplay';
 import { contractSizeFor } from '../lib/market';
@@ -957,7 +958,13 @@ export default function MarketsView({
   // decides the price or whether a position exists. The demo toggle is deliberately
   // not wired to this call: only the real account can hold a real position.
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
-  const handleTrade = async (type: 'BUY' | 'SELL', _forceBypassWarning: boolean = false) => {
+  const handleTrade = async (
+    type: 'BUY' | 'SELL',
+    _forceBypassWarning: boolean = false,
+    // Depth-of-Market intents carry their own order type/price/levels; the
+    // ticket state stays untouched and the effective values win when set.
+    intent?: { orderType?: 'Market' | 'Limit' | 'Stop'; triggerPrice?: number | null; stopLoss?: string; takeProfit?: string },
+  ) => {
     if (!user) {
       if (showToast) showToast('Log in to access your trading account.', 'error');
       setView('login');
@@ -972,11 +979,14 @@ export default function MarketsView({
       if (showToast) showToast('No live price is available for this instrument. No order was placed.', 'error');
       return;
     }
-    const triggerPrice = entryType === 'Market' ? null : Number(entryPrice);
-    if (entryType !== 'Market' && (!Number.isFinite(triggerPrice) || Number(triggerPrice) <= 0)) {
-      if (showToast) showToast(`Enter a valid ${entryType.toLowerCase()} price. No order was placed.`, 'error');
+    const effectiveType = intent?.orderType ?? entryType;
+    const triggerPrice = intent ? (intent.triggerPrice ?? null) : effectiveType === 'Market' ? null : Number(entryPrice);
+    if (effectiveType !== 'Market' && (!Number.isFinite(triggerPrice) || Number(triggerPrice) <= 0)) {
+      if (showToast) showToast(`Enter a valid ${effectiveType.toLowerCase()} price. No order was placed.`, 'error');
       return;
     }
+    const effectiveStopLoss = intent?.stopLoss ?? stopLoss;
+    const effectiveTakeProfit = intent?.takeProfit ?? takeProfit;
     setIsPlacingOrder(true);
     try {
       const response = await fetch('/api/trades/open', {
@@ -990,11 +1000,11 @@ export default function MarketsView({
           leverage,
           // LIMIT parks the order until the market reaches entryPrice; the server
           // decides whether it can fill straight away.
-          orderType: entryType.toUpperCase(),
-          limitPrice: entryType === 'Limit' ? triggerPrice : null,
-          stopPrice: entryType === 'Stop' ? triggerPrice : null,
-          stopLoss: stopLoss === '' ? null : Number(stopLoss),
-          takeProfit: takeProfit === '' ? null : Number(takeProfit)
+          orderType: effectiveType.toUpperCase(),
+          limitPrice: effectiveType === 'Limit' ? triggerPrice : null,
+          stopPrice: effectiveType === 'Stop' ? triggerPrice : null,
+          stopLoss: effectiveStopLoss === '' ? null : Number(effectiveStopLoss),
+          takeProfit: effectiveTakeProfit === '' ? null : Number(effectiveTakeProfit)
         })
       });
       const payload = await response.json().catch(() => ({}));
@@ -1020,7 +1030,7 @@ export default function MarketsView({
       const isWorking = position.status === 'PENDING';
       if (showToast) showToast(
         String(payload?.message || (isWorking
-          ? `${type} ${entryType.toLowerCase()} order placed at ${Number(position.openPrice).toFixed(5)}. It fills when the market reaches your price.`
+          ? `${type} ${effectiveType.toLowerCase()} order placed at ${Number(position.openPrice).toFixed(5)}. It fills when the market reaches your price.`
           : `${type} ${lotSize} lots ${selectedSymbol} opened at ${Number(position.openPrice).toFixed(5)}.`)),
         'success'
       );
@@ -1028,12 +1038,12 @@ export default function MarketsView({
         setOpenPositions(prev => prev.some(p => p.id === mapped.id) ? prev : [mapped, ...prev]);
         setTradeSuccess(type);
         setTimeout(() => setTradeSuccess(null), 1400);
-      } else if (entryType !== 'Market') {
+      } else if (effectiveType !== 'Market') {
         setPendingOrders(prev => prev.some(order => order.id === position.id) ? prev : [{
           id: position.id,
           symbol: position.symbol,
           side: position.side,
-          type: entryType,
+          type: effectiveType,
           price: Number(position.openPrice),
           lotSize: Number(position.volume),
           leverage: Number(position.leverage),
@@ -1820,6 +1830,19 @@ export default function MarketsView({
             </div>
           </div>
 
+          {/* Depth of Market ladder for the selected instrument */}
+          <DepthOfMarket
+            symbol={selectedSymbol}
+            quote={currentQuote}
+            volume={lotSize}
+            onVolumeChange={setLotSize}
+            disabled={Boolean(maintenanceMode?.active && maintenanceMode?.disableTrading !== false)}
+            onMarket={(side, levels) => { void handleTrade(side, false, { orderType: 'Market', stopLoss: levels.stopLoss !== undefined ? String(levels.stopLoss) : undefined, takeProfit: levels.takeProfit !== undefined ? String(levels.takeProfit) : undefined }); }}
+            onPending={(side, orderType, price, levels) => { void handleTrade(side, false, { orderType: orderType === 'LIMIT' ? 'Limit' : 'Stop', triggerPrice: price, stopLoss: levels.stopLoss !== undefined ? String(levels.stopLoss) : undefined, takeProfit: levels.takeProfit !== undefined ? String(levels.takeProfit) : undefined }); }}
+            workingOrders={pendingOrders.filter(order => order.symbol === selectedSymbol).map(order => ({ id: order.id, side: order.side, orderType: order.type === 'Limit' ? 'LIMIT' as const : 'STOP' as const, price: order.price, volume: order.lotSize }))}
+            positionLevels={openPositions.filter(pos => pos.symbol === selectedSymbol).map(pos => ({ side: pos.type, stopLoss: pos.sl ?? null, takeProfit: pos.tp ?? null }))}
+          />
+
           {/* Bot strategies for the selected instrument */}
           <div className="term-card" style={{ padding: '1rem 1.15rem' }}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1830,7 +1853,7 @@ export default function MarketsView({
               <span className="term-chip">Mandatory SL/TP · risk gates on</span>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              {['Momentum', 'Mean reversion', 'EMA trend', 'Donchian breakout', 'Webhook'].map(strategy => (
+              {['Momentum', 'Mean reversion', 'EMA trend', 'Donchian breakout', 'Swing breakout', 'Webhook'].map(strategy => (
                 <button key={strategy} type="button" onClick={() => openBotFor(selectedSymbol)} className="rounded-full border px-3.5 py-2 text-xs font-bold transition cursor-pointer hover:border-slate-900 hover:text-slate-900" style={{ borderColor: 'var(--term-line)', color: 'var(--term-muted)' }}>
                   {strategy}
                 </button>

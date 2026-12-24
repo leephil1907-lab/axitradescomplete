@@ -51,7 +51,7 @@ Trading Bot page or via `POST /api/bot/config`:
 | Field | Meaning | Safeguards |
 |---|---|---|
 | `mode` | `demo` (settles vs demo balance) or `live` (real internal balance) | Live requires `allow_trading` and non-restricted risk status, checked again at execution |
-| `strategy` | `momentum`, `mean_reversion`, `ema_trend`, `donchian`, `webhook` | See below |
+| `strategy` | `momentum`, `mean_reversion`, `ema_trend`, `donchian`, `swing_breakout`, `webhook` | See below |
 | `symbol` | One instrument | Normalised; quote must exist |
 | `volume` | Lots per trade (fixed-volume mode) | 0.01–1.0 (bot cap, far below the manual 200 max) |
 | `leverage` | Account leverage | Same allow-list as manual orders |
@@ -106,6 +106,16 @@ each scheduler tick and each manual "Run one check now"):
   cross, and only when the EMAs are at least threshold % apart.
 - **Donchian breakout** — needs ≥21 samples. BUY when price breaks above the
   prior 20-sample high; SELL when it breaks below the prior low.
+- **Swing breakout (Scrap-style)** — needs ≥21 samples. Finds swing highs/lows
+  in the observed prices and arms pending Buy Stop / Sell Stop orders just
+  beyond the nearest *unbroken* levels (a small buffer past the level), each
+  with the configured SL/TP attached. Nothing opens until price trades
+  through a level. On every pass the bracket is refreshed: legs whose levels
+  the structure has moved away from are cancelled. Stopping the bot, hitting
+  the daily trade limit, or reaching max open positions also cancels the
+  bracket. Filled legs then behave like any bot position (engine-enforced
+  SL/TP, optional trailing). The cooldown gates only *new* legs — a resting
+  bracket is never disarmed by a refresh.
 - **Webhook** — no self-signal. Entries arrive from external alerts
   (see below); the scheduler only trails stops for webhook bots.
 
