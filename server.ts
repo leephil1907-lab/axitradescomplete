@@ -28,6 +28,7 @@ import { registerSupportControlPlane } from './server/supportControlPlane';
 import { initTradeControlPlane, placeTradeOrder, registerTradeControlPlane } from './server/tradeControlPlane';
 import { registerMetaTraderControlPlane } from './server/metatrader/controlPlane';
 import { initTradingBotControlPlane, registerTradingBotControlPlane } from './server/tradingBotControlPlane';
+import { registerAiTraderControlPlane } from './server/aiTraderControlPlane';
 import { clientIp as trustedClientIp, escapeHtml, sanitizeUserRecord, sameOriginMutationGuard } from './server/security';
 import { registerStandaloneServiceWebhook, registerStandaloneServiceRoutes } from './server/standaloneServicePayments';
 import { CoinGeckoApiError, coinGeckoBackoffMs, coinGeckoMarketState, fetchCoinGeckoQuotes, resolveCoinGeckoAuthMode } from './server/coinGecko';
@@ -320,6 +321,10 @@ registerMetaTraderControlPlane(app);
 // Trading bot routes share the trade control plane's placement path; the bot
 // scheduler additionally observes enabled configs on the server clock.
 registerTradingBotControlPlane(app, (symbol) => LIVE_MARKETS[normalizeMarketSymbol(symbol)]);
+// Axi AI Trader routes (MetaApi-linked MT4/MT5 automation). Fail-closed until
+// METAAPI_TOKEN + AI_TRADER_ENCRYPTION_KEY are configured; execution also
+// requires AI_TRADER_EXECUTION_ENABLED=true. See docs/AI-TRADER.md.
+registerAiTraderControlPlane(app);
 // The control-plane schema helpers run lazily inside every route, so registering
 // routes above is safe immediately. Deferring the eager init until after the base
 // tables exist avoids noisy startup failures on the first boot with a fresh DB.
