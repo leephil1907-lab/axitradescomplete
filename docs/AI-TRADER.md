@@ -43,8 +43,26 @@ Admin console    ──admin─────▶ /api/admin/ai-trader/*        │
   is a Stage 3+ upgrade, not a blocker for correctness.
 - `server/aiTraderControlPlane.ts` — schema (`ensureSchema`, idempotent),
   AES-GCM credential vault, customer endpoints, admin endpoints, the pure
-  `evaluateExecutionGate`, and the guarded demo test-order harness.
-- UI: `src/components/AiTraderPanel.tsx` (customer), `admin-console/src/AiTraderAdminPanel.tsx` (admin).
+  `evaluateExecutionGate`, the guarded demo test-order harness, and the
+  Stage 3 signal cycle (`runSignalCycle` + scheduler).
+- `server/aiTrader/sampleStore.ts` — dense in-memory sample store (45-minute
+  window, ≤1500/symbol). Fed by the 2-second quote loop in root `server.ts`
+  (`recordObservedMarketHistory`): only real positive prints, unchanged prices
+  skipped, timestamp collisions updated. The internal bot's ~1/minute store is
+  too sparse for a 200-period EMA, hence this separate store.
+- `server/aiTrader/signalEngine.ts` — pure, deterministic Stage 3 evaluators.
+  No OHLC candle feed exists in this codebase, so strategies map honestly onto
+  sample windows: EMA stack + MACD confirmation (trend), prior-extremes
+  breakout with false-breakout filter and tick-activity confirmation
+  (breakout), Wilder-RSI swing divergence with momentum + volatility filters
+  (reversal). ATR is a mean-absolute-move proxy (no true range without OHLC).
+  `reconcileSignals` rejects opposing signals per symbol and anything below
+  the confidence floor before persistence to `ai_bot_signals`
+  (`approved`/`rejected`, with confidence + suggested SL/TP). Signals are
+  advisory only — no order is placed at this stage.
+- UI: `src/components/AiTraderPanel.tsx` (customer, incl. latest-signals feed),
+  `admin-console/src/AiTraderAdminPanel.tsx` (admin, incl. signal table +
+  manual cycle run).
 
 ## 3. Endpoints
 
@@ -56,12 +74,15 @@ Customer (`requireAuth`):
 - `POST /api/ai-trader/revoke` — revoke platform authorization + disconnect its terminals.
 - `GET /api/ai-trader/accounts/:id/snapshot` — live balance/equity/margin + open positions from MetaApi.
 - `POST /api/ai-trader/accounts/:id/demo-order` — Stage-5 harness: demo accounts only, full gate, idempotent via `executionId`. Body: `{symbol, side, volume ≤1, stopLoss, takeProfit, executionId}` (SL/TP mandatory).
+- `GET /api/ai-trader/signals?limit=&status=` — latest persisted strategy signals (Stage 3, read-only).
 
 Administrator (`requireAdmin`):
 - `GET /api/admin/ai-trader/accounts` (+ provider/execution state)
 - `POST /api/admin/ai-trader/accounts/:id/suspend|resume` — suspension blocks execution; resume requires a customer refresh; **neither touches the permission grant**.
 - `GET/POST /api/admin/ai-trader/strategies`, `POST .../strategies/:key/enabled`
 - `GET /api/admin/ai-trader/risk-profile`, `PUT .../risk-profile/global`, `PUT .../risk-profile/user/:userId` (hard-capped)
+- `GET /api/admin/ai-trader/signals?limit=&status=` — latest persisted signals
+- `POST /api/admin/ai-trader/signals/run` — run one signal cycle now (audited); the scheduler also runs automatically (`AI_TRADER_SIGNAL_*` env, see `.env.example`)
 - `GET /api/admin/ai-trader/audit-log`
 
 Every mutation writes `ai_bot_audit_logs`; connection lifecycle writes `ai_bot_events`.
@@ -84,7 +105,8 @@ Every mutation writes `ai_bot_audit_logs`; connection lifecycle writes `ai_bot_e
 ## 6. Deviations from the plan, honestly
 
 - **In-process vs separate service:** the plan draws the trading engine as an independent service. The current build runs in the existing Render web process (lazy schema init, like the internal bot). The provider/gate/schema boundaries are drawn so the signal engine can be extracted later without API changes; the existing internal bot scheduler stays the reference for that extraction.
-- **REST vs WebSocket:** MetaApi recommends WebSocket sync for automation. Stage 1–2 use REST (verified, sufficient for link/monitor/demo orders); streaming sync belongs with the Stage 3 signal engine, which needs tick/candle streams anyway.
+- **REST vs WebSocket:** MetaApi recommends WebSocket sync for automation. Stage 1–2 use REST (verified, sufficient for link/monitor/demo orders). Stage 3's signal engine consumes the existing live quote feed (dense samples via `sampleStore`) rather than MetaApi tick streaming; per-account tick sync can replace/augment that feed later without changing evaluator interfaces.
+- **Sample-based indicators:** without an OHLC candle feed, ATR is a mean-absolute-move proxy and "multi-timeframe" alignment is an EMA stack over sample windows. This is documented in `signalEngine.ts` and must be revisited if a real candle feed is added — do not silently treat proxies as broker-candle values.
 - **`ai_bot_positions` / `ai_bot_performance`:** deferred to Stage 8; positions are read live from MetaApi today, performance derived from `ai_bot_orders` + provider history once the sync job exists.
 
 ## 7. Roadmap (plan stages × completion tests)
@@ -93,7 +115,7 @@ Every mutation writes `ai_bot_audit_logs`; connection lifecycle writes `ai_bot_e
 | --- | --- | --- |
 | 1. MT4/MT5 cloud connection | **Built** (pending live token test) | §5 steps 1–3 with a demo account |
 | 2. Authorization + admin/customer surfaces | **Built** | — |
-| 3. Strategy engine (Trend / Breakout / Reversal) | Seeded params only | Deterministic signal generation over MetaApi candles/ticks; signal quality/conflict rejection writes `ai_bot_signals` |
+| 3. Strategy engine (Trend / Breakout / Reversal) | **Built (v1)** | Evaluators + reconciliation + `ai_bot_signals` persistence + scheduler/manual run + customer/admin surfaces done. Next: backtesting harness over stored samples (Stage 10 gate) before any execution use |
 | 4. Risk engine | Caps + gate built | Wire effective profiles into signal approval (per-trade sizing from balance + stop distance, daily-loss/drawdown counters) |
 | 5. Execution engine | Demo-order harness built | Strategy-driven orders through the same gate + idempotency |
 | 6. Admin dashboard | **Built (v1)** | Strategy version diff/rollback UI polish |

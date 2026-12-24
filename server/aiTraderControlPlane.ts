@@ -12,6 +12,17 @@ import {
   summarizeMetaApiAccount,
   type AiTraderProvider,
 } from './aiTrader/metaApiProvider';
+import {
+  generateStrategySignals,
+  reconcileSignals,
+  type RawSignal,
+  type ReconciledSignal,
+  type StrategyConfigLite,
+} from './aiTrader/signalEngine';
+import {
+  defaultAiTraderSampleStore,
+  type AiTraderSampleStore,
+} from './aiTrader/sampleStore';
 
 /**
  * Axi AI Trader control plane (Stage 1–2 of docs/AI-TRADER.md).
@@ -339,6 +350,9 @@ async function ensureSchema(d: Db): Promise<void> {
         reason TEXT NOT NULL DEFAULT '',
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE ai_bot_signals ADD COLUMN IF NOT EXISTS confidence NUMERIC(6,4);
+      ALTER TABLE ai_bot_signals ADD COLUMN IF NOT EXISTS stop_loss NUMERIC(20,8);
+      ALTER TABLE ai_bot_signals ADD COLUMN IF NOT EXISTS take_profit NUMERIC(20,8);
       CREATE TABLE IF NOT EXISTS ai_bot_orders(
         id TEXT PRIMARY KEY,
         execution_id TEXT NOT NULL UNIQUE,
@@ -528,6 +542,88 @@ function mapConnectionStatus(summary: ReturnType<typeof summarizeMetaApiAccount>
 }
 
 // ---------------------------------------------------------------------------
+// Stage 3 signal engine wiring
+// ---------------------------------------------------------------------------
+
+/** Default watchlist for signal generation (internal LIVE_MARKETS symbols). */
+export const AI_TRADER_DEFAULT_SIGNAL_SYMBOLS = [
+  'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCHF', 'USDCAD', 'NZDUSD',
+  'XAUUSD', 'XAGUSD', 'BTCUSD', 'ETHUSD',
+];
+
+/** A signal may only be generated from samples this fresh (Stage 3). */
+export const AI_TRADER_SIGNAL_MAX_SAMPLE_AGE_MS = 5 * 60 * 1000;
+
+export function aiTraderSignalSymbols(env: NodeJS.ProcessEnv = process.env): string[] {
+  const raw = String(env.AI_TRADER_SYMBOLS || '').trim();
+  if (!raw) return [...AI_TRADER_DEFAULT_SIGNAL_SYMBOLS];
+  const parsed = raw.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+  return parsed.length ? [...new Set(parsed)] : [...AI_TRADER_DEFAULT_SIGNAL_SYMBOLS];
+}
+
+export function aiTraderMinConfidence(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.AI_TRADER_MIN_CONFIDENCE);
+  if (!Number.isFinite(n)) return 0.55;
+  return Math.min(1, Math.max(0, n));
+}
+
+export function aiTraderSignalCooldownMs(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.AI_TRADER_SIGNAL_COOLDOWN_SECONDS);
+  const seconds = Number.isFinite(n) && n >= 0 ? Math.min(3600, n) : 120;
+  return seconds * 1000;
+}
+
+export function aiTraderSignalPollMs(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.AI_TRADER_SIGNAL_POLL_SECONDS);
+  const seconds = Number.isFinite(n) && n > 0 ? Math.min(600, Math.max(5, Math.floor(n))) : 30;
+  return seconds * 1000;
+}
+
+export interface AiTraderSignalCycleSummary {
+  ran: boolean;
+  reason?: string;
+  ranAt: string;
+  enabledStrategies: number;
+  symbolsEvaluated: number;
+  persisted: number;
+  approved: number;
+  rejected: number;
+  skippedDuplicates: number;
+  signals: Array<Record<string, unknown>>;
+}
+
+export function shapeSignalRow(row: any): Record<string, unknown> {
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return {
+    id: row?.id ?? null,
+    strategyKey: row?.strategy_key ?? '',
+    strategyVersion: row?.strategy_version ?? null,
+    symbol: row?.symbol ?? '',
+    side: row?.side ?? null,
+    price: num(row?.price),
+    confidence: num(row?.confidence),
+    stopLoss: num(row?.stop_loss),
+    takeProfit: num(row?.take_profit),
+    status: row?.status ?? 'pending',
+    reason: row?.reason ?? '',
+    createdAt: row?.created_at ?? null,
+  };
+}
+
+function parseStrategyParams(raw: unknown): Record<string, any> {
+  if (raw && typeof raw === 'object') return raw as Record<string, any>;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+// ---------------------------------------------------------------------------
 // Registration
 // ---------------------------------------------------------------------------
 
@@ -535,12 +631,129 @@ export interface AiTraderControlPlaneDeps {
   pool?: Db | null;
   provider?: AiTraderProvider;
   env?: NodeJS.ProcessEnv;
+  /** Dense sample store; defaults to the process-wide store fed by server.ts. */
+  sampleStore?: AiTraderSampleStore;
+  /** Symbols the signal cycle evaluates; defaults to AI_TRADER_SYMBOLS / majors. */
+  signalSymbols?: string[];
+  /** Start the periodic signal scheduler. Default true; tests pass false. */
+  startSignalScheduler?: boolean;
 }
 
 export function registerAiTraderControlPlane(app: Express, deps: AiTraderControlPlaneDeps = {}): void {
   const env = deps.env || process.env;
   const provider = deps.provider || resolveAiTraderProvider(env);
   const providerConfigured = isMetaApiConfigured(provider);
+  const sampleStore = deps.sampleStore || defaultAiTraderSampleStore;
+  const signalSymbols = deps.signalSymbols?.length
+    ? deps.signalSymbols.map((s) => String(s).trim().toUpperCase()).filter(Boolean)
+    : aiTraderSignalSymbols(env);
+  const lastSignalPersistedAt = new Map<string, number>();
+  let signalCycleRunning = false;
+
+  /**
+   * One Stage 3 signal cycle: enabled strategies × dense samples → candidate
+   * signals → cross-strategy reconciliation → persisted ai_bot_signals rows.
+   * Signals are advisory records at this stage; nothing here trades
+   * (execution stays behind evaluateExecutionGate for Stage 4/5).
+   */
+  async function runSignalCycle(actor?: string): Promise<AiTraderSignalCycleSummary> {
+    const ranAt = new Date().toISOString();
+    const empty: AiTraderSignalCycleSummary = {
+      ran: false, ranAt, enabledStrategies: 0, symbolsEvaluated: 0,
+      persisted: 0, approved: 0, rejected: 0, skippedDuplicates: 0, signals: [],
+    };
+    if (signalCycleRunning) return { ...empty, ran: true, reason: 'cycle_already_running' };
+    const d = getPool();
+    if (!d) return { ...empty, reason: 'database_unavailable' };
+    signalCycleRunning = true;
+    try {
+      await ensureSchema(d);
+      const { rows } = await d.query(
+        'SELECT strategy_key, version, params, enabled FROM ai_bot_strategies WHERE enabled=TRUE AND is_active=TRUE ORDER BY strategy_key',
+      );
+      const strategies: StrategyConfigLite[] = rows
+        .filter((r: any) => r.enabled !== false)
+        .map((r: any) => ({
+          key: String(r.strategy_key),
+          version: Number(r.version || 1),
+          params: parseStrategyParams(r.params),
+        }));
+      if (!strategies.length) {
+        return { ...empty, ran: true, reason: 'no_enabled_strategies', enabledStrategies: 0 };
+      }
+      const nowMs = Date.now();
+      const minConfidence = aiTraderMinConfidence(env);
+      const cooldownMs = aiTraderSignalCooldownMs(env);
+      const persistedSignals: Array<Record<string, unknown>> = [];
+      let symbolsEvaluated = 0;
+      let approved = 0;
+      let rejected = 0;
+      let skippedDuplicates = 0;
+
+      for (const symbol of signalSymbols) {
+        const samples = sampleStore.samplesFor(symbol, { nowMs });
+        if (samples.length < 2) continue;
+        const latest = samples[samples.length - 1]!;
+        if (nowMs - latest.ts > AI_TRADER_SIGNAL_MAX_SAMPLE_AGE_MS) continue;
+        symbolsEvaluated += 1;
+        const raw = generateStrategySignals({ symbol, price: latest.price, samples, nowMs, strategies });
+        if (!raw.length) continue;
+        const reconciled = reconcileSignals(raw, { minConfidence });
+        for (const signal of reconciled) {
+          const dedupeKey = `${signal.strategyKey}:v${signal.strategyVersion}:${symbol}:${signal.side}`;
+          const lastAt = lastSignalPersistedAt.get(dedupeKey) || 0;
+          if (cooldownMs > 0 && nowMs - lastAt < cooldownMs) {
+            skippedDuplicates += 1;
+            continue;
+          }
+          const id = `ai_sig_${signal.strategyKey}_${symbol}_${signal.side}_${nowMs.toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+          await d.query(
+            `INSERT INTO ai_bot_signals(id, strategy_key, strategy_version, symbol, side, price, status, reason, confidence, stop_loss, take_profit)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+            [id, signal.strategyKey, signal.strategyVersion, symbol, signal.side, signal.price, signal.status, signal.reason, signal.confidence, signal.stopLoss, signal.takeProfit],
+          );
+          lastSignalPersistedAt.set(dedupeKey, nowMs);
+          if (signal.status === 'approved') approved += 1; else rejected += 1;
+          persistedSignals.push({
+            id, strategyKey: signal.strategyKey, strategyVersion: signal.strategyVersion,
+            symbol, side: signal.side, price: signal.price, confidence: signal.confidence,
+            stopLoss: signal.stopLoss, takeProfit: signal.takeProfit,
+            status: signal.status, reason: signal.reason, createdAt: ranAt,
+          });
+        }
+      }
+
+      if (persistedSignals.length) {
+        await recordEvent(d, null, null, 'signal_cycle', `AI Trader signal cycle persisted ${persistedSignals.length} signal(s) (${approved} approved, ${rejected} rejected).`, { approved, rejected, skippedDuplicates });
+      }
+      if (actor) {
+        await audit(d, actor, 'AI_TRADER_SIGNAL_CYCLE_RUN', null, { persisted: persistedSignals.length, approved, rejected, skippedDuplicates, symbolsEvaluated });
+      }
+      return {
+        ran: true, ranAt, enabledStrategies: strategies.length, symbolsEvaluated,
+        persisted: persistedSignals.length, approved, rejected, skippedDuplicates,
+        signals: persistedSignals,
+      };
+    } finally {
+      signalCycleRunning = false;
+    }
+  }
+
+  // Periodic signal scheduler. Defaults ON for the production registration
+  // (no injected pool); tests inject a fake pool and pass
+  // startSignalScheduler:false, or force it with startSignalScheduler:true.
+  // AI_TRADER_SIGNAL_SCHEDULER=false always wins.
+  const schedulerWanted = deps.startSignalScheduler === true
+    || (deps.startSignalScheduler !== false && deps.pool === undefined);
+  const schedulerEnabled = schedulerWanted && String(env.AI_TRADER_SIGNAL_SCHEDULER ?? '').toLowerCase() !== 'false';
+  if (schedulerEnabled) {
+    const timer = setInterval(() => {
+      runSignalCycle().catch((error: any) => {
+        console.error('[Axi AI Trader] signal cycle failed:', error?.message || error);
+      });
+    }, aiTraderSignalPollMs(env));
+    if (typeof (timer as any)?.unref === 'function') (timer as any).unref();
+  }
 
   const getPool = (): Db | null => (deps.pool !== undefined ? deps.pool : defaultPool());
   const unavailable = (res: any) => res.status(503).json({
@@ -1125,6 +1338,61 @@ export function registerAiTraderControlPlane(app: Express, deps: AiTraderControl
     } catch (error: any) {
       console.error('[Axi AI Trader] audit log failed:', error?.message || error);
       return res.status(500).json({ success: false, error: 'Audit log could not be loaded.' });
+    }
+  });
+
+  // -- Signals (Stage 3) -------------------------------------------------------
+
+  async function listSignals(d: Db, req: any): Promise<Array<Record<string, unknown>>> {
+    const limit = Math.min(100, Math.max(1, Number(req.query?.limit) || 20));
+    const statusFilter = ['approved', 'rejected', 'pending'].includes(String(req.query?.status || ''))
+      ? String(req.query.status)
+      : null;
+    await ensureSchema(d);
+    const { rows } = await d.query(
+      `SELECT * FROM ai_bot_signals
+       WHERE ($2::text IS NULL OR status = $2)
+       ORDER BY created_at DESC LIMIT $1`,
+      [limit, statusFilter],
+    );
+    return rows.map(shapeSignalRow);
+  }
+
+  app.get('/api/ai-trader/signals', requireAuth, async (req: any, res) => {
+    const d = getPool();
+    if (!d) return unavailable(res);
+    const userId = String(req.user?.uid || '');
+    if (!userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    try {
+      const signals = await listSignals(d, req);
+      return res.json({ success: true, signals });
+    } catch (error: any) {
+      console.error('[Axi AI Trader] signals failed:', error?.message || error);
+      return res.status(500).json({ success: false, error: 'Signals could not be loaded.' });
+    }
+  });
+
+  app.get('/api/admin/ai-trader/signals', requireAdmin, async (req: any, res) => {
+    const d = getPool();
+    if (!d) return unavailable(res);
+    try {
+      const signals = await listSignals(d, req);
+      return res.json({ success: true, signals });
+    } catch (error: any) {
+      console.error('[Axi AI Trader] admin signals failed:', error?.message || error);
+      return res.status(500).json({ success: false, error: 'Signals could not be loaded.' });
+    }
+  });
+
+  app.post('/api/admin/ai-trader/signals/run', requireAdmin, async (req: any, res) => {
+    const d = getPool();
+    if (!d) return unavailable(res);
+    try {
+      const summary = await runSignalCycle(String(req.adminEmail || 'admin'));
+      return res.json({ success: true, ...summary });
+    } catch (error: any) {
+      console.error('[Axi AI Trader] manual signal cycle failed:', error?.message || error);
+      return res.status(500).json({ success: false, error: 'Signal cycle could not be run.' });
     }
   });
 }
