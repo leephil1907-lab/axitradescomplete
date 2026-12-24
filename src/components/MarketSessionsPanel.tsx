@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, Globe, Zap, ArrowUpRight, Sun, Search, Bot, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CANONICAL_INSTRUMENTS } from '../data';
 import type { CanonicalInstrument, MarketQuote } from '../types';
@@ -52,6 +52,57 @@ function SessionRow({ s }: { s: SessionState }) {
         </p>
       </div>
     </li>
+  );
+}
+
+/** Price that flashes green/red as the live feed ticks it up or down. */
+function TickPrice({ symbol, quote, emptyText = 'No feed' }: { symbol: string; quote?: MarketQuote; emptyText?: string }) {
+  const price = quote && hasPrice(quote) ? quote.price : null;
+  const prevRef = useRef<number | null>(null);
+  const [dir, setDir] = useState<'up' | 'down' | null>(null);
+  useEffect(() => {
+    if (price === null) return;
+    const prev = prevRef.current;
+    prevRef.current = price;
+    if (prev === null || prev === price) return;
+    setDir(price > prev ? 'up' : 'down');
+    const timer = window.setTimeout(() => setDir(null), 650);
+    return () => window.clearTimeout(timer);
+  }, [price]);
+  if (price === null || !quote) {
+    return <span style={{ color: 'var(--term-muted)' }}>{emptyText}</span>;
+  }
+  return (
+    <span
+      className="term-num"
+      style={{
+        color: dir === 'up' ? 'var(--term-up)' : dir === 'down' ? 'var(--term-down)' : 'var(--term-ink)',
+        transition: 'color .5s ease',
+      }}
+    >
+      {formatPrice(symbol, quote)}
+    </span>
+  );
+}
+
+/** Tiny sparkline from the quote's recent price history (real feed data only). */
+function MiniSparkline({ quote }: { quote?: MarketQuote }) {
+  const data = (quote?.history ?? []).filter((v) => Number.isFinite(v) && v > 0).slice(-24);
+  if (data.length < 2) return <span style={{ color: 'var(--term-muted)', fontSize: '0.7rem' }}>—</span>;
+  const min = Math.min(...data);
+  const max = Math.max(...data);
+  const range = max - min || 1;
+  const w = 72;
+  const h = 22;
+  const pad = 2;
+  const points = data
+    .map((v, i) => `${(pad + (i / (data.length - 1)) * (w - pad * 2)).toFixed(1)},${(pad + (1 - (v - min) / range) * (h - pad * 2)).toFixed(1)}`)
+    .join(' ');
+  const up = data[data.length - 1] >= data[0];
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" style={{ overflow: 'visible' }}>
+      <polyline points={points} fill="none" stroke={up ? 'var(--term-up)' : 'var(--term-down)'} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
   );
 }
 
@@ -257,14 +308,16 @@ export default function MarketSessionsPanel({ className = '', quotes, onTrade, o
         </div>
 
         <div className="mt-3 overflow-hidden rounded-lg border" style={{ borderColor: 'var(--term-line)' }}>
-          <div className="hidden grid-cols-[minmax(0,1.7fr)_0.9fr_0.8fr_0.8fr_1.3fr_0.8fr_auto] items-center gap-3 px-3 py-2 lg:grid" style={{ background: '#F7F5F0', color: 'var(--term-muted)', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase' }}>
-            <span>Instrument</span><span>Price</span><span>Change</span><span>Spread</span><span>Trading hours</span><span>Status</span><span aria-hidden="true" />
+          <div className="hidden grid-cols-[minmax(0,1.7fr)_0.9fr_0.8fr_0.8fr_1.1fr_1.3fr_0.8fr_auto] items-center gap-3 px-3 py-2 lg:grid" style={{ background: '#F7F5F0', color: 'var(--term-muted)', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase' }}>
+            <span>Instrument</span><span>Price</span><span>Change</span><span>Spread</span><span>Last prices</span><span>Trading hours</span><span>Status</span><span aria-hidden="true" />
           </div>
           <ul>
             {pageInstruments.map(instrument => {
               const status = instrumentStatus(instrument, now);
               const quote = quotes ? marketQuote(quotes, instrument.symbol) : undefined;
               const live = hasPrice(quote);
+              const feedLive = Boolean(quote && live && quote.status === 'live' && !quote.stale);
+              const feedStale = Boolean(quote && live && quote.stale);
               const spread = quote ? formatSpread(instrument.symbol, quote) : null;
               const delta = quote ? formatChange(quote) : '—';
               const positive = quote?.changeAvailable !== false && (quote?.change ?? 0) >= 0;
@@ -272,23 +325,26 @@ export default function MarketSessionsPanel({ className = '', quotes, onTrade, o
                 <li
                   key={instrument.id}
                   onClick={onTrade ? () => onTrade(instrument.symbol) : undefined}
-                  className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t px-3 py-2.5 lg:grid-cols-[minmax(0,1.7fr)_0.9fr_0.8fr_0.8fr_1.3fr_0.8fr_auto] ${onTrade ? 'cursor-pointer transition-colors hover:bg-[#FBFAF7]' : ''}`}
+                  className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t px-3 py-2.5 lg:grid-cols-[minmax(0,1.7fr)_0.9fr_0.8fr_0.8fr_1.1fr_1.3fr_0.8fr_auto] ${onTrade ? 'cursor-pointer transition-colors hover:bg-[#FBFAF7]' : ''}`}
                   style={{ borderColor: 'var(--term-line)' }}
                 >
                   <div className="min-w-0">
                     <p className="flex items-center gap-1.5 truncate text-sm font-semibold" style={{ color: 'var(--term-ink)' }}>
                       <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: status.open ? '#218653' : '#B78335' }} aria-hidden="true" />
                       {instrument.displaySymbol}
+                      {feedLive && <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full" style={{ background: '#218653' }} aria-label="Live price" />}
+                      {feedStale && <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: '#D98324' }} aria-label="Stale price" />}
                       <span className="rounded px-1 py-0.5 text-[0.58rem] font-bold uppercase tracking-wide" style={{ background: '#F5F2EB', color: 'var(--term-muted)' }}>{instrument.assetClass === 'Crypto' ? 'Perps' : instrument.assetClass}</span>
                     </p>
                     <p className="truncate text-xs" style={{ color: 'var(--term-muted)' }}>{instrument.name} · {instrument.exchange}</p>
                     <p className="text-xs lg:hidden" style={{ color: 'var(--term-muted)' }}>
-                      {live && quote ? formatPrice(instrument.symbol, quote) : 'Waiting for live feed'} · <span style={{ color: positive ? 'var(--term-up)' : 'var(--term-down)' }}>{delta}</span>
+                      <TickPrice symbol={instrument.symbol} quote={quote} emptyText="Waiting for live feed" /> · <span style={{ color: positive ? 'var(--term-up)' : 'var(--term-down)' }}>{delta}</span>
                     </p>
                   </div>
-                  <span className="term-num hidden text-sm font-semibold lg:block" style={{ color: 'var(--term-ink)' }}>{live && quote ? formatPrice(instrument.symbol, quote) : '—'}</span>
+                  <span className="hidden lg:block"><TickPrice symbol={instrument.symbol} quote={quote} /></span>
                   <span className="hidden text-xs font-semibold lg:block" style={{ color: positive ? 'var(--term-up)' : 'var(--term-down)' }}>{delta}</span>
                   <span className="hidden text-xs lg:block" style={{ color: 'var(--term-muted)' }}>{spread ?? '—'}</span>
+                  <span className="hidden lg:block"><MiniSparkline quote={quote} /></span>
                   <div className="hidden min-w-0 lg:block">
                     <p className="text-xs font-medium" style={{ color: 'var(--term-ink)' }}>{status.label}</p>
                     <p className="text-[0.65rem]" style={{ color: 'var(--term-muted)' }}>{status.timezone}</p>

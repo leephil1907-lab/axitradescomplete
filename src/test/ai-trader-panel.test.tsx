@@ -37,11 +37,12 @@ describe('AiTraderPanel', () => {
     expect(screen.getByText(/••••3456/)).toBeTruthy();
     expect(screen.getByText(/Connected/)).toBeTruthy();
     expect(screen.getByText(/MetaApi cloud connected/)).toBeTruthy();
-    expect(screen.getByText(/Execution gated off/)).toBeTruthy();
+    expect(screen.getByText(/Auto-trading paused/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Revoke MT5 authorization/i })).toBeTruthy();
-    // Admin-owned settings are read-only here.
+    // Admin-owned risk limits stay visible; the strategies write-up was
+    // removed from the customer page (page slimming) and must not render.
     expect(screen.getByText(/Risk per trade:/)).toBeTruthy();
-    expect(screen.getByText(/Trend Following/)).toBeTruthy();
+    expect(screen.queryByText(/Trend Following/)).toBeNull();
 
     const password = document.querySelector<HTMLInputElement>('#ai-password');
     expect(password?.type).toBe('password');

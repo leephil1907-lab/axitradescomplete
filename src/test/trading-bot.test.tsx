@@ -80,13 +80,13 @@ describe('TradingBotView', () => {
 
     // Trending prices from the live feed, biggest mover first.
     expect(screen.getByText('Trending now')).toBeTruthy();
-    const trendingItems = screen.getAllByRole('button', { name: /Use as bot instrument/ });
+    const trendingItems = screen.getAllByRole('button', { name: /Toggle as bot pair/ });
     expect(trendingItems.length).toBeGreaterThanOrEqual(3);
     expect(trendingItems[0].getAttribute('aria-label')).toContain('BTCUSD');
 
-    // Tapping a trending row sets the bot instrument.
+    // Tapping a trending row adds it to the bot's watched pairs (chips).
     fireEvent.click(trendingItems[0]);
-    expect((document.querySelector('#bot-symbol') as HTMLSelectElement).value).toBe('BTCUSD');
+    expect(screen.getByRole('button', { name: 'Stop watching BTCUSD' })).toBeTruthy();
 
     // Session analytics from the decisions log.
     expect(screen.getByText('Session analytics')).toBeTruthy();

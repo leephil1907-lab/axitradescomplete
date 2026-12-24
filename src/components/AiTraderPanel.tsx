@@ -121,6 +121,7 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
   const [signals, setSignals] = useState<AiSignal[]>([]);
   const [orders, setOrders] = useState<AiOrder[]>([]);
   const [performance, setPerformance] = useState<AiPerformanceRow[]>([]);
+  const [refreshedAt, setRefreshedAt] = useState('');
   const [openPositions, setOpenPositions] = useState<AiOpenPosition[]>([]);
 
   const [platform, setPlatform] = useState<'MT4' | 'MT5'>('MT5');
@@ -176,7 +177,22 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
     }
   }, []);
 
-  useEffect(() => { void load(); void loadSignals(); void loadOrdersPerformance(); }, [load, loadSignals, loadOrdersPerformance]);
+  useEffect(() => {
+    void load();
+    void loadSignals();
+    void loadOrdersPerformance();
+    setRefreshedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+  }, [load, loadSignals, loadOrdersPerformance]);
+
+  // Keep signals/orders/performance moving while the page stays open.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      void loadSignals();
+      void loadOrdersPerformance();
+      setRefreshedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [loadSignals, loadOrdersPerformance]);
 
   const linkAccount = async () => {
     if (linking) return;
@@ -293,16 +309,24 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
             Axi AI Trader — MT4/MT5 automation
           </h3>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
-            Link your own MT4/MT5 account to authorize automated trading. Linking is YOUR authorization —
-            AxiTrades administrators manage strategies and risk limits, but can never enable trading on your
-            account for you. Credentials are encrypted server-side and never shown again.
+            Link your MT4/MT5 account to authorize automated trading on it. AxiTrades admins manage
+            strategies and risk limits but can never enable trading for you. Credentials are encrypted
+            server-side and never shown again.
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
           <StatusChip on={Boolean(status?.providerConfigured)} label={status?.providerConfigured ? 'MetaApi cloud connected' : 'MetaApi not configured yet'} />
-          <StatusChip on={Boolean(status?.executionEnabled)} label={status?.killSwitchActive ? 'Kill switch ON' : status?.executionEnabled ? 'Execution enabled' : 'Execution gated off'} />
+          <StatusChip on={Boolean(status?.executionEnabled)} label={status?.killSwitchActive ? 'Kill switch ON' : status?.executionEnabled ? 'Auto-trading ON' : 'Auto-trading paused'} />
+          {refreshedAt && <span className="self-center text-[11px] text-slate-400">Updated {refreshedAt}</span>}
         </div>
       </div>
+
+      {status && !status.executionEnabled && !status.killSwitchActive && (
+        <p className="mt-2 text-xs leading-5 text-slate-500">
+          Auto-trading is currently paused by AxiTrades (operator switch) — no orders will be placed on linked
+          accounts until it is switched back on. The internal Trading Bot on this page works independently.
+        </p>
+      )}
 
       {/* Link form */}
       <div className="mt-4 grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -399,7 +423,7 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
       )}
 
       {/* Authorization + admin-owned settings (read-only) */}
-      <div className="mt-4 grid gap-3 lg:grid-cols-3">
+      <div className="mt-4 grid gap-3 lg:grid-cols-2">
         <div className="rounded-xl bg-slate-50 p-4">
           <h4 className="flex items-center gap-1.5 text-sm font-black text-slate-800"><ShieldCheck size={16} className="text-emerald-600" aria-hidden="true" /> Your authorization</h4>
           {authorizedPlatforms.length === 0 ? (
@@ -438,28 +462,13 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
             <p className="mt-1.5 text-sm text-slate-500">Defaults apply.</p>
           )}
         </div>
-        <div className="rounded-xl bg-slate-50 p-4">
-          <h4 className="text-sm font-black text-slate-800">Strategies <span className="font-semibold text-slate-400">(administrator-managed)</span></h4>
-          {status?.strategies && status.strategies.length > 0 ? (
-            <ul className="mt-1.5 space-y-0.5 text-sm leading-6 text-slate-600">
-              {status.strategies.map((s) => (
-                <li key={s.key}>{s.title} <span className="text-slate-400">v{s.version}</span> — <strong className={s.enabled ? 'text-emerald-600' : 'text-slate-400'}>{s.enabled ? 'Enabled' : 'Disabled'}</strong></li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-1.5 text-sm text-slate-500">No strategies published yet.</p>
-          )}
-        </div>
       </div>
 
       {/* Latest strategy signals (Stage 3) — advisory feed, read-only */}
       <div className="mt-4 rounded-xl bg-slate-50 p-4">
         <h4 className="text-sm font-black text-slate-800">Latest strategy signals</h4>
-        <p className="mt-0.5 text-xs leading-5 text-slate-500">
-          Signals are generated by enabled strategies and reconciled across all of them. A signal is not an order.
-        </p>
         {signals.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">No signals recorded yet. Signals appear here once an administrator enables a strategy and market data is flowing.</p>
+          <p className="mt-2 text-sm text-slate-500">No signals yet.</p>
         ) : (
           <ul className="mt-2 space-y-2">
             {signals.map((signal, index) => (
@@ -503,7 +512,6 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         <div className="rounded-xl bg-slate-50 p-4">
           <h4 className="text-sm font-black text-slate-800">AI Trader orders</h4>
-          <p className="mt-0.5 text-xs leading-5 text-slate-500">Orders placed by enabled strategies on your linked accounts, after every safety gate and risk check.</p>
           {orders.length === 0 ? (
             <p className="mt-2 text-sm text-slate-500">No strategy orders placed yet.</p>
           ) : (
@@ -528,7 +536,7 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
         <div className="rounded-xl bg-slate-50 p-4">
           <h4 className="text-sm font-black text-slate-800">Performance <span className="font-semibold text-slate-400">(synced from your broker)</span></h4>
           {performance.length === 0 ? (
-            <p className="mt-2 text-sm text-slate-500">No synced performance yet. Link an account and refresh — figures appear after the next broker sync.</p>
+            <p className="mt-2 text-sm text-slate-500">No synced performance yet.</p>
           ) : (
             <ul className="mt-2 space-y-1.5">
               {performance.slice(0, 4).map((row, index) => (
