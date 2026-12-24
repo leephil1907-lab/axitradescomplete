@@ -63,6 +63,11 @@ export function botKillSwitchActive(env: NodeJS.ProcessEnv = process.env): boole
   return env.TRADING_BOT_KILL_SWITCH === 'true';
 }
 
+/** Scheduler cadence: how often enabled bots are evaluated on the server clock. */
+export function botPollSeconds(env: NodeJS.ProcessEnv = process.env): number {
+  return Math.min(600, Math.max(15, Number(env.TRADING_BOT_POLL_SECONDS || 30) || 30));
+}
+
 // ---------------------------------------------------------------------------
 // Configuration
 // ---------------------------------------------------------------------------
@@ -109,12 +114,12 @@ export const DEFAULT_BOT_CONFIG: TradingBotConfig = {
   symbol: 'EURUSD',
   volume: 0.01,
   leverage: 100,
-  moveThresholdPct: 0.15,
+  moveThresholdPct: 0.08,
   stopLossPct: 0.5,
   takeProfitPct: 1,
   maxOpenPositions: 1,
   maxTradesPerDay: 10,
-  cooldownMinutes: 15,
+  cooldownMinutes: 5,
   riskPerTradePct: 0,
   maxDailyLossPct: 0,
   maxDrawdownPct: 0,
@@ -322,7 +327,8 @@ export function shouldResetBotPeak(existing: TradingBotConfig, next: TradingBotC
 export interface PriceSample { ts: number; price: number }
 
 const SAMPLE_WINDOW_MS = 15 * 60 * 1000;
-const MAX_SAMPLES_PER_SYMBOL = 240;
+// ~20 min at the 2s feed tick; the 15-minute window above binds first.
+const MAX_SAMPLES_PER_SYMBOL = 600;
 /** Momentum needs a reference price at least this old. */
 const MOMENTUM_REFERENCE_MIN_AGE_MS = 20_000;
 
@@ -1357,6 +1363,8 @@ export function registerTradingBotControlPlane(app: Express, getQuote: QuoteLook
         [userId],
       );
       const liveBlocked = Boolean(user && (user.allow_trading === false || String(user.risk_status || '').toUpperCase() === 'RESTRICTED'));
+      const liveQuote = getQuote(config.symbol);
+      const liveQuotePrice = Number(liveQuote?.price);
       return res.set('Cache-Control', 'no-store').json({
         success: true,
         config,
@@ -1372,6 +1380,13 @@ export function registerTradingBotControlPlane(app: Express, getQuote: QuoteLook
           accountBalance: risk.accountBalance,
           peakBalance: risk.peakBalance,
           botDailyRealizedPnl: risk.botDailyRealizedPnl,
+          // Heartbeat for the session bar: newest logged decision (every
+          // scheduler/manual pass writes one, webhook waits excepted) plus
+          // the scheduler cadence and the configured symbol's feed state.
+          lastEvaluatedAt: decisions[0]?.created_at ?? null,
+          pollSeconds: botPollSeconds(),
+          feedPrice: Number.isFinite(liveQuotePrice) && liveQuotePrice > 0 ? liveQuotePrice : null,
+          feedStale: Boolean(liveQuote?.stale),
         },
         decisions: decisions.map((r: any) => ({
           id: r.id,
@@ -1495,7 +1510,7 @@ export function registerTradingBotControlPlane(app: Express, getQuote: QuoteLook
   // Scheduler: evaluates every enabled bot on the server clock so automated
   // trading continues with no browser open. Unref'd like the trade engine.
   if (db()) {
-    const pollSeconds = Math.min(600, Math.max(15, Number(process.env.TRADING_BOT_POLL_SECONDS || 60) || 60));
+    const pollSeconds = botPollSeconds();
     let running = false;
     const timer = setInterval(async () => {
       if (running || botKillSwitchActive()) return;

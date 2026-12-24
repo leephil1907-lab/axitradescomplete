@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_BOT_CONFIG,
   botKillSwitchActive,
+  botPollSeconds,
   botWindowClientOrderId,
   clearPriceSamples,
   emaSeries,
@@ -138,7 +139,7 @@ describe('evaluateBotDecision', () => {
   it('enforces position, daily and cooldown caps after a signal', () => {
     expect(evaluateBotDecision(ctx({ openPositions: [{ symbol: 'EURUSD', side: 'SELL' }] }))).toMatchObject({ action: 'skip' });
     expect(evaluateBotDecision(ctx({ botTradesToday: 10 }))).toMatchObject({ action: 'skip' });
-    const recent = new Date(NOW.getTime() - 5 * 60000);
+    const recent = new Date(NOW.getTime() - 2 * 60000);
     expect(evaluateBotDecision(ctx({ lastBotOpenAt: recent }))).toMatchObject({ action: 'skip' });
     // Same symbol+side already open: no pyramiding.
     expect(evaluateBotDecision(ctx({ openPositions: [{ symbol: 'EURUSD', side: 'BUY' }] }))).toMatchObject({ action: 'skip' });
@@ -344,6 +345,16 @@ describe('botKillSwitchActive', () => {
     expect(botKillSwitchActive({ TRADING_BOT_KILL_SWITCH: 'true' } as NodeJS.ProcessEnv)).toBe(true);
     expect(botKillSwitchActive({ TRADING_BOT_KILL_SWITCH: 'false' } as NodeJS.ProcessEnv)).toBe(false);
     expect(botKillSwitchActive({} as NodeJS.ProcessEnv)).toBe(false);
+  });
+});
+
+describe('botPollSeconds', () => {
+  it('defaults to 30s and clamps into the 15–600s band', () => {
+    expect(botPollSeconds({} as NodeJS.ProcessEnv)).toBe(30);
+    expect(botPollSeconds({ TRADING_BOT_POLL_SECONDS: '45' } as NodeJS.ProcessEnv)).toBe(45);
+    expect(botPollSeconds({ TRADING_BOT_POLL_SECONDS: '5' } as NodeJS.ProcessEnv)).toBe(15);
+    expect(botPollSeconds({ TRADING_BOT_POLL_SECONDS: '3600' } as NodeJS.ProcessEnv)).toBe(600);
+    expect(botPollSeconds({ TRADING_BOT_POLL_SECONDS: 'junk' } as NodeJS.ProcessEnv)).toBe(30);
   });
 });
 
