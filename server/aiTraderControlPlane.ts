@@ -284,7 +284,7 @@ let schemaReady: Promise<void> | null = null;
 async function ensureSchema(d: Db): Promise<void> {
   if (schemaReady) return schemaReady;
   schemaReady = (async () => {
-    await d.query(`
+    const schemaSql = `
       CREATE TABLE IF NOT EXISTS ai_bot_accounts(
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -436,15 +436,24 @@ async function ensureSchema(d: Db): Promise<void> {
         metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
-      INSERT INTO ai_bot_risk_profiles(id, scope, risk_per_trade_pct, max_daily_loss_pct, max_drawdown_pct, max_open_positions, updated_by)
-        VALUES('global', 'global', $1, $2, $3, $4, 'system-seed')
-        ON CONFLICT(id) DO NOTHING;
-    `, [
-      AI_TRADER_DEFAULT_RISK.riskPerTradePct,
-      AI_TRADER_DEFAULT_RISK.maxDailyLossPct,
-      AI_TRADER_DEFAULT_RISK.maxDrawdownPct,
-      AI_TRADER_DEFAULT_RISK.maxOpenPositions,
-    ]);
+    `;
+    // node-postgres extended protocol rejects multiple SQL commands in one
+    // parameterized query. Run each DDL statement independently, then seed
+    // the global profile with its own parameterized statement.
+    for (const statement of schemaSql.split(';').map((part) => part.trim()).filter(Boolean)) {
+      await d.query(statement);
+    }
+    await d.query(
+      `INSERT INTO ai_bot_risk_profiles(id, scope, risk_per_trade_pct, max_daily_loss_pct, max_drawdown_pct, max_open_positions, updated_by)
+       VALUES('global', 'global', $1, $2, $3, $4, 'system-seed')
+       ON CONFLICT(id) DO NOTHING`,
+      [
+        AI_TRADER_DEFAULT_RISK.riskPerTradePct,
+        AI_TRADER_DEFAULT_RISK.maxDailyLossPct,
+        AI_TRADER_DEFAULT_RISK.maxDrawdownPct,
+        AI_TRADER_DEFAULT_RISK.maxOpenPositions,
+      ],
+    );
     for (const seed of AI_TRADER_STRATEGY_SEEDS) {
       await d.query(
         `INSERT INTO ai_bot_strategies(id, strategy_key, version, title, params, enabled, is_active, published_by)
