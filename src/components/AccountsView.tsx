@@ -74,7 +74,7 @@ export default function AccountsView({
   const handleCreateSubAccount = (e: React.FormEvent) => {
     e.preventDefault();
     setIsCreatingSubAccount(false);
-    showToast('Live trading account creation is not available yet. No account request was submitted.', 'error');
+    showToast('Live account creation is not available online yet. Contact support to register your interest — your MT login will be issued when your account is activated.', 'error');
   };
 
   // Trading platform catalogue shown on the client account hub (unified page)
@@ -706,6 +706,9 @@ export default function AccountsView({
                 </div>
 
                 <form onSubmit={handleCreateSubAccount} className="space-y-4 text-xs">
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-5 text-amber-900">
+                    Live sub-account creation is not available online yet. Your MT4/MT5 login is issued through our partner broker when your account is activated — no activation code is emailed. Contact support to register your interest.
+                  </p>
                   <div>
                     <label className="font-bold text-slate-700 block mb-1.5">Trading Platform:</label>
                     <div className="grid grid-cols-2 gap-2">

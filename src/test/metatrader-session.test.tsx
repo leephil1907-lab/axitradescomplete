@@ -149,9 +149,31 @@ describe('MT5Session (partner-broker model)', () => {
 
   it('presents AxiTrades-issued credentials, the official app and server selection', async () => {
     render(<MT5Session showToast={() => {}} setView={() => {}} />);
-    expect(screen.getAllByText(/Your MT5 login is issued by AxiTrades/).length).toBeGreaterThan(0);
+    // Partner copy appears once the terminal mode resolves from the runtime config.
+    await waitFor(() => expect(screen.getAllByText(/Your MT5 login is issued by AxiTrades/).length).toBeGreaterThan(0));
     expect(screen.getAllByText(/Download the official MT5 app/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Account management & funding stay with AxiTrades/)).toBeTruthy();
     await waitFor(() => expect(screen.getAllByText(/AxiTrades-MT5-Live/).length).toBeGreaterThan(0));
+  });
+});
+
+describe('MT5Session (demo mode copy)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        mt4: { webTerminalUrl: null, serverName: null, mode: 'demo' },
+        mt5: { webTerminalUrl: null, serverName: null, mode: 'demo' },
+      }),
+    })));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('does not promise issued-login sign-in while only the demo terminal is configured', async () => {
+    render(<MT5Session showToast={() => {}} setView={() => {}} />);
+    await waitFor(() => expect(screen.getByText(/Try the free MT5 demo terminal/)).toBeTruthy());
+    expect(screen.getByText(/Your live MT5 login comes with activation/)).toBeTruthy();
+    expect(screen.getByText(/no activation code is emailed by AxiTrades/)).toBeTruthy();
+    expect(screen.queryByText(/Your MT5 login is issued by AxiTrades/)).toBeNull();
   });
 });

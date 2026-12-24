@@ -127,9 +127,15 @@ interface MetaTraderTerminalPanelProps {
   terminalUrl: string | null;
   /** Build-time broker server name fallback (`VITE_MT*_SERVER_NAME`). */
   serverName?: string | null;
+  /**
+   * Reports the resolved widget mode ('demo' | 'partner' | 'custom') so the
+   * surrounding page copy can match reality — session pages must not promise
+   * issued-login sign-in while the embedded terminal is only the free demo.
+   */
+  onModeChange?: (mode: WebTerminalMode) => void;
 }
 
-export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverName }: MetaTraderTerminalPanelProps) {
+export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverName, onModeChange }: MetaTraderTerminalPanelProps) {
   const [open, setOpen] = useState(false);
   // Runtime server config wins over the build-time prop: ops can point the
   // session at a broker terminal via MT4/MT5_WEB_TERMINAL_URL env vars
@@ -190,6 +196,12 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
   })();
   const effectiveUrl = effective.url;
   const isDemoMode = effective.mode === 'demo';
+
+  const onModeChangeRef = useRef(onModeChange);
+  onModeChangeRef.current = onModeChange;
+  useEffect(() => {
+    onModeChangeRef.current?.(effective.mode);
+  }, [effective.mode]);
   const sessionId = `${platform.toLowerCase()}-terminal-session`;
   const serverClause = effectiveServerName
     ? <> and server <strong>“{effectiveServerName}”</strong></>

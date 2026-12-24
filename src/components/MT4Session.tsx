@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { ArrowUpRight, Monitor, Smartphone, ShieldCheck, Globe, HelpCircle } from 'lucide-react';
-import MetaTraderTerminalPanel, { resolveServerName, resolveWebTerminalUrl, useMetaTraderServerName } from './MetaTraderTerminalPanel';
+import MetaTraderTerminalPanel, { resolveServerName, resolveWebTerminalUrl, useMetaTraderServerName, type WebTerminalMode } from './MetaTraderTerminalPanel';
 
 interface MT4SessionProps {
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
@@ -17,6 +18,8 @@ const buildTimeServerName = resolveServerName(import.meta.env.VITE_MT4_SERVER_NA
 
 export default function MT4Session({ setView }: MT4SessionProps) {
   const serverName = useMetaTraderServerName('MT4', buildTimeServerName);
+  const [terminalMode, setTerminalMode] = useState<WebTerminalMode>('demo');
+  const isLiveReady = terminalMode === 'partner' || terminalMode === 'custom';
   return (
     <main className="min-h-screen bg-slate-50">
       <section className="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 px-4 py-16 text-center">
@@ -39,10 +42,12 @@ export default function MT4Session({ setView }: MT4SessionProps) {
         <div className="mx-auto max-w-5xl">
           <div className="mb-7 text-center">
             <h2 className="text-2xl font-black uppercase tracking-tight text-slate-900">Choose how to open MT4</h2>
-            <p className="mt-2 text-sm text-slate-600">Browser access requires your broker to provide and enable its official MT4 WebTerminal.</p>
+            <p className="mt-2 text-sm text-slate-600">{isLiveReady
+              ? 'Browser access requires your broker to provide and enable its official MT4 WebTerminal.'
+              : 'Until your broker\'s MT4 WebTerminal is connected here, the browser panel below opens the free MetaQuotes MT4 demo — practice only, not your AxiTrades account. Your live MT4 login is issued when your account is activated with the partner broker; no activation code is emailed by AxiTrades.'}</p>
           </div>
 
-          <MetaTraderTerminalPanel platform="MT4" terminalUrl={webTerminalUrl} serverName={serverName} />
+          <MetaTraderTerminalPanel platform="MT4" terminalUrl={webTerminalUrl} serverName={serverName} onModeChange={setTerminalMode} />
 
           <div className="mb-7 text-center">
             <h2 className="text-xl font-black uppercase tracking-tight text-slate-900">Or use the MetaTrader app</h2>

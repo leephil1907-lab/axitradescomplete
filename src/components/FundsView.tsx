@@ -1294,7 +1294,7 @@ export default function FundsView({
                       <input id="stripe-payment-email" type="email" autoComplete="email" required maxLength={254} value={stripeCustomerEmail} onChange={(event) => setStripeCustomerEmail(event.target.value)} placeholder="you@example.com" className="w-full rounded-[4px] border border-[#DCDCE0] bg-white px-3.5 py-3 text-[0.85rem] text-[#131315] outline-none focus:border-[#131315]" />
                     </div>
                     {stripePaymentError && <p role="alert" className="text-[0.78rem] text-red-600">{stripePaymentError}</p>}
-                    <button type="submit" disabled={isProcessingDeposit} className="w-full rounded-[4px] bg-[#FCD758] px-5 py-3.5 text-sm font-bold text-[#131315] transition hover:bg-[#F2C94C] disabled:cursor-not-allowed disabled:opacity-60">
+                    <button type="submit" disabled={isProcessingDeposit} className="w-full rounded-[4px] bg-[#131315] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#2A2A2E] disabled:cursor-not-allowed disabled:opacity-60">
                       {isProcessingDeposit ? 'Opening Stripe Checkout…' : 'Continue with Stripe Card Payment'}
                     </button>
                   </form>

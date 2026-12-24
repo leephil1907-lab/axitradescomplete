@@ -260,7 +260,25 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
     }
   };
 
-  if (loading) return null;
+  if (loading) {
+    return (
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-label="Axi AI Trader loading">
+        <div className="animate-pulse space-y-3" aria-hidden="true">
+          <div className="h-5 w-56 rounded bg-slate-200" />
+          <div className="h-4 w-full max-w-2xl rounded bg-slate-100" />
+          <div className="h-4 w-2/3 max-w-xl rounded bg-slate-100" />
+          <div className="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="h-10 rounded-lg bg-slate-200" />
+            <div className="h-10 rounded-lg bg-slate-200" />
+            <div className="h-10 rounded-lg bg-slate-200" />
+            <div className="h-10 rounded-lg bg-slate-200" />
+            <div className="h-10 rounded-lg bg-slate-200" />
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-slate-400">Loading Axi AI Trader…</p>
+      </section>
+    );
+  }
 
   const inputCls = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 outline-none transition focus:border-[#E3000F] focus:ring-2 focus:ring-red-500/15';
   const labelCls = 'mb-1.5 block text-[0.7rem] font-bold uppercase tracking-[0.12em] text-slate-500';

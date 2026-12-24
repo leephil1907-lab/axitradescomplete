@@ -379,6 +379,34 @@ body:has(.site-risk-strip) footer { padding-bottom: 3.25rem; }
 .dark .funds-workspace .text-slate-400,
 .dark .axi-content .text-slate-400 { color: #8E949E !important; }
 
+/*
+ * Portal hex tokens (FundsView & co.): the funding workspace was restyled
+ * with literal classes like text-[#131315] / border-[#DCDCE0], which the
+ * slate remaps above cannot see — on a dark panel that left near-black text
+ * on near-black. Map each authored hex to its dark counterpart. Attribute
+ * selectors match the literal utility class names in the class attribute.
+ */
+.dark .funds-workspace [class*="text-[#131315]"],
+.dark .axi-content [class*="text-[#131315]"] { color: #F2F3F5 !important; }
+.dark .funds-workspace [class*="text-[#3D3D42]"],
+.dark .axi-content [class*="text-[#3D3D42]"] { color: #D7DADE !important; }
+.dark .funds-workspace [class*="text-[#54595E]"],
+.dark .axi-content [class*="text-[#54595E]"] { color: #C4C8CE !important; }
+.dark .funds-workspace [class*="text-[#8A8A8E]"],
+.dark .axi-content [class*="text-[#8A8A8E]"] { color: #9AA0A8 !important; }
+.dark .funds-workspace [class*="text-[#0F6B3A]"],
+.dark .axi-content [class*="text-[#0F6B3A]"] { color: #4ADE80 !important; }
+.dark .funds-workspace [class*="border-[#DCDCE0]"],
+.dark .axi-content [class*="border-[#DCDCE0]"],
+.dark .funds-workspace [class*="border-[#EEF0F1]"],
+.dark .axi-content [class*="border-[#EEF0F1]"],
+.dark .funds-workspace [class*="border-[#E4E4E6]"],
+.dark .axi-content [class*="border-[#E4E4E6]"] { border-color: #262A31 !important; }
+.dark .funds-workspace [class*="bg-[#F9F9F9]"],
+.dark .axi-content [class*="bg-[#F9F9F9]"] { background-color: #171A1F !important; }
+.dark .funds-workspace [class*="bg-[#FFF7F8]"],
+.dark .axi-content [class*="bg-[#FFF7F8]"] { background-color: #2A171B !important; }
+
 /* Form controls: without this, inputs stay white boxes on a dark panel */
 .dark .funds-workspace input,
 .dark .funds-workspace select,
