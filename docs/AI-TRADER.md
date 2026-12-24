@@ -34,7 +34,7 @@ Admin console    ──admin─────▶ /api/admin/ai-trader/*        │
                                                         └─▶ Client REST API (info/positions/trade)
 ```
 
-- `server/aiTrader/metaApiProvider.ts` — MetaApi adapter. All paths verified
+- `server/aiTrader/metaApiProvider.ts` — MetaApi adapter. Account provisioning explicitly creates a `cloud` API server (the required MetaApi account type), identifies the application as `MetaApi`, and requests high-reliability hosting with a 2.5-second quote stream. All paths verified
   against the official JS SDK (v29) and provisioning docs. Trading uses the
   documented REST `POST .../trade` with SDK-verified payloads
   (`ORDER_TYPE_BUY/SELL`, `symbol`, `volume`, `stopLoss`, `takeProfit`).
