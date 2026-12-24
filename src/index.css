@@ -2823,6 +2823,14 @@ pre,
 .market-stat-down { color: var(--color-axi-red); }
 
 .market-table-section { padding-top: 0; }
+.market-movers { margin-top: 2rem; }
+.market-movers-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
+.market-movers-note { font-size: 0.8rem; color: #77777E; }
+.market-movers-row { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.market-mover-chip { display: inline-flex; align-items: baseline; gap: 0.45rem; padding: 0.5rem 0.8rem; border: 1px solid #E6E2DA; border-radius: 999px; background: #fff; text-decoration: none; font-size: 0.85rem; }
+.market-mover-chip:hover { background: #FAF9F6; }
+.market-mover-symbol { font-weight: 700; color: var(--color-axi-ink); }
+.market-mover-price { color: #55555C; font-family: var(--font-mono); font-size: 0.8rem; }
 .market-table-wrap { overflow-x: auto; border: 1px solid #E6E2DA; background: #fff; }
 .market-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; min-width: 720px; }
 .market-table thead th {

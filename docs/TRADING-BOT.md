@@ -106,16 +106,31 @@ each scheduler tick and each manual "Run one check now"):
   cross, and only when the EMAs are at least threshold % apart.
 - **Donchian breakout** — needs ≥21 samples. BUY when price breaks above the
   prior 20-sample high; SELL when it breaks below the prior low.
-- **Swing breakout (Scrap-style)** — needs ≥21 samples. Finds swing highs/lows
-  in the observed prices and arms pending Buy Stop / Sell Stop orders just
-  beyond the nearest *unbroken* levels (a small buffer past the level), each
-  with the configured SL/TP attached. Nothing opens until price trades
-  through a level. On every pass the bracket is refreshed: legs whose levels
-  the structure has moved away from are cancelled. Stopping the bot, hitting
-  the daily trade limit, or reaching max open positions also cancels the
-  bracket. Filled legs then behave like any bot position (engine-enforced
-  SL/TP, optional trailing). The cooldown gates only *new* legs — a resting
-  bracket is never disarmed by a refresh.
+- **Swing breakout (Scrap-style)** — Finds swing highs/lows in the observed
+  prices and arms pending Buy Stop / Sell Stop orders just beyond the nearest
+  *unbroken* levels (a small buffer past the level), each with SL/TP
+  attached. Nothing opens until price trades through a level. On every pass
+  the bracket is refreshed: legs whose levels the structure has moved away
+  from are cancelled. Stopping the bot, hitting the daily trade limit, or
+  reaching max open positions also cancels the bracket. Filled legs then
+  behave like any bot position (engine-enforced SL/TP, optional trailing).
+  The cooldown gates only *new* legs — a resting bracket is never disarmed
+  by a refresh. Two settings shape it (modelled on the Scraper Gold EA's
+  engines/profiles, fitted to this engine's sample-based structure
+  detection — there are no H1/M15 candles here):
+  - **Engines (`swingEngine`)** — how structure is detected:
+    `A` short-term (wing-2 swings over the last 60 samples, ≥21 needed);
+    `B` session breakout (like A over 120 samples, but only arms between
+    01:15 and 22:15 UTC — the window is evaluated in UTC because this
+    engine has no broker server time — and cancels resting legs outside
+    the window); `C` medium swing (wing-3 over 200 samples, ≥27 needed);
+    `D` major structure (wing-3 over 400 samples with a 1.5× entry buffer
+    through the level).
+  - **Profiles (`swingProfile`)** — how SL/TP scale off your configured
+    percentages: `fixed_entry` (1×/1×), `classic` (SL 1×, TP 1.5× — the
+    reference EA's main-signal profile), `adaptive` (SL 0.8×, TP 2×),
+    `wide_exit` (SL 1.25×, TP 2.5×). Risk-% sizing uses the scaled stop
+    distance, so profile choice also changes position size.
 - **Webhook** — no self-signal. Entries arrive from external alerts
   (see below); the scheduler only trails stops for webhook bots.
 

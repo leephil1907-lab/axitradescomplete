@@ -11,6 +11,8 @@ import {
   priceSamplesFor,
   registerTradingBotControlPlane,
   shouldResetBotPeak,
+  SWING_ENGINES,
+  SWING_PROFILES,
   trailedStopPrice,
   validateBotConfig,
   type BotDecisionContext,
@@ -243,6 +245,82 @@ describe('swing breakout strategy', () => {
 
   it('is accepted by config validation', () => {
     expect(validateBotConfig({ strategy: 'swing_breakout' })).toMatchObject({ ok: true, config: { strategy: 'swing_breakout' } });
+  });
+
+  it('validates swing engine/profile selections', () => {
+    expect(validateBotConfig({ strategy: 'swing_breakout', swingEngine: 'c', swingProfile: 'wide_exit' }))
+      .toMatchObject({ ok: true, config: { swingEngine: 'C', swingProfile: 'wide_exit' } });
+    expect(validateBotConfig({ swingEngine: 'Z' })).toMatchObject({ ok: false });
+    expect(validateBotConfig({ swingProfile: 'turbo' })).toMatchObject({ ok: false });
+    expect(DEFAULT_BOT_CONFIG.swingEngine).toBe('A');
+    expect(DEFAULT_BOT_CONFIG.swingProfile).toBe('classic');
+  });
+
+  it('Engine B only arms inside its 01:15–22:15 UTC session window', () => {
+    const engineB = (now: Date) => evaluateBotDecision(swingCtx({
+      config: config({ strategy: 'swing_breakout', swingEngine: 'B' }),
+      now,
+    }));
+    const night = engineB(new Date('2026-12-23T00:30:00.000Z'));
+    expect(night).toMatchObject({ action: 'skip', cancelSwingBracket: true });
+    if (night.action === 'skip') expect(night.reason).toContain('session window');
+    expect(engineB(new Date('2026-12-23T03:00:00.000Z')).action).toBe('open');
+    expect(engineB(new Date('2026-12-23T22:30:00.000Z'))).toMatchObject({ action: 'skip', cancelSwingBracket: true });
+  });
+
+  it('profiles scale SL/TP distances off the configured percentages', () => {
+    const buyLeg = (swingProfile: TradingBotConfig['swingProfile']) => {
+      const decision = evaluateBotDecision(swingCtx({
+        config: config({ strategy: 'swing_breakout', swingProfile }),
+      }));
+      if (decision.action !== 'open') throw new Error('expected armed bracket');
+      return decision.pendingStops!.find((l) => l.side === 'BUY')!;
+    };
+    const fixed = buyLeg('fixed_entry');
+    const classic = buyLeg('classic');
+    const adaptive = buyLeg('adaptive');
+    const wide = buyLeg('wide_exit');
+    // Same engine → identical trigger; only the exit distances differ.
+    expect(classic.triggerPrice).toBe(fixed.triggerPrice);
+    const tpDist = (leg: typeof fixed) => leg.takeProfit - leg.triggerPrice;
+    const slDist = (leg: typeof fixed) => leg.triggerPrice - leg.stopLoss;
+    expect(tpDist(classic)).toBeGreaterThan(tpDist(fixed));
+    expect(tpDist(wide)).toBeGreaterThan(tpDist(adaptive));
+    expect(tpDist(adaptive)).toBeGreaterThan(tpDist(classic));
+    expect(slDist(classic)).toBeCloseTo(slDist(fixed), 6);
+    expect(slDist(adaptive)).toBeLessThan(slDist(fixed) * 0.9);
+    expect(slDist(wide)).toBeGreaterThan(slDist(fixed));
+    expect(SWING_PROFILES.classic.takeProfitScale).toBe(1.5);
+    expect(SWING_PROFILES.wide_exit.takeProfitScale).toBe(2.5);
+  });
+
+  it('engines differ in structure sensitivity and entry buffer', () => {
+    // Engine C/D need more history than Engine A needs.
+    const shortHistory = series.slice(0, 25);
+    expect(evaluateBotDecision(swingCtx({
+      config: config({ strategy: 'swing_breakout', swingEngine: 'C' }),
+      samples: shortHistory,
+    }))).toMatchObject({ action: 'skip' });
+    expect(evaluateBotDecision(swingCtx({
+      config: config({ strategy: 'swing_breakout', swingEngine: 'A' }),
+      samples: shortHistory,
+    })).action).toBe('open');
+    // Engine D offsets its trigger further through the same major level.
+    const a = findSwingBracket(series, 102, SWING_ENGINES.A.wing, SWING_ENGINES.A.lookback, SWING_ENGINES.A.bufferMultiplier);
+    const d = findSwingBracket(series, 102, SWING_ENGINES.D.wing, SWING_ENGINES.D.lookback, SWING_ENGINES.D.bufferMultiplier);
+    expect(d.swingHigh).toBe(a.swingHigh);
+    expect(d.buyTrigger!).toBeGreaterThan(a.buyTrigger!);
+    expect(SWING_ENGINES.B.sessionWindowUtc).toMatchObject({ startMinutes: 75, endMinutes: 1335 });
+  });
+
+  it('names the engine and profile in the armed reason', () => {
+    const decision = evaluateBotDecision(swingCtx({
+      config: config({ strategy: 'swing_breakout', swingEngine: 'C', swingProfile: 'adaptive' }),
+    }));
+    expect(decision.action).toBe('open');
+    if (decision.action !== 'open') return;
+    expect(decision.reason).toContain('Engine C');
+    expect(decision.reason).toContain('Adaptive');
   });
 });
 

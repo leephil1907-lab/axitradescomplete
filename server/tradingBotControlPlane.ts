@@ -69,6 +69,10 @@ export function botKillSwitchActive(env: NodeJS.ProcessEnv = process.env): boole
 
 export type BotStrategy = 'momentum' | 'mean_reversion' | 'ema_trend' | 'donchian' | 'swing_breakout' | 'webhook';
 export type BotMode = 'demo' | 'live';
+/** Swing-breakout engines (Scraper-Gold-style): how structure is detected. */
+export type SwingEngine = 'A' | 'B' | 'C' | 'D';
+/** Swing-breakout profiles: how SL/TP scale off the configured percentages. */
+export type SwingProfile = 'fixed_entry' | 'classic' | 'adaptive' | 'wide_exit';
 
 export interface TradingBotConfig {
   enabled: boolean;
@@ -92,6 +96,10 @@ export interface TradingBotConfig {
   maxDrawdownPct: number;
   /** Trail the stop this % behind price (only ever tightens); 0 = off. */
   trailingStopPct: number;
+  /** Structure-detection engine for the swing_breakout strategy. */
+  swingEngine: SwingEngine;
+  /** SL/TP profile for the swing_breakout strategy. */
+  swingProfile: SwingProfile;
 }
 
 export const DEFAULT_BOT_CONFIG: TradingBotConfig = {
@@ -111,12 +119,85 @@ export const DEFAULT_BOT_CONFIG: TradingBotConfig = {
   maxDailyLossPct: 0,
   maxDrawdownPct: 0,
   trailingStopPct: 0,
+  swingEngine: 'A',
+  swingProfile: 'classic',
 };
 
 /** Hard ceiling for bot volume, far below the terminal's manual maximum. */
 export const BOT_MAX_VOLUME = 1;
 
 const BOT_STRATEGIES: readonly BotStrategy[] = ['momentum', 'mean_reversion', 'ema_trend', 'donchian', 'swing_breakout', 'webhook'];
+
+export const SWING_PROFILE_IDS: readonly SwingProfile[] = ['fixed_entry', 'classic', 'adaptive', 'wide_exit'];
+
+/**
+ * Engine presets for the sample-based structure detector (the bot observes
+ * tick prices; there are no H1/M15 candles here, so engines differ in swing
+ * "wing" size, how many recent samples count as structure, the trigger
+ * buffer through a level, and — Engine B — an arms-only session window).
+ * Engine B's 01:15–22:15 window is evaluated in UTC because this engine has
+ * no broker server time.
+ */
+export const SWING_ENGINES: Record<SwingEngine, {
+  label: string;
+  wing: number;
+  lookback: number;
+  minSamples: number;
+  bufferMultiplier: number;
+  sessionWindowUtc?: { startMinutes: number; endMinutes: number };
+  blurb: string;
+}> = {
+  A: {
+    label: 'Engine A — short-term structure',
+    wing: 2, lookback: 60, minSamples: 21, bufferMultiplier: 1,
+    blurb: 'Fast, short-term structure from the most recent prices. Arms most often; best for active symbols.',
+  },
+  B: {
+    label: 'Engine B — session breakout',
+    wing: 2, lookback: 120, minSamples: 21, bufferMultiplier: 1,
+    sessionWindowUtc: { startMinutes: 75, endMinutes: 22 * 60 + 15 },
+    blurb: 'Session breakout: structure is only armed between 01:15 and 22:15 UTC; armed orders are cancelled outside the window.',
+  },
+  C: {
+    label: 'Engine C — medium swing',
+    wing: 3, lookback: 200, minSamples: 27, bufferMultiplier: 1,
+    blurb: 'Medium swing structure over a longer price history — fewer, stronger levels.',
+  },
+  D: {
+    label: 'Engine D — major structure',
+    wing: 3, lookback: 400, minSamples: 27, bufferMultiplier: 1.5,
+    blurb: 'Major structure only, with a wider entry buffer through the level. Rare but significant breakouts.',
+  },
+};
+
+/** SL/TP scaling per profile, applied on top of the configured percentages. */
+export const SWING_PROFILES: Record<SwingProfile, {
+  label: string;
+  stopLossScale: number;
+  takeProfitScale: number;
+  blurb: string;
+}> = {
+  fixed_entry: {
+    label: 'Fixed Entry',
+    stopLossScale: 1, takeProfitScale: 1,
+    blurb: 'Exactly your configured stop-loss and take-profit percentages — nothing scaled.',
+  },
+  classic: {
+    label: 'Classic',
+    stopLossScale: 1, takeProfitScale: 1.5,
+    blurb: 'The reference EA main-signal profile: your stop loss, with the take profit stretched 1.5×.',
+  },
+  adaptive: {
+    label: 'Adaptive',
+    stopLossScale: 0.8, takeProfitScale: 2,
+    blurb: 'Tighter stop (0.8×) and a doubled take profit (2×) — smaller risk per breakout, larger target.',
+  },
+  wide_exit: {
+    label: 'Wide Exit',
+    stopLossScale: 1.25, takeProfitScale: 2.5,
+    blurb: 'Widest exits: stop padded 1.25× and take profit stretched 2.5× for trending breakouts.',
+  },
+};
 
 function numInRange(value: unknown, fallback: number, min: number, max: number): number | null {
   const n = Number(value);
@@ -138,7 +219,7 @@ export function validateBotConfig(
 
   const strategy = String(merged.strategy || 'momentum');
   if (!(BOT_STRATEGIES as readonly string[]).includes(strategy)) {
-    return { ok: false, error: 'Bot strategy must be "momentum", "mean_reversion", "ema_trend", "donchian" or "webhook".' };
+    return { ok: false, error: 'Bot strategy must be "momentum", "mean_reversion", "ema_trend", "donchian", "swing_breakout" or "webhook".' };
   }
 
   const symbol = normalizeMarketSymbol(String(merged.symbol || '').trim().slice(0, 24));
@@ -186,6 +267,15 @@ export function validateBotConfig(
   const trailingStopPct = numInRange(merged.trailingStopPct, base.trailingStopPct, 0, 10);
   if (trailingStopPct === null) return { ok: false, error: 'Trailing stop must be between 0% (off) and 10% of price.' };
 
+  const swingEngine = String(merged.swingEngine || 'A').trim().toUpperCase();
+  if (!['A', 'B', 'C', 'D'].includes(swingEngine)) {
+    return { ok: false, error: 'Swing engine must be "A", "B", "C" or "D".' };
+  }
+  const swingProfile = String(merged.swingProfile || 'classic');
+  if (!(SWING_PROFILE_IDS as readonly string[]).includes(swingProfile)) {
+    return { ok: false, error: 'Swing profile must be "fixed_entry", "classic", "adaptive" or "wide_exit".' };
+  }
+
   return {
     ok: true,
     config: {
@@ -205,6 +295,8 @@ export function validateBotConfig(
       maxDailyLossPct,
       maxDrawdownPct,
       trailingStopPct,
+      swingEngine: swingEngine as SwingEngine,
+      swingProfile: swingProfile as SwingProfile,
     },
   };
 }
@@ -385,10 +477,13 @@ function computeBotOrderLevels(
   ctx: BotDecisionContext,
   side: 'BUY' | 'SELL',
   anchorPrice: number,
+  scale?: { stopLoss: number; takeProfit: number },
 ): { stopLoss: number; takeProfit: number; volume: number; sizingNote: string } | { skipReason: string } {
   const { config } = ctx;
-  const stopLoss = roundPrice(side === 'BUY' ? anchorPrice * (1 - config.stopLossPct / 100) : anchorPrice * (1 + config.stopLossPct / 100));
-  const takeProfit = roundPrice(side === 'BUY' ? anchorPrice * (1 + config.takeProfitPct / 100) : anchorPrice * (1 - config.takeProfitPct / 100));
+  const slPct = config.stopLossPct * (scale?.stopLoss ?? 1);
+  const tpPct = config.takeProfitPct * (scale?.takeProfit ?? 1);
+  const stopLoss = roundPrice(side === 'BUY' ? anchorPrice * (1 - slPct / 100) : anchorPrice * (1 + slPct / 100));
+  const takeProfit = roundPrice(side === 'BUY' ? anchorPrice * (1 + tpPct / 100) : anchorPrice * (1 - tpPct / 100));
 
   let volume = config.volume;
   let sizingNote = '';
@@ -461,7 +556,7 @@ export interface SwingBracketLevels {
  * lowest swing high still above price and the highest swing low still below
  * it — offset by a small buffer so the stop sits just through the level.
  */
-export function findSwingBracket(samples: PriceSample[], price: number, wing = 2, lookback = 120): SwingBracketLevels {
+export function findSwingBracket(samples: PriceSample[], price: number, wing = 2, lookback = 120, bufferMultiplier = 1): SwingBracketLevels {
   const values = [...samples]
     .sort((a, b) => a.ts - b.ts)
     .filter((sample) => sample.price > 0)
@@ -485,7 +580,7 @@ export function findSwingBracket(samples: PriceSample[], price: number, wing = 2
   const below = lows.filter((low) => low < price);
   const swingHigh = overhead.length ? Math.min(...overhead) : null;
   const swingLow = below.length ? Math.max(...below) : null;
-  const buffer = price * 0.0002;
+  const buffer = price * 0.0002 * bufferMultiplier;
   return {
     swingHigh,
     swingLow,
@@ -584,8 +679,17 @@ export function evaluateBotDecision(ctx: BotDecisionContext): BotDecision {
     // the nearest unbroken swing levels. Nothing opens until price trades
     // through a level; the bracket is refreshed (and stale legs cancelled)
     // by the runner on each pass.
-    if (samples.length < 21) return skip('Insufficient price history yet — the swing breakout strategy needs at least 21 observed prices to identify swing structure.');
-    const bracket = findSwingBracket(samples, price);
+    const engine = SWING_ENGINES[config.swingEngine] || SWING_ENGINES.A;
+    const profile = SWING_PROFILES[config.swingProfile] || SWING_PROFILES.classic;
+    if (samples.length < engine.minSamples) return skip(`Insufficient price history yet — the swing breakout strategy (Engine ${config.swingEngine}) needs at least ${engine.minSamples} observed prices to identify swing structure.`);
+    if (engine.sessionWindowUtc) {
+      const minutesUtc = now.getUTCHours() * 60 + now.getUTCMinutes();
+      const { startMinutes, endMinutes } = engine.sessionWindowUtc;
+      if (minutesUtc < startMinutes || minutesUtc >= endMinutes) {
+        return { action: 'skip', cancelSwingBracket: true, reason: `Engine B session window (01:15–22:15 UTC) is closed right now, so no breakout orders are armed and any resting ones were cancelled.` };
+      }
+    }
+    const bracket = findSwingBracket(samples, price, engine.wing, engine.lookback, engine.bufferMultiplier);
     const sameSideOpen = (legSide: 'BUY' | 'SELL') => ctx.openPositions.some(
       (p) => normalizeMarketSymbol(p.symbol) === config.symbol && String(p.side).toUpperCase() === legSide,
     );
@@ -607,7 +711,7 @@ export function evaluateBotDecision(ctx: BotDecisionContext): BotDecision {
     const pendingStops: BotPendingStopLeg[] = [];
     let sizingNotes = '';
     for (const leg of wanted) {
-      const levels = computeBotOrderLevels(ctx, leg.side, leg.triggerPrice);
+      const levels = computeBotOrderLevels(ctx, leg.side, leg.triggerPrice, { stopLoss: profile.stopLossScale, takeProfit: profile.takeProfitScale });
       if ('skipReason' in levels) return skip(levels.skipReason);
       pendingStops.push({ side: leg.side, triggerPrice: leg.triggerPrice, stopLoss: levels.stopLoss, takeProfit: levels.takeProfit, volume: levels.volume });
       sizingNotes += levels.sizingNote;
@@ -621,7 +725,7 @@ export function evaluateBotDecision(ctx: BotDecisionContext): BotDecision {
       stopLoss: first.stopLoss,
       takeProfit: first.takeProfit,
       volume: first.volume,
-      reason: `Swing breakout bracket armed on ${config.symbol} at ${price}: ${describe}.${sizingNotes}`,
+      reason: `Swing breakout bracket armed (Engine ${config.swingEngine} · Profile ${profile.label}) on ${config.symbol} at ${price}: ${describe}.${sizingNotes}`,
       pendingStops,
     };
   } else {
@@ -662,6 +766,8 @@ async function ensureSchema() {
         max_daily_loss_pct NUMERIC(18,8) NOT NULL DEFAULT 0,
         max_drawdown_pct NUMERIC(18,8) NOT NULL DEFAULT 0,
         trailing_stop_pct NUMERIC(18,8) NOT NULL DEFAULT 0,
+        swing_engine TEXT NOT NULL DEFAULT 'A',
+        swing_profile TEXT NOT NULL DEFAULT 'classic',
         peak_balance NUMERIC(20,8),
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -670,6 +776,8 @@ async function ensureSchema() {
       ALTER TABLE axi_trading_bot_configs ADD COLUMN IF NOT EXISTS max_daily_loss_pct NUMERIC(18,8) NOT NULL DEFAULT 0;
       ALTER TABLE axi_trading_bot_configs ADD COLUMN IF NOT EXISTS max_drawdown_pct NUMERIC(18,8) NOT NULL DEFAULT 0;
       ALTER TABLE axi_trading_bot_configs ADD COLUMN IF NOT EXISTS trailing_stop_pct NUMERIC(18,8) NOT NULL DEFAULT 0;
+      ALTER TABLE axi_trading_bot_configs ADD COLUMN IF NOT EXISTS swing_engine TEXT NOT NULL DEFAULT 'A';
+      ALTER TABLE axi_trading_bot_configs ADD COLUMN IF NOT EXISTS swing_profile TEXT NOT NULL DEFAULT 'classic';
       ALTER TABLE axi_trading_bot_configs ADD COLUMN IF NOT EXISTS peak_balance NUMERIC(20,8);
       DO $$ BEGIN
         IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'axi_trade_positions') THEN
@@ -712,6 +820,8 @@ function shapeConfig(row: any): TradingBotConfig {
     maxDailyLossPct: Number(row.max_daily_loss_pct ?? 0),
     maxDrawdownPct: Number(row.max_drawdown_pct ?? 0),
     trailingStopPct: Number(row.trailing_stop_pct ?? 0),
+    swingEngine: (['A', 'B', 'C', 'D'] as const).includes(row.swing_engine) ? row.swing_engine : DEFAULT_BOT_CONFIG.swingEngine,
+    swingProfile: (SWING_PROFILE_IDS as readonly string[]).includes(row.swing_profile) ? row.swing_profile as SwingProfile : DEFAULT_BOT_CONFIG.swingProfile,
   };
 }
 
@@ -1305,8 +1415,8 @@ export function registerTradingBotControlPlane(app: Express, getQuote: QuoteLook
         `INSERT INTO axi_trading_bot_configs(
            user_id,user_email,enabled,mode,strategy,symbol,volume,leverage,
            move_threshold_pct,stop_loss_pct,take_profit_pct,max_open_positions,max_trades_per_day,cooldown_minutes,
-           risk_per_trade_pct,max_daily_loss_pct,max_drawdown_pct,trailing_stop_pct,updated_at)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,NOW())
+           risk_per_trade_pct,max_daily_loss_pct,max_drawdown_pct,trailing_stop_pct,swing_engine,swing_profile,updated_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NOW())
          ON CONFLICT(user_id) DO UPDATE SET
            user_email=EXCLUDED.user_email,enabled=EXCLUDED.enabled,mode=EXCLUDED.mode,strategy=EXCLUDED.strategy,
            symbol=EXCLUDED.symbol,volume=EXCLUDED.volume,leverage=EXCLUDED.leverage,
@@ -1314,13 +1424,15 @@ export function registerTradingBotControlPlane(app: Express, getQuote: QuoteLook
            take_profit_pct=EXCLUDED.take_profit_pct,max_open_positions=EXCLUDED.max_open_positions,
            max_trades_per_day=EXCLUDED.max_trades_per_day,cooldown_minutes=EXCLUDED.cooldown_minutes,
            risk_per_trade_pct=EXCLUDED.risk_per_trade_pct,max_daily_loss_pct=EXCLUDED.max_daily_loss_pct,
-           max_drawdown_pct=EXCLUDED.max_drawdown_pct,trailing_stop_pct=EXCLUDED.trailing_stop_pct,updated_at=NOW()`,
+           max_drawdown_pct=EXCLUDED.max_drawdown_pct,trailing_stop_pct=EXCLUDED.trailing_stop_pct,
+           swing_engine=EXCLUDED.swing_engine,swing_profile=EXCLUDED.swing_profile,updated_at=NOW()`,
         [
           userId, String(req.user?.email || ''),
           config.enabled, config.mode, config.strategy, config.symbol, config.volume, config.leverage,
           config.moveThresholdPct, config.stopLossPct, config.takeProfitPct,
           config.maxOpenPositions, config.maxTradesPerDay, config.cooldownMinutes,
           config.riskPerTradePct, config.maxDailyLossPct, config.maxDrawdownPct, config.trailingStopPct,
+          config.swingEngine, config.swingProfile,
         ],
       );
       if (shouldResetBotPeak(existing, config)) {

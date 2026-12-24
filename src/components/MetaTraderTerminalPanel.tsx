@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalLink, Globe, Monitor, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react';
+import { ExternalLink, Globe, Monitor, ShieldCheck, Smartphone, X } from 'lucide-react';
 
 /**
  * In-site MetaTrader browser session.
@@ -11,10 +11,12 @@ import { ExternalLink, Globe, Monitor, RefreshCw, ShieldCheck, Smartphone, X } f
  * AxiTrades account; AxiTrades never collects or stores MetaTrader passwords
  * — there is deliberately no credential form here.
  *
- * Fail-closed behaviour:
- * - No broker terminal URL configured (or a non-HTTPS one) → the panel opens
- *   with guidance and official MetaTrader app downloads instead of embedding
- *   anything. It is deliberately styled as information, not an error.
+ * Widget modes (MetaQuotes' free hosted WebTerminal):
+ * - An explicit operator URL (env/build-time) wins unchanged ("custom").
+ * - A configured partner-broker server restricts the widget to that server
+ *   ("partner") so the issued login signs in on the right server.
+ * - Otherwise the panel embeds MetaQuotes' free demo widget ("demo") —
+ *   clearly labelled practice trading, never presented as the real account.
  * - The page hero CTA dispatches an `axi:open-mt-session` window event so one
  *   click both scrolls to and opens this panel.
  * - If the broker blocks framing, the iframe stays blank; the "Open in new
@@ -35,6 +37,50 @@ export function resolveWebTerminalUrl(raw: string | undefined | null): string | 
 export function resolveServerName(raw: string | undefined | null): string | null {
   const value = String(raw || '').trim().slice(0, 80);
   return value || null;
+}
+
+export type WebTerminalMode = 'custom' | 'partner' | 'demo';
+
+const WIDGET_BASE = 'https://metatraderweb.app/trade';
+const WIDGET_LANGS = new Set([
+  'ar', 'bg', 'zh', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'he', 'hi', 'hu',
+  'id', 'it', 'ja', 'ko', 'lv', 'lt', 'ms', 'mn', 'fa', 'pl', 'pt', 'ro', 'ru', 'sr', 'sk', 'sl',
+  'es', 'sv', 'tg', 'th', 'zt', 'tr', 'uk', 'uz', 'vi',
+]);
+
+export function normalizeWidgetLang(raw: string | null | undefined): string {
+  const value = String(raw || '').trim().toLowerCase();
+  if (!value) return 'en';
+  const [lang, region] = value.split(/[-_]/);
+  if (lang === 'zh' && region && ['tw', 'hk', 'mo'].includes(region)) return 'zt';
+  return WIDGET_LANGS.has(lang) ? lang : 'en';
+}
+
+/**
+ * Client-side widget builder mirroring the server: partner mode when a
+ * server name is known, otherwise MetaQuotes' free demo widget. Used when
+ * the runtime config endpoint is unreachable or predates widget modes.
+ */
+export function buildWidgetFallbackUrl(
+  platform: 'MT4' | 'MT5',
+  serverName: string | null,
+  lang?: string | null,
+): { url: string; mode: 'partner' | 'demo' } {
+  const params = new URLSearchParams({
+    startup_version: platform === 'MT4' ? '4' : '5',
+    lang: normalizeWidgetLang(lang ?? (typeof navigator !== 'undefined' ? navigator.language : 'en')),
+    save_password: 'off',
+    utm_campaign: 'axitrades',
+  });
+  if (serverName) {
+    params.set('servers', serverName);
+    params.set('trade_server', serverName);
+    params.set('startup_mode', 'no_autologin');
+    return { url: `${WIDGET_BASE}?${params.toString()}`, mode: 'partner' };
+  }
+  params.set('demo_all_servers', '1');
+  params.set('startup_mode', 'open_demo');
+  return { url: `${WIDGET_BASE}?${params.toString()}`, mode: 'demo' };
 }
 
 /**
@@ -90,8 +136,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
   // without rebuilding the frontend. Undefined = not fetched yet.
   const [runtimeUrl, setRuntimeUrl] = useState<string | null | undefined>(undefined);
   const [runtimeServerName, setRuntimeServerName] = useState<string | null | undefined>(undefined);
-  const [configChecked, setConfigChecked] = useState(false);
-  const [checking, setChecking] = useState(false);
+  const [runtimeMode, setRuntimeMode] = useState<WebTerminalMode | null>(null);
   const aliveRef = useRef(true);
 
   useEffect(() => {
@@ -100,10 +145,10 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
   }, []);
 
   const loadConfig = useCallback(async () => {
-    if (typeof fetch !== 'function') { setConfigChecked(true); return; }
-    setChecking(true);
+    if (typeof fetch !== 'function') return;
     try {
-      const response = await fetch('/api/metatrader/terminal-config', { credentials: 'include' });
+      const lang = typeof navigator !== 'undefined' ? navigator.language : 'en';
+      const response = await fetch(`/api/metatrader/terminal-config?lang=${encodeURIComponent(lang)}`, { credentials: 'include' });
       const data = response.ok ? await response.json() : null;
       if (!aliveRef.current) return;
       const entry = platform === 'MT4' ? data?.mt4 : data?.mt5;
@@ -111,10 +156,10 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
       if (resolvedServer) setRuntimeServerName(resolvedServer);
       const resolved = resolveWebTerminalUrl(typeof entry?.webTerminalUrl === 'string' ? entry.webTerminalUrl : null);
       if (resolved) setRuntimeUrl(resolved);
+      const mode = entry?.mode;
+      if (mode === 'custom' || mode === 'partner' || mode === 'demo') setRuntimeMode(mode);
     } catch {
       // Offline or endpoint unavailable: fall back to the build-time URL prop.
-    } finally {
-      if (aliveRef.current) { setChecking(false); setConfigChecked(true); }
     }
   }, [platform]);
 
@@ -128,10 +173,24 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
     return () => window.removeEventListener('axi:open-mt-session', handler);
   }, [platform]);
 
-  const effectiveUrl = runtimeUrl ?? terminalUrl;
   const effectiveServerName = runtimeServerName ?? resolveServerName(serverName);
+  // Mode resolution: an explicit operator URL (runtime or build-time) wins;
+  // a known partner server builds the restricted partner widget (also when
+  // the endpoint only offered the demo widget because the server name is a
+  // build-time prop here); otherwise the free demo widget is embedded.
+  const propUrl = resolveWebTerminalUrl(terminalUrl);
+  const effective: { url: string; mode: WebTerminalMode } = (() => {
+    // The server's mode + URL win when it provided both (it already encodes
+    // the partner server and negotiated language).
+    if (runtimeUrl && runtimeMode) return { url: runtimeUrl, mode: runtimeMode };
+    if (effectiveServerName) return buildWidgetFallbackUrl(platform, effectiveServerName);
+    if (runtimeUrl) return { url: runtimeUrl, mode: 'custom' };
+    if (propUrl) return { url: propUrl, mode: 'custom' };
+    return buildWidgetFallbackUrl(platform, null);
+  })();
+  const effectiveUrl = effective.url;
+  const isDemoMode = effective.mode === 'demo';
   const sessionId = `${platform.toLowerCase()}-terminal-session`;
-  const retry = () => { setConfigChecked(false); void loadConfig(); };
   const serverClause = effectiveServerName
     ? <> and server <strong>“{effectiveServerName}”</strong></>
     : <> and the server shown with your account credentials</>;
@@ -145,11 +204,20 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
               <Globe className="h-5 w-5 text-[#E3000F]" />
               <h3 className="font-black">Open {platform} here, in your browser</h3>
             </div>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              No download and no new website: your {platform} session opens on this page.
-              You will sign in with the {platform} login issued with your AxiTrades account{serverClause},
-              inside the broker-hosted MetaTrader terminal.
-            </p>
+            {isDemoMode ? (
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                No download and no new website: a free MetaQuotes practice terminal opens right on this page.
+                Open a demo account inside it and try charts and trading instantly — practice only, it is not
+                your AxiTrades account. Your real {platform} login (issued with your AxiTrades account{serverClause})
+                trades in the official app.
+              </p>
+            ) : (
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                No download and no new website: your {platform} session opens on this page.
+                You will sign in with the {platform} login issued with your AxiTrades account{serverClause},
+                inside the broker-hosted MetaTrader terminal.
+              </p>
+            )}
             <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-500">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
               AxiTrades never receives or stores your MetaTrader password. Credentials are entered
@@ -171,11 +239,9 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
             <div className="flex items-center gap-2 text-slate-900">
               <Globe className="h-5 w-5 text-[#E3000F]" />
               <h3 className="font-black">{platform} session</h3>
-              {effectiveUrl && (
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">
-                  {platform === 'MT5' ? 'Partner-broker terminal' : 'Broker-hosted terminal'}
-                </span>
-              )}
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                {effective.mode === 'demo' ? 'Free browser demo' : effective.mode === 'partner' ? 'Partner-broker terminal' : platform === 'MT5' ? 'Partner-broker terminal' : 'Broker-hosted terminal'}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {effectiveUrl && (
@@ -190,14 +256,6 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
               )}
               <button
                 type="button"
-                onClick={retry}
-                disabled={checking}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
-              >
-                <RefreshCw size={15} className={checking ? 'animate-spin' : ''} aria-hidden="true" /> Check again
-              </button>
-              <button
-                type="button"
                 onClick={() => setOpen(false)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700"
               >
@@ -208,49 +266,56 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
 
           {effectiveUrl ? (
             <>
-              <p className="mb-3 flex items-start gap-2 text-xs leading-5 text-slate-500">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                <span>
-                  Sign in inside the terminal below with your {platform} login
-                  {serverClause} and trading password. If this area stays blank, your broker may block
-                  the terminal from being embedded — use “Open in new tab” instead. Closing this panel
-                  ends the embedded view; it does not log you out of the broker terminal itself.
-                </span>
-              </p>
+              {effective.mode === 'demo' ? (
+                <p className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <span>
+                    You are in a <strong>free demo terminal</strong> on MetaQuotes demo servers — practice trading only,
+                    not connected to your AxiTrades account. Your real {platform} login
+                    {serverClause} trades in the official {platform} app (download links below).
+                  </span>
+                </p>
+              ) : (
+                <p className="mb-3 flex items-start gap-2 text-xs leading-5 text-slate-500">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>
+                    Sign in inside the terminal below with your {platform} login
+                    {serverClause} and trading password. If this area stays blank, your broker may block
+                    the terminal from being embedded — use “Open in new tab” instead. Closing this panel
+                    ends the embedded view; it does not log you out of the broker terminal itself.
+                  </span>
+                </p>
+              )}
               <iframe
                 title={`${platform} WebTerminal`}
                 src={effectiveUrl}
                 className="h-[72vh] min-h-[480px] w-full rounded-xl border border-slate-200 bg-white"
                 loading="lazy"
+                allowFullScreen
                 referrerPolicy="strict-origin-when-cross-origin"
                 sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
                 allow="clipboard-read clipboard-write; fullscreen"
               />
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-slate-500">Prefer the official app?</span>
+                {APP_LINKS[platform].map(({ label, href, icon: Icon }) => (
+                  <a
+                    key={label}
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                  >
+                    <Icon size={15} aria-hidden="true" /> {label}
+                  </a>
+                ))}
+              </div>
             </>
-          ) : !configChecked ? (
-            <p className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-              <RefreshCw size={16} className="animate-spin" aria-hidden="true" /> Checking {platform} terminal availability…
-            </p>
           ) : (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
-              <div className="flex items-center gap-2 text-slate-900">
-                <Globe className="h-5 w-5 text-[#E3000F]" aria-hidden="true" />
-                <h4 className="font-black">{platform} WebTrader is being enabled</h4>
-              </div>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                {platform === 'MT5' ? (
-                  <>
-                    AxiTrades issues your MT5 login through our partner MT5 broker. Browser access opens here
-                    once it is enabled — meanwhile, sign in to the official MT5 app with that login{serverClause}.
-                    Use “Check again” any time to see if browser access is ready yet.
-                  </>
-                ) : (
-                  <>
-                    Your {platform} WebTerminal will open right here in your browser once it is enabled. You can
-                    start trading right away with the official MetaTrader app — sign in there with your {platform} login,
-                    {serverClause} and trading password. Use “Check again” any time to see if browser access is ready yet.
-                  </>
-                )}
+              <p className="text-sm leading-6 text-slate-600">
+                The browser terminal could not be loaded right now. Download the official {platform} app below
+                and sign in there with your {platform} login{serverClause}.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 {APP_LINKS[platform].map(({ label, href, icon: Icon }) => (
