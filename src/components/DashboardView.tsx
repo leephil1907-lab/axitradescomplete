@@ -556,6 +556,13 @@ export default function DashboardView({
               </div>
             </div>
 
+            <div className="hidden lg:block bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0">
+              <div className="text-[10px] uppercase font-bold text-slate-500">Margin</div>
+              <div className="font-mono font-black text-slate-700 text-sm">
+                {formatCurrency(usedMargin)}
+              </div>
+            </div>
+
             <div className="hidden md:block bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0">
               <div className="text-[10px] uppercase font-bold text-slate-500">Free Margin</div>
               <div className="font-mono font-black text-slate-700 text-sm">

@@ -34,6 +34,8 @@ interface BotConfig {
   maxDailyLossPct: number;
   maxDrawdownPct: number;
   trailingStopPct: number;
+  swingEngine: 'A' | 'B' | 'C' | 'D';
+  swingProfile: 'fixed_entry' | 'classic' | 'adaptive' | 'wide_exit';
 }
 
 interface BotDecisionRow {
@@ -80,6 +82,20 @@ const STRATEGY_HELP: Record<BotConfig['strategy'], string> = {
   donchian: 'Breakout: buys when price breaks above the highest of the last 20 observed prices; sells when it breaks below the lowest.',
   swing_breakout: 'Structure breakout (Scrap-style): arms pending Buy Stop / Sell Stop orders just beyond the nearest unbroken swing highs/lows, each with your stop-loss and take-profit attached. Nothing opens until price trades through a level; stale legs are cancelled automatically.',
   webhook: 'Your own alerts decide: a TradingView-style webhook POST /api/bot/webhook requests BUY or SELL. Your risk limits below still apply before any order is placed.',
+};
+
+const SWING_ENGINE_HELP: Record<BotConfig['swingEngine'], string> = {
+  A: 'Engine A — short-term structure: fast levels from the most recent prices. Arms most often.',
+  B: 'Engine B — session breakout: only arms between 01:15 and 22:15 UTC; orders outside the window are cancelled.',
+  C: 'Engine C — medium swing: stronger structure over a longer history (wing-3 swings, 200-sample window).',
+  D: 'Engine D — major structure: only major levels, with a wider entry buffer through the level. Rare but significant.',
+};
+
+const SWING_PROFILE_HELP: Record<BotConfig['swingProfile'], string> = {
+  fixed_entry: 'Fixed Entry: exactly your configured stop-loss and take-profit percentages.',
+  classic: 'Classic: your stop loss, take profit stretched 1.5×. The reference EA main-signal profile.',
+  adaptive: 'Adaptive: tighter stop (0.8×) and doubled take profit (2×).',
+  wide_exit: 'Wide Exit: stop padded 1.25×, take profit stretched 2.5× for trending breakouts.',
 };
 
 function fmtUsd(value?: number | null): string {
@@ -430,6 +446,40 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                           <p>Header: <span className="font-mono">Authorization: Bearer {'<your bot webhook secret>'}</span></p>
                           <p>Message (JSON): <span className="font-mono">{'{"email":"you@example.com","side":"BUY"}'}</span></p>
                           <p className="mt-1 text-slate-500">The secret is issued by AxiTrades support. Your alert still passes every risk limit below before any order is placed.</p>
+                        </div>
+                      )}
+                      {form.strategy === 'swing_breakout' && (
+                        <div className="mt-3 space-y-3 rounded-lg bg-slate-50 p-3">
+                          <div>
+                            <label className={labelCls} htmlFor="bot-swing-engine">Swing engine</label>
+                            <select
+                              id="bot-swing-engine"
+                              className={inputCls}
+                              value={form.swingEngine ?? 'A'}
+                              onChange={(e) => patch({ swingEngine: e.target.value as BotConfig['swingEngine'] })}
+                            >
+                              <option value="A">Engine A — short-term structure</option>
+                              <option value="B">Engine B — session breakout</option>
+                              <option value="C">Engine C — medium swing</option>
+                              <option value="D">Engine D — major structure</option>
+                            </select>
+                            <p className="mt-1 text-xs leading-5 text-slate-500">{SWING_ENGINE_HELP[form.swingEngine ?? 'A']}</p>
+                          </div>
+                          <div>
+                            <label className={labelCls} htmlFor="bot-swing-profile">Swing profile</label>
+                            <select
+                              id="bot-swing-profile"
+                              className={inputCls}
+                              value={form.swingProfile ?? 'classic'}
+                              onChange={(e) => patch({ swingProfile: e.target.value as BotConfig['swingProfile'] })}
+                            >
+                              <option value="fixed_entry">Fixed Entry</option>
+                              <option value="classic">Classic</option>
+                              <option value="adaptive">Adaptive</option>
+                              <option value="wide_exit">Wide Exit</option>
+                            </select>
+                            <p className="mt-1 text-xs leading-5 text-slate-500">{SWING_PROFILE_HELP[form.swingProfile ?? 'classic']}</p>
+                          </div>
                         </div>
                       )}
                     </div>

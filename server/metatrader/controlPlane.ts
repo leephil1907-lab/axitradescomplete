@@ -55,6 +55,74 @@ export function terminalServerNamesFromEnv(env: NodeJS.ProcessEnv = process.env)
 }
 
 /**
+ * MetaQuotes' free hosted WebTerminal widget (metatraderweb.app). Embedding
+ * it is supported by MetaQuotes for any website; credentials are entered
+ * inside the widget and never reach AxiTrades. Three modes, in priority
+ * order:
+ *  - custom: an explicit MT4/MT5_WEB_TERMINAL_URL from ops wins unchanged.
+ *  - partner: the configured partner-broker server is the only server the
+ *    widget offers (`servers` + `trade_server`), so visitors sign in with
+ *    their AxiTrades-issued login on the right server.
+ *  - demo: nothing configured — the widget opens MetaQuotes' free demo
+ *    registration against its demo servers. Practice only, and the panel
+ *    labels it as such; it never pretends to be the visitor's real account.
+ */
+export type WebTerminalMode = 'custom' | 'partner' | 'demo';
+
+const WEB_TERMINAL_WIDGET_BASE = 'https://metatraderweb.app/trade';
+
+/** Languages the hosted WebTerminal ships in (MetaQuotes widget docs). */
+const WEB_TERMINAL_LANGS = new Set([
+  'ar', 'bg', 'zh', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'he', 'hi', 'hu',
+  'id', 'it', 'ja', 'ko', 'lv', 'lt', 'ms', 'mn', 'fa', 'pl', 'pt', 'ro', 'ru', 'sr', 'sk', 'sl',
+  'es', 'sv', 'tg', 'th', 'zt', 'tr', 'uk', 'uz', 'vi',
+]);
+
+export function normalizeWidgetLang(raw: string | null | undefined): string {
+  const value = String(raw || '').trim().toLowerCase();
+  if (!value) return 'en';
+  const [lang, region] = value.split(/[-_]/);
+  if (lang === 'zh' && region && ['tw', 'hk', 'mo'].includes(region)) return 'zt';
+  return WEB_TERMINAL_LANGS.has(lang) ? lang : 'en';
+}
+
+export function buildWebTerminalWidget(
+  platform: MetaTraderPlatform,
+  opts: { explicitUrl?: string | null; serverName?: string | null; lang?: string | null },
+): { url: string; mode: WebTerminalMode } {
+  const explicit = resolveTerminalUrl(opts.explicitUrl);
+  if (explicit) return { url: explicit, mode: 'custom' };
+  const params = new URLSearchParams({
+    startup_version: platform === 'MT4' ? '4' : '5',
+    lang: normalizeWidgetLang(opts.lang),
+    save_password: 'off',
+    utm_campaign: 'axitrades',
+  });
+  const serverName = resolveServerName(opts.serverName);
+  if (serverName) {
+    params.set('servers', serverName);
+    params.set('trade_server', serverName);
+    params.set('startup_mode', 'no_autologin');
+    return { url: `${WEB_TERMINAL_WIDGET_BASE}?${params.toString()}`, mode: 'partner' };
+  }
+  params.set('demo_all_servers', '1');
+  params.set('startup_mode', 'open_demo');
+  return { url: `${WEB_TERMINAL_WIDGET_BASE}?${params.toString()}`, mode: 'demo' };
+}
+
+export function terminalWidgetsFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  lang?: string | null,
+): Record<MetaTraderPlatform, { url: string; mode: WebTerminalMode }> {
+  const explicit = terminalConfigFromEnv(env);
+  const serverNames = terminalServerNamesFromEnv(env);
+  return {
+    MT4: buildWebTerminalWidget('MT4', { explicitUrl: explicit.MT4, serverName: serverNames.MT4, lang }),
+    MT5: buildWebTerminalWidget('MT5', { explicitUrl: explicit.MT5, serverName: serverNames.MT5, lang }),
+  };
+}
+
+/**
  * Read-only capability/status endpoint. Trading and account provisioning are
  * deliberately not exposed until an authorized provider adapter is installed.
  */
@@ -62,12 +130,14 @@ export function registerMetaTraderControlPlane(app: Express): void {
   // Public, cacheable terminal config for the in-site MT session panels. The
   // URLs are public broker terminal addresses (not secrets); credentials are
   // entered only inside the broker terminal itself.
-  app.get('/api/metatrader/terminal-config', (_req, res) => {
-    const terminals = terminalConfigFromEnv();
+  app.get('/api/metatrader/terminal-config', (req, res) => {
+    const langParam = typeof req.query?.lang === 'string' ? req.query.lang : undefined;
+    const lang = langParam || String(req.headers?.['accept-language'] || '').split(',')[0];
+    const widgets = terminalWidgetsFromEnv(process.env, lang);
     const serverNames = terminalServerNamesFromEnv();
-    return res.set('Cache-Control', 'public, max-age=60').json({
-      mt4: { webTerminalUrl: terminals.MT4, serverName: serverNames.MT4 },
-      mt5: { webTerminalUrl: terminals.MT5, serverName: serverNames.MT5 },
+    return res.set('Cache-Control', 'public, max-age=60').set('Vary', 'Accept-Language').json({
+      mt4: { webTerminalUrl: widgets.MT4.url, serverName: serverNames.MT4, mode: widgets.MT4.mode },
+      mt5: { webTerminalUrl: widgets.MT5.url, serverName: serverNames.MT5, mode: widgets.MT5.mode },
     });
   });
 
@@ -75,10 +145,11 @@ export function registerMetaTraderControlPlane(app: Express): void {
     const user = (req as Request & { user?: { uid?: string } }).user;
     if (!user?.uid) return res.status(401).json({ error: 'Authentication required' });
 
-    const terminals = terminalConfigFromEnv();
+    const widgets = terminalWidgetsFromEnv();
     const platforms = await Promise.all(PLATFORMS.map(async (platform) => ({
       platform,
-      webTerminalUrl: terminals[platform],
+      webTerminalUrl: widgets[platform].url,
+      webTerminalMode: widgets[platform].mode,
       ...(await metaTraderProviders.status(platform))
     })));
 

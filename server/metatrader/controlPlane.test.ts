@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { registerMetaTraderControlPlane, resolveTerminalUrl, terminalConfigFromEnv } from './controlPlane';
+import { buildWebTerminalWidget, normalizeWidgetLang, registerMetaTraderControlPlane, resolveTerminalUrl, terminalConfigFromEnv } from './controlPlane';
 
 describe('resolveTerminalUrl (server-side mirror of the client validator)', () => {
   it('accepts only absolute HTTPS URLs', () => {
@@ -58,13 +58,17 @@ describe('GET /api/metatrader/terminal-config', () => {
     return res;
   }
 
-  it('is public (no auth middleware) and reports nulls when unconfigured', async () => {
+  it('is public (no auth middleware) and offers the demo widget when unconfigured', async () => {
     const res = mockRes();
     await handler()({}, res);
-    expect(res.body).toEqual({
-      mt4: { webTerminalUrl: null, serverName: null },
-      mt5: { webTerminalUrl: null, serverName: null },
-    });
+    expect(res.body.mt4.serverName).toBeNull();
+    expect(res.body.mt5.serverName).toBeNull();
+    expect(res.body.mt4.mode).toBe('demo');
+    expect(res.body.mt5.mode).toBe('demo');
+    expect(res.body.mt4.webTerminalUrl).toContain('metatraderweb.app/trade');
+    expect(res.body.mt4.webTerminalUrl).toContain('startup_version=4');
+    expect(res.body.mt5.webTerminalUrl).toContain('metatraderweb.app/trade');
+    expect(res.body.mt5.webTerminalUrl).toContain('startup_version=5');
   });
 
   it('reflects runtime env configuration', async () => {
@@ -72,7 +76,11 @@ describe('GET /api/metatrader/terminal-config', () => {
     const res = mockRes();
     await handler()({}, res);
     expect(res.body.mt5.webTerminalUrl).toBe('https://broker.example/mt5-terminal');
-    expect(res.body.mt4.webTerminalUrl).toBeNull();
+    expect(res.body.mt5.mode).toBe('custom');
+    // Nothing configured for MT4: the free demo widget is offered instead of null.
+    expect(res.body.mt4.webTerminalUrl).toContain('metatraderweb.app/trade');
+    expect(res.body.mt4.webTerminalUrl).toContain('demo_all_servers=1');
+    expect(res.body.mt4.mode).toBe('demo');
   });
 
   it('reflects configured broker server names (trimmed)', async () => {
@@ -81,5 +89,54 @@ describe('GET /api/metatrader/terminal-config', () => {
     await handler()({}, res);
     expect(res.body.mt5.serverName).toBe('AxiTrades-MT5-Live');
     expect(res.body.mt4.serverName).toBeNull();
+  });
+});
+
+describe('buildWebTerminalWidget', () => {
+  it('prefers an explicit operator URL unchanged (custom mode)', () => {
+    const widget = buildWebTerminalWidget('MT5', { explicitUrl: 'https://broker.example/whitelabel', serverName: 'Ignored-Server' });
+    expect(widget).toEqual({ url: 'https://broker.example/whitelabel', mode: 'custom' });
+  });
+
+  it('rejects non-HTTPS explicit URLs instead of embedding them', () => {
+    const widget = buildWebTerminalWidget('MT5', { explicitUrl: 'http://broker.example/terminal' });
+    expect(widget.mode).toBe('demo');
+    expect(widget.url).toContain('metatraderweb.app/trade');
+  });
+
+  it('restricts the widget to the partner server when one is configured', () => {
+    const widget = buildWebTerminalWidget('MT5', { serverName: 'AxiTrades-MT5 Live', lang: 'en-US' });
+    expect(widget.mode).toBe('partner');
+    expect(widget.url).toContain('metatraderweb.app/trade?');
+    const parsed = new URL(widget.url);
+    expect(parsed.searchParams.get('servers')).toBe('AxiTrades-MT5 Live');
+    expect(parsed.searchParams.get('trade_server')).toBe('AxiTrades-MT5 Live');
+    expect(widget.url).toContain('startup_version=5');
+    expect(widget.url).toContain('startup_mode=no_autologin');
+    expect(widget.url).toContain('save_password=off');
+    expect(widget.url).not.toContain('demo_all_servers');
+  });
+
+  it('defaults to the free demo widget with the right platform version', () => {
+    const mt5 = buildWebTerminalWidget('MT5', {});
+    expect(mt5.mode).toBe('demo');
+    expect(mt5.url).toContain('demo_all_servers=1');
+    expect(mt5.url).toContain('startup_version=5');
+    expect(mt5.url).toContain('startup_mode=open_demo');
+    expect(mt5.url).toContain('lang=en');
+    const mt4 = buildWebTerminalWidget('MT4', {});
+    expect(mt4.url).toContain('startup_version=4');
+  });
+});
+
+describe('normalizeWidgetLang', () => {
+  it('maps browser locales onto the widget language list', () => {
+    expect(normalizeWidgetLang('en-US')).toBe('en');
+    expect(normalizeWidgetLang('pt-BR')).toBe('pt');
+    expect(normalizeWidgetLang('zh-TW')).toBe('zt');
+    expect(normalizeWidgetLang('zh-CN')).toBe('zh');
+    expect(normalizeWidgetLang('xx-YY')).toBe('en');
+    expect(normalizeWidgetLang(null)).toBe('en');
+    expect(normalizeWidgetLang('')).toBe('en');
   });
 });

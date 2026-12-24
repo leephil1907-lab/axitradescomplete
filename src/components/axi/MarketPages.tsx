@@ -526,6 +526,21 @@ export function MarketDirectory({ quotes, navigate }: { quotes: Quotes; navigate
     return quote && Number.isFinite(quote.price) && quote.price > 0;
   }).length;
 
+  // Screener-style top movers: biggest absolute % changers from the live feed.
+  const slugForAssetClass = (assetClass: string): MarketCategorySlug | undefined =>
+    (Object.entries(MARKET_CATEGORY_SLUGS) as Array<[MarketCategorySlug, string]>)
+      .find(([, value]) => value === assetClass)?.[0];
+  const movers = CANONICAL_INSTRUMENTS
+    .map(instrument => ({ instrument, quote: quotes[instrument.symbol] }))
+    .filter(({ quote }) => Boolean(quote)
+      && Number.isFinite(quote!.price) && quote!.price > 0
+      && quote!.changeAvailable !== false
+      && Number.isFinite(quote!.change))
+    .sort((a, b) => Math.abs(b.quote!.change) - Math.abs(a.quote!.change))
+    .slice(0, 6)
+    .map(entry => ({ ...entry, slug: slugForAssetClass(entry.instrument.assetClass) }))
+    .filter(entry => Boolean(entry.slug));
+
   return (
     <div className="site-editorial-page market-page">
       <PageHero
@@ -559,6 +574,40 @@ export function MarketDirectory({ quotes, navigate }: { quotes: Quotes; navigate
         })}
       </nav>
       <div className="home-shell"><MarketDataAttribution quotes={quotes} symbols={CANONICAL_INSTRUMENTS.map(instrument => instrument.symbol)} className="mt-4" /></div>
+
+      {movers.length > 0 && (
+        <section className="home-shell market-movers" aria-label="Top movers">
+          <div className="market-movers-head">
+            <p className="home-kicker"><span aria-hidden="true">/// </span>TOP MOVERS</p>
+            <span className="market-movers-note">Biggest movers right now</span>
+          </div>
+          <div className="market-movers-row">
+            {movers.map(({ instrument, quote, slug }) => {
+              const q = quote!;
+              const path = marketInstrumentPath(slug!, instrument.symbol);
+              return (
+                <a
+                  key={instrument.symbol}
+                  className="market-mover-chip"
+                  data-spa="true"
+                  href={path}
+                  onClick={event => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    navigate(path);
+                  }}
+                >
+                  <span className="market-mover-symbol">{instrument.displaySymbol}</span>
+                  <span className="market-mover-price">{fmtPrice(q.price, digitsFor(instrument.symbol, q.price))}</span>
+                  <span className={q.change < 0 ? 'market-stat-down' : 'market-stat-up'}>
+                    {q.change >= 0 ? '+' : ''}{q.change.toFixed(2)}%
+                  </span>
+                </a>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {CATEGORY_ORDER.map(category => {
         const rows = rowsInCategory(category, quotes);
