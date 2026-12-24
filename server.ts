@@ -27,7 +27,7 @@ import { registerDepositDetails } from './server/depositDetails';
 import { registerSupportControlPlane } from './server/supportControlPlane';
 import { initTradeControlPlane, placeTradeOrder, registerTradeControlPlane } from './server/tradeControlPlane';
 import { registerMetaTraderControlPlane } from './server/metatrader/controlPlane';
-import { initTradingBotControlPlane, registerTradingBotControlPlane } from './server/tradingBotControlPlane';
+import { initTradingBotControlPlane, observePriceSample, registerTradingBotControlPlane } from './server/tradingBotControlPlane';
 import { registerAiTraderControlPlane } from './server/aiTraderControlPlane';
 import { observeAiTraderSample } from './server/aiTrader/sampleStore';
 import { clientIp as trustedClientIp, escapeHtml, sanitizeUserRecord, sameOriginMutationGuard } from './server/security';
@@ -952,13 +952,15 @@ function recordObservedMarketHistory() {
     const last = history[history.length - 1];
     if (last?.time === item.lastUpdated) {
       last.price = item.price;
-      // Dense AI Trader sample store (Stage 3): same observation, collision-updated.
+      // Dense AI Trader + trading-bot sample stores: same observation, collision-updated.
       observeAiTraderSample(sym, item.price, item.lastUpdated);
+      observePriceSample(sym, item.price, new Date(item.lastUpdated));
       continue;
     }
     if (last?.price === item.price) continue;
     history.push({ time: item.lastUpdated, price: item.price });
     observeAiTraderSample(sym, item.price, item.lastUpdated);
+    observePriceSample(sym, item.price, new Date(item.lastUpdated));
     if (history.length > 240) history.splice(0, history.length - 240);
   }
 }

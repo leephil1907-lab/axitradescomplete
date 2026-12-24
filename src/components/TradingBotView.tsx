@@ -63,6 +63,10 @@ interface BotStatus {
   accountBalance?: number | null;
   peakBalance?: number | null;
   botDailyRealizedPnl?: number | null;
+  lastEvaluatedAt?: string | null;
+  pollSeconds?: number;
+  feedPrice?: number | null;
+  feedStale?: boolean;
 }
 
 interface TradingBotViewProps {
@@ -104,6 +108,16 @@ function fmtUsd(value?: number | null): string {
   return `$${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
 
+/** Compact relative time for the heartbeat ("last check 12s ago"). */
+function timeAgo(ts: number, nowMs: number): string {
+  const seconds = Math.max(0, Math.floor((nowMs - ts) / 1000));
+  if (seconds < 5) return 'just now';
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  return `${Math.floor(minutes / 60)}h ago`;
+}
+
 function Sparkline({ data, positive, className = 'h-16' }: { data: number[]; positive: boolean; className?: string }) {
   const points = data.filter((value) => Number.isFinite(value) && value > 0).slice(-48);
   if (points.length < 2) {
@@ -140,6 +154,7 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
   const [running, setRunning] = useState(false);
   const [lastRunNote, setLastRunNote] = useState('');
   const [lastSavedAt, setLastSavedAt] = useState('');
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   const stampSaved = () => setLastSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
 
@@ -167,7 +182,35 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
     }
   }, [signedIn]);
 
+  // Silent refresh: the server scheduler keeps evaluating while this page is
+  // open, so status and decisions must move on their own. Form edits are
+  // never clobbered — only status/decisions update here.
+  const refreshStatus = useCallback(async () => {
+    if (!signedIn) return;
+    try {
+      const response = await authenticatedFetch('/api/bot/config');
+      const data = await readJson(response);
+      if (!response.ok || !data?.config) return;
+      setUnavailable('');
+      setStatus(data.status || null);
+      setDecisions(Array.isArray(data.decisions) ? data.decisions : []);
+    } catch {
+      // Keep the last good state on a transient failure.
+    }
+  }, [signedIn]);
+
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    const timer = setInterval(() => { void refreshStatus(); }, 15000);
+    return () => clearInterval(timer);
+  }, [signedIn, refreshStatus]);
 
   const patch = (next: Partial<BotConfig>) => setForm((prev) => (prev ? { ...prev, ...next } : prev));
 
@@ -187,7 +230,7 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
       setForm(data.config);
       stampSaved();
       if (enabled === true) {
-        showToast(`Bot started — checking ${data.config.symbol} on the server about every minute.`, 'success');
+        showToast(`Bot started — checking ${data.config.symbol} on the server every ~${status?.pollSeconds ?? 30} seconds.`, 'success');
       } else if (enabled === false) {
         showToast('Bot stopped. Open positions keep their stop loss and take profit.', 'success');
       } else {
@@ -250,6 +293,10 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
   }), [decisions]);
 
   const latestDecision = decisions[0] ?? null;
+  const pollSeconds = status?.pollSeconds ?? 30;
+  const lastCheckedRel = status?.lastEvaluatedAt
+    ? timeAgo(new Date(status.lastEvaluatedAt).getTime(), nowTick)
+    : null;
   const stoppedByDrawdown = Boolean(form && !form.enabled && latestDecision?.reason?.includes('Drawdown kill switch'));
   const belowPeakPct = status?.accountBalance != null && status?.peakBalance != null && status.peakBalance > 0
     ? Math.max(0, ((status.peakBalance - status.accountBalance) / status.peakBalance) * 100)
@@ -314,10 +361,17 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                       <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-200">
                         {form.mode === 'demo' ? 'Demo' : 'Live'}
                       </span>
+                      {status && (
+                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${status.feedStale ? 'bg-amber-500/15 text-amber-200' : status.feedPrice ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-slate-300'}`}>
+                          {status.feedPrice ? (status.feedStale ? 'Feed stale — market closed?' : 'Feed live') : 'No feed yet'}
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 truncate text-sm text-slate-300">
                       {form.symbol} · <span className="capitalize">{form.strategy.replace('_', ' ')}</span>
-                      {form.enabled ? ' · checking about every minute on the server, even with this page closed' : ' · press Start bot to begin automated trading'}
+                      {form.enabled
+                        ? ` · checking every ~${pollSeconds}s on the server, even with this page closed${lastCheckedRel ? ` · last check ${lastCheckedRel}` : ''}`
+                        : ' · press Start bot to begin automated trading'}
                     </p>
                     {lastSavedAt && <p className="mt-0.5 text-xs text-slate-400">Settings saved {lastSavedAt}</p>}
                   </div>
@@ -568,7 +622,7 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                     <p className="flex items-start gap-2 text-xs leading-5 text-slate-500">
                       <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />
                       <span>
-                        While running, the bot checks your configured instrument on the server clock (about every minute)
+                        While running, the bot checks your configured instrument on the server clock (every ~{pollSeconds} seconds)
                         even with this page closed. Stop it any time above — positions already open keep their stop loss
                         and take profit and close automatically at those levels. Want your own EA instead? Use MT4/MT5
                         <Globe className="mx-1 inline h-3.5 w-3.5" /> from the Platforms menu.
@@ -581,8 +635,8 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                   <h2 className="text-base font-black uppercase tracking-tight text-slate-900">Bot strategies</h2>
                   <p className="mt-1 text-sm leading-6 text-slate-600">
                     Whichever strategy you pick, every entry passes the same risk manager above plus a mandatory
-                    stop loss and take profit. Built-in strategies are judged on observed prices sampled about
-                    every minute — treat them as starting points, test in demo mode first, and remember automated
+                    stop loss and take profit. Built-in strategies are judged on prices sampled from the live feed
+                    every couple of seconds and evaluated on the server clock — treat them as starting points, test in demo mode first, and remember automated
                     trading can lose money.
                   </p>
                   <div className="mt-4 overflow-x-auto">
@@ -767,7 +821,7 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                   <p className="mt-3 text-[11px] leading-5 text-slate-400">Counts from your most recent logged checks. Every check — including skips — is recorded in Recent bot decisions.</p>
                   {latestDecision && (
                     <p className="mt-3 line-clamp-3 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
-                      <strong className="text-slate-800">Last check:</strong> {latestDecision.reason}
+                      <strong className="text-slate-800">Last check ({timeAgo(new Date(latestDecision.createdAt).getTime(), nowTick)}):</strong> {latestDecision.reason}
                     </p>
                   )}
                 </section>

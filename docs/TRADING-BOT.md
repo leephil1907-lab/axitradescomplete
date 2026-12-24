@@ -143,7 +143,7 @@ force-close a position.
 Every evaluation — trades and skips alike — is written to
 `axi_trading_bot_decisions` with the human-readable reason, and is visible in
 the bot page's "Recent bot decisions" list (webhook-mode "waiting" skips are
-not logged every minute; trailing moves are logged as `trail`).
+not logged on every scheduler pass; trailing moves are logged as `trail`).
 
 ## Webhook signals (TradingView-style alerts)
 
@@ -170,8 +170,11 @@ var. (A future per-customer token would tighten this further.)
 ## Running it
 
 - A server scheduler evaluates every enabled bot about every
-  `TRADING_BOT_POLL_SECONDS` (default 60, clamped 15–600), so bots keep
-  running with no browser open. `POST /api/bot/run` runs one immediate check
+  `TRADING_BOT_POLL_SECONDS` (default 30, clamped 15–600), so bots keep
+  running with no browser open. Strategy inputs are sampled from the live
+  feed every ~2 seconds (the same observation stream the AI Trader signal
+  store reads), so momentum/EMA/Donchian/swing structure is judged on dense
+  prices, not on one sample per scheduler pass. `POST /api/bot/run` runs one immediate check
   for the signed-in customer (used by the page's "Run one check now").
 - `TRADING_BOT_KILL_SWITCH=true` stops **all** bot evaluation immediately
   (scheduler no-ops; runs return a skip decision with that reason). Open
