@@ -20,7 +20,7 @@ async function readJson(response: Response): Promise<any> {
 interface BotConfig {
   enabled: boolean;
   mode: 'demo' | 'live';
-  strategy: 'momentum' | 'mean_reversion' | 'ema_trend' | 'donchian' | 'webhook';
+  strategy: 'momentum' | 'mean_reversion' | 'ema_trend' | 'donchian' | 'swing_breakout' | 'webhook';
   symbol: string;
   volume: number;
   leverage: number;
@@ -78,6 +78,7 @@ const STRATEGY_HELP: Record<BotConfig['strategy'], string> = {
   mean_reversion: 'Fades extremes: opens a trade against the move when the price is at least the threshold % away from its recent average.',
   ema_trend: 'Trend-following: buys when the fast EMA crosses above the slow EMA with price above the slow EMA (separation at least the threshold %); sells on the opposite cross.',
   donchian: 'Breakout: buys when price breaks above the highest of the last 20 observed prices; sells when it breaks below the lowest.',
+  swing_breakout: 'Structure breakout (Scrap-style): arms pending Buy Stop / Sell Stop orders just beyond the nearest unbroken swing highs/lows, each with your stop-loss and take-profit attached. Nothing opens until price trades through a level; stale legs are cancelled automatically.',
   webhook: 'Your own alerts decide: a TradingView-style webhook POST /api/bot/webhook requests BUY or SELL. Your risk limits below still apply before any order is placed.',
 };
 
@@ -418,6 +419,7 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                         <option value="mean_reversion">Mean reversion</option>
                         <option value="ema_trend">EMA trend</option>
                         <option value="donchian">Donchian breakout</option>
+                        <option value="swing_breakout">Swing breakout (Scrap-style)</option>
                         <option value="webhook">Webhook (TradingView alerts)</option>
                       </select>
                       <p className="mt-2 text-xs leading-5 text-slate-500">{STRATEGY_HELP[form.strategy]}</p>

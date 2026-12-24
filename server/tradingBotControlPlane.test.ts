@@ -6,6 +6,7 @@ import {
   clearPriceSamples,
   emaSeries,
   evaluateBotDecision,
+  findSwingBracket,
   observePriceSample,
   priceSamplesFor,
   registerTradingBotControlPlane,
@@ -153,6 +154,95 @@ describe('evaluateBotDecision', () => {
     // No quote at all never trades in either mode.
     expect(evaluateBotDecision(ctx({ quote: undefined })).action).toBe('skip');
     expect(evaluateBotDecision(ctx({ quote: { price: 0 } })).action).toBe('skip');
+  });
+});
+
+describe('swing breakout strategy', () => {
+  // Peaks at 104 / 107 / 103, valleys at 95 / 98 — clear wing-2 structure.
+  const PRICES = [
+    100, 101, 102, 104, 103, 102, 100, 99, 97, 95,
+    96, 98, 100, 102, 105, 107, 106, 104, 102, 101,
+    99, 98, 99, 100, 101, 102, 103, 102, 101, 100,
+  ];
+  const series = PRICES.map((price, i) => ({ ts: NOW.getTime() - (PRICES.length - i) * 1000, price }));
+  const swingCtx = (overrides: Partial<BotDecisionContext> = {}) => ctx({
+    config: config({ strategy: 'swing_breakout', volume: 0.05 }),
+    quote: { price: 102, stale: false },
+    samples: series,
+    ...overrides,
+  });
+
+  it('finds the nearest unbroken swing levels and offsets the triggers through them', () => {
+    const bracket = findSwingBracket(series, 102);
+    expect(bracket.swingHigh).toBe(103);
+    expect(bracket.swingLow).toBe(98);
+    expect(bracket.buyTrigger).toBeGreaterThan(103);
+    expect(bracket.sellTrigger).toBeLessThan(98);
+    expect(bracket.buyTrigger!).toBeLessThan(103.1);
+    expect(bracket.sellTrigger!).toBeGreaterThan(97.9);
+  });
+
+  it('drops the buy trigger once price has broken above every swing high', () => {
+    const bracket = findSwingBracket(series, 108);
+    expect(bracket.buyTrigger).toBeNull();
+    expect(bracket.swingHigh).toBeNull();
+    expect(bracket.swingLow).toBe(98);
+    expect(bracket.sellTrigger).toBeLessThan(98);
+  });
+
+  it('arms a two-sided bracket of pending stops with mandatory SL/TP', () => {
+    // Declining/rising base: the midpoint price leaves structure on both sides.
+    const decision = evaluateBotDecision(swingCtx());
+    expect(decision.action).toBe('open');
+    if (decision.action !== 'open') return;
+    expect(decision.pendingStops).toHaveLength(2);
+    const buy = decision.pendingStops!.find((l) => l.side === 'BUY')!;
+    const sell = decision.pendingStops!.find((l) => l.side === 'SELL')!;
+    expect(buy.triggerPrice).toBeGreaterThan(102);
+    expect(buy.stopLoss).toBeLessThan(buy.triggerPrice);
+    expect(buy.takeProfit).toBeGreaterThan(buy.triggerPrice);
+    expect(sell.triggerPrice).toBeLessThan(102);
+    expect(sell.stopLoss).toBeGreaterThan(sell.triggerPrice);
+    expect(sell.takeProfit).toBeLessThan(sell.triggerPrice);
+    expect(buy.volume).toBe(0.05);
+    expect(decision.reason).toContain('Swing breakout bracket armed');
+  });
+
+  it('needs enough observed prices before it can judge structure', () => {
+    expect(evaluateBotDecision(swingCtx({ samples: series.slice(0, 3) }))).toMatchObject({ action: 'skip' });
+  });
+
+  it('arms only the sell leg when price already broke above the structure', () => {
+    const decision = evaluateBotDecision(swingCtx({ quote: { price: 108, stale: false } }));
+    expect(decision.action).toBe('open');
+    if (decision.action !== 'open') return;
+    expect(decision.pendingStops).toHaveLength(1);
+    expect(decision.pendingStops![0].side).toBe('SELL');
+  });
+
+  it('does not arm a buy leg while a buy position is already open', () => {
+    const decision = evaluateBotDecision(swingCtx({
+      config: config({ strategy: 'swing_breakout', volume: 0.05, maxOpenPositions: 3 }),
+      openPositions: [{ symbol: 'EURUSD', side: 'BUY' }],
+    }));
+    expect(decision.action).toBe('open');
+    if (decision.action !== 'open') return;
+    expect(decision.pendingStops).toHaveLength(1);
+    expect(decision.pendingStops![0].side).toBe('SELL');
+  });
+
+  it('cancels the bracket when position or daily caps are reached', () => {
+    const full = evaluateBotDecision(swingCtx({
+      config: config({ strategy: 'swing_breakout', maxOpenPositions: 2 }),
+      openPositions: [{ symbol: 'BTCUSD', side: 'BUY' }, { symbol: 'BTCUSD', side: 'SELL' }],
+    }));
+    expect(full).toMatchObject({ action: 'skip', cancelSwingBracket: true });
+    const capped = evaluateBotDecision(swingCtx({ botTradesToday: 10 }));
+    expect(capped).toMatchObject({ action: 'skip', cancelSwingBracket: true });
+  });
+
+  it('is accepted by config validation', () => {
+    expect(validateBotConfig({ strategy: 'swing_breakout' })).toMatchObject({ ok: true, config: { strategy: 'swing_breakout' } });
   });
 });
 
