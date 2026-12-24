@@ -83,7 +83,10 @@ export interface TradingBotConfig {
   enabled: boolean;
   mode: BotMode;
   strategy: BotStrategy;
+  /** Primary instrument (mirrors symbols[0]); used for display/webhook defaults. */
   symbol: string;
+  /** Every pair the bot evaluates each pass (primary first, max BOT_MAX_SYMBOLS). */
+  symbols: string[];
   volume: number;
   leverage: number;
   /** Signal threshold, percent away from the reference price (EMA separation for ema_trend). */
@@ -112,6 +115,7 @@ export const DEFAULT_BOT_CONFIG: TradingBotConfig = {
   mode: 'demo',
   strategy: 'momentum',
   symbol: 'EURUSD',
+  symbols: ['EURUSD'],
   volume: 0.01,
   leverage: 100,
   moveThresholdPct: 0.08,
@@ -130,6 +134,21 @@ export const DEFAULT_BOT_CONFIG: TradingBotConfig = {
 
 /** Hard ceiling for bot volume, far below the terminal's manual maximum. */
 export const BOT_MAX_VOLUME = 1;
+
+/** Max pairs one bot watches per pass (each pass evaluates/loads per pair). */
+export const BOT_MAX_SYMBOLS = 6;
+
+/**
+ * Pairs a bot run evaluates: the customer's selected list (primary first).
+ * Webhook bots only ever act on explicit signals for their primary pair, so
+ * scheduler passes stay single-pair for them.
+ */
+export function botSymbolsOf(config: TradingBotConfig): string[] {
+  if (config.strategy === 'webhook') return [config.symbol];
+  const deduped = [...new Set((config.symbols || []).map((s) => normalizeMarketSymbol(String(s))).filter(Boolean))];
+  const list = deduped.slice(0, BOT_MAX_SYMBOLS);
+  return list.length ? list : [config.symbol];
+}
 
 const BOT_STRATEGIES: readonly BotStrategy[] = ['momentum', 'mean_reversion', 'ema_trend', 'donchian', 'swing_breakout', 'webhook'];
 
@@ -227,8 +246,17 @@ export function validateBotConfig(
     return { ok: false, error: 'Bot strategy must be "momentum", "mean_reversion", "ema_trend", "donchian", "swing_breakout" or "webhook".' };
   }
 
-  const symbol = normalizeMarketSymbol(String(merged.symbol || '').trim().slice(0, 24));
-  if (!symbol) return { ok: false, error: 'Select a valid instrument for the bot.' };
+  // Watched pairs: an explicit symbols list wins; a lone symbol sets a
+  // single-pair watch; otherwise the stored selection carries over.
+  const symbolCandidates: unknown[] = Array.isArray(raw.symbols)
+    ? raw.symbols
+    : ('symbol' in raw && raw.symbol !== undefined)
+      ? [raw.symbol]
+      : [base.symbol, ...(Array.isArray(base.symbols) ? base.symbols : [])];
+  const symbols = [...new Set(symbolCandidates.map((s) => normalizeMarketSymbol(String(s || '').trim().slice(0, 24))).filter(Boolean))];
+  if (!symbols.length) return { ok: false, error: 'Select a valid instrument for the bot.' };
+  if (symbols.length > BOT_MAX_SYMBOLS) return { ok: false, error: `The bot can watch at most ${BOT_MAX_SYMBOLS} pairs at once.` };
+  const symbol = symbols[0];
 
   const volume = numInRange(merged.volume, base.volume, 0.01, BOT_MAX_VOLUME);
   if (volume === null) return { ok: false, error: `Bot volume must be between 0.01 and ${BOT_MAX_VOLUME} lots.` };
@@ -288,6 +316,7 @@ export function validateBotConfig(
       mode: mode as BotMode,
       strategy: strategy as BotStrategy,
       symbol,
+      symbols,
       volume,
       leverage,
       moveThresholdPct,
@@ -760,14 +789,15 @@ async function ensureSchema() {
         mode TEXT NOT NULL DEFAULT 'demo',
         strategy TEXT NOT NULL DEFAULT 'momentum',
         symbol TEXT NOT NULL DEFAULT 'EURUSD',
+        symbols TEXT NOT NULL DEFAULT '',
         volume NUMERIC(18,8) NOT NULL DEFAULT 0.01,
         leverage INTEGER NOT NULL DEFAULT 100,
-        move_threshold_pct NUMERIC(18,8) NOT NULL DEFAULT 0.15,
+        move_threshold_pct NUMERIC(18,8) NOT NULL DEFAULT 0.08,
         stop_loss_pct NUMERIC(18,8) NOT NULL DEFAULT 0.5,
         take_profit_pct NUMERIC(18,8) NOT NULL DEFAULT 1,
         max_open_positions INTEGER NOT NULL DEFAULT 1,
         max_trades_per_day INTEGER NOT NULL DEFAULT 10,
-        cooldown_minutes INTEGER NOT NULL DEFAULT 15,
+        cooldown_minutes INTEGER NOT NULL DEFAULT 5,
         risk_per_trade_pct NUMERIC(18,8) NOT NULL DEFAULT 0,
         max_daily_loss_pct NUMERIC(18,8) NOT NULL DEFAULT 0,
         max_drawdown_pct NUMERIC(18,8) NOT NULL DEFAULT 0,
@@ -785,6 +815,7 @@ async function ensureSchema() {
       ALTER TABLE axi_trading_bot_configs ADD COLUMN IF NOT EXISTS swing_engine TEXT NOT NULL DEFAULT 'A';
       ALTER TABLE axi_trading_bot_configs ADD COLUMN IF NOT EXISTS swing_profile TEXT NOT NULL DEFAULT 'classic';
       ALTER TABLE axi_trading_bot_configs ADD COLUMN IF NOT EXISTS peak_balance NUMERIC(20,8);
+      ALTER TABLE axi_trading_bot_configs ADD COLUMN IF NOT EXISTS symbols TEXT NOT NULL DEFAULT '';
       DO $$ BEGIN
         IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'axi_trade_positions') THEN
           ALTER TABLE axi_trade_positions ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'terminal';
@@ -809,11 +840,16 @@ async function ensureSchema() {
 }
 
 function shapeConfig(row: any): TradingBotConfig {
+  const parsedSymbols = [...new Set(
+    String(row.symbols || '').split(',').map((s) => normalizeMarketSymbol(s.trim())).filter(Boolean),
+  )].slice(0, BOT_MAX_SYMBOLS);
+  const symbol = parsedSymbols[0] || String(row.symbol || DEFAULT_BOT_CONFIG.symbol);
   return {
     enabled: Boolean(row.enabled),
     mode: row.mode === 'live' ? 'live' : 'demo',
     strategy: (BOT_STRATEGIES as readonly string[]).includes(row.strategy) ? row.strategy : 'momentum',
-    symbol: String(row.symbol || DEFAULT_BOT_CONFIG.symbol),
+    symbol,
+    symbols: parsedSymbols.length ? parsedSymbols : [symbol],
     volume: Number(row.volume || DEFAULT_BOT_CONFIG.volume),
     leverage: Number(row.leverage || DEFAULT_BOT_CONFIG.leverage),
     moveThresholdPct: Number(row.move_threshold_pct ?? DEFAULT_BOT_CONFIG.moveThresholdPct),
@@ -1047,37 +1083,52 @@ async function placeSwingBracket(
  * signal with every risk cap, and — only on an "open" decision — place the
  * order through the shared trade-placement path. Every run is audit-logged.
  */
+export interface BotSymbolResult {
+  symbol: string;
+  action: 'open' | 'skip';
+  reason: string;
+}
+
 export async function runBotForUser(
   d: Db,
   getQuote: QuoteLookup,
   userId: string,
   userEmail: string,
-): Promise<{ config: TradingBotConfig; decision: BotDecision; execution: { status: number; body: any } | null; trailedStops: number }> {
+): Promise<{ config: TradingBotConfig; decision: BotDecision; execution: { status: number; body: any } | null; trailedStops: number; results: BotSymbolResult[] }> {
   const config = await loadConfig(d, userId);
   const user = await loadUserGates(d, userId);
-  const quote = getQuote(config.symbol);
   const now = new Date();
-  if (quote && Number.isFinite(Number(quote.price)) && Number(quote.price) > 0) {
-    observePriceSample(config.symbol, Number(quote.price), now);
+  const symbols = botSymbolsOf(config);
+
+  // Observe a fresh sample for every watched pair (the 2s feed does this
+  // too; doing it here keeps manual "run one check" passes honest).
+  for (const sym of symbols) {
+    const q = getQuote(sym);
+    if (q && Number.isFinite(Number(q.price)) && Number(q.price) > 0) {
+      observePriceSample(sym, Number(q.price), now);
+    }
   }
-  const context = await loadBotContext(d, userId, config);
 
   // A stopped swing-breakout bot must not leave armed breakout orders
   // working in the account. Idempotent: a no-op once the bracket is clear.
   if (!config.enabled && config.strategy === 'swing_breakout') {
-    await cancelSwingBreakoutOrders(d, userId, config);
+    for (const sym of symbols) {
+      await cancelSwingBreakoutOrders(d, userId, { ...config, symbol: sym });
+    }
   }
 
   // Trailing-stop pass: while the bot is running it may only TIGHTEN the stop
-  // on its own open positions in the configured symbol. The trade engine
-  // still enforces every stop server-side, so protection exists even if this
-  // bot process stops (the exchange-side-stop equivalent).
+  // on its own open positions in the watched pairs. The trade engine still
+  // enforces every stop server-side, so protection exists even if this bot
+  // process stops (the exchange-side-stop equivalent).
   let trailedStops = 0;
-  const livePrice = Number(quote?.price);
-  const priceUsable = Boolean(quote && Number.isFinite(livePrice) && livePrice > 0 && !(config.mode === 'live' && quote.stale));
-  if (config.enabled && config.trailingStopPct > 0 && priceUsable) {
-    for (const pos of context.openPositionRows) {
-      if (normalizeMarketSymbol(pos.symbol) !== config.symbol || pos.stopLoss === null) continue;
+  if (config.enabled && config.trailingStopPct > 0) {
+    const trailContext = await loadBotContext(d, userId, config);
+    for (const pos of trailContext.openPositionRows) {
+      if (!symbols.includes(normalizeMarketSymbol(pos.symbol)) || pos.stopLoss === null) continue;
+      const posQuote = getQuote(pos.symbol);
+      const livePrice = Number(posQuote?.price);
+      if (!posQuote || !Number.isFinite(livePrice) || livePrice <= 0 || (config.mode === 'live' && posQuote.stale)) continue;
       const next = trailedStopPrice(pos.side, pos.stopLoss, livePrice, config.trailingStopPct);
       if (next === null || next === pos.stopLoss) continue;
       const updated = await d.query(
@@ -1104,77 +1155,107 @@ export async function runBotForUser(
     }
   }
 
-  const risk = await loadRiskState(d, userId, config, user, true);
-  let decision = evaluateBotDecision({
-    config,
-    quote,
-    samples: priceSamplesFor(config.symbol),
-    openPositions: context.openPositions,
-    botTradesToday: context.botTradesToday,
-    lastBotOpenAt: context.lastBotOpenAt,
-    user,
-    killSwitch: botKillSwitchActive(),
-    now,
-    accountBalance: risk.accountBalance,
-    peakBalance: risk.peakBalance,
-    botDailyRealizedPnl: risk.botDailyRealizedPnl,
-    contractSize: contractSizeFor(config.symbol),
-  });
-
-  // Drawdown kill switch: persist the stop so a later scheduler pass or a
-  // manual "run" cannot trade around it. The customer re-enables manually.
-  if (decision.action === 'skip' && decision.disableBot) {
-    await disableBot(d, userId);
-  }
-  if (decision.action === 'skip' && decision.cancelSwingBracket && config.strategy === 'swing_breakout') {
-    await cancelSwingBreakoutOrders(d, userId, config);
-  }
-
+  const results: BotSymbolResult[] = [];
+  let decision: BotDecision | null = null;
   let execution: { status: number; body: any } | null = null;
-  let tradeId: string | null = null;
-  if (decision.action === 'open' && decision.pendingStops?.length) {
-    const bracket = await placeSwingBracket(d, getQuote, userId, userEmail, user, config, decision, context, now);
-    execution = bracket.execution;
-    tradeId = bracket.tradeId;
-    decision = bracket.decision;
-  } else if (decision.action === 'open') {
-    execution = await placeTradeOrder(getQuote, {
-      userId,
-      userEmail: userEmail || String(user?.email || ''),
-      userClaims: user ? { allow_trading: user.allow_trading, risk_status: user.risk_status } : {},
-      demo: config.mode === 'demo',
-      symbol: config.symbol,
-      side: decision.side,
-      volume: decision.volume,
-      leverage: config.leverage,
-      stopLoss: decision.stopLoss,
-      takeProfit: decision.takeProfit,
-      orderType: 'MARKET',
-      source: 'bot',
-      botStrategy: config.strategy,
-      // Window-keyed idempotency: a retried/overlapping run in the same
-      // window returns the original position instead of doubling the trade.
-      clientOrderId: botWindowClientOrderId(userId, config.symbol, decision.side, now, config.cooldownMinutes),
+
+  // Evaluate each watched pair in turn. Context/risk are reloaded per pair
+  // so caps (open positions, daily trades, cooldown) stay exact when an
+  // earlier pair opens a trade in the same pass. A pair with no live price
+  // simply skips — it never blocks the others.
+  for (const sym of symbols) {
+    const symConfig: TradingBotConfig = { ...config, symbol: sym };
+    const quote = getQuote(sym);
+    const context = await loadBotContext(d, userId, symConfig);
+    const risk = await loadRiskState(d, userId, symConfig, user, true);
+    let symDecision = evaluateBotDecision({
+      config: symConfig,
+      quote,
+      samples: priceSamplesFor(sym),
+      openPositions: context.openPositions,
+      botTradesToday: context.botTradesToday,
+      lastBotOpenAt: context.lastBotOpenAt,
+      user,
+      killSwitch: botKillSwitchActive(),
+      now,
+      accountBalance: risk.accountBalance,
+      peakBalance: risk.peakBalance,
+      botDailyRealizedPnl: risk.botDailyRealizedPnl,
+      contractSize: contractSizeFor(sym),
     });
-    tradeId = execution.body?.position?.id || null;
+
+    // Drawdown kill switch: persist the stop so later pairs (and later
+    // passes) cannot trade around it. The customer re-enables manually.
+    if (symDecision.action === 'skip' && symDecision.disableBot) {
+      await disableBot(d, userId);
+    }
+    if (symDecision.action === 'skip' && symDecision.cancelSwingBracket && config.strategy === 'swing_breakout') {
+      await cancelSwingBreakoutOrders(d, userId, symConfig);
+    }
+
+    let symExecution: { status: number; body: any } | null = null;
+    let tradeId: string | null = null;
+    if (symDecision.action === 'open' && symDecision.pendingStops?.length) {
+      const bracket = await placeSwingBracket(d, getQuote, userId, userEmail, user, symConfig, symDecision, context, now);
+      symExecution = bracket.execution;
+      tradeId = bracket.tradeId;
+      symDecision = bracket.decision;
+    } else if (symDecision.action === 'open') {
+      symExecution = await placeTradeOrder(getQuote, {
+        userId,
+        userEmail: userEmail || String(user?.email || ''),
+        userClaims: user ? { allow_trading: user.allow_trading, risk_status: user.risk_status } : {},
+        demo: config.mode === 'demo',
+        symbol: sym,
+        side: symDecision.side,
+        volume: symDecision.volume,
+        leverage: config.leverage,
+        stopLoss: symDecision.stopLoss,
+        takeProfit: symDecision.takeProfit,
+        orderType: 'MARKET',
+        source: 'bot',
+        botStrategy: config.strategy,
+        // Window-keyed idempotency: a retried/overlapping run in the same
+        // window returns the original position instead of doubling the trade.
+        clientOrderId: botWindowClientOrderId(userId, sym, symDecision.side, now, config.cooldownMinutes),
+      });
+      tradeId = symExecution.body?.position?.id || null;
+    }
+
+    // Webhook-mode bots get entries only from signals; logging a "waiting"
+    // skip every scheduler pass would bury the real decisions.
+    if (config.strategy !== 'webhook') {
+      await logDecision(d, {
+        userId,
+        symbol: sym,
+        action: symDecision.action,
+        side: symDecision.action === 'open' ? symDecision.side : null,
+        price: symDecision.action === 'open' ? symDecision.price : (Number.isFinite(Number(quote?.price)) ? Number(quote?.price) : null),
+        reason: symDecision.reason,
+        tradeId,
+        executionStatus: symExecution ? symExecution.status : null,
+      });
+    }
+
+    results.push({ symbol: sym, action: symDecision.action, reason: symDecision.reason });
+
+    // Headline decision for single-pair callers (page note): prefer the
+    // first executed open, otherwise the primary pair's decision.
+    if (decision === null || (decision.action !== 'open' && symDecision.action === 'open')) {
+      decision = symDecision;
+      execution = symExecution;
+    }
+
+    if (symDecision.action === 'skip' && symDecision.disableBot) break;
   }
 
-  // Webhook-mode bots get entries only from signals; logging a "waiting"
-  // skip every scheduler minute would bury the real decisions.
-  if (config.strategy !== 'webhook') {
-    await logDecision(d, {
-      userId,
-      symbol: config.symbol,
-      action: decision.action,
-      side: decision.action === 'open' ? decision.side : null,
-      price: decision.action === 'open' ? decision.price : (Number.isFinite(Number(quote?.price)) ? Number(quote?.price) : null),
-      reason: decision.reason,
-      tradeId,
-      executionStatus: execution ? execution.status : null,
-    });
-  }
-
-  return { config, decision, execution, trailedStops };
+  return {
+    config,
+    decision: decision ?? { action: 'skip', reason: 'No trading signal.' },
+    execution,
+    trailedStops,
+    results,
+  };
 }
 
 export async function initTradingBotControlPlane() {
@@ -1430,8 +1511,8 @@ export function registerTradingBotControlPlane(app: Express, getQuote: QuoteLook
         `INSERT INTO axi_trading_bot_configs(
            user_id,user_email,enabled,mode,strategy,symbol,volume,leverage,
            move_threshold_pct,stop_loss_pct,take_profit_pct,max_open_positions,max_trades_per_day,cooldown_minutes,
-           risk_per_trade_pct,max_daily_loss_pct,max_drawdown_pct,trailing_stop_pct,swing_engine,swing_profile,updated_at)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NOW())
+           risk_per_trade_pct,max_daily_loss_pct,max_drawdown_pct,trailing_stop_pct,swing_engine,swing_profile,symbols,updated_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NOW())
          ON CONFLICT(user_id) DO UPDATE SET
            user_email=EXCLUDED.user_email,enabled=EXCLUDED.enabled,mode=EXCLUDED.mode,strategy=EXCLUDED.strategy,
            symbol=EXCLUDED.symbol,volume=EXCLUDED.volume,leverage=EXCLUDED.leverage,
@@ -1440,14 +1521,14 @@ export function registerTradingBotControlPlane(app: Express, getQuote: QuoteLook
            max_trades_per_day=EXCLUDED.max_trades_per_day,cooldown_minutes=EXCLUDED.cooldown_minutes,
            risk_per_trade_pct=EXCLUDED.risk_per_trade_pct,max_daily_loss_pct=EXCLUDED.max_daily_loss_pct,
            max_drawdown_pct=EXCLUDED.max_drawdown_pct,trailing_stop_pct=EXCLUDED.trailing_stop_pct,
-           swing_engine=EXCLUDED.swing_engine,swing_profile=EXCLUDED.swing_profile,updated_at=NOW()`,
+           swing_engine=EXCLUDED.swing_engine,swing_profile=EXCLUDED.swing_profile,symbols=EXCLUDED.symbols,updated_at=NOW()`,
         [
           userId, String(req.user?.email || ''),
           config.enabled, config.mode, config.strategy, config.symbol, config.volume, config.leverage,
           config.moveThresholdPct, config.stopLossPct, config.takeProfitPct,
           config.maxOpenPositions, config.maxTradesPerDay, config.cooldownMinutes,
           config.riskPerTradePct, config.maxDailyLossPct, config.maxDrawdownPct, config.trailingStopPct,
-          config.swingEngine, config.swingProfile,
+          config.swingEngine, config.swingProfile, config.symbols.join(','),
         ],
       );
       if (shouldResetBotPeak(existing, config)) {
@@ -1472,6 +1553,7 @@ export function registerTradingBotControlPlane(app: Express, getQuote: QuoteLook
         success: true,
         decision: result.decision,
         execution: result.execution ? { status: result.execution.status, body: result.execution.body } : null,
+        results: result.results,
         config: result.config,
       });
     } catch (error: any) {

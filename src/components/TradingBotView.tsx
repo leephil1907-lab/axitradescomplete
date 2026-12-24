@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowDownRight, ArrowUpRight, BarChart3, Bot, Clock3, Flame, Globe, Play, RefreshCw, ShieldAlert, Square, TrendingUp } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, BarChart3, Bot, Clock3, Flame, Play, RefreshCw, ShieldAlert, Square, TrendingUp, X } from 'lucide-react';
 import { authHeaders } from '../utils/authHeaders';
 import { CANONICAL_INSTRUMENTS } from '../data';
 import type { PostgresUser } from '../hooks/usePostgresData';
@@ -23,6 +23,7 @@ interface BotConfig {
   mode: 'demo' | 'live';
   strategy: 'momentum' | 'mean_reversion' | 'ema_trend' | 'donchian' | 'swing_breakout' | 'webhook';
   symbol: string;
+  symbols: string[];
   volume: number;
   leverage: number;
   moveThresholdPct: number;
@@ -214,6 +215,13 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
 
   const patch = (next: Partial<BotConfig>) => setForm((prev) => (prev ? { ...prev, ...next } : prev));
 
+  const watchedSymbols = (): string[] => (form?.symbols?.length ? form.symbols : form?.symbol ? [form.symbol] : []);
+  const patchSymbols = (next: string[]) => {
+    const clean = [...new Set(next)].slice(0, 6);
+    if (!clean.length) return;
+    patch({ symbols: clean, symbol: clean[0] });
+  };
+
   const save = async (enabled?: boolean) => {
     if (!form || saving) return;
     setSaving(true);
@@ -257,7 +265,10 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
       }
       const decision = data.decision;
       const execution = data.execution;
-      let note = decision?.reason || 'Bot check complete.';
+      const symbolResults = Array.isArray(data.results) ? data.results : [];
+      let note = symbolResults.length > 1
+        ? symbolResults.map((r: { symbol: string; reason: string }) => `${r.symbol}: ${r.reason}`).join('\n')
+        : (decision?.reason || 'Bot check complete.');
       if (execution) {
         note += execution.status >= 200 && execution.status < 300
           ? ` Order placed${execution.body?.position?.id ? ` (${execution.body.position.id})` : ''}.`
@@ -315,10 +326,9 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
           <h1 className="text-2xl font-black uppercase tracking-tight text-slate-900 md:text-3xl">AxiTrades Trading Bot</h1>
         </div>
         <p className="max-w-3xl text-sm leading-6 text-slate-600">
-          Automated strategies that trade through the same server-side execution path as manual orders in the
-          terminal — at live server quotes, with a mandatory stop loss and take profit on every bot trade.
-          The bot trades on AxiTrades' internal engine, not through MetaTrader, and automated trading can
-          lose money. Start in <strong>demo mode</strong> and watch the decisions log before considering live mode.
+          Trades the pairs you select on AxiTrades' internal engine — same execution path as manual orders,
+          mandatory stop loss and take profit on every trade. Not MetaTrader execution, and automated trading
+          can lose money. Start in <strong>demo mode</strong> first.
         </p>
 
         {!signedIn ? (
@@ -368,7 +378,7 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                       )}
                     </div>
                     <p className="mt-1 truncate text-sm text-slate-300">
-                      {form.symbol} · <span className="capitalize">{form.strategy.replace('_', ' ')}</span>
+                      {watchedSymbols().join(', ')} · <span className="capitalize">{form.strategy.replace('_', ' ')}</span>
                       {form.enabled
                         ? ` · checking every ~${pollSeconds}s on the server, even with this page closed${lastCheckedRel ? ` · last check ${lastCheckedRel}` : ''}`
                         : ' · press Start bot to begin automated trading'}
@@ -386,16 +396,16 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                       <Play className="h-4 w-4" /> {saving ? 'Saving…' : 'Start bot'}
                     </button>
                   )}
-                  <button type="button" disabled={running} onClick={() => void runNow()} className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/5 px-4 py-3 text-sm font-bold text-white transition hover:bg-white/10 disabled:opacity-60">
-                    <Activity className="h-4 w-4" /> {running ? 'Checking…' : 'Run one check now'}
-                  </button>
-                  <button type="button" disabled={saving} onClick={() => void save()} className="rounded-lg border border-white/25 bg-white/5 px-4 py-3 text-sm font-bold text-white transition hover:bg-white/10 disabled:opacity-60">
+                  <button type="button" disabled={saving} onClick={() => void save()} className="rounded-lg bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-60">
                     Save settings
+                  </button>
+                  <button type="button" disabled={running} onClick={() => void runNow()} className="inline-flex items-center gap-1.5 px-1 py-2 text-sm font-semibold text-slate-300 underline decoration-slate-500 underline-offset-4 transition hover:text-white disabled:opacity-60">
+                    <Activity className="h-4 w-4" aria-hidden="true" /> {running ? 'Checking…' : 'Run one check now'}
                   </button>
                 </div>
               </div>
               {lastRunNote && (
-                <p className="mt-4 rounded-xl bg-white/10 p-3 text-sm leading-6 text-slate-100" role="status">{lastRunNote}</p>
+                <p className="mt-4 whitespace-pre-line rounded-xl bg-white/10 p-3 text-sm leading-6 text-slate-100" role="status">{lastRunNote}</p>
               )}
             </section>
 
@@ -543,13 +553,39 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                   </div>
 
                   <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <div>
-                      <label className={labelCls} htmlFor="bot-symbol">Instrument</label>
-                      <select id="bot-symbol" className={inputCls} value={form.symbol} onChange={(e) => patch({ symbol: e.target.value })}>
-                        {CANONICAL_INSTRUMENTS.map((i) => (
-                          <option key={i.id} value={i.symbol}>{i.displaySymbol} — {i.name}</option>
+                    <div className="sm:col-span-2">
+                      <span className={labelCls}>Pairs the bot watches (up to 6)</span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {watchedSymbols().map((sym) => (
+                          <span key={sym} className="inline-flex items-center gap-1 rounded-full bg-slate-900 py-1 pl-2.5 pr-1.5 text-xs font-bold text-white">
+                            {sym}
+                            <button
+                              type="button"
+                              aria-label={`Stop watching ${sym}`}
+                              disabled={watchedSymbols().length <= 1}
+                              onClick={() => patchSymbols(watchedSymbols().filter((s) => s !== sym))}
+                              className="rounded-full p-0.5 text-slate-300 transition hover:bg-white/15 hover:text-white disabled:opacity-40"
+                            >
+                              <X size={12} aria-hidden="true" />
+                            </button>
+                          </span>
                         ))}
-                      </select>
+                        <select
+                          aria-label="Add a pair to watch"
+                          className="rounded-lg border border-dashed border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-600 outline-none focus:border-[#E3000F]"
+                          value=""
+                          onChange={(e) => {
+                            const sym = e.target.value;
+                            if (sym && !watchedSymbols().includes(sym)) patchSymbols([...watchedSymbols(), sym]);
+                          }}
+                        >
+                          <option value="">+ Add pair</option>
+                          {CANONICAL_INSTRUMENTS.filter((i) => !watchedSymbols().includes(i.symbol)).map((i) => (
+                            <option key={i.id} value={i.symbol}>{i.displaySymbol} — {i.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <p className="mt-1.5 text-xs leading-5 text-slate-500">Every selected pair is checked each pass; the first signal that passes your risk limits trades. First pair is the main display pair.</p>
                     </div>
                     <div>
                       <label className={labelCls} htmlFor="bot-volume">Volume (lots, max 1)</label>
@@ -622,83 +658,11 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                     <p className="flex items-start gap-2 text-xs leading-5 text-slate-500">
                       <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />
                       <span>
-                        While running, the bot checks your configured instrument on the server clock (every ~{pollSeconds} seconds)
-                        even with this page closed. Stop it any time above — positions already open keep their stop loss
-                        and take profit and close automatically at those levels. Want your own EA instead? Use MT4/MT5
-                        <Globe className="mx-1 inline h-3.5 w-3.5" /> from the Platforms menu.
+                        While running, checks happen on the server clock every ~{pollSeconds}s, even with this page closed.
+                        Stop anytime above — open positions keep their stop loss and take profit.
                       </span>
                     </p>
                   </div>
-                </div>
-
-                <div className={cardCls}>
-                  <h2 className="text-base font-black uppercase tracking-tight text-slate-900">Bot strategies</h2>
-                  <p className="mt-1 text-sm leading-6 text-slate-600">
-                    Whichever strategy you pick, every entry passes the same risk manager above plus a mandatory
-                    stop loss and take profit. Built-in strategies are judged on prices sampled from the live feed
-                    every couple of seconds and evaluated on the server clock — treat them as starting points, test in demo mode first, and remember automated
-                    trading can lose money.
-                  </p>
-                  <div className="mt-4 overflow-x-auto">
-                    <table className="w-full border-collapse text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-[0.7rem] uppercase tracking-wider text-slate-500">
-                          <th className="py-2 pr-3 font-bold">Strategy</th>
-                          <th className="py-2 pr-3 font-bold">Entry</th>
-                          <th className="py-2 pr-3 font-bold">Exit</th>
-                          <th className="py-2 pr-3 font-bold">Stop loss</th>
-                          <th className="py-2 pr-3 font-bold">Take profit</th>
-                          <th className="py-2 font-bold">Best for</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-slate-700">
-                        <tr>
-                          <td className="py-2.5 pr-3 font-bold text-slate-900">Momentum</td>
-                          <td className="py-2.5 pr-3">Price moved at least the threshold % from its ~20s+ reference price</td>
-                          <td className="py-2.5 pr-3">Opposite move of the same size, or stop / take profit</td>
-                          <td className="py-2.5 pr-3">Your stop % (optional trailing)</td>
-                          <td className="py-2.5 pr-3">Your take-profit %</td>
-                          <td className="py-2.5">Fast moves</td>
-                        </tr>
-                        <tr>
-                          <td className="py-2.5 pr-3 font-bold text-slate-900">Mean reversion</td>
-                          <td className="py-2.5 pr-3">Price stretched at least the threshold % from its recent average</td>
-                          <td className="py-2.5 pr-3">Price returns within the threshold of the average, or stop / take profit</td>
-                          <td className="py-2.5 pr-3">Your stop % (optional trailing)</td>
-                          <td className="py-2.5 pr-3">Your take-profit %</td>
-                          <td className="py-2.5">Range-bound markets</td>
-                        </tr>
-                        <tr>
-                          <td className="py-2.5 pr-3 font-bold text-slate-900">EMA trend</td>
-                          <td className="py-2.5 pr-3">Fast EMA crosses above the slow EMA with price above the slow EMA (separation ≥ threshold)</td>
-                          <td className="py-2.5 pr-3">Stop / take profit (opposite cross does not force an exit)</td>
-                          <td className="py-2.5 pr-3">Your stop % — trailing recommended</td>
-                          <td className="py-2.5 pr-3">Your take-profit %</td>
-                          <td className="py-2.5">Trending markets</td>
-                        </tr>
-                        <tr>
-                          <td className="py-2.5 pr-3 font-bold text-slate-900">Donchian breakout</td>
-                          <td className="py-2.5 pr-3">Price breaks above the prior 20-sample high (or below the low)</td>
-                          <td className="py-2.5 pr-3">Stop / take profit (same side)</td>
-                          <td className="py-2.5 pr-3">Your stop % (optional trailing)</td>
-                          <td className="py-2.5 pr-3">Your take-profit %</td>
-                          <td className="py-2.5">Strong breakouts</td>
-                        </tr>
-                        <tr>
-                          <td className="py-2.5 pr-3 font-bold text-slate-900">Webhook (TradingView)</td>
-                          <td className="py-2.5 pr-3">Your external alert sends BUY or SELL to /api/bot/webhook</td>
-                          <td className="py-2.5 pr-3">Stop / take profit, as configured on your account</td>
-                          <td className="py-2.5 pr-3">Your stop % (optional trailing)</td>
-                          <td className="py-2.5 pr-3">Your take-profit %</td>
-                          <td className="py-2.5">Your own Pine Script logic</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                  <p className="mt-3 text-xs leading-5 text-slate-500">
-                    A Supertrend strategy needs historical candle (ATR) data, which the bot does not collect yet,
-                    so it is not offered. No strategy works in every market — judge yours in the decisions log below.
-                  </p>
                 </div>
 
                 <div className={cardCls}>
@@ -747,7 +711,7 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                     <Sparkline data={selectedQuote?.history ?? []} positive={selectedDirection !== 'down'} />
                   </div>
                   <p className="mt-2 text-xs text-slate-500">
-                    Bot is watching <strong className="text-slate-700">{form.symbol}</strong> with the <span className="capitalize">{form.strategy.replace('_', ' ')}</span> strategy{selectedQuote ? '' : ' — waiting for a live quote'}.
+                    Bot is watching <strong className="text-slate-700">{watchedSymbols().join(', ')}</strong> with the <span className="capitalize">{form.strategy.replace('_', ' ')}</span> strategy{selectedQuote ? '' : ' — waiting for a live quote for the main pair'}.
                   </p>
                 </section>
 
@@ -755,24 +719,36 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                   <h2 className="flex items-center gap-2 text-base font-black uppercase tracking-tight text-slate-900">
                     <Flame className="h-4 w-4 text-[#E3000F]" aria-hidden="true" /> Trending now
                   </h2>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">Biggest live movers in the feed. Tap one to set it as the bot instrument.</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-500">Biggest live movers in the feed. Tap to add or remove a bot pair.</p>
                   {trending.length === 0 ? (
                     <p className="mt-4 text-sm text-slate-500">Live trending prices appear here when the feed connects.</p>
                   ) : (
                     <ul className="mt-3 divide-y divide-slate-100">
                       {trending.map((quote) => {
                         const direction = changeDirection(quote);
-                        const isSelected = quote.symbol === form.symbol;
+                        const isSelected = watchedSymbols().includes(quote.symbol);
                         const ChangeIcon = direction === 'up' ? ArrowUpRight : direction === 'down' ? ArrowDownRight : ArrowUpRight;
                         return (
                           <li key={quote.symbol}>
                             <button
                               type="button"
                               aria-pressed={isSelected}
-                              aria-label={`${quote.symbol} ${quote.name}, ${formatPrice(quote.symbol, quote)}, ${formatChange(quote)}. Use as bot instrument.`}
+                              aria-label={`${quote.symbol} ${quote.name}, ${formatPrice(quote.symbol, quote)}, ${formatChange(quote)}. Toggle as bot pair.`}
                               onClick={() => {
-                                patch({ symbol: quote.symbol });
-                                showToast(`Bot instrument set to ${quote.symbol}. Press Save settings or Start bot to apply.`, 'info');
+                                const watched = watchedSymbols();
+                                if (watched.includes(quote.symbol)) {
+                                  if (watched.length <= 1) {
+                                    showToast('The bot must watch at least one pair.', 'info');
+                                    return;
+                                  }
+                                  patchSymbols(watched.filter((s) => s !== quote.symbol));
+                                  showToast(`${quote.symbol} removed from bot pairs. Press Save settings or Start bot to apply.`, 'info');
+                                } else if (watched.length >= 6) {
+                                  showToast('The bot watches at most 6 pairs. Remove one first.', 'info');
+                                } else {
+                                  patchSymbols([...watched, quote.symbol]);
+                                  showToast(`${quote.symbol} added to bot pairs (${watched.length + 1}/6). Press Save settings or Start bot to apply.`, 'info');
+                                }
                               }}
                               className={`flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition hover:bg-slate-50 ${isSelected ? 'bg-red-50 ring-1 ring-red-200' : ''}`}
                             >
@@ -818,7 +794,6 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                       </dd>
                     </div>
                   </dl>
-                  <p className="mt-3 text-[11px] leading-5 text-slate-400">Counts from your most recent logged checks. Every check — including skips — is recorded in Recent bot decisions.</p>
                   {latestDecision && (
                     <p className="mt-3 line-clamp-3 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
                       <strong className="text-slate-800">Last check ({timeAgo(new Date(latestDecision.createdAt).getTime(), nowTick)}):</strong> {latestDecision.reason}

@@ -3,6 +3,7 @@ import {
   DEFAULT_BOT_CONFIG,
   botKillSwitchActive,
   botPollSeconds,
+  botSymbolsOf,
   botWindowClientOrderId,
   clearPriceSamples,
   emaSeries,
@@ -355,6 +356,35 @@ describe('botPollSeconds', () => {
     expect(botPollSeconds({ TRADING_BOT_POLL_SECONDS: '5' } as NodeJS.ProcessEnv)).toBe(15);
     expect(botPollSeconds({ TRADING_BOT_POLL_SECONDS: '3600' } as NodeJS.ProcessEnv)).toBe(600);
     expect(botPollSeconds({ TRADING_BOT_POLL_SECONDS: 'junk' } as NodeJS.ProcessEnv)).toBe(30);
+  });
+});
+
+describe('botSymbolsOf + multi-pair validation', () => {
+  it('validates a symbols list: normalized, deduped, primary first', () => {
+    const result = validateBotConfig({ symbols: ['eurusd', 'GBPUSD', 'EURUSD', ' xauusd '] });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.config.symbols).toEqual(['EURUSD', 'GBPUSD', 'XAUUSD']);
+    expect(result.config.symbol).toBe('EURUSD');
+  });
+
+  it('keeps single-symbol saves working as a one-pair watch', () => {
+    const result = validateBotConfig({ symbol: 'btcusd' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.config.symbols).toEqual(['BTCUSD']);
+    expect(result.config.symbol).toBe('BTCUSD');
+  });
+
+  it('rejects empty and oversized pair selections', () => {
+    expect(validateBotConfig({ symbols: [] })).toMatchObject({ ok: false });
+    expect(validateBotConfig({ symbols: ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCHF', 'USDCAD', 'NZDUSD'] })).toMatchObject({ ok: false });
+  });
+
+  it('resolves the pairs a run evaluates (webhook stays primary-only)', () => {
+    expect(botSymbolsOf(config({ symbols: ['EURUSD', 'GBPUSD'] }))).toEqual(['EURUSD', 'GBPUSD']);
+    expect(botSymbolsOf(config({ strategy: 'webhook', symbols: ['EURUSD', 'GBPUSD'] }))).toEqual(['EURUSD']);
+    expect(botSymbolsOf(config({ symbols: [] }))).toEqual(['EURUSD']);
   });
 });
 
