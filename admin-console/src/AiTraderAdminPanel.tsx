@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, PauseCircle, PlayCircle, RefreshCw, Save, ShieldAlert } from 'lucide-react';
+import { Activity, Bot, PauseCircle, Play, PlayCircle, RefreshCw, Save, ShieldAlert } from 'lucide-react';
 
 /**
  * Axi AI Trader administration.
@@ -51,6 +51,7 @@ export default function AiTraderAdminPanel({ token }: { token: string }) {
   const [strategies, setStrategies] = useState<Row[]>([]);
   const [risk, setRisk] = useState<Row | null>(null);
   const [audit, setAudit] = useState<Row[]>([]);
+  const [signals, setSignals] = useState<Row[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState('');
@@ -66,12 +67,14 @@ export default function AiTraderAdminPanel({ token }: { token: string }) {
   const load = useCallback(async () => {
     setError('');
     try {
-      const [acc, strats, riskRes, auditRes] = await Promise.all([
+      const [acc, strats, riskRes, auditRes, signalsRes] = await Promise.all([
         api('/api/admin/ai-trader/accounts', token),
         api('/api/admin/ai-trader/strategies', token),
         api('/api/admin/ai-trader/risk-profile', token),
         api('/api/admin/ai-trader/audit-log?limit=30', token),
+        api('/api/admin/ai-trader/signals?limit=25', token).catch(() => ({ signals: [] })),
       ]);
+      setSignals(Array.isArray(signalsRes.signals) ? signalsRes.signals : []);
       setAccounts(acc.accounts || []);
       setSystem({ providerConfigured: acc.providerConfigured, executionEnabled: acc.executionEnabled, killSwitchActive: acc.killSwitchActive });
       setStrategies(strats.strategies || []);
@@ -121,6 +124,16 @@ export default function AiTraderAdminPanel({ token }: { token: string }) {
       () => api(`/api/admin/ai-trader/strategies/${encodeURIComponent(row.key)}/enabled`, token, { method: 'POST', body: JSON.stringify({ enabled: !row.enabled }) }),
       `${row.key} v${row.version} ${!row.enabled ? 'enabled' : 'disabled'}.`,
     );
+  };
+
+  const runSignalCycle = () => {
+    void run('signals-run', async () => {
+      const res = await api('/api/admin/ai-trader/signals/run', token, { method: 'POST', body: JSON.stringify({}) });
+      const detail = res.reason
+        ? `Signal cycle finished: ${res.reason} (no enabled strategies or no fresh samples).`
+        : `Signal cycle persisted ${res.persisted ?? 0} signal(s) — ${res.approved ?? 0} approved, ${res.rejected ?? 0} rejected${res.skippedDuplicates ? `, ${res.skippedDuplicates} duplicate(s) skipped` : ''}.`;
+      setNotice(detail);
+    });
   };
 
   const publish = () => {
@@ -298,6 +311,36 @@ export default function AiTraderAdminPanel({ token }: { token: string }) {
           </div>
         </article>
       </div>
+
+      <article className="panel">
+        <div className="panel-head">
+          <div><h3>Strategy signals</h3><p>Stage 3 signal engine output — enabled strategies over live samples, reconciled before persistence. Signals are not orders.</p></div>
+          <button className="text-button" onClick={runSignalCycle} disabled={Boolean(busy)}><Play size={14} /> Run signal cycle</button>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Symbol</th><th>Side</th><th>Strategy</th><th>Confidence</th><th>Price</th><th>Status</th><th>Reason</th></tr></thead>
+            <tbody>
+              {signals.map((row, i) => (
+                <tr key={row.id ?? i}>
+                  <td><b>{row.symbol}</b></td>
+                  <td><span className={row.side === 'SELL' ? 'status danger' : 'status success'}>{row.side === 'SELL' ? 'SELL' : 'BUY'}</span></td>
+                  <td>{row.strategyKey}<small>v{row.strategyVersion ?? '—'}</small></td>
+                  <td>{typeof row.confidence === 'number' ? `${Math.round(row.confidence * 100)}%` : '—'}</td>
+                  <td>{row.price ?? '—'}</td>
+                  <td><span className={row.status === 'approved' ? 'status success' : 'status'}>{row.status}</span></td>
+                  <td>{row.reason}<small>{row.createdAt ? new Date(row.createdAt).toLocaleString() : ''}</small></td>
+                </tr>
+              ))}
+              {signals.length === 0 && <tr><td colSpan={7} className="empty-cell">No signals recorded yet. Enable a strategy and run a cycle (or wait for the scheduler).</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <p style={{ color: '#697281', fontSize: 11, marginTop: 10 }}>
+          <Activity size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+          The scheduler runs automatically every ~30s when enabled (<code>AI_TRADER_SIGNAL_POLL_SECONDS</code>). Execution gates still block every order until Stage 4/5 checks pass.
+        </p>
+      </article>
 
       <article className="panel">
         <div className="panel-head"><div><h3>Audit log</h3><p>Administrative AI Trader activity (newest first)</p></div></div>

@@ -29,6 +29,7 @@ import { initTradeControlPlane, placeTradeOrder, registerTradeControlPlane } fro
 import { registerMetaTraderControlPlane } from './server/metatrader/controlPlane';
 import { initTradingBotControlPlane, registerTradingBotControlPlane } from './server/tradingBotControlPlane';
 import { registerAiTraderControlPlane } from './server/aiTraderControlPlane';
+import { observeAiTraderSample } from './server/aiTrader/sampleStore';
 import { clientIp as trustedClientIp, escapeHtml, sanitizeUserRecord, sameOriginMutationGuard } from './server/security';
 import { registerStandaloneServiceWebhook, registerStandaloneServiceRoutes } from './server/standaloneServicePayments';
 import { CoinGeckoApiError, coinGeckoBackoffMs, coinGeckoMarketState, fetchCoinGeckoQuotes, resolveCoinGeckoAuthMode } from './server/coinGecko';
@@ -951,10 +952,13 @@ function recordObservedMarketHistory() {
     const last = history[history.length - 1];
     if (last?.time === item.lastUpdated) {
       last.price = item.price;
+      // Dense AI Trader sample store (Stage 3): same observation, collision-updated.
+      observeAiTraderSample(sym, item.price, item.lastUpdated);
       continue;
     }
     if (last?.price === item.price) continue;
     history.push({ time: item.lastUpdated, price: item.price });
+    observeAiTraderSample(sym, item.price, item.lastUpdated);
     if (history.length > 240) history.splice(0, history.length - 240);
   }
 }

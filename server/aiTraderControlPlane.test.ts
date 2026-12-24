@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import {
   AI_TRADER_DEFAULT_RISK,
   AI_TRADER_HARD_LIMITS,
+  AI_TRADER_STRATEGY_SEEDS,
   aiMagicFor,
   aiTraderExecutionEnabled,
   aiTraderKillSwitchActive,
@@ -21,6 +22,7 @@ import {
   UnconfiguredMetaApiProvider,
   type MetaApiFetch,
 } from './aiTrader/metaApiProvider';
+import { createAiTraderSampleStore } from './aiTrader/sampleStore';
 
 /**
  * The control plane is tested with an in-memory fake pool + a routing
@@ -175,6 +177,7 @@ interface FakeState {
   globalRisk: any | null;
   userRisk: Map<string, any>;
   orders: any[];
+  signals: any[];
 }
 
 function makeFakePool() {
@@ -187,6 +190,7 @@ function makeFakePool() {
     globalRisk: null,
     userRisk: new Map(),
     orders: [],
+    signals: [],
   };
 
   const query = vi.fn(async (sql: string, params: any[] = []) => {
@@ -292,6 +296,17 @@ function makeFakePool() {
       return { rows: [] };
     }
     if (s.includes('FROM ai_bot_orders')) return { rows: state.orders.filter((o) => !params.length || o.execution_id === params[0] || o.id === params[0]) };
+    if (s.includes('INSERT INTO ai_bot_signals')) {
+      const [id, strategy_key, strategy_version, symbol, side, price, status, reason, confidence, stop_loss, take_profit] = params;
+      state.signals.push({ id, strategy_key, strategy_version, symbol, side, price, status, reason, confidence, stop_loss, take_profit, created_at: new Date() });
+      return { rows: [] };
+    }
+    if (s.includes('FROM ai_bot_signals')) {
+      const limit = Number(params[0] || 20);
+      const statusFilter = params[1] || null;
+      const rows = [...state.signals].reverse().filter((r) => !statusFilter || r.status === statusFilter);
+      return { rows: rows.slice(0, limit) };
+    }
     if (s.includes('INSERT INTO ai_bot_audit_logs')) {
       state.audits.push({ actor: params[0], action: params[1], target_user_id: params[2], metadata: JSON.parse(params[3] || '{}') });
       return { rows: [] };
@@ -310,6 +325,7 @@ function makeFakePool() {
     state.audits = [];
     state.events = [];
     state.orders = [];
+    state.signals = [];
     state.userRisk.clear();
     state.globalRisk = {
       risk_per_trade_pct: AI_TRADER_DEFAULT_RISK.riskPerTradePct,
@@ -608,5 +624,129 @@ describe('AI Trader customer linking + authorization (fake pool)', () => {
     expect(actions).toContain('AI_TRADER_RISK_GLOBAL_UPDATED');
     expect(actions).toContain('AI_TRADER_STRATEGY_PUBLISHED');
     expect(actions).toContain('AI_TRADER_STRATEGY_ENABLED');
+  });
+});
+
+describe('AI Trader Stage 3 signal cycle (fake pool + dense sample store)', () => {
+  const fake = makeFakePool();
+  const TREND_TEST_PARAMS = {
+    emaFast: 3, emaMid: 5, emaSlow: 9,
+    macd: { fast: 3, slow: 6, signal: 3 },
+    atrPeriod: 5, atrMultiplier: 2, requireMultiTimeframe: true, qualityScalePct: 0.5,
+  };
+
+  function signalRoutes(store: ReturnType<typeof createAiTraderSampleStore>) {
+    return collectRoutes({
+      pool: fake.pool,
+      provider: new UnconfiguredMetaApiProvider(),
+      env: { AI_TRADER_MIN_CONFIDENCE: '0.5' } as NodeJS.ProcessEnv,
+      sampleStore: store,
+      signalSymbols: ['EURUSD'],
+      startSignalScheduler: false,
+    });
+  }
+
+  function feedRamp(store: ReturnType<typeof createAiTraderSampleStore>, endOffsetMs = 0) {
+    const now = Date.now() - endOffsetMs;
+    for (let i = 0; i < 80; i += 1) {
+      store.observe('EURUSD', 100 + 0.25 * i, now - (80 - i) * 1000);
+    }
+  }
+
+  const adminReq = (overrides: any = {}) => ({ adminEmail: 'root@axi', user: USER, params: {}, query: {}, body: {}, ...overrides });
+
+  // ensureSchema seeds strategies only once per module (schemaReady), against
+  // whichever pool ran first — this describe uses its own fake pool, so seed
+  // the same v1 rows (all disabled) explicitly.
+  function seedStrategyRows() {
+    if (fake.state.strategies.length) return;
+    for (const seed of AI_TRADER_STRATEGY_SEEDS) {
+      fake.state.strategies.push({
+        id: `ai_strat_${seed.key}_v1`, strategy_key: seed.key, version: 1,
+        title: seed.title, params: { ...seed.params }, enabled: false, is_active: true, published_by: 'test-seed',
+      });
+    }
+  }
+
+  beforeEach(() => {
+    fake.reset();
+    seedStrategyRows();
+  });
+
+  it('runs a cycle only over enabled strategies and persists an approved signal', async () => {
+    const store = createAiTraderSampleStore();
+    feedRamp(store);
+    const routes = signalRoutes(store);
+
+    // Nothing enabled yet (seeds are disabled): cycle reports and stores nothing.
+    const idle = mockRes();
+    await routes.post('/api/admin/ai-trader/signals/run')(adminReq(), idle);
+    expect(idle.statusCode).toBe(200);
+    expect(idle.body).toMatchObject({ success: true, ran: true, reason: 'no_enabled_strategies', persisted: 0 });
+
+    // Enable trend_following with test-scale periods directly in the fake rows.
+    const trend = fake.state.strategies.find((s: any) => s.strategy_key === 'trend_following');
+    expect(trend).toBeTruthy();
+    trend.enabled = true;
+    trend.params = TREND_TEST_PARAMS;
+
+    const run = mockRes();
+    await routes.post('/api/admin/ai-trader/signals/run')(adminReq(), run);
+    expect(run.statusCode).toBe(200);
+    expect(run.body).toMatchObject({ success: true, ran: true, enabledStrategies: 1, symbolsEvaluated: 1, persisted: 1, approved: 1, rejected: 0 });
+    expect(run.body.signals[0]).toMatchObject({ strategyKey: 'trend_following', symbol: 'EURUSD', side: 'BUY', status: 'approved' });
+    expect(run.body.signals[0].stopLoss).toBeLessThan(run.body.signals[0].price);
+    expect(run.body.signals[0].takeProfit).toBeGreaterThan(run.body.signals[0].price);
+    expect(fake.state.signals).toHaveLength(1);
+    expect(fake.state.events.some((e: any) => e.event_type === 'signal_cycle')).toBe(true);
+    expect(fake.state.audits.some((a: any) => a.action === 'AI_TRADER_SIGNAL_CYCLE_RUN')).toBe(true);
+
+    // Immediate re-run hits the per-signal cooldown instead of duplicating rows.
+    const again = mockRes();
+    await routes.post('/api/admin/ai-trader/signals/run')(adminReq(), again);
+    expect(again.body).toMatchObject({ persisted: 0, skippedDuplicates: 1 });
+    expect(fake.state.signals).toHaveLength(1);
+
+    // Customers can read the signal feed; status filter narrows it.
+    const customer = mockRes();
+    await routes.get('/api/ai-trader/signals')(customerReq({ query: { limit: '10' } }), customer);
+    expect(customer.statusCode).toBe(200);
+    expect(customer.body.signals).toHaveLength(1);
+    expect(customer.body.signals[0]).toMatchObject({ symbol: 'EURUSD', side: 'BUY', status: 'approved' });
+
+    const rejectedOnly = mockRes();
+    await routes.get('/api/ai-trader/signals')(customerReq({ query: { status: 'rejected' } }), rejectedOnly);
+    expect(rejectedOnly.body.signals).toEqual([]);
+  });
+
+  it('ignores symbols whose newest sample is stale', async () => {
+    const store = createAiTraderSampleStore();
+    // Last print 10 minutes ago: inside the 45-minute store window, but older
+    // than the cycle's 5-minute freshness limit.
+    feedRamp(store, 10 * 60 * 1000);
+    const routes = signalRoutes(store);
+
+    // Seed + enable trend first (the run itself performs seeding).
+    const seedRun = mockRes();
+    await routes.post('/api/admin/ai-trader/signals/run')(adminReq(), seedRun);
+    const trend = fake.state.strategies.find((s: any) => s.strategy_key === 'trend_following');
+    trend.enabled = true;
+    trend.params = TREND_TEST_PARAMS;
+
+    const run = mockRes();
+    await routes.post('/api/admin/ai-trader/signals/run')(adminReq(), run);
+    expect(run.statusCode).toBe(200);
+    expect(run.body).toMatchObject({ enabledStrategies: 1, symbolsEvaluated: 0, persisted: 0 });
+    expect(fake.state.signals).toHaveLength(0);
+  });
+
+  it('signal endpoints fail closed without a database', async () => {
+    const routes = collectRoutes({ pool: null, provider: new UnconfiguredMetaApiProvider(), env: {}, startSignalScheduler: false });
+    const customer = mockRes();
+    await routes.get('/api/ai-trader/signals')(customerReq(), customer);
+    expect(customer.statusCode).toBe(503);
+    const run = mockRes();
+    await routes.post('/api/admin/ai-trader/signals/run')(adminReq(), run);
+    expect(run.statusCode).toBe(503);
   });
 });

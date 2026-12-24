@@ -55,4 +55,37 @@ describe('AiTraderPanel', () => {
     render(<AiTraderPanel showToast={() => {}} />);
     await waitFor(() => expect(screen.getByText(/No platform authorized yet/)).toBeTruthy());
   });
+
+  it('shows the latest strategy signals when the feed returns them', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown) => {
+      const url = String(input);
+      const payload = url.includes('/api/ai-trader/signals')
+        ? {
+            success: true,
+            signals: [
+              {
+                id: 'ai_sig_1', strategyKey: 'trend_following', strategyVersion: 1, symbol: 'EURUSD',
+                side: 'BUY', price: 1.0925, confidence: 0.87, stopLoss: 1.088, takeProfit: 1.099,
+                status: 'approved', reason: 'Trend stack EMA3 > EMA5', createdAt: new Date().toISOString(),
+              },
+              {
+                id: 'ai_sig_2', strategyKey: 'reversal', strategyVersion: 1, symbol: 'GBPUSD',
+                side: 'SELL', price: 1.271, confidence: 0.4, stopLoss: null, takeProfit: null,
+                status: 'rejected', reason: 'rejected: low quality', createdAt: new Date().toISOString(),
+              },
+            ],
+          }
+        : FULL_STATUS;
+      return { ok: true, json: async () => payload };
+    }));
+    render(<AiTraderPanel showToast={() => {}} />);
+
+    await waitFor(() => expect(screen.getByText('EURUSD')).toBeTruthy());
+    expect(screen.getByText('GBPUSD')).toBeTruthy();
+    expect(screen.getByText(/confidence 87%/)).toBeTruthy();
+    expect(screen.getByText(/Stop-loss:/)).toBeTruthy();
+    expect(screen.getByText('Approved')).toBeTruthy();
+    expect(screen.getByText('Rejected')).toBeTruthy();
+    expect(screen.getByText(/Trend stack EMA3/)).toBeTruthy();
+  });
 });
