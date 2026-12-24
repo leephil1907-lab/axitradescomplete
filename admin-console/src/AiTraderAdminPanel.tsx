@@ -1,0 +1,323 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Bot, PauseCircle, PlayCircle, RefreshCw, Save, ShieldAlert } from 'lucide-react';
+
+/**
+ * Axi AI Trader administration.
+ *
+ * Administrators manage strategy versions, risk limits and account
+ * suspension here. By design there is NO control that authorizes automated
+ * trading on a customer's account — only the customer can grant that (by
+ * linking their own MT4/MT5 account). Risk values are additionally capped
+ * server-side by hard safety limits that even administrators cannot exceed.
+ */
+
+const API = String(import.meta.env.VITE_ADMIN_API_BASE_URL || '').replace(/\/$/, '');
+
+type Row = Record<string, any>;
+
+async function api(path: string, token: string, init: RequestInit = {}) {
+  const response = await fetch(API + path, {
+    ...init,
+    headers: {
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      Authorization: `Bearer ${token}`,
+      ...(init.headers || {}),
+    },
+    cache: 'no-store',
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
+  return body;
+}
+
+const STRATEGY_KEYS = ['trend_following', 'breakout', 'reversal'];
+const RISK_FIELDS: Array<{ key: string; label: string; cap: string }> = [
+  { key: 'riskPerTradePct', label: 'Risk per trade %', cap: 'cap 2%' },
+  { key: 'maxDailyLossPct', label: 'Max daily loss %', cap: 'cap 5%' },
+  { key: 'maxDrawdownPct', label: 'Max drawdown %', cap: 'cap 10%' },
+  { key: 'maxOpenPositions', label: 'Max simultaneous positions', cap: 'cap 5' },
+];
+
+function statusClass(status: string): string {
+  if (status === 'connected') return 'status success';
+  if (status === 'suspended' || status === 'error') return 'status danger';
+  if (status === 'connecting' || status === 'pending') return 'status warning';
+  return 'status';
+}
+
+export default function AiTraderAdminPanel({ token }: { token: string }) {
+  const [accounts, setAccounts] = useState<Row[]>([]);
+  const [system, setSystem] = useState<Row>({});
+  const [strategies, setStrategies] = useState<Row[]>([]);
+  const [risk, setRisk] = useState<Row | null>(null);
+  const [audit, setAudit] = useState<Row[]>([]);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState('');
+
+  const [globalRisk, setGlobalRisk] = useState<Record<string, string>>({});
+  const [userRiskId, setUserRiskId] = useState('');
+  const [userRisk, setUserRisk] = useState<Record<string, string>>({});
+
+  const [publishKey, setPublishKey] = useState(STRATEGY_KEYS[0]);
+  const [publishTitle, setPublishTitle] = useState('');
+  const [publishParams, setPublishParams] = useState('{}');
+
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      const [acc, strats, riskRes, auditRes] = await Promise.all([
+        api('/api/admin/ai-trader/accounts', token),
+        api('/api/admin/ai-trader/strategies', token),
+        api('/api/admin/ai-trader/risk-profile', token),
+        api('/api/admin/ai-trader/audit-log?limit=30', token),
+      ]);
+      setAccounts(acc.accounts || []);
+      setSystem({ providerConfigured: acc.providerConfigured, executionEnabled: acc.executionEnabled, killSwitchActive: acc.killSwitchActive });
+      setStrategies(strats.strategies || []);
+      setRisk(riskRes);
+      setAudit(auditRes.entries || []);
+      const g = riskRes.global || {};
+      setGlobalRisk({
+        riskPerTradePct: String(g.riskPerTradePct ?? ''),
+        maxDailyLossPct: String(g.maxDailyLossPct ?? ''),
+        maxDrawdownPct: String(g.maxDrawdownPct ?? ''),
+        maxOpenPositions: String(g.maxOpenPositions ?? ''),
+      });
+    } catch (e: any) {
+      setError(e?.message || 'Axi AI Trader data could not be loaded.');
+    }
+  }, [token]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const run = async (key: string, fn: () => Promise<void>, okMessage?: string) => {
+    setBusy(key);
+    setError('');
+    setNotice('');
+    try {
+      await fn();
+      if (okMessage) setNotice(okMessage);
+      await load();
+    } catch (e: any) {
+      setError(e?.message || 'Request failed.');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const toggleAccount = (row: Row) => {
+    const suspend = row.status !== 'suspended';
+    void run(
+      `acc-${row.id}`,
+      () => api(`/api/admin/ai-trader/accounts/${encodeURIComponent(row.id)}/${suspend ? 'suspend' : 'resume'}`, token, { method: 'POST', body: JSON.stringify({}) }),
+      suspend ? 'Account suspended. Execution is blocked; the customer authorization is untouched.' : 'Suspension lifted. The customer must refresh to reconnect.',
+    );
+  };
+
+  const toggleStrategy = (row: Row) => {
+    void run(
+      `strat-${row.key}`,
+      () => api(`/api/admin/ai-trader/strategies/${encodeURIComponent(row.key)}/enabled`, token, { method: 'POST', body: JSON.stringify({ enabled: !row.enabled }) }),
+      `${row.key} v${row.version} ${!row.enabled ? 'enabled' : 'disabled'}.`,
+    );
+  };
+
+  const publish = () => {
+    let params: unknown;
+    try {
+      params = JSON.parse(publishParams || '{}');
+    } catch {
+      setError('Strategy params must be valid JSON.');
+      return;
+    }
+    void run(
+      'publish',
+      () => api('/api/admin/ai-trader/strategies', token, { method: 'POST', body: JSON.stringify({ strategyKey: publishKey, title: publishTitle.trim() || undefined, params }) }),
+      `Published new ${publishKey} version (starts disabled — enable explicitly when ready).`,
+    );
+  };
+
+  const saveRisk = (scope: 'global' | 'user') => {
+    const source = scope === 'global' ? globalRisk : userRisk;
+    const body: Record<string, number> = {};
+    for (const field of RISK_FIELDS) {
+      const raw = source[field.key];
+      if (raw !== undefined && raw !== '') {
+        const value = Number(raw);
+        if (!Number.isFinite(value)) {
+          setError(`${field.label} must be a number.`);
+          return;
+        }
+        body[field.key] = value;
+      }
+    }
+    const path = scope === 'global'
+      ? '/api/admin/ai-trader/risk-profile/global'
+      : `/api/admin/ai-trader/risk-profile/user/${encodeURIComponent(userRiskId.trim())}`;
+    if (scope === 'user' && !userRiskId.trim()) {
+      setError('Enter the customer user ID for the per-user override.');
+      return;
+    }
+    void run('risk-' + scope, () => api(path, token, { method: 'PUT', body: JSON.stringify(body) }), 'Risk profile saved (hard safety caps enforced server-side).');
+  };
+
+  const riskInput = (draft: Record<string, string>, setDraft: (next: Record<string, string>) => void, field: { key: string; label: string; cap: string }) => (
+    <label key={field.key} className="form-field">
+      {field.label} <small style={{ color: '#697281' }}>({field.cap})</small>
+      <input
+        type="number"
+        step="any"
+        min="0"
+        value={draft[field.key] ?? ''}
+        onChange={(e) => setDraft({ ...draft, [field.key]: e.target.value })}
+      />
+    </label>
+  );
+
+  return (
+    <>
+      <div className="page-intro">
+        <div>
+          <h2>Axi AI Trader</h2>
+          <p>MetaApi-linked MT4/MT5 automation. You manage strategies, risk limits and suspensions — customers alone authorize trading on their own accounts.</p>
+        </div>
+        <span className={system.providerConfigured ? 'source-good' : 'source-warn'}>
+          {system.providerConfigured
+            ? (system.executionEnabled ? 'MetaApi connected · execution enabled' : 'MetaApi connected · execution gated off')
+            : 'MetaApi not configured'}
+        </span>
+      </div>
+
+      {error && <div className="error-box"><ShieldAlert size={15} /> <span>{error}</span></div>}
+      {notice && <div className="notice"><span>{notice}</span></div>}
+
+      <article className="panel">
+        <div className="panel-head">
+          <div><h3>Connected accounts</h3><p>Customer-linked MT4/MT5 accounts (credentials never shown)</p></div>
+          <button className="text-button" onClick={() => void load()} disabled={Boolean(busy)}><RefreshCw size={14} /> Refresh</button>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Customer</th><th>Platform</th><th>Server / Login</th><th>Type</th><th>Authorized</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              {accounts.map((row) => (
+                <tr key={row.id}>
+                  <td><b>{row.userEmail || row.userId}</b></td>
+                  <td>{row.platform}</td>
+                  <td>{row.serverName || '—'}<small>{row.loginMasked}</small></td>
+                  <td>{row.accountType === 'live' ? 'Live' : 'Demo'}</td>
+                  <td><span className={row.authorized ? 'status success' : 'status'}>{row.authorized ? 'Customer authorized' : 'Not authorized'}</span></td>
+                  <td><span className={statusClass(String(row.status))}>{row.status}</span></td>
+                  <td className="actions">
+                    <button className="row-button" disabled={busy === `acc-${row.id}`} onClick={() => toggleAccount(row)}>
+                      {row.status === 'suspended' ? <><PlayCircle size={13} /> Resume</> : <><PauseCircle size={13} /> Suspend</>}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {accounts.length === 0 && <tr><td colSpan={7} className="empty-cell">No customers have linked an MT account yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <p style={{ color: '#697281', fontSize: 11, marginTop: 10 }}>
+          Suspension blocks execution immediately but never alters the customer&apos;s authorization grant — and there is intentionally no control here that can authorize trading for a customer.
+        </p>
+      </article>
+
+      <div className="two-col">
+        <article className="panel">
+          <div className="panel-head"><div><h3>Strategies</h3><p>Active version per engine; new versions publish disabled</p></div></div>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Strategy</th><th>Version</th><th>State</th><th>Action</th></tr></thead>
+              <tbody>
+                {strategies.filter((s) => s.isActive).map((row) => (
+                  <tr key={row.id}>
+                    <td><b>{row.key}</b><small>{row.title}</small></td>
+                    <td>v{row.version}</td>
+                    <td><span className={row.enabled ? 'status success' : 'status warning'}>{row.enabled ? 'Enabled' : 'Disabled'}</span></td>
+                    <td className="actions">
+                      <button className="row-button" disabled={busy === `strat-${row.key}`} onClick={() => toggleStrategy(row)}>
+                        {row.enabled ? <><PauseCircle size={13} /> Disable</> : <><PlayCircle size={13} /> Enable</>}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {strategies.length === 0 && <tr><td colSpan={4} className="empty-cell">No strategy versions.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <div className="adjust-box">
+            <h3>Publish new version</h3>
+            <p>Publishing makes the new version active but keeps it disabled until you enable it explicitly.</p>
+            <div className="control-fields">
+              <label className="form-field">Strategy
+                <select value={publishKey} onChange={(e) => setPublishKey(e.target.value)}>
+                  {STRATEGY_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+              </label>
+              <label className="form-field">Title (optional)
+                <input value={publishTitle} onChange={(e) => setPublishTitle(e.target.value)} placeholder="e.g. Trend Following" />
+              </label>
+            </div>
+            <label className="form-field">Parameters (JSON object)
+              <textarea rows={4} value={publishParams} onChange={(e) => setPublishParams(e.target.value)} style={{ width: '100%', marginTop: 8 }} />
+            </label>
+            <button className="primary" disabled={busy === 'publish'} onClick={publish} style={{ marginTop: 10 }}>
+              <Bot size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Publish version
+            </button>
+          </div>
+        </article>
+
+        <article className="panel">
+          <div className="panel-head"><div><h3>Risk limits</h3><p>Global defaults within hard safety caps (2% / 5% / 10% / 5)</p></div></div>
+          <div className="control-fields">
+            {RISK_FIELDS.map((f) => riskInput(globalRisk, setGlobalRisk, f))}
+          </div>
+          <button className="primary" disabled={busy === 'risk-global'} onClick={() => saveRisk('global')} style={{ marginTop: 10 }}>
+            <Save size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Save global limits
+          </button>
+          {risk?.userOverrides?.length > 0 && (
+            <p style={{ color: '#697281', fontSize: 11, marginTop: 12 }}>
+              Per-user overrides: {risk.userOverrides.map((u: Row) => u.userId).join(', ')}
+            </p>
+          )}
+          <div className="adjust-box">
+            <h3>Per-customer override</h3>
+            <p>Only fields you fill in change; everything else inherits the global profile. Caps still enforced.</p>
+            <label className="form-field">Customer user ID
+              <input value={userRiskId} onChange={(e) => setUserRiskId(e.target.value)} placeholder="axi_users.id" />
+            </label>
+            <div className="control-fields" style={{ marginTop: 10 }}>
+              {RISK_FIELDS.map((f) => riskInput(userRisk, setUserRisk, f))}
+            </div>
+            <button className="primary" disabled={busy === 'risk-user'} onClick={() => saveRisk('user')} style={{ marginTop: 10 }}>
+              <Save size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Save customer limits
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <article className="panel">
+        <div className="panel-head"><div><h3>Audit log</h3><p>Administrative AI Trader activity (newest first)</p></div></div>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Action</th><th>Actor</th><th>Target</th><th>Metadata</th></tr></thead>
+            <tbody>
+              {audit.map((row, i) => (
+                <tr key={row.id ?? i}>
+                  <td><b>{row.action}</b></td>
+                  <td>{row.actor}</td>
+                  <td>{row.target_user_id || 'System'}</td>
+                  <td><code>{JSON.stringify(row.metadata || {})}</code></td>
+                </tr>
+              ))}
+              {audit.length === 0 && <tr><td colSpan={4} className="empty-cell">No audit entries yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </>
+  );
+}

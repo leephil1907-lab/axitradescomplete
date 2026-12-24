@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import PaymentSettingsPanel from './PaymentSettingsPanel';
 import GlobalPaymentCatalogPanel from './GlobalPaymentCatalogPanel';
+import AiTraderAdminPanel from './AiTraderAdminPanel';
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronRight,
   CircleAlert, ClipboardList, CreditCard, LayoutDashboard, LockKeyhole,
-  LogOut, RefreshCw, Search, ShieldCheck, Users, Wallet, XCircle, FileCheck, MessageCircle, Mail, Send, TrendingUp, KeyRound, Paperclip, Download, Mic
+  LogOut, RefreshCw, Search, ShieldCheck, Users, Wallet, XCircle, FileCheck, MessageCircle, Mail, Send, TrendingUp, KeyRound, Paperclip, Download, Mic, Bot
 } from 'lucide-react';
 
 const API = String(import.meta.env.VITE_ADMIN_API_BASE_URL || '').replace(/\/$/, '');
@@ -410,7 +411,8 @@ export default function App() {
     ['chat', 'Live chat', MessageCircle],
     ['email', 'Email centre', Mail],
     ['activity', 'Audit activity', ClipboardList],
-    ['payments', 'Payment setup', CreditCard]
+    ['payments', 'Payment setup', CreditCard],
+    ['ai-trader', 'AI Trader', Bot]
   ] as const;
 
   const paletteItems = [
@@ -695,6 +697,10 @@ export default function App() {
             {activity.data.map(r => <tr key={r.id}><td><b>{r.action}</b></td><td>{r.actor}</td><td>{r.target_email || r.target_user_id || 'System'}</td><td>{date(r.created_at)}</td><td><code>{JSON.stringify(r.metadata || {})}</code></td></tr>)}
             {activity.data.length===0 && <tr><td colSpan={5} className="empty-cell">{activity.error || 'No audit activity returned.'}</td></tr>}
           </tbody></table></div>
+        </section>}
+
+        {active === 'ai-trader' && <section className="content">
+          <AiTraderAdminPanel token={token} />
         </section>}
 
         {active === 'payments' && <section className="content">

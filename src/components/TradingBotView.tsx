@@ -7,6 +7,7 @@ import type { MarketQuote, ViewType } from '../types';
 import { marketQuote } from '../lib/market';
 import { changeDirection, formatChange, formatPrice } from '../lib/quoteDisplay';
 import AssetBrandLogo from './AssetBrandLogo';
+import AiTraderPanel from './AiTraderPanel';
 
 const authenticatedFetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
   const headers = await authHeaders(init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : {});
@@ -364,6 +365,8 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                 </p>
               )
             )}
+
+            <AiTraderPanel showToast={showToast} />
 
             {/* KPI cards */}
             <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

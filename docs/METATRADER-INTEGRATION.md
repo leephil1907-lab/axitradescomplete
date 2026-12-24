@@ -124,3 +124,15 @@ Stripe card receipt remains separate from trading-account funding.
 - No trading endpoint becomes active without a registered, verified provider.
 - No wallet balance changes merely because a provider request was submitted.
 - No production migration or live trading activation as part of this foundation.
+
+## Addendum — Axi AI Trader linking model (separate from managed provisioning)
+
+The invariants above govern the **managed-account** model (partner-broker
+issued logins, provider registry). A second, optional model now exists —
+see `docs/AI-TRADER.md`: customers may **link their own** MT4/MT5 account
+through MetaApi for automated trading. In that flow the customer explicitly
+authorizes automated trading and supplies their broker credentials, which
+are encrypted at rest (AES-256-GCM), never exposed via API, and only ever
+sent to MetaApi. Administrators cannot grant that authorization, set risk
+beyond hard caps, or enable execution without the customer grant plus the
+env execution gate. The managed model's invariants are unchanged.
