@@ -73,6 +73,10 @@ describe('MetaApiProvider.createAccount', () => {
     expect(body).toMatchObject({
       name: 'AxiTrades MT5 ••1234', login: '123456', password: 'secret',
       server: 'Broker-Demo', platform: 'mt5', magic: 123456, keywords: ['Broker Ltd'],
+      type: 'cloud',
+      application: 'MetaApi',
+      quoteStreamingIntervalInSeconds: 2.5,
+      reliability: 'high',
     });
   });
 
