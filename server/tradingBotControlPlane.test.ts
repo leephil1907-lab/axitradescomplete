@@ -163,18 +163,25 @@ describe('evaluateBotDecision', () => {
     expect(evaluateBotDecision(ctx({ openPositions: [{ symbol: 'EURUSD', side: 'BUY' }] }))).toMatchObject({ action: 'skip' });
   });
 
-  it('live mode respects account gates and stale quotes; demo mode does not need them', () => {
-    const live = (over: Partial<BotDecisionContext> = {}) => ctx({ config: config({ mode: 'live' }), ...over });
-    expect(evaluateBotDecision(live({ user: { allow_trading: false, risk_status: 'NORMAL' } })).action).toBe('skip');
-    expect(evaluateBotDecision(live({ user: { allow_trading: true, risk_status: 'RESTRICTED' } })).action).toBe('skip');
-    expect(evaluateBotDecision(live({ quote: { price: 101, stale: true } })).action).toBe('skip');
-    expect(evaluateBotDecision(live({ user: null })).action).toBe('skip');
-    expect(evaluateBotDecision(live()).action).toBe('open');
-    // Demo may trade on the last known price at the weekend (same rule as the terminal).
-    expect(evaluateBotDecision(ctx({ quote: { price: 101, stale: true } })).action).toBe('open');
-    // No quote at all never trades in either mode.
-    expect(evaluateBotDecision(ctx({ quote: undefined })).action).toBe('skip');
-    expect(evaluateBotDecision(ctx({ quote: { price: 0 } })).action).toBe('skip');
+  it('live mode respects the operator release, account gates and stale quotes; demo mode does not need them', () => {
+    const previous = process.env.TRADING_BOT_LIVE_EXECUTION_ENABLED;
+    process.env.TRADING_BOT_LIVE_EXECUTION_ENABLED = 'true';
+    try {
+      const live = (over: Partial<BotDecisionContext> = {}) => ctx({ config: config({ mode: 'live' }), ...over });
+      expect(evaluateBotDecision(live({ user: { allow_trading: false, risk_status: 'NORMAL' } })).action).toBe('skip');
+      expect(evaluateBotDecision(live({ user: { allow_trading: true, risk_status: 'RESTRICTED' } })).action).toBe('skip');
+      expect(evaluateBotDecision(live({ quote: { price: 101, stale: true } })).action).toBe('skip');
+      expect(evaluateBotDecision(live({ user: null })).action).toBe('skip');
+      expect(evaluateBotDecision(live()).action).toBe('open');
+      // Demo may trade on the last known price at the weekend (same rule as the terminal).
+      expect(evaluateBotDecision(ctx({ quote: { price: 101, stale: true } })).action).toBe('open');
+      // No quote at all never trades in either mode.
+      expect(evaluateBotDecision(ctx({ quote: undefined })).action).toBe('skip');
+      expect(evaluateBotDecision(ctx({ quote: { price: 0 } })).action).toBe('skip');
+    } finally {
+      if (previous === undefined) delete process.env.TRADING_BOT_LIVE_EXECUTION_ENABLED;
+      else process.env.TRADING_BOT_LIVE_EXECUTION_ENABLED = previous;
+    }
   });
 });
 

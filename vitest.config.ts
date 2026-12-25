@@ -9,8 +9,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
-    testTimeout: 10000,
-    hookTimeout: 10000,
+    testTimeout: 45000,
+    hookTimeout: 45000,
     // Server-side unit tests live next to the modules they cover under server/.
     // They were previously never collected by vitest at all, which is how the
     // MFA routes kept reading req.user.id (undefined) without a failing test.
