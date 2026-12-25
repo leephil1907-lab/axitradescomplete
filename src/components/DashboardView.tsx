@@ -605,7 +605,7 @@ export default function DashboardView({
 
       {/* Account stat cards — real ledger numbers, no simulated figures */}
       <section className="max-w-[1920px] mx-auto w-full px-4 pt-4">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-xl border border-[#ECE9E1] bg-[#ECE9E1] shadow-sm">
           {(() => {
             const txs: any[] = transactions || [];
             const depositTotal = txs
@@ -619,9 +619,9 @@ export default function DashboardView({
               { label: 'Realised P/L', value: `${realised >= 0 ? '+' : '−'}${formatCurrency(Math.abs(realised))}`, note: `${historyTrades.length} closed trade${historyTrades.length === 1 ? '' : 's'}` },
             ];
             return cards.map(card => (
-              <div key={card.label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div key={card.label} className="bg-white px-4 py-2.5">
                 <div className="text-[10px] uppercase font-black tracking-wider text-slate-500">{card.label}</div>
-                <div className="mt-1.5 font-mono font-black text-slate-950 text-lg">{card.value}</div>
+                <div className="mt-0.5 font-mono font-black text-slate-950 text-base">{card.value}</div>
                 <div className="mt-1 text-[10px] font-semibold text-slate-400">{card.note}</div>
               </div>
             ));
@@ -629,19 +629,11 @@ export default function DashboardView({
         </div>
       </section>
 
-      <section className="max-w-[1920px] mx-auto w-full px-2 sm:px-3 pt-3" aria-label="Global market sessions">
-        <MarketSessionsPanel
-          quotes={quotes}
-          onTrade={(symbol) => setSelectedSymbol(symbol)}
-          onBot={(symbol) => { if (onOpenBot) onOpenBot(symbol); else setView('bot'); }}
-        />
-      </section>
-
       {/* 2. MAIN 3-COLUMN TRADING TERMINAL WORKSPACE */}
-      <div className="flex-1 max-w-[1920px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+      <div className="flex-1 max-w-[1920px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:h-[calc(100dvh-230px)] lg:min-h-[560px] lg:grid-cols-12 gap-2.5">
         
         {/* ================= COLUMN 1: MARKET WATCH (3 Cols) ================= */}
-        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[390px] sm:h-[460px] lg:h-[580px] overflow-hidden shadow-sm">
+        <div className="order-3 lg:order-none lg:col-span-3 bg-white rounded-2xl border border-[#ECE9E1] flex flex-col h-[420px] sm:h-[480px] lg:h-full lg:min-h-0 overflow-hidden shadow-sm">
           
           {/* Search & Header */}
           <div className="p-3 border-b border-slate-200 space-y-2 shrink-0">
@@ -759,7 +751,7 @@ export default function DashboardView({
         </div>
 
         {/* ================= COLUMN 2: CHARTING STATION (6 Cols) ================= */}
-        <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 flex flex-col h-[390px] sm:h-[460px] lg:h-[580px] overflow-hidden shadow-sm">
+        <div className="order-1 lg:order-none lg:col-span-6 bg-white rounded-2xl border border-[#ECE9E1] flex flex-col h-[420px] sm:h-[480px] lg:h-full lg:min-h-0 overflow-hidden shadow-sm">
           
           {/* Chart Top Header Toolbar */}
           <div className="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-slate-50">
@@ -875,9 +867,9 @@ export default function DashboardView({
         </div>
 
         {/* ================= COLUMN 3: ORDER EXECUTION TICKET (3 Cols) ================= */}
-        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 flex flex-col h-[390px] sm:h-[460px] lg:h-[580px] overflow-hidden shadow-sm p-3.5 justify-between">
+        <div className="order-2 lg:order-none lg:col-span-3 bg-white rounded-2xl border border-[#ECE9E1] flex flex-col h-[420px] sm:h-[480px] lg:h-full lg:min-h-0 overflow-hidden shadow-sm p-3.5">
           
-          <div className="space-y-3">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5">
             
             {/* Header with 1-Click Toggle */}
             <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
@@ -1135,6 +1127,14 @@ export default function DashboardView({
                 Place Pending Order
               </button>
             )}
+          </div>
+
+          <div className="mt-3 max-h-[42%] shrink-0 overflow-y-auto border-t border-slate-200 pt-3" aria-label="Global market sessions">
+            <MarketSessionsPanel
+              quotes={quotes}
+              onTrade={(symbol) => setSelectedSymbol(symbol)}
+              onBot={(symbol) => { if (onOpenBot) onOpenBot(symbol); else setView('bot'); }}
+            />
           </div>
 
         </div>
