@@ -5,6 +5,7 @@ import App from './App';
 import AppErrorBoundary from './AppErrorBoundary';
 import { LanguageProvider } from './i18n/LanguageContext';
 import './index.css';
+import PwaInstallPrompt from './PwaInstallPrompt';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('AXI application root element was not found.');
@@ -59,6 +60,7 @@ createRoot(root).render(
     <LanguageProvider>
       <AppErrorBoundary>
         <App />
+        <PwaInstallPrompt />
       </AppErrorBoundary>
     </LanguageProvider>
   </MotionConfig>,
