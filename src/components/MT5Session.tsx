@@ -51,7 +51,7 @@ export default function MT5Session({ setView }: MT5SessionProps) {
     },
   ];
   return (
-    <main className="min-h-screen bg-[#FAF6EE]">
+    <main className="fade-in min-h-screen bg-[#FAF6EE]">
       <section className="relative overflow-hidden border-b border-[#ECE9E1] bg-[#FAF6EE] px-4 py-16 text-center">
         <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#E4002E]/10 blur-3xl" aria-hidden="true" />
         <div className="pointer-events-none absolute -left-24 bottom-0 h-56 w-56 rounded-full bg-[#E4002E]/5 blur-3xl" aria-hidden="true" />
@@ -102,7 +102,7 @@ export default function MT5Session({ setView }: MT5SessionProps) {
           <div className="grid gap-4 md:grid-cols-3">
             {DOWNLOADS.map(({ name, icon: Icon, href, detail }) => (
               <a key={name} href={href} target="_blank" rel="noopener noreferrer"
-                className="group flex min-h-44 flex-col items-start rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:border-[#E3000F] hover:shadow-lg">
+                className="group flex min-h-44 flex-col items-start rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#E4002E]/40 hover:shadow-lg">
                 <span className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-[#E3000F]"><Icon className="h-6 w-6" /></span>
                 <span className="text-lg font-black text-slate-900">{name}</span>
                 <span className="mt-1 text-xs text-slate-500">{detail}</span>
@@ -136,7 +136,7 @@ export default function MT5Session({ setView }: MT5SessionProps) {
               <h3 className="font-black text-slate-900">Connect this account to Axi AI Trader</h3>
               <p className="mt-1 text-sm leading-6 text-slate-600">Link an existing MT5 demo account and authorize it yourself. Automated MT5 execution is restricted to demo accounts.</p>
             </div>
-            <button type="button" onClick={() => setView('bot')} className="rounded-lg bg-[#E3000F] px-4 py-2 text-sm font-bold text-white hover:bg-red-700">Open AI Trader</button>
+            <button type="button" onClick={() => setView('bot')} className="rounded-xl bg-[#E4002E] px-4 py-2 text-sm font-bold text-white shadow-[0_8px_20px_rgba(228,0,46,0.25)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#B51632]">Open AI Trader</button>
           </div>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5">
             <div className="flex items-center gap-3"><HelpCircle className="h-5 w-5 text-slate-500" /><span className="text-sm text-slate-700">{isLiveReady ? 'Need your MT5 server or login details?' : 'Waiting for your live MT5 login? It is issued when your account is activated with our partner broker — contact support to check your status.'}</span></div>

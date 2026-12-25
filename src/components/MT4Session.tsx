@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Monitor, Smartphone, ShieldCheck, Globe, HelpCircle } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Monitor, Server, Smartphone, ShieldCheck, Globe, HelpCircle } from 'lucide-react';
 import MetaTraderTerminalPanel, { resolveServerName, resolveWebTerminalUrl, useMetaTraderServerName, type WebTerminalMode } from './MetaTraderTerminalPanel';
 
 interface MT4SessionProps {
@@ -39,7 +39,7 @@ export default function MT4Session({ setView }: MT4SessionProps) {
   }, []);
   const isLiveReady = terminalMode === 'partner' || terminalMode === 'custom';
   return (
-    <main className="min-h-screen bg-[#FAF6EE]">
+    <main className="fade-in min-h-screen bg-[#FAF6EE]">
       <section className="relative overflow-hidden border-b border-[#ECE9E1] bg-[#FAF6EE] px-4 py-16 text-center">
         <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#E4002E]/10 blur-3xl" aria-hidden="true" />
         <div className="pointer-events-none absolute -left-24 bottom-0 h-56 w-56 rounded-full bg-[#E4002E]/5 blur-3xl" aria-hidden="true" />
@@ -67,13 +67,16 @@ export default function MT4Session({ setView }: MT4SessionProps) {
               : 'Until your broker\'s MT4 WebTerminal is connected here, the browser panel below opens the free MetaQuotes MT4 demo — practice only, not your AxiTrades account. Your live MT4 login is issued when your account is activated with the partner broker; no activation code is emailed by AxiTrades.'}</p>
           </div>
 
-          <div className="mb-5 rounded-2xl border border-slate-200 bg-white p-5">
-            <label htmlFor="mt4-server-select" className="mb-2 block text-sm font-bold text-slate-900">Select your assigned MT4 server</label>
+          <div className="mb-5 rounded-3xl border border-[#ECE9E1] bg-white p-5 shadow-[0_10px_40px_rgba(19,19,22,0.06)] sm:p-6">
+            <label htmlFor="mt4-server-select" className="mb-2 flex items-center gap-2 text-sm font-bold text-[#131316]"><Server className="h-4 w-4 text-[#E4002E]" aria-hidden="true" /> Select your assigned MT4 server</label>
             <p className="mb-3 text-xs leading-5 text-slate-500">Choose the exact server shown in your Axi welcome email or client portal. This configures the browser session; it does not create or activate a trading account.</p>
-            <select id="mt4-server-select" value={selectedServerName} onChange={(event) => setSelectedServerName(event.target.value)} disabled={serverListLoading || serverNames.length === 0} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm font-semibold text-slate-900 disabled:bg-slate-100">
+            <div className="relative">
+              <select id="mt4-server-select" value={selectedServerName} onChange={(event) => setSelectedServerName(event.target.value)} disabled={serverListLoading || serverNames.length === 0} className="w-full appearance-none rounded-xl border border-[#ECE9E1] bg-white px-4 py-3.5 pr-11 text-sm font-semibold text-[#131316] shadow-sm transition-all duration-300 hover:border-[#E4002E]/40 focus:border-[#E4002E] focus:outline-none focus:ring-2 focus:ring-[#E4002E]/25 disabled:bg-slate-50">
               <option value="">{serverListLoading ? 'Loading available servers…' : 'Choose your assigned server'}</option>
               {serverNames.map((name) => <option key={name} value={name}>{name}</option>)}
-            </select>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            </div>
             {!serverListLoading && serverNames.length === 0 && <p className="mt-2 text-xs text-amber-700">No MT4 server list is configured. Contact support before signing in.</p>}
           </div>
           <MetaTraderTerminalPanel platform="MT4" terminalUrl={webTerminalUrl} serverName={serverName} selectedServerName={selectedServerName || null} onModeChange={setTerminalMode} />
@@ -85,7 +88,7 @@ export default function MT4Session({ setView }: MT4SessionProps) {
           <div className="grid gap-4 md:grid-cols-3">
             {DOWNLOADS.map(({ name, icon: Icon, href, detail }) => (
               <a key={name} href={href} target="_blank" rel="noopener noreferrer"
-                className="group flex min-h-44 flex-col items-start rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:border-[#E3000F] hover:shadow-lg">
+                className="group flex min-h-44 flex-col items-start rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#E4002E]/40 hover:shadow-lg">
                 <span className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-[#E3000F]"><Icon className="h-6 w-6" /></span>
                 <span className="text-lg font-black text-slate-900">{name}</span>
                 <span className="mt-1 text-xs text-slate-500">{detail}</span>
