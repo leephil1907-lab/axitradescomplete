@@ -117,6 +117,10 @@ services:
         sync: false
       - key: TRADING_BOT_LIVE_EXECUTION_ENABLED
         value: "false"
+      # Separate gate for customer-linked MetaTrader live execution. Keep off
+      # until broker account verification and controlled live acceptance tests.
+      - key: AI_TRADER_LIVE_EXECUTION_ENABLED
+        value: "false"
       - key: TRADING_BOT_WEBHOOK_SECRET
         sync: false
       - key: TRADING_BOT_POLL_SECONDS
