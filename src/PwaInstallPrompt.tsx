@@ -6,14 +6,13 @@ type InstallPromptEvent = Event & {
 };
 
 /*
- * One-time install prompt per browser session:
+ * One-time install prompt per page load:
  * - Accepted (or already installed) -> never shown again (localStorage flag).
- * - Dismissed via the ×, the browser prompt, or the iOS help sheet -> hidden
- *   for the rest of this browser session (sessionStorage flag, which the
- *   browser clears when the session ends), then offered again next session.
+ * - Dismissed via the ×, declined in the browser prompt, or closed on the
+ *   iOS help sheet -> hidden for the rest of this page load only. The state
+ *   is deliberately NOT persisted, so a browser refresh can offer it once more.
  * The pill sits bottom-left so it never covers the support chat button.
  */
-const DISMISSED_KEY = 'axi-pwa-install-dismissed-session';
 const INSTALLED_KEY = 'axi-pwa-installed';
 
 function storageGet(storage: Storage | undefined, key: string): string | null {
@@ -37,20 +36,15 @@ export default function PwaInstallPrompt() {
       setInstalled(true);
       return undefined;
     }
-    if (storageGet(window.sessionStorage, DISMISSED_KEY) === '1') {
-      setDismissed(true);
-    }
-
     const platform = navigator.userAgent || '';
     setIos(/iPad|iPhone|iPod/.test(platform) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
     const onBeforeInstall = (event: Event) => {
       // Always suppress the browser's own mini-infobar; we render our pill.
+      // The render gate (dismissed) keeps it hidden for this page load.
       event.preventDefault();
-      if (storageGet(window.sessionStorage, DISMISSED_KEY) !== '1') {
-        setPromptEvent(event as InstallPromptEvent);
-      }
+      setPromptEvent(event as InstallPromptEvent);
     };
     const onInstalled = () => {
       storageSet(window.localStorage, INSTALLED_KEY, '1');
@@ -68,7 +62,6 @@ export default function PwaInstallPrompt() {
   }, []);
 
   const dismiss = () => {
-    storageSet(window.sessionStorage, DISMISSED_KEY, '1');
     setDismissed(true);
     setPromptEvent(null);
     setHelpOpen(false);
@@ -86,8 +79,7 @@ export default function PwaInstallPrompt() {
       storageSet(window.localStorage, INSTALLED_KEY, '1');
       setInstalled(true);
     } else {
-      // Declined in the browser prompt: don't nag again this session.
-      storageSet(window.sessionStorage, DISMISSED_KEY, '1');
+      // Declined in the browser prompt: don't nag again on this page load.
       setDismissed(true);
     }
     setPromptEvent(null);
