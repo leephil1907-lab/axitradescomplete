@@ -8,6 +8,7 @@ import { COMPANY_PAGES, FUNDING_REGION_PAGES, type CompanySlug, type FundingRegi
 import type { ViewType } from '../../../types';
 import { AXI_COMPANY_PROFILE } from '../../../data';
 import companyArt from '../../../assets/axi-official/axi_brand_refresh.jpg';
+import sponsorshipArt from '../../../assets/images/mancity_dpworld_partnership_1786474036247.jpg';
 import fundingHero from '../../../assets/axi-official/axi_desktop_hero.jpg';
 
 /* ------------------------------------------------------------------ *
@@ -97,6 +98,63 @@ export function CsrPage({ setView }: { setView: (view: string) => void }) {
           <div className="reference-actions">
             <button type="button" className="home-button home-button-primary" onClick={() => setView('academy')}>
               Open the academy <ArrowRight size={17} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * Sponsorship
+ * ------------------------------------------------------------------ */
+const SPONSORSHIPS = [
+  {
+    title: 'Manchester City',
+    body: 'Axi has proudly partnered with eight-time Premier League Champions Manchester City since 2020 — a shared passion for the edge, on and off the pitch.',
+  },
+  {
+    title: 'Manchester City Women',
+    body: 'In 2023 the partnership expanded to include Manchester City Women, supporting the women’s team as the club’s global trading partner.',
+  },
+  {
+    title: 'DP World Tour',
+    body: 'Axi is the Official Online Trading Partner of the DP World Tour, bringing the same discipline — timing, precision and conviction — to championship golf.',
+  },
+];
+
+export function SponsorshipPage({ setView }: { setView: (view: string) => void }) {
+  return (
+    <div className="site-editorial-page section-page">
+      <PageHero
+        label="Company / Sponsorship"
+        title="Passion for the edge, passion for football"
+        description="United by a shared passion for the edge, Axi has proudly partnered with eight-time Premier League Champions Manchester City since 2020."
+        image={sponsorshipArt}
+      />
+      <section className="home-shell reference-band">
+        <p className="home-kicker"><span aria-hidden="true">/// </span>OUR PARTNERSHIPS</p>
+        <h2 className="home-heading">Where sport meets the markets</h2>
+        <div className="section-feature-grid section-feature-grid-2">
+          {SPONSORSHIPS.map(p => (
+            <article key={p.title} className="section-feature-card reference-cut">
+              <h3>{p.title}</h3>
+              <p>{p.body}</p>
+            </article>
+          ))}
+        </div>
+        <div className="section-cta-band reference-cut section-cta-gap">
+          <div>
+            <h2 className="home-heading">More about Axi</h2>
+            <p className="reference-lede">The broker behind the partnerships — our story, offices and the team behind the platform.</p>
+          </div>
+          <div className="reference-actions">
+            <button type="button" className="home-button home-button-primary" onClick={() => setView('about')}>
+              About us <ArrowRight size={17} aria-hidden="true" />
+            </button>
+            <button type="button" className="home-button reference-outline" onClick={() => setView('partners')}>
+              Partner with us
             </button>
           </div>
         </div>

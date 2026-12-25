@@ -190,7 +190,28 @@ export default function LegalView({ showToast }: LegalProps) {
   );
 
   useEffect(() => {
-    const syncHash = () => setActiveDoc(window.location.hash === '#privacy-policy' ? 'privacy' : 'terms');
+    // Footer topic links (#complaints-handling, #risk-disclosure, …) land on
+    // the terms document and scroll to the matching section heading.
+    const scrollToHash = () => {
+      const hash = window.location.hash;
+      const keywords: Record<string, string> = {
+        '#complaints-handling': 'complaint',
+        '#risk-disclosure': 'risk',
+        '#client-agreement': 'agreement',
+      };
+      const keyword = keywords[hash];
+      if (!keyword) return;
+      window.setTimeout(() => {
+        const headings = Array.from(window.document.querySelectorAll<HTMLElement>('h3'));
+        const match = headings.find(h => h.textContent?.toLowerCase().includes(keyword));
+        match?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    };
+    const syncHash = () => {
+      setActiveDoc(window.location.hash === '#privacy-policy' ? 'privacy' : 'terms');
+      scrollToHash();
+    };
+    syncHash();
     window.addEventListener('hashchange', syncHash);
     return () => window.removeEventListener('hashchange', syncHash);
   }, []);

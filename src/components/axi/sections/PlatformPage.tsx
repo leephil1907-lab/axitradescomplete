@@ -60,8 +60,8 @@ export default function PlatformPage({
           </button>
         )}
         {slug === 'mobile' ? (
-          <button type="button" className="home-button reference-outline" onClick={() => setView('platforms')}>
-            All platforms
+          <button type="button" className="home-button reference-outline" onClick={() => setView('trading')}>
+            Open the web terminal
           </button>
         ) : (
           <button type="button" className="home-button reference-outline" onClick={() => setView(content.ctaView)}>
