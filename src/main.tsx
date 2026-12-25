@@ -9,9 +9,18 @@ import './index.css';
 const root = document.getElementById('root');
 if (!root) throw new Error('AXI application root element was not found.');
 
-// A deployment can replace hashed Vite chunks while a visitor still has an
-// older HTML document open. Recover once by fetching the current document;
-// never loop indefinitely if the new build is also missing a chunk.
+// Register the root-scoped PWA worker without blocking startup. It caches public
+// static assets only; authenticated pages and all API traffic remain network-only.
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error) => {
+      console.warn('AxiTrades offline support could not be initialized.', error);
+    });
+  }, { once: true });
+}
+
+// Recover once if a deployment replaces hashed Vite chunks while an older
+// application document is still open.
 const preloadRecoveryKey = 'axi:vite-preload-recovery';
 try {
   window.setTimeout(() => sessionStorage.removeItem(preloadRecoveryKey), 15000);
