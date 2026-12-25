@@ -223,12 +223,12 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
     : <> and the server shown with your account credentials</>;
 
   return (
-    <section id={sessionId} aria-label={`${platform} browser session`} className="mb-8 scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section id={sessionId} aria-label={`${platform} browser session`} className="fade-in mb-8 scroll-mt-24 rounded-3xl border border-[#ECE9E1] bg-gradient-to-br from-white to-[#FAF6EE] p-5 shadow-[0_10px_40px_rgba(19,19,22,0.06)] sm:p-6">
       {!open ? (
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
             <div className="flex items-center gap-2 text-slate-900">
-              <Globe className="h-5 w-5 text-[#E3000F]" />
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#E4002E] text-white shadow-[0_8px_20px_rgba(228,0,46,0.25)]"><Globe className="h-5 w-5" /></span>
               <h3 className="font-black">Open {platform} here, in your browser</h3>
             </div>
             {isDemoMode ? (
@@ -256,7 +256,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
             type="button"
             onClick={() => setOpen(true)}
             aria-expanded={open}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#E3000F] px-5 py-3 text-sm font-bold text-white hover:bg-red-700"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#E4002E] px-5 py-3 text-sm font-bold text-white shadow-[0_8px_20px_rgba(228,0,46,0.25)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#B51632] focus:outline-none focus:ring-2 focus:ring-[#E4002E]/40"
           >
             <Globe className="h-4 w-4" /> Open {platform} session
           </button>
@@ -265,9 +265,9 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
         <div>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-slate-900">
-              <Globe className="h-5 w-5 text-[#E3000F]" />
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#E4002E] text-white shadow-[0_8px_20px_rgba(228,0,46,0.25)]"><Globe className="h-5 w-5" /></span>
               <h3 className="font-black">{platform} session</h3>
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+              <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${effective.mode === 'demo' ? 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'}`}>
                 {effective.mode === 'demo' ? 'Free browser demo' : effective.mode === 'partner' ? 'Partner-broker terminal' : platform === 'MT5' ? 'Partner-broker terminal' : 'Broker-hosted terminal'}
               </span>
             </div>
@@ -277,7 +277,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
                   href={effectiveUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#ECE9E1] bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#E4002E]/40 hover:text-[#B51632] hover:shadow"
                 >
                   Open in new tab <ExternalLink className="h-3.5 w-3.5" />
                 </a>
@@ -285,7 +285,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#131316] px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-slate-800"
               >
                 <X className="h-3.5 w-3.5" /> Close session
               </button>
@@ -315,16 +315,18 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
                   </span>
                 </p>
               )}
-              <iframe
+              <div className="fade-in overflow-hidden rounded-2xl border border-[#ECE9E1] shadow-inner">
+                <iframe
                 title={`${platform} WebTerminal`}
                 src={effectiveUrl}
-                className="h-[82vh] min-h-[480px] w-full rounded-xl border border-slate-200 bg-white"
+                className="h-[82vh] min-h-[480px] w-full bg-[#FAF6EE]"
                 loading="lazy"
                 allowFullScreen
                 referrerPolicy="strict-origin-when-cross-origin"
                 sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
-                allow="clipboard-read clipboard-write; fullscreen"
-              />
+                  allow="clipboard-read clipboard-write; fullscreen"
+                />
+              </div>
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-slate-500">Prefer the official app?</span>
                 {APP_LINKS[platform].map(({ label, href, icon: Icon }) => (
@@ -333,7 +335,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#ECE9E1] bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#E4002E]/40 hover:text-[#B51632] hover:shadow"
                   >
                     <Icon size={15} aria-hidden="true" /> {label}
                   </a>
@@ -341,7 +343,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
               </div>
             </>
           ) : (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
+            <div className="rounded-2xl border border-[#ECE9E1] bg-[#FAF6EE] p-5">
               <p className="text-sm leading-6 text-slate-600">
                 The browser terminal could not be loaded right now. Download the official {platform} app below
                 and sign in there with your {platform} login{serverClause}.
@@ -353,7 +355,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#ECE9E1] bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#E4002E]/40 hover:text-[#B51632] hover:shadow"
                   >
                     <Icon size={15} aria-hidden="true" /> {label}
                   </a>
