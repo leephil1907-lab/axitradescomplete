@@ -144,6 +144,23 @@ describe('trading engine client', () => {
     expect(calls.some((c) => c.url === '/api/trades/pos-123/close')).toBe(true);
   });
 
+  it('partially closes through /close with a volume and reports the server message', async () => {
+    const calls: any[] = [];
+    globalThis.fetch = mockFetch((url, init) => {
+      calls.push({ url, init });
+      if (url.includes('/close')) return { status: 200, body: { success: true, partial: true, pnl: -12.5, message: 'Partially closed 0.05 of 0.10 lots. Realised P&L -12.50. 0.05 lots remains open.' } };
+      return { status: 200, body: { success: true, positions: [] } };
+    }) as any;
+
+    const { closePosition } = await mountHook();
+    const result = await (closePosition as any)('pos-9', 0.05);
+    expect(result.ok).toBe(true);
+    expect(result.message).toContain('Partially closed');
+    const call = calls.find((c) => c.url === '/api/trades/pos-9/close');
+    expect(call).toBeTruthy();
+    expect(JSON.parse(call.init.body)).toEqual({ volume: 0.05 });
+  });
+
   it('maps a server row onto the terminal position shape', () => {
     const order = toOrder(
       { id: 'p1', symbol: 'EURUSD', side: 'SELL', volume: 0.5, openPrice: 1.08, markPrice: 1.07, unrealizedPnl: 500, openedAt: '2026-01-01T00:00:00Z' },

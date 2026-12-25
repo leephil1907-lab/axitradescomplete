@@ -1,5 +1,4 @@
 import AxiLogo from './AxiLogo';
-import { resolveServerName, useMetaTraderServerName } from './MetaTraderTerminalPanel';
 import React, { useRef, useState } from 'react';
 import { 
   Users, 
@@ -28,7 +27,6 @@ import {
   ArrowRight,
   Info,
   Maximize2,
-  Plus,
   Layers,
   BarChart3,
   Gift
@@ -62,20 +60,8 @@ export default function AccountsView({
   liveBalance = 0,
   navigate
 }: AccountsViewProps) {
-  const [selectedSubPlatform, setSelectedSubPlatform] = useState<'MT5' | 'MT4'>('MT5');
-  const mt5ServerName = useMetaTraderServerName('MT5', resolveServerName(import.meta.env.VITE_MT5_SERVER_NAME));
-  const mt4ServerName = useMetaTraderServerName('MT4', resolveServerName(import.meta.env.VITE_MT4_SERVER_NAME));
-  const [selectedSubTier, setSelectedSubTier] = useState<'Standard' | 'Pro'>('Standard');
   // Sheet pattern: a tab strip selects which tier card is featured.
   const [highlightTier, setHighlightTier] = useState<string>(ACCOUNT_TYPES[0].name);
-  const [isCreatingSubAccount, setIsCreatingSubAccount] = useState(false);
-  const [subAccountsList, setSubAccountsList] = useState<any[]>([]);
-
-  const handleCreateSubAccount = (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsCreatingSubAccount(false);
-    showToast('Live account creation is not available online yet. Contact support to register your interest — your MT login will be issued when your account is activated.', 'error');
-  };
 
   // Trading platform catalogue shown on the client account hub (unified page)
   const platformCards = [
@@ -86,8 +72,8 @@ export default function AccountsView({
       blurb: 'Trade more markets with depth-of-market, 21 timeframes and 6 order types.',
       points: ['Level 2 market depth', '6 pending order types', 'Stocks, indices & crypto CFDs'] },
     { key: 'WEB', name: 'Axi WebTrader', icon: Globe, tag: 'Zero Install',
-      blurb: 'Browser-based trading access is pending a live broker connection and account provisioning.',
-      points: ['Broker account provisioning required', 'Live prices and order execution not yet connected', 'Availability confirmed after integration'] },
+      blurb: 'The browser trading terminal built into AxiTrades — live quotes, charting and the order ticket, no download.',
+      points: ['Live quotes, charting and order ticket', 'Depth of market and one-click trading', 'Practice demo and live account modes'] },
   ];
 
   // Master Onboarding Wizard Steps:
@@ -552,7 +538,7 @@ export default function AccountsView({
           </div>
 
           {/* Trading Platforms — MT4 / MT5 / WebTrader */}
-          <div>
+          <div id="choose-your-platform" className="scroll-mt-24">
             <div className="mb-4 flex items-end justify-between">
               <div>
                 <h3 className="text-sm font-semibold tracking-wider text-slate-900">
@@ -584,15 +570,11 @@ export default function AccountsView({
                         </li>
                       ))}
                     </ul>
-                    <div className="mt-4 flex gap-2 border-t border-slate-100 pt-4">
+                    <div className="mt-4 border-t border-slate-100 pt-4">
                       <button type="button"
-                        onClick={() => { if (p.key === 'WEB') { setView && setView('trading'); } else { setSelectedSubPlatform(p.key === 'MT4' ? 'MT4' : 'MT5'); setIsCreatingSubAccount(true); } }}
-                        className="flex-1 rounded-lg bg-slate-900 px-3 py-2.5 text-[11px] font-semibold tracking-wider text-white transition hover:bg-slate-800 cursor-pointer">
-                        {p.key === 'WEB' ? 'Open web terminal' : `Open ${p.key} account`}
-                      </button>
-                      <button type="button" onClick={() => setView && setView('platforms')}
-                        className="rounded-lg border border-slate-200 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 transition hover:bg-slate-50 cursor-pointer">
-                        Launch
+                        onClick={() => setView && setView(p.key === 'MT4' ? 'mt4' : p.key === 'MT5' ? 'mt5' : 'trading')}
+                        className="w-full rounded-xl bg-[#E4002E] px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-white shadow-[0_8px_20px_rgba(228,0,46,0.25)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#B51632] cursor-pointer">
+                        {p.key === 'WEB' ? 'Open web terminal' : `Open ${p.key} session`}
                       </button>
                     </div>
                   </div>
@@ -601,190 +583,21 @@ export default function AccountsView({
             </div>
           </div>
 
-          {/* Accounts List Grid */}
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold tracking-wider text-slate-900">
-                Active Trading Accounts ({subAccountsList.length})
-              </h3>
-
-              <button
-                type="button"
-                onClick={() => setIsCreatingSubAccount(true)}
-                className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold uppercase tracking-wider px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Open Additional Sub-Account</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {subAccountsList.map((acc) => (
-                <div 
-                  key={acc.id}
-                  className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-[#E3000F]/40 transition space-y-4 flex flex-col justify-between"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                      <div>
-                        <span className="text-[10px] font-semibold tracking-wider text-slate-400">Account No.</span>
-                        <div className="font-mono font-black text-slate-900 text-base">#{acc.id}</div>
-                      </div>
-                      <span className={`text-[10px] font-semibold px-2.5 py-1 rounded-full ${
-                        acc.type === 'Live' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                        acc.type === 'Funded' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                        'bg-slate-100 text-slate-700'
-                      }`}>
-                        {acc.tier}
-                      </span>
-                    </div>
-
-                    <div className="space-y-1.5 text-xs">
-                      <div className="flex justify-between text-slate-500">
-                        <span>Platform:</span>
-                        <span className="font-bold text-slate-900">{acc.platform} STP</span>
-                      </div>
-                      <div className="flex justify-between text-slate-500">
-                        <span>Server Host:</span>
-                        <span className="font-mono text-slate-700 font-bold">{acc.server}</span>
-                      </div>
-                      <div className="flex justify-between text-slate-500">
-                        <span>Leverage:</span>
-                        <span className="font-mono text-slate-700 font-bold">{acc.leverage}</span>
-                      </div>
-                      <div className="flex justify-between text-slate-500">
-                        <span>Currency:</span>
-                        <span className="font-mono text-slate-700 font-bold">{acc.currency}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100">
-                    <div className="text-[10px] uppercase font-bold text-slate-400">Available Balance</div>
-                    <div className="font-mono font-black text-xl text-slate-950 mt-0.5">
-                      ${acc.balance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 mt-4">
-                      <button
-                        type="button"
-                        onClick={() => setView && setView('dashboard')}
-                        className="bg-[#FFCC00] hover:bg-[#E6B800] text-slate-950 text-xs font-semibold py-2 rounded-xl transition cursor-pointer text-center"
-                      >
-                        Trade
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setView && setView('funds')}
-                        className="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold uppercase py-2 rounded-xl transition cursor-pointer text-center border border-slate-200"
-                      >
-                        Fund
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
+          {/* Trading access — sessions are live; MT logins are partner-broker issued */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold tracking-wider text-slate-900">Your trading access</h3>
+                <p className="mt-1 max-w-xl text-[11px] font-semibold leading-5 text-slate-500">
+                  Trade right here in the Axi WebTrader, or sign in with your broker-issued MT4/MT5 login in the partner-broker terminals. Additional MT logins are issued by the broker when your account is activated — open a session and sign in inside MetaTrader.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setView && setView('mt5')} className="rounded-xl bg-[#E4002E] px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white shadow-[0_8px_20px_rgba(228,0,46,0.25)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#B51632] cursor-pointer">Open MT5 session</button>
+                <button type="button" onClick={() => setView && setView('mt4')} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-700 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#E4002E]/40 hover:text-[#B51632] cursor-pointer">Open MT4 session</button>
+              </div>
             </div>
           </div>
-
-          {/* Create Sub-Account Modal */}
-          {isCreatingSubAccount && (
-            <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl border border-slate-200 space-y-4"
-              >
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <h3 className="text-base font-black text-slate-900 uppercase">
-                    Open Additional Sub-Account
-                  </h3>
-                  <button onClick={() => setIsCreatingSubAccount(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-
-                <form onSubmit={handleCreateSubAccount} className="space-y-4 text-xs">
-                  <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-5 text-amber-900">
-                    Live sub-account creation is not available online yet. Your MT4/MT5 login is issued through our partner broker when your account is activated — no activation code is emailed. Contact support to register your interest.
-                  </p>
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1.5">Trading Platform:</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(['MT5', 'MT4'] as const).map(p => (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => setSelectedSubPlatform(p)}
-                          className={`py-2.5 rounded-xl font-semibold tracking-wider transition cursor-pointer border ${
-                            selectedSubPlatform === p ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'
-                          }`}
-                        >
-                          MetaTrader {p === 'MT5' ? '5' : '4'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <p className="text-[11px] leading-5 text-slate-500">
-                    {selectedSubPlatform === 'MT5'
-                      ? 'Your MT5 login and server are issued with your AxiTrades account through our partner MT5 broker — sign in inside the official MT5 app.'
-                      : 'Sign in inside MetaTrader with the login and server for your account.'}
-                  </p>
-
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1.5">Account Pricing Tier:</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(['Standard', 'Pro'] as const).map(t => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => setSelectedSubTier(t)}
-                          className={`py-2.5 rounded-xl font-semibold tracking-wider transition cursor-pointer border ${
-                            selectedSubTier === t ? 'bg-[#E3000F] text-white border-[#E3000F]' : 'bg-slate-50 text-slate-700 border-slate-200'
-                          }`}
-                        >
-                          {t} ECN
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1 text-[11px] text-slate-600">
-                    <div className="flex justify-between">
-                      <span>Base Currency:</span>
-                      <strong className="text-slate-900 font-mono">USD ($)</strong>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Default Leverage:</span>
-                      <strong className="text-slate-900 font-mono">1:500 (STP)</strong>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Server:</span>
-                      <strong className="text-slate-900 font-mono">{selectedSubPlatform === 'MT5' ? (mt5ServerName ?? 'Provided with your account') : (mt4ServerName ?? 'Provided with your account')}</strong>
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsCreatingSubAccount(false)}
-                      className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-xs uppercase cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="flex-1 bg-[#E3000F] hover:bg-red-700 text-white font-black py-3 rounded-xl text-xs uppercase cursor-pointer shadow-md"
-                    >
-                      Create Account
-                    </button>
-                  </div>
-                </form>
-              </motion.div>
-            </div>
-          )}
 
           {/* Account Tier Comparison Below */}
           <div className="w-full text-center pt-8 border-t border-slate-200">
@@ -857,10 +670,9 @@ export default function AccountsView({
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedSubTier(tier.name.includes('Pro') ? 'Pro' : 'Standard');
-                      setIsCreatingSubAccount(true);
+                      document.getElementById('choose-your-platform')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }}
-                    className="w-full py-3 text-[10px] font-semibold tracking-wider rounded-xl cursor-pointer transition bg-slate-900 hover:bg-slate-800 text-white shadow-xs"
+                    className="w-full rounded-xl bg-[#E4002E] py-3 text-[10px] font-black uppercase tracking-wider text-white shadow-[0_8px_20px_rgba(228,0,46,0.25)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#B51632] cursor-pointer"
                   >
                     Open {tier.name}
                   </button>
