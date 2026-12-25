@@ -98,6 +98,21 @@ describe('buildWebTerminalWidget', () => {
     expect(widget).toEqual({ url: 'https://broker.example/whitelabel', mode: 'custom' });
   });
 
+  it('ignores a generic MetaQuotes entry URL when a live server is configured', () => {
+    // Regression: MT5_WEB_TERMINAL_URL=https://web.metatrader.app/ dumped
+    // users on the public terminal (demo) despite Axi-UK55-Live being set.
+    const widget = buildWebTerminalWidget('MT5', { explicitUrl: 'https://web.metatrader.app/', serverName: 'Axi-UK55-Live' });
+    expect(widget.mode).toBe('partner');
+    expect(new URL(widget.url).searchParams.get('servers')).toBe('Axi-UK55-Live');
+    const bare = buildWebTerminalWidget('MT5', { explicitUrl: 'https://metatraderweb.app/trade?startup_version=5', serverName: 'Axi-UK55-Live' });
+    expect(bare.mode).toBe('partner');
+  });
+
+  it('still honors a generic entry URL when no server is configured', () => {
+    const widget = buildWebTerminalWidget('MT5', { explicitUrl: 'https://web.metatrader.app/' });
+    expect(widget).toEqual({ url: 'https://web.metatrader.app/', mode: 'custom' });
+  });
+
   it('rejects non-HTTPS explicit URLs instead of embedding them', () => {
     const widget = buildWebTerminalWidget('MT5', { explicitUrl: 'http://broker.example/terminal' });
     expect(widget.mode).toBe('demo');

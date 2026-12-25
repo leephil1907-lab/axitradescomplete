@@ -240,7 +240,8 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
               <p className="mt-2 text-sm leading-6 text-slate-600">
                 No download and no new website: your {platform} session opens on this page.
                 You will sign in with the {platform} login issued with your AxiTrades account{serverClause},
-                inside the broker-hosted MetaTrader terminal.
+                inside the broker-hosted MetaTrader terminal. No live login yet? It is issued by our
+                partner broker when your account is activated.
               </p>
             )}
             <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-500">
@@ -305,9 +306,10 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                   <span>
                     Sign in inside the terminal below with your {platform} login
-                    {serverClause} and trading password. If this area stays blank, your broker may block
-                    the terminal from being embedded — use “Open in new tab” instead. Closing this panel
-                    ends the embedded view; it does not log you out of the broker terminal itself.
+                    {serverClause} and trading password. No login yet? Your live login is issued by our
+                    partner broker when your AxiTrades account is activated — this terminal does not
+                    open demo accounts on the live server. If this area stays blank, use “Open in new
+                    tab” instead.
                   </span>
                 </p>
               )}

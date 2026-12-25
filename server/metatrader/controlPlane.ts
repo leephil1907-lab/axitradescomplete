@@ -91,7 +91,20 @@ export function buildWebTerminalWidget(
   opts: { explicitUrl?: string | null; serverName?: string | null; lang?: string | null },
 ): { url: string; mode: WebTerminalMode } {
   const explicit = resolveTerminalUrl(opts.explicitUrl);
-  if (explicit) return { url: explicit, mode: 'custom' };
+  if (explicit) {
+    // Guardrail: MetaQuotes' generic public entry pages carry no server
+    // restriction — with a live partner server configured they dump users
+    // on the public terminal (demo registration, server picker) instead of
+    // the broker's server. A generic entry URL (no `servers` restriction)
+    // therefore loses to the locked partner widget below; a broker-hosted
+    // URL on any other host still wins unchanged.
+    const parsed = new URL(explicit);
+    const isGenericEntry = (parsed.hostname === 'web.metatrader.app' || parsed.hostname === 'metatraderweb.app')
+      && !parsed.searchParams.has('servers');
+    if (!isGenericEntry || !resolveServerName(opts.serverName)) {
+      return { url: explicit, mode: 'custom' };
+    }
+  }
   const params = new URLSearchParams({
     startup_version: platform === 'MT4' ? '4' : '5',
     lang: normalizeWidgetLang(opts.lang),
