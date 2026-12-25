@@ -39,8 +39,15 @@ export function terminalConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Rec
  * Broker server names users select inside the MT4/MT5 apps (e.g. the partner
  * broker's MT5 server). AxiTrades partners with an MT5 broker/white-label
  * provider and issues the MT5 login; the server name is public display
- * configuration, not a secret. Unset/blank fails closed to null so the UI
- * says the server is provided with the account instead of naming one.
+ * configuration, not a secret. `resolveServerName` itself fails closed to
+ * null on unset/blank input; `terminalServerNamesFromEnv` layers this
+ * deployment's partner-broker defaults underneath the env vars so a fresh
+ * deploy serves the live locked terminals out of the box instead of
+ * MetaQuotes' free demo widget. Precedence per platform: explicit
+ * `MT*_SERVER_NAME`, then (MT4 only) the first entry of the operator-managed
+ * `MT4_SERVER_NAMES` allow-list, then the deployment default. Setting the
+ * env vars in Render always wins — the exact spelling from the broker
+ * welcome email / client portal overrides the defaults, no code change.
  */
 export function resolveServerName(raw: string | undefined | null): string | null {
   const value = String(raw || '').trim().slice(0, 80);
@@ -54,10 +61,16 @@ export function mt4ServerNamesFromEnv(env: NodeJS.ProcessEnv = process.env): str
   return [...new Set(names)].slice(0, 100);
 }
 
+/** This deployment's partner-broker live servers (public config, not secrets). */
+export const DEFAULT_TERMINAL_SERVER_NAMES: Record<MetaTraderPlatform, string> = {
+  MT4: 'Axi-UK50-Live',
+  MT5: 'Axi-UK55-Live',
+};
+
 export function terminalServerNamesFromEnv(env: NodeJS.ProcessEnv = process.env): Record<MetaTraderPlatform, string | null> {
   return {
-    MT4: resolveServerName(env.MT4_SERVER_NAME),
-    MT5: resolveServerName(env.MT5_SERVER_NAME),
+    MT4: resolveServerName(env.MT4_SERVER_NAME) ?? mt4ServerNamesFromEnv(env)[0] ?? DEFAULT_TERMINAL_SERVER_NAMES.MT4,
+    MT5: resolveServerName(env.MT5_SERVER_NAME) ?? DEFAULT_TERMINAL_SERVER_NAMES.MT5,
   };
 }
 
@@ -155,8 +168,9 @@ export function registerMetaTraderControlPlane(app: Express): void {
     const lang = langParam || String(req.headers?.['accept-language'] || '').split(',')[0];
     const widgets = terminalWidgetsFromEnv(process.env, lang);
     const serverNames = terminalServerNamesFromEnv();
+    const mt4AllowList = mt4ServerNamesFromEnv();
     return res.set('Cache-Control', 'public, max-age=60').set('Vary', 'Accept-Language').json({
-      mt4: { webTerminalUrl: widgets.MT4.url, serverName: serverNames.MT4, serverNames: mt4ServerNamesFromEnv(), mode: widgets.MT4.mode },
+      mt4: { webTerminalUrl: widgets.MT4.url, serverName: serverNames.MT4, serverNames: mt4AllowList.length > 0 ? mt4AllowList : (serverNames.MT4 ? [serverNames.MT4] : []), mode: widgets.MT4.mode },
       mt5: { webTerminalUrl: widgets.MT5.url, serverName: serverNames.MT5, mode: widgets.MT5.mode },
     });
   });
