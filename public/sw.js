@@ -1,6 +1,6 @@
 /* AxiTrades PWA service worker.
- * Only public static assets are cached. Authenticated pages, API responses,
- * account data, payments, trading requests and admin content are never cached.
+ * Cache only compiled public assets and fixed brand icons. Never cache API,
+ * authenticated pages, uploaded files, account data, payments or trading activity.
  */
 const CACHE_NAME = "axitrades-static-v1";
 const OFFLINE_URL = "/offline.html";
@@ -32,19 +32,19 @@ self.addEventListener("activate", (event) => {
 });
 
 function isPrivateOrDynamicPath(pathname) {
-  return pathname.startsWith("/api/") ||
-    pathname.startsWith("/admin") ||
-    pathname.startsWith("/auth/") ||
-    pathname.startsWith("/account/") ||
-    pathname.startsWith("/trading/") ||
-    pathname.startsWith("/payments/");
+  return ["/api", "/admin", "/auth", "/account", "/trading", "/payments", "/uploads", "/kyc", "/documents", "/files"]
+    .some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
 }
 
-function isPublicStaticAsset(url, request) {
+function isPublicStaticAsset(url) {
   if (url.origin !== self.location.origin || isPrivateOrDynamicPath(url.pathname)) return false;
   return url.pathname.startsWith("/assets/") ||
     url.pathname.startsWith("/fonts/") ||
-    /\.(?:png|jpe?g|webp|avif|svg|ico|woff2?|ttf|otf)$/i.test(url.pathname);
+    [
+      "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png",
+      "/favicon.svg", "/favicon-16.png", "/favicon-32.png",
+      "/axi-app-icon.svg"
+    ].includes(url.pathname);
 }
 
 self.addEventListener("fetch", (event) => {
@@ -67,20 +67,18 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (!isPublicStaticAsset(url, request)) return;
+  if (!isPublicStaticAsset(url)) return;
 
   event.respondWith(
-    caches.match(request).then(async (cached) => {
+    caches.open(CACHE_NAME).then(async (cache) => {
+      const cached = await cache.match(request);
       if (cached) return cached;
       try {
         const response = await fetch(request);
-        if (response.ok && response.type === "basic") {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put(request, response.clone());
-        }
+        if (response.ok && response.type === "basic") await cache.put(request, response.clone());
         return response;
       } catch {
-        return cached || Response.error();
+        return Response.error();
       }
     })
   );
