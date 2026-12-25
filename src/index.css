@@ -61,7 +61,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
-code, pre, .font-mono { font-family: var(--font-mono); }
+code, pre, .font-mono, .font-serif { font-family: var(--font-sans); }
 ::selection { background: var(--color-axi-red); color: #fff; }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) {

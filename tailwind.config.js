@@ -4,8 +4,11 @@ export default {
   theme: {
     extend: {
       fontFamily: {
+        // Single typeface site-wide (the homepage font): every Tailwind
+        // font utility — sans/mono/serif/display — renders Axi Saans.
         sans: ['Axi Saans', 'sans-serif'],
         mono: ['Axi Saans', 'sans-serif'],
+        serif: ['Axi Saans', 'sans-serif'],
         display: ['Axi Saans', 'sans-serif'],
       },
       colors: {

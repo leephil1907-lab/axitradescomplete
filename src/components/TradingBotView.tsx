@@ -358,27 +358,28 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
         ) : (
           <>
             {/* Session control bar */}
-            <section className="mt-6 overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 p-5 text-white shadow-sm sm:p-6" aria-label="Bot session controls">
+            <section className="relative mt-6 overflow-hidden rounded-3xl border border-[#ECE9E1] bg-gradient-to-br from-white to-[#FAF6EE] p-5 pl-6 text-[#131316] shadow-[0_10px_40px_rgba(19,19,22,0.06)] sm:p-6 sm:pl-7" aria-label="Bot session controls">
+              <span className="absolute inset-y-0 left-0 w-1.5 bg-[#E4002E]" aria-hidden="true" />
               <div className="flex items-start gap-3 sm:gap-4">
-                <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#E3000F] sm:flex"><Bot className="h-6 w-6" /></span>
+                <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#E4002E] text-white shadow-[0_8px_20px_rgba(228,0,46,0.25)] sm:flex"><Bot className="h-6 w-6" /></span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-lg font-black tracking-tight">Trading session</h2>
-                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-black uppercase tracking-wide ${form.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-slate-300'}`}>
-                      <span className={`h-2 w-2 rounded-full ${form.enabled ? 'animate-pulse bg-emerald-400' : 'bg-slate-400'}`} aria-hidden="true" />
+                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-black uppercase tracking-wide ${form.enabled ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200' : 'bg-slate-100 text-slate-600'}`}>
+                      <span className={`h-2 w-2 rounded-full ${form.enabled ? 'animate-pulse bg-emerald-500' : 'bg-slate-400'}`} aria-hidden="true" />
                       {form.enabled ? 'Running' : 'Stopped'}
                     </span>
-                    <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-200">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-700">
                       {form.mode === 'demo' ? 'Demo' : 'Live'}
                     </span>
                     {status && (
-                      <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${status.feedStale ? 'bg-amber-500/15 text-amber-200' : status.feedPrice ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-slate-300'}`}>
+                      <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${status.feedStale ? 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200' : status.feedPrice ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200' : 'bg-slate-100 text-slate-500'}`}>
                         {status.feedPrice ? (status.feedStale ? 'Feed stale — market closed?' : 'Feed live') : 'No feed yet'}
                       </span>
                     )}
                   </div>
-                  <p className="mt-1.5 text-sm leading-6 text-slate-300">
-                    <span className="font-semibold text-white">{watchedSymbols().join(', ')}</span> · <span className="capitalize">{form.strategy.replace('_', ' ')}</span>
+                  <p className="mt-1.5 text-sm leading-6 text-slate-500">
+                    <span className="font-semibold text-[#131316]">{watchedSymbols().join(', ')}</span> · <span className="capitalize">{form.strategy.replace('_', ' ')}</span>
                     {form.enabled
                       ? ` · checking every ~${pollSeconds}s on the server, even with this page closed${lastCheckedRel ? ` · last check ${lastCheckedRel}` : ''}`
                       : ' · press Start bot to begin automated trading'}
@@ -386,25 +387,25 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                   {lastSavedAt && <p className="mt-0.5 text-xs text-slate-400">Settings saved {lastSavedAt}</p>}
                 </div>
               </div>
-              <div className="mt-5 flex flex-col gap-2 border-t border-white/10 pt-4 sm:flex-row sm:flex-wrap sm:items-center">
+              <div className="mt-5 flex flex-col gap-2 border-t border-[#ECE9E1] pt-4 sm:flex-row sm:flex-wrap sm:items-center">
                 {form.enabled ? (
-                  <button type="button" disabled={saving} onClick={() => void save(false)} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-bold text-slate-900 transition hover:bg-slate-200 disabled:opacity-60 sm:w-auto">
+                  <button type="button" disabled={saving} onClick={() => void save(false)} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#131316] px-5 py-3 text-sm font-bold text-white transition hover:bg-slate-800 disabled:opacity-60 sm:w-auto">
                     <Square className="h-4 w-4" /> Stop bot
                   </button>
                 ) : (
-                  <button type="button" disabled={saving} onClick={() => void save(true)} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#E3000F] px-5 py-3 text-sm font-bold text-white transition hover:bg-red-700 disabled:opacity-60 sm:w-auto">
+                  <button type="button" disabled={saving} onClick={() => void save(true)} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#E4002E] px-5 py-3 text-sm font-bold text-white shadow-[0_8px_20px_rgba(228,0,46,0.25)] transition hover:bg-[#B51632] disabled:opacity-60 sm:w-auto">
                     <Play className="h-4 w-4" /> {saving ? 'Saving…' : 'Start bot'}
                   </button>
                 )}
-                <button type="button" disabled={saving} onClick={() => void save()} className="w-full rounded-lg bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-60 sm:w-auto">
+                <button type="button" disabled={saving} onClick={() => void save()} className="w-full rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-slate-700 ring-1 ring-inset ring-[#ECE9E1] transition hover:bg-[#FAF6EE] disabled:opacity-60 sm:w-auto">
                   Save settings
                 </button>
-                <button type="button" disabled={running} onClick={() => void runNow()} className="inline-flex items-center justify-center gap-1.5 px-1 py-2 text-sm font-semibold text-slate-300 underline decoration-slate-500 underline-offset-4 transition hover:text-white disabled:opacity-60 sm:justify-start">
+                <button type="button" disabled={running} onClick={() => void runNow()} className="inline-flex items-center justify-center gap-1.5 px-1 py-2 text-sm font-semibold text-slate-500 underline decoration-slate-300 underline-offset-4 transition hover:text-[#131316] disabled:opacity-60 sm:justify-start">
                   <Activity className="h-4 w-4" aria-hidden="true" /> {running ? 'Checking…' : 'Run one check now'}
                 </button>
               </div>
               {lastRunNote && (
-                <p className="mt-4 whitespace-pre-line rounded-xl bg-white/10 p-3 text-sm leading-6 text-slate-100" role="status">{lastRunNote}</p>
+                <p className="mt-4 whitespace-pre-line rounded-xl bg-[#FAF6EE] p-3 text-sm leading-6 text-slate-700 ring-1 ring-inset ring-[#ECE9E1]" role="status">{lastRunNote}</p>
               )}
             </section>
 
