@@ -6,6 +6,7 @@ import {
   AI_TRADER_STRATEGY_SEEDS,
   aiMagicFor,
   aiTraderExecutionEnabled,
+  aiTraderLiveExecutionEnabled,
   aiTraderKillSwitchActive,
   clampRiskProfile,
   decryptSecretWithKey,
@@ -146,6 +147,13 @@ describe('execution gate', () => {
     expect(aiTraderExecutionEnabled({ AI_TRADER_EXECUTION_ENABLED: 'true' } as any)).toBe(true);
     expect(aiTraderExecutionEnabled({ AI_TRADER_EXECUTION_ENABLED: 'true', AI_TRADER_KILL_SWITCH: 'true' } as any)).toBe(false);
     expect(aiTraderExecutionEnabled({} as any)).toBe(false);
+  });
+
+  it('keeps live MetaTrader execution separately disabled unless explicitly released', () => {
+    expect(aiTraderLiveExecutionEnabled({} as any)).toBe(false);
+    expect(aiTraderLiveExecutionEnabled({ AI_TRADER_LIVE_EXECUTION_ENABLED: 'true' } as any)).toBe(true);
+    expect(aiTraderLiveExecutionEnabled({ AI_TRADER_LIVE_EXECUTION_ENABLED: 'true', AI_TRADER_KILL_SWITCH: 'true' } as any)).toBe(false);
+    expect(aiTraderLiveExecutionEnabled({ AI_TRADER_LIVE_EXECUTION_ENABLED: '1' } as any)).toBe(false);
   });
 });
 

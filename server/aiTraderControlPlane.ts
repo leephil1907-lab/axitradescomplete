@@ -214,6 +214,16 @@ export function aiTraderExecutionEnabled(env: NodeJS.ProcessEnv = process.env): 
   return env.AI_TRADER_EXECUTION_ENABLED === 'true' && !aiTraderKillSwitchActive(env);
 }
 
+/**
+ * Live MT4/MT5 execution has an independent release gate. Enabling the
+ * strategy scheduler or demo execution must never silently authorize live
+ * accounts. This flag is intentionally false in Render until broker,
+ * account-type detection, and production execution checks are completed.
+ */
+export function aiTraderLiveExecutionEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.AI_TRADER_LIVE_EXECUTION_ENABLED === 'true' && !aiTraderKillSwitchActive(env);
+}
+
 // ---------------------------------------------------------------------------
 // Linking input validation
 // ---------------------------------------------------------------------------
@@ -1239,7 +1249,7 @@ export function registerAiTraderControlPlane(app: Express, deps: AiTraderControl
             permissionAuthorized: Boolean(permissions?.[accountRow.platform]?.authorized),
             accountStatus: String(accountRow.status || ''),
             accountType: accountRow.account_type === 'live' ? 'live' : 'demo',
-            demoOnly: true,
+            demoOnly: !aiTraderLiveExecutionEnabled(env),
             strategyEnabled: strategyEnabled.get(strategyKey) === true,
           });
           if (!gate.allowed) {
@@ -1451,6 +1461,7 @@ export function registerAiTraderControlPlane(app: Express, deps: AiTraderControl
         providerConfigured,
         encryptionConfigured: Boolean(encryptionKeyFromEnv(env)),
         executionEnabled: aiTraderExecutionEnabled(env) && providerConfigured,
+        liveExecutionEnabled: aiTraderLiveExecutionEnabled(env) && providerConfigured,
         killSwitchActive: aiTraderKillSwitchActive(env),
         accounts: accounts.map(shapeAccountRow),
         permissions,
@@ -1763,6 +1774,7 @@ export function registerAiTraderControlPlane(app: Express, deps: AiTraderControl
         accounts: enriched,
         providerConfigured,
         executionEnabled: aiTraderExecutionEnabled(env) && providerConfigured,
+        liveExecutionEnabled: aiTraderLiveExecutionEnabled(env) && providerConfigured,
         killSwitchActive: aiTraderKillSwitchActive(env),
       });
     } catch (error: any) {

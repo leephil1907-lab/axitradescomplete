@@ -68,7 +68,10 @@ Admin console    ──admin─────▶ /api/admin/ai-trader/*        │
   accounting with optional flat per-trade cost. Honest limits in every result.
 - Execution (Stage 5) lives in the control plane (`runExecutionCycle`):
   approved, fresh signals fan out to every connected, customer-authorized
-  **demo** account; each attempt is recorded in `ai_bot_orders` under a
+  account. Demo accounts are eligible when execution is enabled; live accounts
+  additionally require `AI_TRADER_LIVE_EXECUTION_ENABLED=true` (independent of
+  the general execution and strategy scheduler flags). The Render default is
+  false and the customer must still explicitly authorize their own account. each attempt is recorded in `ai_bot_orders` under a
   deterministic idempotency key, then submitted via `placeMarketOrder`.
 - UI: `src/components/AiTraderPanel.tsx` (customer: signals, orders,
   performance), `admin-console/src/AiTraderAdminPanel.tsx` (admin: signals,
@@ -142,3 +145,15 @@ Every mutation writes `ai_bot_audit_logs`; connection lifecycle writes `ai_bot_e
 | 8. Performance engine | **Built (v1)** | Sync job → `ai_bot_positions` (open upsert; closed from `history-deals/position/{id}` profit sum, else last snapshot labelled) + `ai_bot_performance` daily rows (balance/equity, day-start, realized/floating, peak equity, drawdown, trade counts) |
 | 9. Security & recovery | Tests built | Duplicate-execution, kill-switch halt, env-gate refusal, daily-loss/max-position blocks, fail-closed endpoints all covered by automated tests. Remaining: chaos tests against a real demo terminal (operator) |
 | 10. Production release | **Code-side built; operator gates remain** | Backtest harness (`server/aiTrader/backtest.ts`, sample-based, cost-in-R option) + admin endpoint. Still required before live: out-of-sample runs, demo forward test on a real MetaApi demo account, reconciliation drill, emergency-stop drill with real credentials. **Live execution stays off** — no env default enables it |
+
+
+## Live execution release gate
+
+The MetaTrader AI Trader has an independent live-account gate:
+
+- `AI_TRADER_EXECUTION_ENABLED=true` enables the execution service.
+- `AI_TRADER_STRATEGY_EXECUTION_ENABLED=true` enables scheduled strategy execution.
+- `AI_TRADER_LIVE_EXECUTION_ENABLED=true` permits live-account rows through the account-type gate; it is false in `render.yaml` by default.
+- `AI_TRADER_KILL_SWITCH=true` blocks execution regardless of the other flags.
+
+This flag does not create broker accounts, authenticate an invalid login, or prove the broker account is live. Before changing it in production, verify the linked account's server/login against the broker, confirm MetaApi reports a healthy deployed connection and trading permission, test on demo, verify provider-sourced account type and symbol specifications, and complete controlled acceptance testing. The separate AxiTrades internal-ledger Trading Bot has its own `TRADING_BOT_LIVE_EXECUTION_ENABLED` gate and does not route orders to MetaTrader.
