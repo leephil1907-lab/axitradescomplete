@@ -27,10 +27,10 @@ export default function MT5Session({ setView }: MT5SessionProps) {
   const steps = [
     {
       icon: KeyRound,
-      title: isLiveReady ? 'Your MT5 login is issued by AxiTrades' : 'Your live MT5 login comes with activation',
+      title: 'Use an existing MT5 account',
       body: isLiveReady
-        ? 'AxiTrades partners with an MT5 broker / white-label provider, so your MT5 trading credentials come with your AxiTrades account — no separate broker sign-up.'
-        : 'AxiTrades partners with an MT5 broker / white-label provider. When your live MT5 account is activated, your MT5 login and server are issued for your AxiTrades account — no separate broker sign-up, and no activation code is emailed by AxiTrades. Until then, the browser terminal below is a free practice demo.',
+        ? `The WebTerminal is configured for the MT5 server ${serverName || 'provided by your broker'}. Sign in with an existing broker-issued MT5 login. AxiTrades does not currently provision new broker accounts from this page.`
+        : 'The browser terminal currently opens MetaQuotes’ free practice demo. For a live account, obtain MT5 login credentials directly from your broker, then sign in inside the official MT5 app or WebTerminal.',
     },
     {
       icon: Download,
@@ -57,11 +57,9 @@ export default function MT5Session({ setView }: MT5SessionProps) {
           <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white/80">
             <Globe className="h-4 w-4" /> MetaTrader 5 · via AxiTrades&apos; partner broker
           </div>
-          <h1 className="mb-4 text-3xl font-black uppercase tracking-tight text-white md:text-5xl">MT5 with your <span className="text-[#E3000F]">AxiTrades</span> account</h1>
+          <h1 className="mb-4 text-3xl font-black uppercase tracking-tight text-white md:text-5xl">Connect to <span className="text-[#E3000F]">MetaTrader 5</span></h1>
           <p className="mx-auto max-w-2xl text-base leading-7 text-slate-300 md:text-lg">
-            {isLiveReady
-              ? 'Your MT5 login is issued by AxiTrades through our partner MT5 broker. Download the official MT5 app, select your server and sign in — your password is entered only inside MetaTrader, never on AxiTrades.'
-              : 'Try the free MT5 demo in your browser below. When your live MT5 account is activated with our partner broker, you will sign in here with the login issued for your AxiTrades account — your password is entered only inside MetaTrader, never on AxiTrades.'}
+            Use the hosted WebTerminal or official MT5 app with an existing broker-issued login. AxiTrades can link an existing MT5 demo account to Axi AI Trader, but new broker account creation is not currently provisioned inside this website.
           </p>
           <a href="#mt5-terminal-session" onClick={() => window.dispatchEvent(new CustomEvent('axi:open-mt-session', { detail: 'MT5' }))} className="mt-7 inline-flex items-center gap-2 rounded-lg bg-[#E3000F] px-6 py-3 text-sm font-bold text-white hover:bg-red-700">
             <Globe className="h-4 w-4" /> Open MT5 in your browser
@@ -87,10 +85,10 @@ export default function MT5Session({ setView }: MT5SessionProps) {
           </div>
 
           <div className="mb-7 text-center">
-            <h2 className="text-2xl font-black uppercase tracking-tight text-slate-900">{isLiveReady ? 'Open MT5 in your browser' : 'Try the free MT5 demo terminal'}</h2>
+            <h2 className="text-2xl font-black uppercase tracking-tight text-slate-900">{isLiveReady ? 'Open the configured MT5 WebTerminal' : 'Try the free MT5 demo terminal'}</h2>
             <p className="mt-2 text-sm text-slate-600">{isLiveReady
-              ? 'WebTrader via our partner broker — sign in with your AxiTrades-issued MT5 login.'
-              : 'Practice trading on MetaQuotes demo servers — no download, no sign-up. This demo is not your AxiTrades account.'}</p>
+              ? `The terminal is restricted to the configured server ${serverName || 'shown by your broker'}. Use an existing MT5 login issued by that broker.`
+              : 'Practice trading on MetaQuotes demo servers — no download, no sign-up. This demo is not a funded AxiTrades trading account.'}</p>
           </div>
 
           <MetaTraderTerminalPanel platform="MT5" terminalUrl={webTerminalUrl} serverName={serverName} onModeChange={setTerminalMode} />
@@ -112,11 +110,9 @@ export default function MT5Session({ setView }: MT5SessionProps) {
           </div>
 
           <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
-            <div className="flex items-center gap-2 text-slate-900"><Wallet className="h-5 w-5 text-[#E3000F]" /><h3 className="font-black">Account management &amp; funding stay with AxiTrades</h3></div>
+            <div className="flex items-center gap-2 text-slate-900"><Wallet className="h-5 w-5 text-[#E3000F]" /><h3 className="font-black">MT5 account and AxiTrades balance are separate</h3></div>
             <p className="mt-3 text-sm leading-6 text-slate-600">
-              AxiTrades connects your account management and funding to the partner broker&apos;s infrastructure:
-              deposits, withdrawals and account settings run through the same AxiTrades funding flow, and your
-              MT5 login {isLiveReady ? 'is issued with your AxiTrades account' : 'is issued with your AxiTrades account when your live account is activated'}.
+              Your MT5 login and trading account are issued and managed by the broker whose server you select. AxiTrades does not create broker logins from this page. Card payments received through Stripe are separate and do not automatically fund an MT5 account.
             </p>
           </div>
 
@@ -133,6 +129,13 @@ export default function MT5Session({ setView }: MT5SessionProps) {
             </p>
           </div>
 
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="min-w-0">
+              <h3 className="font-black text-slate-900">Connect this account to Axi AI Trader</h3>
+              <p className="mt-1 text-sm leading-6 text-slate-600">Link an existing MT5 demo account and authorize it yourself. Automated MT5 execution is restricted to demo accounts.</p>
+            </div>
+            <button type="button" onClick={() => setView('bot')} className="rounded-lg bg-[#E3000F] px-4 py-2 text-sm font-bold text-white hover:bg-red-700">Open AI Trader</button>
+          </div>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5">
             <div className="flex items-center gap-3"><HelpCircle className="h-5 w-5 text-slate-500" /><span className="text-sm text-slate-700">{isLiveReady ? 'Need your MT5 server or login details?' : 'Waiting for your live MT5 login? It is issued when your account is activated with our partner broker — contact support to check your status.'}</span></div>
             <button onClick={() => setView('support')} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-700">Contact support</button>

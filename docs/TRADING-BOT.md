@@ -179,6 +179,11 @@ var. (A future per-customer token would tighten this further.)
 - `TRADING_BOT_KILL_SWITCH=true` stops **all** bot evaluation immediately
   (scheduler no-ops; runs return a skip decision with that reason). Open
   positions keep their SL/TP and still close via the trade engine.
+- `TRADING_BOT_LIVE_EXECUTION_ENABLED=true` is a separate operator release
+  required before any bot can run in live mode. It defaults to off. Demo-mode
+  bots can run while this gate is off; the customer must still explicitly
+  enable their own bot. Do not enable the live gate until live execution has
+  passed broker, risk, reconciliation and emergency-stop validation.
 - Demo mode may fill on the last known price when markets are closed (same
   rule as manual demo orders); live mode refuses stale quotes.
 

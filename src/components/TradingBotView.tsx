@@ -56,6 +56,7 @@ interface BotStatus {
   enabled: boolean;
   killSwitchActive: boolean;
   liveBlocked: boolean;
+  liveExecutionEnabled?: boolean;
   accountFound: boolean;
   openPositions: Array<{ symbol: string; side: string }>;
   openPositionCount: number;
@@ -490,8 +491,8 @@ export default function TradingBotView({ showToast, setView, user, quotes }: Tra
                       </div>
                       {form.mode === 'live' && (
                         <p className="mt-2 rounded-lg bg-amber-50 p-2.5 text-xs leading-5 text-amber-900">
-                          Live mode trades your real AxiTrades balance through the internal engine. It is only
-                          available when trading is enabled on your account{status?.liveBlocked ? ' — it is currently blocked for this account' : ''}.
+                          Live mode uses your real AxiTrades balance through the internal engine. Global live bot execution is currently
+                          {status?.liveExecutionEnabled === false ? ' disabled; demo mode remains available.' : status?.liveBlocked ? ' blocked for this account.' : ' enabled only for accounts that pass the platform risk checks.'}
                         </p>
                       )}
                     </div>

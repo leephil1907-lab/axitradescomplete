@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_BOT_CONFIG,
   botKillSwitchActive,
+  botLiveExecutionEnabled,
   botPollSeconds,
   botSymbolsOf,
   botWindowClientOrderId,
@@ -87,6 +88,22 @@ describe('validateBotConfig', () => {
 });
 
 describe('evaluateBotDecision', () => {
+  it('keeps live execution blocked unless the operator explicitly enables it', () => {
+    const previous = process.env.TRADING_BOT_LIVE_EXECUTION_ENABLED;
+    delete process.env.TRADING_BOT_LIVE_EXECUTION_ENABLED;
+    try {
+      expect(botLiveExecutionEnabled()).toBe(false);
+      expect(evaluateBotDecision(ctx({ config: config({ mode: 'live' }) }))).toMatchObject({
+        action: 'skip',
+        reason: expect.stringContaining('Live bot execution is disabled'),
+      });
+    } finally {
+      if (previous === undefined) delete process.env.TRADING_BOT_LIVE_EXECUTION_ENABLED;
+      else process.env.TRADING_BOT_LIVE_EXECUTION_ENABLED = previous;
+    }
+    expect(botLiveExecutionEnabled({ TRADING_BOT_LIVE_EXECUTION_ENABLED: 'true' } as NodeJS.ProcessEnv)).toBe(true);
+  });
+
   it('kill switch and stopped bot never trade', () => {
     expect(evaluateBotDecision(ctx({ killSwitch: true }))).toMatchObject({ action: 'skip' });
     expect(evaluateBotDecision(ctx({ config: config({ enabled: false }) }))).toMatchObject({ action: 'skip' });

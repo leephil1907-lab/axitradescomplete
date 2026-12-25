@@ -63,6 +63,11 @@ export function botKillSwitchActive(env: NodeJS.ProcessEnv = process.env): boole
   return env.TRADING_BOT_KILL_SWITCH === 'true';
 }
 
+/** Live bot execution stays disabled until an explicit operator release. */
+export function botLiveExecutionEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.TRADING_BOT_LIVE_EXECUTION_ENABLED === 'true';
+}
+
 /** Scheduler cadence: how often enabled bots are evaluated on the server clock. */
 export function botPollSeconds(env: NodeJS.ProcessEnv = process.env): number {
   return Math.min(600, Math.max(15, Number(env.TRADING_BOT_POLL_SECONDS || 30) || 30));
@@ -469,6 +474,7 @@ function preSignalSkip(ctx: BotDecisionContext): BotDecision | null {
   if (!config.enabled) return skip('Bot is stopped. Enable it to start automated trading.');
 
   if (config.mode === 'live') {
+    if (!botLiveExecutionEnabled()) return skip('Live bot execution is disabled by the administrator. Demo mode remains available.');
     if (!ctx.user) return skip('Account not found.');
     if (ctx.user.allow_trading === false || String(ctx.user.risk_status || '').toUpperCase() === 'RESTRICTED') {
       return skip('Live bot trading is not enabled for this account.');
@@ -1443,7 +1449,8 @@ export function registerTradingBotControlPlane(app: Express, getQuote: QuoteLook
            FROM axi_trading_bot_decisions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 20`,
         [userId],
       );
-      const liveBlocked = Boolean(user && (user.allow_trading === false || String(user.risk_status || '').toUpperCase() === 'RESTRICTED'));
+      const liveExecutionEnabled = botLiveExecutionEnabled();
+      const liveBlocked = !liveExecutionEnabled || Boolean(user && (user.allow_trading === false || String(user.risk_status || '').toUpperCase() === 'RESTRICTED'));
       const liveQuote = getQuote(config.symbol);
       const liveQuotePrice = Number(liveQuote?.price);
       return res.set('Cache-Control', 'no-store').json({
@@ -1453,6 +1460,7 @@ export function registerTradingBotControlPlane(app: Express, getQuote: QuoteLook
           enabled: config.enabled,
           killSwitchActive: botKillSwitchActive(),
           liveBlocked,
+          liveExecutionEnabled,
           accountFound: Boolean(user),
           openPositions: context.openPositions,
           openPositionCount: context.openPositions.length,
@@ -1498,6 +1506,10 @@ export function registerTradingBotControlPlane(app: Express, getQuote: QuoteLook
       const validation = validateBotConfig((req.body || {}) as Record<string, unknown>, existing);
       if (validation.ok === false) return res.status(400).json({ success: false, error: validation.error });
       const config = validation.config;
+
+      if (config.enabled && config.mode === 'live' && !botLiveExecutionEnabled()) {
+        return res.status(403).json({ success: false, error: 'Live bot execution is disabled by the administrator. Demo mode remains available.' });
+      }
 
       if (config.enabled && config.mode === 'live') {
         const user = await loadUserGates(d, userId);

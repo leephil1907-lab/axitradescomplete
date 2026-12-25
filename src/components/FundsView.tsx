@@ -1077,8 +1077,8 @@ export default function FundsView({
           <div className="mb-8 flex items-start gap-4 border border-[#EEF0F1] bg-white px-5 py-4 rounded-[4px]">
             <span className="mt-1.5 inline-block h-2 w-2 shrink-0 rotate-45 bg-[#E4002E]" aria-hidden="true" />
             <div>
-              <p className="text-[0.9rem] font-medium text-[#131315]">Every deposit is verified before it is credited</p>
-              <p className="mt-1 text-[0.8rem] leading-6 text-[#54595E]">Declaring a transfer does not change your balance. A person checks the payment against the account received and credits it, and only then does your available balance move.</p>
+              <p className="text-[0.9rem] font-medium text-[#131315]">{selectedMethodId === 'stripe_card' ? 'Card payments are received separately through Stripe' : 'Every deposit is verified before it is credited'}</p>
+              <p className="mt-1 text-[0.8rem] leading-6 text-[#54595E]">{selectedMethodId === 'stripe_card' ? 'Your card payment goes to AxiTrades’ Stripe balance. It does not automatically fund or credit an MT4/MT5 or AxiTrades trading balance. Any account adjustment is handled separately by an administrator after payment confirmation.' : 'Declaring a transfer does not change your balance. A person checks the payment against the account received and credits it, and only then does your available balance move.'}</p>
             </div>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -1088,7 +1088,7 @@ export default function FundsView({
               <div>
                 <div className="mb-3 flex items-baseline justify-between gap-4">
                   <h2 className="text-[1.15rem] font-medium tracking-[-0.01em] text-[#131315]">
-                    How much would you like to deposit?
+                    {selectedMethodId === 'stripe_card' ? 'How much would you like to pay?' : 'How much would you like to deposit?'}
                   </h2>
                   <span className="shrink-0 text-[0.75rem] text-[#8A8A8E]">
                     Currency: <strong className="font-medium text-[#131315]">{displayCurrency}</strong>
@@ -1216,7 +1216,7 @@ export default function FundsView({
               <div className="sticky top-6 space-y-5">
                 <div className="rounded-[4px] border border-[#DCDCE0] bg-white p-6">
                   <div className="flex items-center justify-between gap-4 border-b border-[#EEF0F1] pb-4">
-                    <h3 className="text-[1.05rem] font-medium text-[#131315]">Your deposit</h3>
+                    <h3 className="text-[1.05rem] font-medium text-[#131315]">{selectedMethodId === 'stripe_card' ? 'Card payment' : 'Your deposit'}</h3>
                     <span className="rounded-[2px] border border-[#E4E4E6] bg-[#F9F9F9] px-2 py-0.5 text-[0.62rem] font-medium uppercase tracking-[0.1em] text-[#8A8A8E]">
                       Awaiting payment
                     </span>
@@ -1297,6 +1297,7 @@ export default function FundsView({
                     <button type="submit" disabled={isProcessingDeposit} className="w-full rounded-[4px] bg-[#131315] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#2A2A2E] disabled:cursor-not-allowed disabled:opacity-60">
                       {isProcessingDeposit ? 'Opening Stripe Checkout…' : 'Continue with Stripe Card Payment'}
                     </button>
+                    <p className="text-[0.72rem] leading-5 text-[#70757A]">Stripe receives this payment directly. AxiTrades does not automatically add it to a trading account; any separate account credit is handled manually after the payment is confirmed.</p>
                   </form>
                 )}
 

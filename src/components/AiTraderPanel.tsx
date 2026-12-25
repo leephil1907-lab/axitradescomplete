@@ -309,12 +309,13 @@ export default function AiTraderPanel({ showToast }: { showToast: (msg: string, 
             Axi AI Trader — MT4/MT5 automation
           </h3>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
-            Link your MT4/MT5 account to authorize automated trading on it. AxiTrades admins manage
-            strategies and risk limits but can never enable trading for you. Credentials are encrypted
-            server-side and never shown again.
+            Link an existing MT4/MT5 account and authorize it yourself. Automated execution is restricted
+            to demo accounts; live accounts are blocked. AxiTrades admins manage strategies and risk limits
+            but cannot authorize an account on your behalf. Credentials are encrypted server-side.
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
+          <StatusChip on={true} label="Demo accounts only" />
           <StatusChip on={Boolean(status?.providerConfigured)} label={status?.providerConfigured ? 'MetaApi cloud connected' : 'MetaApi not configured yet'} />
           <StatusChip on={Boolean(status?.executionEnabled)} label={status?.killSwitchActive ? 'Kill switch ON' : status?.executionEnabled ? 'Auto-trading ON' : 'Auto-trading paused'} />
           {refreshedAt && <span className="self-center text-[11px] text-slate-400">Updated {refreshedAt}</span>}
