@@ -818,7 +818,10 @@ export default function DashboardView({
                   <div className="col-span-5 flex items-center gap-2">
                     <AssetBrandLogo symbol={inst.symbol} size="sm" />
                     <div className="min-w-0">
-                      <div className="font-extrabold text-slate-700">{inst.symbol}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-extrabold text-slate-700">{inst.symbol}</span>
+                        <span className="rounded bg-slate-100 px-1 py-px text-[9px] font-black text-slate-500">1:{inst.leverage}</span>
+                      </div>
                       <div className="text-[10px] font-mono font-bold text-slate-600">{raw && Number(raw.price) > 0 ? formatPrice(inst.symbol, raw) : '—'}</div>
                       <div className="text-[9px] text-slate-500 truncate max-w-[90px]">{inst.cat}</div>
                     </div>

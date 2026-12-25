@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { ArrowRight, ArrowUpRight, TrendingUp, TrendingDown, Clock, ShieldCheck, LineChart } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { ArrowRight, ArrowUpRight, TrendingUp, TrendingDown, Clock, ShieldCheck, LineChart, Star } from 'lucide-react';
 import PageHero from './PageHero';
 import MarketDataAttribution from '../MarketDataAttribution';
 import { CANONICAL_INSTRUMENTS } from '../../data';
@@ -296,6 +296,20 @@ export function MarketInstrumentPage({
   const live = quotes[symbol];
   const spec = known ?? specFor(symbol);
   const copy = CATEGORY_COPY[category];
+  const [isFavorite, setIsFavorite] = useState<boolean>(() => {
+    try { return (JSON.parse(window.localStorage.getItem('axi-favorite-symbols') || '[]') as string[]).includes(symbol); } catch { return false; }
+  });
+  const toggleFavorite = () => {
+    setIsFavorite(prev => {
+      const next = !prev;
+      try {
+        const favs = JSON.parse(window.localStorage.getItem('axi-favorite-symbols') || '[]') as string[];
+        const updated = next ? Array.from(new Set([...favs, symbol])) : favs.filter(s => s !== symbol);
+        window.localStorage.setItem('axi-favorite-symbols', JSON.stringify(updated));
+      } catch { /* private mode — favorite just won't persist */ }
+      return next;
+    });
+  };
 
   // Sibling instruments in the same class, so the page is never a dead end.
   const siblings = useMemo(
@@ -394,6 +408,15 @@ export function MarketInstrumentPage({
                 : `Awaiting a verified quote · ${spec.currency} · ${spec.exchange}`}
             </p>
             <MarketDataAttribution quotes={quotes} symbols={[symbol]} className="mt-2" />
+            <button
+              type="button"
+              onClick={toggleFavorite}
+              aria-pressed={isFavorite}
+              className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-[#E4002E]/40 cursor-pointer sm:min-h-0"
+            >
+              <Star size={15} aria-hidden="true" className={isFavorite ? 'fill-amber-400 text-amber-400' : 'text-slate-400'} />
+              {isFavorite ? 'In your watchlist' : 'Add to watchlist'}
+            </button>
           </div>
           {sparkPath && (
             <svg className="market-sparkline" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
@@ -422,6 +445,18 @@ export function MarketInstrumentPage({
               {hasChange ? `${up ? '+' : ''}${live.change.toFixed(2)}%` : '—'}
             </strong>
           </div>
+          {hasQuote && typeof live.low === 'number' && (
+            <div className="market-stat reference-cut">
+              <span className="market-stat-label">Low</span>
+              <strong className="market-stat-value">{fmtPrice(live.low, d)}</strong>
+            </div>
+          )}
+          {hasQuote && typeof live.high === 'number' && (
+            <div className="market-stat reference-cut">
+              <span className="market-stat-label">High</span>
+              <strong className="market-stat-value">{fmtPrice(live.high, d)}</strong>
+            </div>
+          )}
         </div>
         {hasQuote && typeof live.high === 'number' && typeof live.low === 'number' && live.high > live.low && (
           <div className="mt-5">
@@ -432,6 +467,25 @@ export function MarketInstrumentPage({
             </div>
             <div style={{ position: 'relative', height: 6, borderRadius: 999, background: '#ECE9E1', marginTop: 8 }}>
               <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.min(100, Math.max(0, ((price - live.low) / (live.high - live.low)) * 100))}%`, borderRadius: 999, background: '#E4002E' }} />
+            </div>
+          </div>
+        )}
+        {sparkPath && (
+          <div className="mt-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-sm font-black uppercase tracking-wider text-slate-900">Price history</h3>
+              <button type="button" onClick={() => { if (onTradeSymbol) onTradeSymbol(symbol); else setView('trading'); }} className="home-button reference-outline">
+                Open full chart <ArrowUpRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <svg className="mt-3 h-[180px] w-full" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+              <path d={`${sparkPath} L 100 30 L 0 30 Z`} fill={up ? 'rgba(18,183,106,0.12)' : 'rgba(227,0,15,0.10)'} stroke="none" />
+              <path d={sparkPath} fill="none" stroke={up ? '#0F9D58' : '#E3000F'} strokeWidth="1" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
+              <span>Low {fmtPrice(Math.min(...history), d)}</span>
+              <span>Observed feed prices</span>
+              <span>High {fmtPrice(Math.max(...history), d)}</span>
             </div>
           </div>
         )}
@@ -555,6 +609,22 @@ export function MarketDirectory({ quotes, navigate }: { quotes: Quotes; navigate
     .map(entry => ({ ...entry, slug: slugForAssetClass(entry.instrument.assetClass) }))
     .filter(entry => Boolean(entry.slug));
 
+  const [dirQuery, setDirQuery] = useState('');
+  const [dirNoMatch, setDirNoMatch] = useState(false);
+  const submitSearch = (event: FormEvent) => {
+    event.preventDefault();
+    const needle = dirQuery.trim().toUpperCase();
+    if (!needle) return;
+    const match = CANONICAL_INSTRUMENTS.find(i => i.symbol.toUpperCase().includes(needle) || i.name.toUpperCase().includes(needle));
+    const slug = match ? slugForAssetClass(match.assetClass) : undefined;
+    if (match && slug) {
+      setDirNoMatch(false);
+      navigate(marketInstrumentPath(slug, match.symbol));
+    } else {
+      setDirNoMatch(true);
+    }
+  };
+
   return (
     <div className="site-editorial-page market-page">
       <PageHero
@@ -564,6 +634,21 @@ export function MarketDirectory({ quotes, navigate }: { quotes: Quotes; navigate
       >
         <span className="market-directory-summary">{total} instruments · {quoted} with current quotes</span>
       </PageHero>
+
+      <form onSubmit={submitSearch} className="home-shell mt-6 flex flex-wrap items-center gap-3" role="search">
+        <label className="sr-only" htmlFor="market-quick-search">Quick search for symbol</label>
+        <input
+          id="market-quick-search"
+          value={dirQuery}
+          onChange={event => { setDirQuery(event.target.value); setDirNoMatch(false); }}
+          placeholder="Quick search for symbol"
+          className="min-h-11 flex-1 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-[#E4002E]/50 sm:max-w-md"
+        />
+        <button type="submit" className="min-h-11 rounded-full bg-[#E4002E] px-5 py-2.5 text-[11px] font-black uppercase tracking-wide text-white transition hover:bg-[#B51632] cursor-pointer">
+          Search
+        </button>
+        {dirNoMatch && <span className="text-xs font-semibold text-slate-500">No instrument matches “{dirQuery}”.</span>}
+      </form>
 
       <nav className="market-directory market-category-grid home-shell" aria-label="Market categories">
         {CATEGORY_ORDER.map(category => {
