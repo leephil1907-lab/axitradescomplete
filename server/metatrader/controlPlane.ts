@@ -47,6 +47,13 @@ export function resolveServerName(raw: string | undefined | null): string | null
   return value || null;
 }
 
+/** Parse the operator-managed MT4 server allow-list from Render. */
+export function mt4ServerNamesFromEnv(env: NodeJS.ProcessEnv = process.env): string[] {
+  const raw = String(env.MT4_SERVER_NAMES || '');
+  const names = raw.split(',').map((item) => resolveServerName(item)).filter((item): item is string => Boolean(item));
+  return [...new Set(names)].slice(0, 100);
+}
+
 export function terminalServerNamesFromEnv(env: NodeJS.ProcessEnv = process.env): Record<MetaTraderPlatform, string | null> {
   return {
     MT4: resolveServerName(env.MT4_SERVER_NAME),
@@ -149,7 +156,7 @@ export function registerMetaTraderControlPlane(app: Express): void {
     const widgets = terminalWidgetsFromEnv(process.env, lang);
     const serverNames = terminalServerNamesFromEnv();
     return res.set('Cache-Control', 'public, max-age=60').set('Vary', 'Accept-Language').json({
-      mt4: { webTerminalUrl: widgets.MT4.url, serverName: serverNames.MT4, mode: widgets.MT4.mode },
+      mt4: { webTerminalUrl: widgets.MT4.url, serverName: serverNames.MT4, serverNames: mt4ServerNamesFromEnv(), mode: widgets.MT4.mode },
       mt5: { webTerminalUrl: widgets.MT5.url, serverName: serverNames.MT5, mode: widgets.MT5.mode },
     });
   });
