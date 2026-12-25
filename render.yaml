@@ -113,6 +113,12 @@ services:
         sync: false
       - key: MT5_SERVER_NAME
         sync: false
+      # Broker-issued HTTPS WebTerminal URLs. Do not use the generic MetaQuotes
+      # demo terminal for live customer accounts.
+      - key: MT4_WEB_TERMINAL_URL
+        sync: false
+      - key: MT5_WEB_TERMINAL_URL
+        sync: false
       - key: TRADING_BOT_KILL_SWITCH
         sync: false
       - key: TRADING_BOT_LIVE_EXECUTION_ENABLED
