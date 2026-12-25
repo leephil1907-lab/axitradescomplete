@@ -121,6 +121,10 @@ export const STANDALONE_PAGES = {
   demo: { path: '/demo-account', kind: 'demo' as const },
   islamic: { path: '/accounts/islamic-account', kind: 'account' as const },
   mcp: { path: '/trading-platforms/mcp', kind: 'mcp' as const },
+  // Official Axi browser-terminal URLs (axi.com/int/trading-platforms/
+  // mt4-webtrader + mt5-webtrader): these open the live MT sessions directly.
+  'mt4-webtrader': { path: '/trading-platforms/mt4-webtrader', kind: 'platform' as const },
+  'mt5-webtrader': { path: '/trading-platforms/mt5-webtrader', kind: 'platform' as const },
 } as const;
 
 /* ------------------------------------------------------------------ *

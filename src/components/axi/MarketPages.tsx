@@ -280,6 +280,7 @@ export function MarketInstrumentPage({
   openSignUp,
   signedIn,
   navigate,
+  onTradeSymbol,
 }: {
   category: MarketCategorySlug;
   symbol: string;
@@ -288,6 +289,7 @@ export function MarketInstrumentPage({
   openSignUp: () => void;
   signedIn: boolean;
   navigate: (path: string) => void;
+  onTradeSymbol?: (symbol: string) => void;
 }) {
   const symbol = normalizeMarketSymbol(requestedSymbol);
   const known = CANONICAL_INSTRUMENTS.find(i => i.symbol === symbol);
@@ -362,8 +364,8 @@ export function MarketInstrumentPage({
             Trade {spec.displaySymbol} <ArrowRight size={17} aria-hidden="true" />
           </button>
         )}
-        <button type="button" className="home-button reference-outline" onClick={() => setView('trading')}>
-          Open the terminal
+        <button type="button" className="home-button reference-outline" onClick={() => { if (onTradeSymbol) onTradeSymbol(symbol); else setView('trading'); }}>
+          {onTradeSymbol ? `Trade ${spec.displaySymbol}` : 'Open the terminal'}
         </button>
       </PageHero>
 
@@ -421,6 +423,18 @@ export function MarketInstrumentPage({
             </strong>
           </div>
         </div>
+        {hasQuote && typeof live.high === 'number' && typeof live.low === 'number' && live.high > live.low && (
+          <div className="mt-5">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>Today's low <strong className="text-slate-700">{fmtPrice(live.low, d)}</strong></span>
+              <span className="font-black uppercase tracking-wider text-slate-400">Day range</span>
+              <span>Today's high <strong className="text-slate-700">{fmtPrice(live.high, d)}</strong></span>
+            </div>
+            <div style={{ position: 'relative', height: 6, borderRadius: 999, background: '#ECE9E1', marginTop: 8 }}>
+              <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.min(100, Math.max(0, ((price - live.low) / (live.high - live.low)) * 100))}%`, borderRadius: 999, background: '#E4002E' }} />
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="home-shell reference-band">

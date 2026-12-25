@@ -374,7 +374,7 @@ function App() {
     };
     let title = 'Axi | Trade Your Edge | Global Online CFD & Forex Broker';
     if (insightPathState?.slug) title = `${prettify(insightPathState.slug)} | AxiTrades`;
-    else if (sectionState) title = sectionState.slug === 'mcp' ? 'Connect MT5 to Claude (MCP) | AxiTrades' : `${prettify(sectionState.slug)} | AxiTrades`;
+    else if (sectionState) title = sectionState.slug === 'mcp' ? 'Connect MT5 to Claude (MCP) | AxiTrades' : sectionState.slug === 'mt4-webtrader' ? 'MT4 WebTrader | AxiTrades' : sectionState.slug === 'mt5-webtrader' ? 'MT5 WebTrader | AxiTrades' : `${prettify(sectionState.slug)} | AxiTrades`;
     else if (marketPath) title = marketPath.symbol ? `${marketPath.symbol} Live Price & Chart | AxiTrades` : `${prettify(marketPath.category)} Prices | AxiTrades`;
     else if (viewTitles[activeTab]) title = viewTitles[activeTab] as string;
     document.title = title;
@@ -414,11 +414,13 @@ function App() {
     if (sectionState) {
       switch (sectionState.kind) {
         case 'platform':
+          if (sectionState.slug === 'mt4-webtrader') return <MT4Session showToast={showToast} setView={setView} />;
+          if (sectionState.slug === 'mt5-webtrader') return <MT5Session showToast={showToast} setView={setView} />;
           return <PlatformPage slug={sectionState.slug as never} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} navigate={navigateSection} />;
         case 'demo':
           return <DemoAccountPage setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
         case 'live':
-          return <LivePricePage slug={sectionState.slug as never} quotes={quotes} navigate={navigateSection} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
+          return <LivePricePage slug={sectionState.slug as never} quotes={quotes} navigate={navigateSection} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} onTradeSymbol={(sym) => { setMarketEntrySymbol(sym); setView('trading'); }} />;
         case 'academy':
           if (sectionState.slug === 'glossary') return <GlossaryPage kind="glossary" navigate={navigateSection} setView={setView} />;
           if (sectionState.slug === 'crypto-glossary') return <GlossaryPage kind="crypto-glossary" navigate={navigateSection} setView={setView} />;
@@ -445,7 +447,7 @@ function App() {
 
     if (marketPath) {
       return marketPath.symbol
-        ? <MarketInstrumentPage category={marketPath.category} symbol={marketPath.symbol} quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} navigate={navigateMarket} />
+        ? <MarketInstrumentPage category={marketPath.category} symbol={marketPath.symbol} quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} navigate={navigateMarket} onTradeSymbol={(sym) => { setMarketEntrySymbol(sym); setView('trading'); }} />
         : <MarketCategoryPage category={marketPath.category} quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} navigate={navigateMarket} />;
     }
 
