@@ -4,8 +4,9 @@ import { ExternalLink, Globe, Monitor, ShieldCheck, Smartphone, X } from 'lucide
 /**
  * In-site MetaTrader browser session.
  *
- * Clicking "Open … session" mounts the broker-hosted WebTerminal inside this
- * page (an iframe), so the customer stays on AxiTrades and signs in with
+ * The broker-hosted WebTerminal mounts automatically inside this page (an
+ * iframe) once the runtime config resolves ("Open … session" reopens it
+ * after a manual Close), so the customer stays on AxiTrades and signs in with
  * their MT4/MT5 login and server *inside MetaTrader*. AxiTrades partners with
  * an MT5 broker/white-label provider and issues the MT5 login with the
  * AxiTrades account; AxiTrades never collects or stores MetaTrader passwords
@@ -202,6 +203,18 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
   useEffect(() => {
     onModeChangeRef.current?.(effective.mode);
   }, [effective.mode]);
+
+  // Auto-open once the runtime terminal config resolves: the session page
+  // IS the terminal, so it should be right there (like the MT WebTerminal
+  // in the broker's own screenshots) instead of hidden behind a click.
+  // A manual Close is respected — this never force-reopens.
+  const autoOpenedRef = useRef(false);
+  useEffect(() => {
+    if (runtimeMode !== null && !autoOpenedRef.current) {
+      autoOpenedRef.current = true;
+      setOpen(true);
+    }
+  }, [runtimeMode]);
   const sessionId = `${platform.toLowerCase()}-terminal-session`;
   const serverClause = effectiveServerName
     ? <> and server <strong>“{effectiveServerName}”</strong></>
@@ -227,7 +240,8 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
               <p className="mt-2 text-sm leading-6 text-slate-600">
                 No download and no new website: your {platform} session opens on this page.
                 You will sign in with the {platform} login issued with your AxiTrades account{serverClause},
-                inside the broker-hosted MetaTrader terminal.
+                inside the broker-hosted MetaTrader terminal. No live login yet? It is issued by our
+                partner broker when your account is activated.
               </p>
             )}
             <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-500">
@@ -292,16 +306,17 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                   <span>
                     Sign in inside the terminal below with your {platform} login
-                    {serverClause} and trading password. If this area stays blank, your broker may block
-                    the terminal from being embedded — use “Open in new tab” instead. Closing this panel
-                    ends the embedded view; it does not log you out of the broker terminal itself.
+                    {serverClause} and trading password. No login yet? Your live login is issued by our
+                    partner broker when your AxiTrades account is activated — this terminal does not
+                    open demo accounts on the live server. If this area stays blank, use “Open in new
+                    tab” instead.
                   </span>
                 </p>
               )}
               <iframe
                 title={`${platform} WebTerminal`}
                 src={effectiveUrl}
-                className="h-[72vh] min-h-[480px] w-full rounded-xl border border-slate-200 bg-white"
+                className="h-[82vh] min-h-[480px] w-full rounded-xl border border-slate-200 bg-white"
                 loading="lazy"
                 allowFullScreen
                 referrerPolicy="strict-origin-when-cross-origin"
