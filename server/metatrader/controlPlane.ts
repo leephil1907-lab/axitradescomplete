@@ -135,7 +135,10 @@ export function buildWebTerminalWidget(
   if (serverName) {
     params.set('servers', serverName);
     params.set('trade_server', serverName);
-    params.set('startup_mode', 'no_autologin');
+    // No startup_mode: the default opens the login dialog with the partner
+    // server pre-locked, so users immediately see where to sign in.
+    // (`no_autologin` hid the dialog and left a signed-out empty shell.)
+    // save_password=off above still prevents any credential storage.
     return { url: `${WEB_TERMINAL_WIDGET_BASE}?${params.toString()}`, mode: 'partner' };
   }
   params.set('demo_all_servers', '1');

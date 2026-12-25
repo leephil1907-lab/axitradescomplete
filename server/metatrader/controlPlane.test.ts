@@ -69,12 +69,12 @@ describe('GET /api/metatrader/terminal-config', () => {
     expect(res.body.mt4.webTerminalUrl).toContain('metatraderweb.app/trade');
     expect(res.body.mt4.webTerminalUrl).toContain('startup_version=4');
     expect(res.body.mt4.webTerminalUrl).toContain('servers=Axi-UK50-Live');
-    expect(res.body.mt4.webTerminalUrl).toContain('startup_mode=no_autologin');
+    expect(res.body.mt4.webTerminalUrl).not.toContain('no_autologin');
     expect(res.body.mt4.webTerminalUrl).not.toContain('demo_all_servers');
     expect(res.body.mt5.webTerminalUrl).toContain('metatraderweb.app/trade');
     expect(res.body.mt5.webTerminalUrl).toContain('startup_version=5');
     expect(res.body.mt5.webTerminalUrl).toContain('servers=Axi-UK55-Live');
-    expect(res.body.mt5.webTerminalUrl).toContain('startup_mode=no_autologin');
+    expect(res.body.mt5.webTerminalUrl).not.toContain('no_autologin');
     // No allow-list configured: the dropdown list falls back to the primary server.
     expect(res.body.mt4.serverNames).toEqual(['Axi-UK50-Live']);
   });
@@ -170,7 +170,7 @@ describe('buildWebTerminalWidget', () => {
     expect(parsed.searchParams.get('servers')).toBe('AxiTrades-MT5 Live');
     expect(parsed.searchParams.get('trade_server')).toBe('AxiTrades-MT5 Live');
     expect(widget.url).toContain('startup_version=5');
-    expect(widget.url).toContain('startup_mode=no_autologin');
+    expect(widget.url).not.toContain('no_autologin');
     expect(widget.url).toContain('save_password=off');
     expect(widget.url).not.toContain('demo_all_servers');
   });
