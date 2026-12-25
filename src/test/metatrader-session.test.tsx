@@ -147,13 +147,16 @@ describe('MT5Session (partner-broker model)', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('presents AxiTrades-issued credentials, the official app and server selection', async () => {
-    render(<MT5Session showToast={() => {}} setView={() => {}} />);
-    // Partner copy appears once the terminal mode resolves from the runtime config.
-    await waitFor(() => expect(screen.getAllByText(/Your MT5 login is issued by AxiTrades/).length).toBeGreaterThan(0));
+  it('explains existing broker-issued credentials, the official app and server selection', async () => {
+    const setView = vi.fn();
+    render(<MT5Session showToast={() => {}} setView={setView} />);
+    // Partner mode only configures the WebTerminal server; it does not provision broker accounts.
+    await waitFor(() => expect(screen.getAllByText(/Use an existing MT5 account/).length).toBeGreaterThan(0));
     expect(screen.getAllByText(/Download the official MT5 app/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Account management & funding stay with AxiTrades/)).toBeTruthy();
+    expect(screen.getByText(/MT5 account and AxiTrades balance are separate/)).toBeTruthy();
     await waitFor(() => expect(screen.getAllByText(/AxiTrades-MT5-Live/).length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole('button', { name: /Open AI Trader/i }));
+    expect(setView).toHaveBeenCalledWith('bot');
   });
 });
 
@@ -172,8 +175,8 @@ describe('MT5Session (demo mode copy)', () => {
   it('does not promise issued-login sign-in while only the demo terminal is configured', async () => {
     render(<MT5Session showToast={() => {}} setView={() => {}} />);
     await waitFor(() => expect(screen.getByText(/Try the free MT5 demo terminal/)).toBeTruthy());
-    expect(screen.getByText(/Your live MT5 login comes with activation/)).toBeTruthy();
-    expect(screen.getByText(/no activation code is emailed by AxiTrades/)).toBeTruthy();
+    expect(screen.getByText(/Use an existing MT5 account/)).toBeTruthy();
+    expect(screen.getByText(/obtain MT5 login credentials directly from your broker/)).toBeTruthy();
     expect(screen.queryByText(/Your MT5 login is issued by AxiTrades/)).toBeNull();
   });
 });
