@@ -39,18 +39,29 @@ export function terminalConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Rec
  * Broker server names users select inside the MT4/MT5 apps (e.g. the partner
  * broker's MT5 server). AxiTrades partners with an MT5 broker/white-label
  * provider and issues the MT5 login; the server name is public display
- * configuration, not a secret. Unset/blank fails closed to null so the UI
- * says the server is provided with the account instead of naming one.
+ * configuration, not a secret. `resolveServerName` itself fails closed to
+ * null on unset/blank input; `terminalServerNamesFromEnv` layers this
+ * deployment's partner-broker defaults underneath the env vars so a fresh
+ * deploy serves the live locked terminals out of the box instead of
+ * MetaQuotes' free demo widget. Setting `MT4_SERVER_NAME` / `MT5_SERVER_NAME`
+ * in Render always overrides these defaults — the exact spelling from the
+ * broker welcome email / client portal wins over the defaults below.
  */
 export function resolveServerName(raw: string | undefined | null): string | null {
   const value = String(raw || '').trim().slice(0, 80);
   return value || null;
 }
 
+/** This deployment's partner-broker live servers (public config, not secrets). */
+export const DEFAULT_TERMINAL_SERVER_NAMES: Record<MetaTraderPlatform, string> = {
+  MT4: 'Axi-UK50-Live',
+  MT5: 'Axi-UK55-Live',
+};
+
 export function terminalServerNamesFromEnv(env: NodeJS.ProcessEnv = process.env): Record<MetaTraderPlatform, string | null> {
   return {
-    MT4: resolveServerName(env.MT4_SERVER_NAME),
-    MT5: resolveServerName(env.MT5_SERVER_NAME),
+    MT4: resolveServerName(env.MT4_SERVER_NAME) ?? DEFAULT_TERMINAL_SERVER_NAMES.MT4,
+    MT5: resolveServerName(env.MT5_SERVER_NAME) ?? DEFAULT_TERMINAL_SERVER_NAMES.MT5,
   };
 }
 
