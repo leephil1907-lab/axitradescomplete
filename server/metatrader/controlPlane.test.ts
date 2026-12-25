@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildWebTerminalWidget, normalizeWidgetLang, registerMetaTraderControlPlane, resolveTerminalUrl, terminalConfigFromEnv } from './controlPlane';
+import { buildWebTerminalWidget, normalizeWidgetLang, registerMetaTraderControlPlane, resolveTerminalUrl, terminalConfigFromEnv, mt4ServerNamesFromEnv } from './controlPlane';
 
 describe('resolveTerminalUrl (server-side mirror of the client validator)', () => {
   it('accepts only absolute HTTPS URLs', () => {
@@ -30,10 +30,11 @@ describe('GET /api/metatrader/terminal-config', () => {
     delete process.env.MT5_WEB_TERMINAL_URL;
     delete process.env.MT4_SERVER_NAME;
     delete process.env.MT5_SERVER_NAME;
+    delete process.env.MT4_SERVER_NAMES;
   });
 
   afterEach(() => {
-    for (const key of ['MT4_WEB_TERMINAL_URL', 'MT5_WEB_TERMINAL_URL', 'MT4_SERVER_NAME', 'MT5_SERVER_NAME']) {
+    for (const key of ['MT4_WEB_TERMINAL_URL', 'MT5_WEB_TERMINAL_URL', 'MT4_SERVER_NAME', 'MT5_SERVER_NAME', 'MT4_SERVER_NAMES']) {
       if (saved[key] === undefined) delete process.env[key];
       else process.env[key] = saved[key];
     }
@@ -89,6 +90,20 @@ describe('GET /api/metatrader/terminal-config', () => {
     await handler()({}, res);
     expect(res.body.mt5.serverName).toBe('AxiTrades-MT5-Live');
     expect(res.body.mt4.serverName).toBeNull();
+  });
+
+  it('returns the configured MT4 server allow-list from Render', async () => {
+    process.env.MT4_SERVER_NAMES = ' Axi-US02-Live, Axi-US03-Live,,Axi-US03-Demo,Axi-US02-Live ';
+    const res = mockRes();
+    await handler()({}, res);
+    expect(res.body.mt4.serverNames).toEqual(['Axi-US02-Live', 'Axi-US03-Live', 'Axi-US03-Demo']);
+  });
+});
+
+describe('MT4 server allow-list parsing', () => {
+  it('trims, removes blanks and duplicates, and caps server names', () => {
+    expect(mt4ServerNamesFromEnv({ MT4_SERVER_NAMES: ' Axi-US02-Live, ,Axi-US03-Demo,Axi-US02-Live ' } as NodeJS.ProcessEnv)).toEqual(['Axi-US02-Live', 'Axi-US03-Demo']);
+    expect(mt4ServerNamesFromEnv({} as NodeJS.ProcessEnv)).toEqual([]);
   });
 });
 
