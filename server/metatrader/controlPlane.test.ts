@@ -59,17 +59,24 @@ describe('GET /api/metatrader/terminal-config', () => {
     return res;
   }
 
-  it('is public (no auth middleware) and offers the demo widget when unconfigured', async () => {
+  it('is public (no auth middleware) and offers the partner widgets on this deployment\'s live servers when env is unset', async () => {
     const res = mockRes();
     await handler()({}, res);
-    expect(res.body.mt4.serverName).toBeNull();
-    expect(res.body.mt5.serverName).toBeNull();
-    expect(res.body.mt4.mode).toBe('demo');
-    expect(res.body.mt5.mode).toBe('demo');
+    expect(res.body.mt4.serverName).toBe('Axi-UK50-Live');
+    expect(res.body.mt5.serverName).toBe('Axi-UK55-Live');
+    expect(res.body.mt4.mode).toBe('partner');
+    expect(res.body.mt5.mode).toBe('partner');
     expect(res.body.mt4.webTerminalUrl).toContain('metatraderweb.app/trade');
     expect(res.body.mt4.webTerminalUrl).toContain('startup_version=4');
+    expect(res.body.mt4.webTerminalUrl).toContain('servers=Axi-UK50-Live');
+    expect(res.body.mt4.webTerminalUrl).toContain('startup_mode=no_autologin');
+    expect(res.body.mt4.webTerminalUrl).not.toContain('demo_all_servers');
     expect(res.body.mt5.webTerminalUrl).toContain('metatraderweb.app/trade');
     expect(res.body.mt5.webTerminalUrl).toContain('startup_version=5');
+    expect(res.body.mt5.webTerminalUrl).toContain('servers=Axi-UK55-Live');
+    expect(res.body.mt5.webTerminalUrl).toContain('startup_mode=no_autologin');
+    // No allow-list configured: the dropdown list falls back to the primary server.
+    expect(res.body.mt4.serverNames).toEqual(['Axi-UK50-Live']);
   });
 
   it('reflects runtime env configuration', async () => {
@@ -78,10 +85,12 @@ describe('GET /api/metatrader/terminal-config', () => {
     await handler()({}, res);
     expect(res.body.mt5.webTerminalUrl).toBe('https://broker.example/mt5-terminal');
     expect(res.body.mt5.mode).toBe('custom');
-    // Nothing configured for MT4: the free demo widget is offered instead of null.
+    // No MT4 env override: the deployment-default partner server applies.
     expect(res.body.mt4.webTerminalUrl).toContain('metatraderweb.app/trade');
-    expect(res.body.mt4.webTerminalUrl).toContain('demo_all_servers=1');
-    expect(res.body.mt4.mode).toBe('demo');
+    expect(res.body.mt4.webTerminalUrl).toContain('servers=Axi-UK50-Live');
+    expect(res.body.mt4.webTerminalUrl).not.toContain('demo_all_servers');
+    expect(res.body.mt4.mode).toBe('partner');
+    expect(res.body.mt4.serverName).toBe('Axi-UK50-Live');
   });
 
   it('reflects configured broker server names (trimmed)', async () => {
@@ -89,7 +98,23 @@ describe('GET /api/metatrader/terminal-config', () => {
     const res = mockRes();
     await handler()({}, res);
     expect(res.body.mt5.serverName).toBe('AxiTrades-MT5-Live');
-    expect(res.body.mt4.serverName).toBeNull();
+    expect(res.body.mt4.serverName).toBe('Axi-UK50-Live');
+  });
+
+  it('lets env server names override the deployment defaults', async () => {
+    process.env.MT4_SERVER_NAME = '  Axi-US07-Live  ';
+    process.env.MT4_SERVER_NAMES = 'Axi-US02-Live,Axi-US03-Live';
+    process.env.MT5_SERVER_NAME = 'Axi-US50-Live';
+    const res = mockRes();
+    await handler()({}, res);
+    expect(res.body.mt4.serverName).toBe('Axi-US07-Live');
+    expect(res.body.mt5.serverName).toBe('Axi-US50-Live');
+    expect(res.body.mt4.mode).toBe('partner');
+    expect(res.body.mt5.mode).toBe('partner');
+    expect(new URL(res.body.mt4.webTerminalUrl).searchParams.get('servers')).toBe('Axi-US07-Live');
+    expect(new URL(res.body.mt5.webTerminalUrl).searchParams.get('trade_server')).toBe('Axi-US50-Live');
+    // The allow-list is still returned verbatim for the MT4 server dropdown.
+    expect(res.body.mt4.serverNames).toEqual(['Axi-US02-Live', 'Axi-US03-Live']);
   });
 
   it('returns the configured MT4 server allow-list from Render', async () => {
@@ -97,6 +122,9 @@ describe('GET /api/metatrader/terminal-config', () => {
     const res = mockRes();
     await handler()({}, res);
     expect(res.body.mt4.serverNames).toEqual(['Axi-US02-Live', 'Axi-US03-Live', 'Axi-US03-Demo']);
+    // No explicit primary: the allow-list's first entry is pre-selected.
+    expect(res.body.mt4.serverName).toBe('Axi-US02-Live');
+    expect(res.body.mt4.mode).toBe('partner');
   });
 });
 
