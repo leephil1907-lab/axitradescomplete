@@ -212,7 +212,7 @@ export default function AssetBrandLogo({ symbol, size = 'md', className = '' }: 
   if (baseSym === 'LTC' || cleanSym === 'LTCUSD' || cleanSym === 'LTCUSDT' || cleanSym === 'LITECOIN') {
     return (
       <div className={`${sizeClasses} rounded-full bg-[#345D9D] text-white font-black flex items-center justify-center shadow-sm shrink-0 border border-[#27487e] ${className}`} title="Litecoin">
-        <span className="font-serif font-black text-sm">Ł</span>
+        <span className="font-black text-sm">Ł</span>
       </div>
     );
   }
@@ -474,7 +474,7 @@ export default function AssetBrandLogo({ symbol, size = 'md', className = '' }: 
   if (cleanSym === 'AMZN') {
     return (
       <div className={`${sizeClasses} rounded-full bg-[#141923] text-[#FF9900] font-black flex items-center justify-center shadow-sm shrink-0 border border-slate-700 ${className}`} title="Amazon">
-        <span className="font-serif font-black text-xs text-white">a<span className="text-[#FF9900]">z</span></span>
+        <span className="font-black text-xs text-white">a<span className="text-[#FF9900]">z</span></span>
       </div>
     );
   }

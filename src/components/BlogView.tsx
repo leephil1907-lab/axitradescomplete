@@ -226,17 +226,17 @@ export default function BlogView({ showToast, navigate, initialCategory }: BlogV
       </div>
 
       {/* Newsletter Subscription Card */}
-      <div className="bg-slate-950 text-white rounded-2xl p-6 md:p-10 border border-slate-900 shadow-xl relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-8">
+      <div className="bg-gradient-to-br from-white to-[#FAF6EE] text-[#131316] rounded-2xl p-6 md:p-10 border border-[#ECE9E1] shadow-[0_10px_40px_rgba(19,19,22,0.06)] relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-8">
         <div className="absolute top-0 right-0 w-48 h-48 bg-brand-red/10 rounded-full blur-3xl -z-10"></div>
         
         <div className="flex-1 flex flex-col gap-2">
-          <span className="text-[10px] font-black uppercase text-brand-yellow tracking-widest flex items-center gap-1.5">
-            <Mail className="w-3.5 h-3.5 text-brand-red fill-brand-yellow" /> Axi Daily Briefings
+          <span className="text-[10px] font-black uppercase text-[#B51632] tracking-widest flex items-center gap-1.5">
+            <Mail className="w-3.5 h-3.5 text-[#E4002E]" /> Axi Daily Briefings
           </span>
-          <h3 className="text-xl md:text-2xl font-black text-white uppercase tracking-tight">
+          <h3 className="text-xl md:text-2xl font-black text-[#131316] uppercase tracking-tight">
             Institutional intelligence in your inbox
           </h3>
-          <p className="text-xs text-slate-400 font-semibold leading-relaxed max-w-lg mt-0.5">
+          <p className="text-xs text-slate-600 font-semibold leading-relaxed max-w-lg mt-0.5">
             Subscribe to our weekly research briefs. We deliver precise mathematical spreads, technical charts, ECB/FED decisions, and trading psychology keys directly to you.
           </p>
         </div>
@@ -248,11 +248,11 @@ export default function BlogView({ showToast, navigate, initialCategory }: BlogV
               placeholder="e.g. trader@example.com"
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
-              className="bg-white/5 border border-white/10 focus:border-brand-yellow focus:bg-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none w-full min-w-0 sm:w-auto flex-1 basis-full sm:basis-0 font-mono"
+              className="bg-white border border-[#ECE9E1] focus:border-[#E4002E] rounded-xl px-4 py-3 text-sm text-[#131316] focus:outline-none w-full min-w-0 sm:w-auto flex-1 basis-full sm:basis-0"
             />
             <button
               type="submit"
-              className="bg-brand-yellow hover:bg-brand-yellow-hover text-brand-dark px-5 py-3 font-black uppercase rounded-xl shadow-md cursor-pointer shrink-0"
+              className="bg-[#E4002E] hover:bg-[#B51632] text-white px-5 py-3 font-black uppercase rounded-xl shadow-[0_8px_20px_rgba(228,0,46,0.25)] cursor-pointer shrink-0"
             >
               Brief Me
             </button>

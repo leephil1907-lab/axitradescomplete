@@ -98,32 +98,32 @@ export default function TradingAssets({
   return (
     <main className="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 px-5 py-6 text-white sm:px-7">
+        <div className="border-b border-[#ECE9E1] bg-gradient-to-br from-white to-[#FAF6EE] px-5 py-6 text-[#131316] sm:px-7">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-red-300">
+              <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#B51632]">
                 <Radio className="h-4 w-4" /> Multi-asset markets
               </div>
               <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Explore the markets</h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
                 Search a curated list of forex, crypto, indices, commodities and share CFDs. Prices come from the configured market feeds; closed or delayed markets are labelled.
               </p>
             </div>
             <div className="flex shrink-0 flex-col gap-3 sm:items-end">
-              <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+              <div className="flex items-center gap-3 rounded-xl border border-[#ECE9E1] bg-white shadow-sm px-4 py-3">
                 <span className="relative flex h-2.5 w-2.5">
                   {liveCount > 0 && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />}
                   <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${liveCount > 0 ? 'bg-emerald-400' : 'bg-amber-400'}`} />
                 </span>
                 <div>
                   <div className="text-sm font-black">{liveCount} / {CANONICAL_INSTRUMENTS.length} live</div>
-                  <div className="text-[11px] text-slate-300">quotes received · refreshes automatically</div>
+                  <div className="text-[11px] text-slate-500">quotes received · refreshes automatically</div>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => onOpenTerminal('BTCUSD')}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E3000F] px-4 py-2.5 text-xs font-black text-white transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-white/80"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E4002E] px-4 py-2.5 text-xs font-black text-white shadow-[0_8px_20px_rgba(228,0,46,0.25)] transition hover:bg-[#B51632] focus:outline-none focus:ring-2 focus:ring-[#E4002E]/40"
               >
                 Trading terminal <ArrowUpRight className="h-4 w-4" />
               </button>

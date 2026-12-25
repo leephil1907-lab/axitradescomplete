@@ -39,18 +39,20 @@ export default function MT4Session({ setView }: MT4SessionProps) {
   }, []);
   const isLiveReady = terminalMode === 'partner' || terminalMode === 'custom';
   return (
-    <main className="min-h-screen bg-slate-50">
-      <section className="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 px-4 py-16 text-center">
-        <div className="mx-auto max-w-4xl">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white/80">
+    <main className="min-h-screen bg-[#FAF6EE]">
+      <section className="relative overflow-hidden border-b border-[#ECE9E1] bg-[#FAF6EE] px-4 py-16 text-center">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#E4002E]/10 blur-3xl" aria-hidden="true" />
+        <div className="pointer-events-none absolute -left-24 bottom-0 h-56 w-56 rounded-full bg-[#E4002E]/5 blur-3xl" aria-hidden="true" />
+        <div className="relative mx-auto max-w-4xl">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#E4002E]/25 bg-white px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-[#B51632] shadow-sm">
             <Globe className="h-4 w-4" /> MetaTrader 4
           </div>
-          <h1 className="mb-4 text-3xl font-black uppercase tracking-tight text-white md:text-5xl">Continue with <span className="text-[#E3000F]">MT4</span></h1>
-          <p className="mx-auto max-w-2xl text-base leading-7 text-slate-300 md:text-lg">
+          <h1 className="mb-4 text-3xl font-black uppercase tracking-tight text-[#131316] md:text-5xl">Continue with <span className="text-[#E4002E]">MT4</span></h1>
+          <p className="mx-auto max-w-2xl text-base leading-7 text-slate-600 md:text-lg">
             Trade from your browser using your broker's official MT4 WebTerminal, or use the official MetaTrader app.
             Your MT4 password is entered in MetaTrader, not on AxiTrades.
           </p>
-          <a href="#mt4-terminal-session" onClick={() => window.dispatchEvent(new CustomEvent('axi:open-mt-session', { detail: 'MT4' }))} className="mt-7 inline-flex items-center gap-2 rounded-lg bg-[#E3000F] px-6 py-3 text-sm font-bold text-white hover:bg-red-700">
+          <a href="#mt4-terminal-session" onClick={() => window.dispatchEvent(new CustomEvent('axi:open-mt-session', { detail: 'MT4' }))} className="mt-7 inline-flex items-center gap-2 rounded-lg bg-[#E4002E] px-6 py-3 text-sm font-bold text-white shadow-[0_8px_20px_rgba(228,0,46,0.25)] transition hover:bg-[#B51632]">
             <Globe className="h-4 w-4" /> Open MT4 session
           </a>
         </div>

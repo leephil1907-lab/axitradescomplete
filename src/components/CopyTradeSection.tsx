@@ -222,35 +222,35 @@ export default function CopyTradeSection({
   return (
     <div className="flex flex-col gap-6">
       {/* Banner: Hero / Summary Header */}
-      <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 rounded-2xl p-6 text-white border border-slate-700/80 shadow-xl relative overflow-hidden">
+      <div className="bg-gradient-to-br from-white to-[#FAF6EE] rounded-2xl p-6 text-[#131316] border border-[#ECE9E1] shadow-[0_10px_40px_rgba(19,19,22,0.06)] relative overflow-hidden">
         <div className="absolute top-0 right-0 w-96 h-96 bg-[#E3000F]/10 rounded-full blur-3xl pointer-events-none" />
         
         <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E3000F]/20 border border-[#E3000F]/40 text-[#E3000F] text-xs font-black uppercase tracking-wider">
-              <Trophy className="w-3.5 h-3.5 fill-[#E3000F]/20" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E4002E]/10 border border-[#E4002E]/25 text-[#B51632] text-xs font-black uppercase tracking-wider">
+              <Trophy className="w-3.5 h-3.5 fill-[#E4002E]/20" />
               Standard Institutional Social Copy-Trading
             </div>
-            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2.5">
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-[#131316] flex items-center gap-2.5">
               Copy Top Demo & Funded Master Traders
             </h2>
-            <p className="text-xs sm:text-sm text-slate-300 font-medium leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
               Select verified high-performance traders from the Axi Leaderboard. Mirror their live open CFD positions automatically into your account with custom capital allocation and institutional risk controls.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 bg-slate-800/80 p-4 rounded-xl border border-slate-700/80 shadow-inner shrink-0">
-            <div className="text-center px-3 border-r border-slate-700">
+          <div className="flex flex-wrap items-center gap-3 bg-white p-4 rounded-xl border border-[#ECE9E1] shadow-sm shrink-0">
+            <div className="text-center px-3 border-r border-[#ECE9E1]">
               <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Active Copied</span>
-              <span className="text-lg font-black text-emerald-400">{copiedTraders.length} Traders</span>
+              <span className="text-lg font-black text-emerald-600">{copiedTraders.length} Traders</span>
             </div>
-            <div className="text-center px-3 border-r border-slate-700">
+            <div className="text-center px-3 border-r border-[#ECE9E1]">
               <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Total Allocated</span>
-              <span className="text-lg font-black text-amber-400">{formatCurrency(totalAllocatedCapital)}</span>
+              <span className="text-lg font-black text-amber-600">{formatCurrency(totalAllocatedCapital)}</span>
             </div>
             <div className="text-center px-3">
               <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Execution Mode</span>
-              <span className="text-xs font-black text-sky-400 uppercase bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/30">
+              <span className="text-xs font-black text-sky-600 uppercase bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/30">
                 0-Latency Mirror
               </span>
             </div>
