@@ -128,6 +128,7 @@ interface MetaTraderTerminalPanelProps {
   terminalUrl: string | null;
   /** Build-time broker server name fallback (`VITE_MT*_SERVER_NAME`). */
   serverName?: string | null;
+  selectedServerName?: string | null;
   /**
    * Reports the resolved widget mode ('demo' | 'partner' | 'custom') so the
    * surrounding page copy can match reality — session pages must not promise
@@ -136,7 +137,7 @@ interface MetaTraderTerminalPanelProps {
   onModeChange?: (mode: WebTerminalMode) => void;
 }
 
-export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverName, onModeChange }: MetaTraderTerminalPanelProps) {
+export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverName, selectedServerName, onModeChange }: MetaTraderTerminalPanelProps) {
   const [open, setOpen] = useState(false);
   // Runtime server config wins over the build-time prop: ops can point the
   // session at a broker terminal via MT4/MT5_WEB_TERMINAL_URL env vars
@@ -180,7 +181,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
     return () => window.removeEventListener('axi:open-mt-session', handler);
   }, [platform]);
 
-  const effectiveServerName = runtimeServerName ?? resolveServerName(serverName);
+  const effectiveServerName = resolveServerName(selectedServerName) ?? runtimeServerName ?? resolveServerName(serverName);
   // Mode resolution: an explicit operator URL (runtime or build-time) wins;
   // a known partner server builds the restricted partner widget (also when
   // the endpoint only offered the demo widget because the server name is a
@@ -189,6 +190,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
   const effective: { url: string; mode: WebTerminalMode } = (() => {
     // The server's mode + URL win when it provided both (it already encodes
     // the partner server and negotiated language).
+    if (selectedServerName) return buildWidgetFallbackUrl(platform, resolveServerName(selectedServerName));
     if (runtimeUrl && runtimeMode) return { url: runtimeUrl, mode: runtimeMode };
     if (effectiveServerName) return buildWidgetFallbackUrl(platform, effectiveServerName);
     if (runtimeUrl) return { url: runtimeUrl, mode: 'custom' };

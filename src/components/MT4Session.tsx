@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowUpRight, Monitor, Smartphone, ShieldCheck, Globe, HelpCircle } from 'lucide-react';
 import MetaTraderTerminalPanel, { resolveServerName, resolveWebTerminalUrl, useMetaTraderServerName, type WebTerminalMode } from './MetaTraderTerminalPanel';
 
@@ -19,6 +19,24 @@ const buildTimeServerName = resolveServerName(import.meta.env.VITE_MT4_SERVER_NA
 export default function MT4Session({ setView }: MT4SessionProps) {
   const serverName = useMetaTraderServerName('MT4', buildTimeServerName);
   const [terminalMode, setTerminalMode] = useState<WebTerminalMode>('demo');
+  const [serverNames, setServerNames] = useState<string[]>([]);
+  const [selectedServerName, setSelectedServerName] = useState('');
+  const [serverListLoading, setServerListLoading] = useState(true);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/metatrader/terminal-config', { credentials: 'include' })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (cancelled) return;
+        const names = Array.isArray(data?.mt4?.serverNames) ? data.mt4.serverNames.filter((name: unknown): name is string => typeof name === 'string' && name.trim().length > 0) : [];
+        setServerNames(names);
+        const configured = resolveServerName(data?.mt4?.serverName);
+        if (configured && names.includes(configured)) setSelectedServerName(configured);
+      })
+      .catch(() => undefined)
+      .finally(() => { if (!cancelled) setServerListLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
   const isLiveReady = terminalMode === 'partner' || terminalMode === 'custom';
   return (
     <main className="min-h-screen bg-slate-50">
@@ -47,7 +65,16 @@ export default function MT4Session({ setView }: MT4SessionProps) {
               : 'Until your broker\'s MT4 WebTerminal is connected here, the browser panel below opens the free MetaQuotes MT4 demo — practice only, not your AxiTrades account. Your live MT4 login is issued when your account is activated with the partner broker; no activation code is emailed by AxiTrades.'}</p>
           </div>
 
-          <MetaTraderTerminalPanel platform="MT4" terminalUrl={webTerminalUrl} serverName={serverName} onModeChange={setTerminalMode} />
+          <div className="mb-5 rounded-2xl border border-slate-200 bg-white p-5">
+            <label htmlFor="mt4-server-select" className="mb-2 block text-sm font-bold text-slate-900">Select your assigned MT4 server</label>
+            <p className="mb-3 text-xs leading-5 text-slate-500">Choose the exact server shown in your Axi welcome email or client portal. This configures the browser session; it does not create or activate a trading account.</p>
+            <select id="mt4-server-select" value={selectedServerName} onChange={(event) => setSelectedServerName(event.target.value)} disabled={serverListLoading || serverNames.length === 0} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm font-semibold text-slate-900 disabled:bg-slate-100">
+              <option value="">{serverListLoading ? 'Loading available servers…' : 'Choose your assigned server'}</option>
+              {serverNames.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+            {!serverListLoading && serverNames.length === 0 && <p className="mt-2 text-xs text-amber-700">No MT4 server list is configured. Contact support before signing in.</p>}
+          </div>
+          <MetaTraderTerminalPanel platform="MT4" terminalUrl={webTerminalUrl} serverName={serverName} selectedServerName={selectedServerName || null} onModeChange={setTerminalMode} />
 
           <div className="mb-7 text-center">
             <h2 className="text-xl font-black uppercase tracking-tight text-slate-900">Or use the MetaTrader app</h2>

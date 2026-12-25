@@ -103,19 +103,16 @@ services:
         sync: false
       - key: MT5_WEB_TERMINAL_URL
         sync: false
-      # Broker server names pre-selected in the MT4/MT5 login screens
-      # (partner-broker model). Values mirror the deployment defaults in
-      # server/metatrader/controlPlane.ts; changing them in the Render
-      # dashboard (exact spelling from the broker welcome email) overrides
-      # the defaults without a code change.
+      # Broker server names users select in the MT4/MT5 apps (partner-broker
+      # model). Leave unset to show "provided with your account" instead.
       - key: VITE_MT4_SERVER_NAME
         sync: false
       - key: VITE_MT5_SERVER_NAME
         sync: false
       - key: MT4_SERVER_NAME
-        value: Axi-UK50-Live
+        sync: false
       - key: MT5_SERVER_NAME
-        value: Axi-UK55-Live
+        sync: false
       # Broker-issued HTTPS WebTerminal URLs. Do not use the generic MetaQuotes
       # demo terminal for live customer accounts.
       - key: MT4_WEB_TERMINAL_URL

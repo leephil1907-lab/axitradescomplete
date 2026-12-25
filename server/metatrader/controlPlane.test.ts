@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildWebTerminalWidget, normalizeWidgetLang, registerMetaTraderControlPlane, resolveTerminalUrl, terminalConfigFromEnv } from './controlPlane';
+import { buildWebTerminalWidget, normalizeWidgetLang, registerMetaTraderControlPlane, resolveTerminalUrl, terminalConfigFromEnv, mt4ServerNamesFromEnv } from './controlPlane';
 
 describe('resolveTerminalUrl (server-side mirror of the client validator)', () => {
   it('accepts only absolute HTTPS URLs', () => {
@@ -30,10 +30,11 @@ describe('GET /api/metatrader/terminal-config', () => {
     delete process.env.MT5_WEB_TERMINAL_URL;
     delete process.env.MT4_SERVER_NAME;
     delete process.env.MT5_SERVER_NAME;
+    delete process.env.MT4_SERVER_NAMES;
   });
 
   afterEach(() => {
-    for (const key of ['MT4_WEB_TERMINAL_URL', 'MT5_WEB_TERMINAL_URL', 'MT4_SERVER_NAME', 'MT5_SERVER_NAME']) {
+    for (const key of ['MT4_WEB_TERMINAL_URL', 'MT5_WEB_TERMINAL_URL', 'MT4_SERVER_NAME', 'MT5_SERVER_NAME', 'MT4_SERVER_NAMES']) {
       if (saved[key] === undefined) delete process.env[key];
       else process.env[key] = saved[key];
     }
@@ -58,22 +59,17 @@ describe('GET /api/metatrader/terminal-config', () => {
     return res;
   }
 
-  it('is public (no auth middleware) and offers the partner widgets on this deployment\'s live servers when env is unset', async () => {
+  it('is public (no auth middleware) and offers the demo widget when unconfigured', async () => {
     const res = mockRes();
     await handler()({}, res);
-    expect(res.body.mt4.serverName).toBe('Axi-UK50-Live');
-    expect(res.body.mt5.serverName).toBe('Axi-UK55-Live');
-    expect(res.body.mt4.mode).toBe('partner');
-    expect(res.body.mt5.mode).toBe('partner');
+    expect(res.body.mt4.serverName).toBeNull();
+    expect(res.body.mt5.serverName).toBeNull();
+    expect(res.body.mt4.mode).toBe('demo');
+    expect(res.body.mt5.mode).toBe('demo');
     expect(res.body.mt4.webTerminalUrl).toContain('metatraderweb.app/trade');
     expect(res.body.mt4.webTerminalUrl).toContain('startup_version=4');
-    expect(res.body.mt4.webTerminalUrl).toContain('servers=Axi-UK50-Live');
-    expect(res.body.mt4.webTerminalUrl).toContain('startup_mode=no_autologin');
-    expect(res.body.mt4.webTerminalUrl).not.toContain('demo_all_servers');
     expect(res.body.mt5.webTerminalUrl).toContain('metatraderweb.app/trade');
     expect(res.body.mt5.webTerminalUrl).toContain('startup_version=5');
-    expect(res.body.mt5.webTerminalUrl).toContain('servers=Axi-UK55-Live');
-    expect(res.body.mt5.webTerminalUrl).toContain('startup_mode=no_autologin');
   });
 
   it('reflects runtime env configuration', async () => {
@@ -82,12 +78,10 @@ describe('GET /api/metatrader/terminal-config', () => {
     await handler()({}, res);
     expect(res.body.mt5.webTerminalUrl).toBe('https://broker.example/mt5-terminal');
     expect(res.body.mt5.mode).toBe('custom');
-    // No MT4 env override: the deployment-default partner server applies.
+    // Nothing configured for MT4: the free demo widget is offered instead of null.
     expect(res.body.mt4.webTerminalUrl).toContain('metatraderweb.app/trade');
-    expect(res.body.mt4.webTerminalUrl).toContain('servers=Axi-UK50-Live');
-    expect(res.body.mt4.webTerminalUrl).not.toContain('demo_all_servers');
-    expect(res.body.mt4.mode).toBe('partner');
-    expect(res.body.mt4.serverName).toBe('Axi-UK50-Live');
+    expect(res.body.mt4.webTerminalUrl).toContain('demo_all_servers=1');
+    expect(res.body.mt4.mode).toBe('demo');
   });
 
   it('reflects configured broker server names (trimmed)', async () => {
@@ -95,20 +89,21 @@ describe('GET /api/metatrader/terminal-config', () => {
     const res = mockRes();
     await handler()({}, res);
     expect(res.body.mt5.serverName).toBe('AxiTrades-MT5-Live');
-    expect(res.body.mt4.serverName).toBe('Axi-UK50-Live');
+    expect(res.body.mt4.serverName).toBeNull();
   });
 
-  it('lets env server names override the deployment defaults', async () => {
-    process.env.MT4_SERVER_NAME = '  Axi-US07-Live  ';
-    process.env.MT5_SERVER_NAME = 'Axi-US50-Live';
+  it('returns the configured MT4 server allow-list from Render', async () => {
+    process.env.MT4_SERVER_NAMES = ' Axi-US02-Live, Axi-US03-Live,,Axi-US03-Demo,Axi-US02-Live ';
     const res = mockRes();
     await handler()({}, res);
-    expect(res.body.mt4.serverName).toBe('Axi-US07-Live');
-    expect(res.body.mt5.serverName).toBe('Axi-US50-Live');
-    expect(res.body.mt4.mode).toBe('partner');
-    expect(res.body.mt5.mode).toBe('partner');
-    expect(new URL(res.body.mt4.webTerminalUrl).searchParams.get('servers')).toBe('Axi-US07-Live');
-    expect(new URL(res.body.mt5.webTerminalUrl).searchParams.get('trade_server')).toBe('Axi-US50-Live');
+    expect(res.body.mt4.serverNames).toEqual(['Axi-US02-Live', 'Axi-US03-Live', 'Axi-US03-Demo']);
+  });
+});
+
+describe('MT4 server allow-list parsing', () => {
+  it('trims, removes blanks and duplicates, and caps server names', () => {
+    expect(mt4ServerNamesFromEnv({ MT4_SERVER_NAMES: ' Axi-US02-Live, ,Axi-US03-Demo,Axi-US02-Live ' } as NodeJS.ProcessEnv)).toEqual(['Axi-US02-Live', 'Axi-US03-Demo']);
+    expect(mt4ServerNamesFromEnv({} as NodeJS.ProcessEnv)).toEqual([]);
   });
 });
 
