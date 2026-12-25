@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -55,7 +55,7 @@ export default function PwaInstallPrompt() {
 
   if (installed || (!ios && !promptEvent)) return null;
 
-  const buttonStyle: React.CSSProperties = {
+  const buttonStyle: CSSProperties = {
     position: 'fixed', right: 18, bottom: 'calc(18px + env(safe-area-inset-bottom))',
     zIndex: 1000, border: 0, borderRadius: 999, padding: '12px 17px',
     background: '#C8102E', color: '#fff', fontSize: 13, fontWeight: 700,
