@@ -2,7 +2,7 @@
  * Cache only compiled public assets and fixed brand icons. Never cache API,
  * authenticated pages, uploaded files, account data, payments or trading activity.
  */
-const CACHE_NAME = "axitrades-static-v1";
+const CACHE_NAME = "axitrades-static-v2";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
   OFFLINE_URL,
