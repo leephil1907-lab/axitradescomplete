@@ -414,7 +414,7 @@ const SendModal = ({
 
           <button
             type="submit"
-            className="w-full bg-blue-600 hover:bg-blue-500 text-white font-extrabold py-3.5 rounded-xl transition shadow-lg flex items-center justify-center gap-2 text-xs uppercase tracking-wider cursor-pointer"
+            className="w-full bg-[#131316] hover:bg-slate-800 text-white font-extrabold py-3.5 rounded-xl transition shadow-lg flex items-center justify-center gap-2 text-xs uppercase tracking-wider cursor-pointer"
           >
             <Send className="w-4 h-4" /> Confirm Send Request
           </button>
@@ -644,7 +644,7 @@ const SwapModal = ({
           <button
             onClick={handleExecuteSwap}
             disabled={sameAsset || !amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0 || insufficient}
-            className="w-full bg-purple-600 hover:bg-purple-500 text-white font-extrabold py-3.5 rounded-xl transition shadow-lg flex items-center justify-center gap-2 text-xs uppercase tracking-wider cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-full bg-white ring-1 ring-inset ring-[#ECE9E1] hover:bg-[#FAF6EE] text-[#131316] font-extrabold py-3.5 rounded-xl transition shadow-lg flex items-center justify-center gap-2 text-xs uppercase tracking-wider cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Repeat className="w-4 h-4" /> Swap Now
           </button>
@@ -1118,62 +1118,58 @@ export default function MarketsView({
   return (
     <div className="markets-terminal axi-markets-screen term bg-white min-h-screen pb-20 md:pb-10 text-slate-900 w-full">
 
-      {/* ===== Marketing overview (sheet pattern) — the live terminal stays directly below ===== */}
-      <section className="bg-[#0B0D14] text-white border-b border-white/10">
-        <div className="home-shell py-12 md:py-16">
-          <span className="inline-block text-[#E4002E] bg-[#E4002E]/15 border border-[#E4002E]/30 text-[11px] font-black tracking-[0.18em] uppercase px-3 py-1.5 rounded-full">Live markets</span>
-          <h1 className="mt-4 text-3xl md:text-5xl font-medium tracking-tight">Trade Global Markets</h1>
-          <p className="mt-4 max-w-2xl text-sm md:text-base text-white/70 leading-7">
-            Explore forex, indices, commodities, shares and crypto markets. Quotes are indicative and freshness-labelled; orders submitted from the terminal are handled by the platform account engine.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={() => document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              className="bg-[#E4002E] hover:bg-red-600 text-white px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer"
-            >
-              Open trading terminal
-            </button>
-            <button
-              type="button"
-              onClick={() => setView?.('assets')}
-              className="border border-white/25 hover:border-white/60 text-white px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer"
-            >
-              Browse all markets
-            </button>
-            <button
-              type="button"
-              onClick={() => setView?.('tools')}
-              className="border border-white/25 hover:border-white/60 text-white px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer"
-            >
-              Trading tools
-            </button>
+      {/* ===== Compact terminal header — Axi light style, terminal directly below ===== */}
+      <section className="border-b border-[#ECE9E1] bg-[#FAF6EE]">
+        <div className="home-shell py-6 md:py-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-0">
+              <span className="inline-block rounded-full border border-[#E4002E]/30 bg-white px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-[#B51632] shadow-sm">Live markets</span>
+              <h1 className="mt-3 text-2xl font-medium tracking-tight text-[#131316] md:text-4xl">Trade Global Markets</h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                Explore forex, indices, commodities, shares and crypto markets. Quotes are indicative and freshness-labelled; orders submitted from the terminal are handled by the platform account engine.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="rounded-xl bg-[#E4002E] px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-[0_8px_20px_rgba(228,0,46,0.25)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#B51632] cursor-pointer"
+              >
+                Open trading terminal
+              </button>
+              <button
+                type="button"
+                onClick={() => setView?.('assets')}
+                className="rounded-xl border border-[#ECE9E1] bg-white px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-700 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#E4002E]/40 hover:text-[#B51632] cursor-pointer"
+              >
+                Browse all markets
+              </button>
+              <button
+                type="button"
+                onClick={() => setView?.('tools')}
+                className="rounded-xl border border-[#ECE9E1] bg-white px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-700 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#E4002E]/40 hover:text-[#B51632] cursor-pointer"
+              >
+                Trading tools
+              </button>
+            </div>
           </div>
 
-          <dl className="mt-10 grid grid-cols-2 md:grid-cols-4 gap-4">
+          <dl className="mt-5 flex flex-wrap gap-2">
             {[
               { value: String(CANONICAL_INSTRUMENTS.length), label: 'Listed instruments' },
               { value: String(liveQuoteCount), label: 'Fresh live quotes' },
               { value: String(OVERVIEW_CATEGORIES.length), label: 'Asset classes' },
               { value: state === 'live' ? 'Live' : state === 'partial' ? 'Partial' : state === 'stale' ? 'Stale' : 'Unavailable', label: 'Feed status' },
             ].map(stat => (
-              <div key={stat.label} className="rounded-2xl bg-white/5 border border-white/10 p-4">
-                <dt className="text-[10px] font-black uppercase tracking-widest text-white/50">{stat.label}</dt>
-                <dd className="mt-1 text-xl md:text-2xl font-black text-white">{stat.value}</dd>
+              <div key={stat.label} className="inline-flex items-baseline gap-2 rounded-full border border-[#ECE9E1] bg-white px-3.5 py-1.5 shadow-sm">
+                <dt className="text-[10px] font-black uppercase tracking-widest text-slate-500">{stat.label}</dt>
+                <dd className="text-sm font-black text-[#131316]">{stat.value}</dd>
               </div>
             ))}
           </dl>
-        </div>
-      </section>
 
-      {/* Asset-class cards — jump straight into the matching terminal filter */}
-      <section className="bg-[#0B0D14] text-white">
-        <div className="home-shell pb-12 md:pb-16">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 className="text-lg md:text-xl font-black uppercase tracking-wide">Explore asset classes</h2>
-            <span className="text-[11px] font-semibold text-white/50">Counts reflect instruments available in this terminal</span>
-          </div>
-          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="mt-5 flex items-center gap-2 overflow-x-auto hide-scrollbar pb-1">
+            <span className="shrink-0 text-[11px] font-black uppercase tracking-wide text-slate-500">Explore asset classes</span>
             {OVERVIEW_CATEGORIES.map(cat => {
               const CatIcon = cat.icon;
               const count = Object.values(quotes).filter(q => {
@@ -1184,18 +1180,17 @@ export default function MarketsView({
                 <button
                   key={cat.key}
                   type="button"
+                  title={cat.note}
                   onClick={() => { setMarketFilter(cat.key); document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
-                  className="group rounded-2xl bg-white/5 border border-white/10 p-5 text-left hover:border-[#E4002E]/60 hover:bg-white/[0.07] transition cursor-pointer"
+                  className="flex shrink-0 items-center gap-2 rounded-full border border-[#ECE9E1] bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#E4002E]/40 hover:text-[#B51632] cursor-pointer"
                 >
-                  <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-[#E4002E]/15 text-[#E4002E] group-hover:bg-[#E4002E] group-hover:text-white transition">
-                    <CatIcon className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <p className="mt-3 text-sm font-black uppercase tracking-wide">{cat.label}</p>
-                  <p className="mt-1 text-xs text-white/55 leading-5">{cat.note}</p>
-                  <p className="mt-2 text-[11px] font-black text-[#E4002E]">{count} instruments</p>
+                  <CatIcon className="h-3.5 w-3.5 text-[#E4002E]" aria-hidden="true" />
+                  {cat.label}
+                  <span className="rounded-full bg-[#E4002E]/10 px-1.5 py-0.5 text-[10px] font-black text-[#B51632]">{count}</span>
                 </button>
               );
             })}
+            <span className="hidden shrink-0 text-[11px] font-semibold text-slate-400 lg:inline">Counts reflect instruments available in this terminal</span>
           </div>
         </div>
       </section>
@@ -1217,7 +1212,15 @@ export default function MarketsView({
           </div>
         </div>
         <MarketDataAttribution quotes={quotes} symbols={filteredMarkets.map(quote => quote.symbol)} className="mt-3" />
-        <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="mt-4 overflow-hidden rounded-2xl border border-[#ECE9E1] bg-white shadow-sm">
+          <div className="hidden grid-cols-12 bg-slate-50 px-4 py-2 text-[10px] font-black uppercase tracking-wider text-slate-500 md:grid">
+            <div className="col-span-4">Instrument</div>
+            <div className="col-span-2 text-right">Last price</div>
+            <div className="col-span-2">Change</div>
+            <div className="col-span-2">Trend</div>
+            <div className="col-span-1">Status</div>
+            <div className="col-span-1" />
+          </div>
           {OVERVIEW_SYMBOLS.map(sym => {
             const q = quotes[sym];
             const dir = changeDirection(q);
@@ -1225,27 +1228,23 @@ export default function MarketsView({
             const spread = formatSpread(sym, q);
             const priced = formatPrice(sym, q) !== '—';
             return (
-              <div key={sym} className="market-quote-card flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="market-quote-name">{q.name}</p>
+              <div key={sym} className="grid grid-cols-12 items-center gap-2 border-t border-slate-100 px-4 py-2.5 transition hover:bg-[#FAF6EE]">
+                <div className="col-span-7 flex min-w-0 items-center gap-3 md:col-span-4">
+                  <AssetBrandLogo symbol={sym} size="sm" />
+                  <div className="min-w-0">
+                    <p className="market-quote-name truncate">{q.name}</p>
                     <p className="market-quote-symbol mt-0.5">{q.symbol}</p>
                   </div>
+                </div>
+                <p className={`col-span-5 text-right term-num font-bold md:col-span-2 md:text-left ${priced ? 'text-slate-950' : 'text-slate-400'}`}>{formatPrice(sym, q)}</p>
+                <p className={`col-span-6 text-right text-xs font-semibold term-num md:col-span-2 md:text-left ${dir === 'up' ? 'text-[#12B76A]' : dir === 'down' ? 'text-[#E4002E]' : 'text-slate-400'}`}>
+                  {formatChange(q)}
+                </p>
+                <div className="hidden md:col-span-2 md:block">
                   <HistorySpark history={q.history} positive={up} />
                 </div>
-                <div className="flex items-end justify-between gap-2">
-                  <div>
-                    {/* Formatting goes through quoteDisplay: a missing price is
-                        a dash with a stated reason, never "0" or a float artefact
-                        presented as a quoted spread. */}
-                    <p className={`term-num text-lg ${priced ? 'text-slate-950' : 'text-slate-400'}`}>{formatPrice(sym, q)}</p>
-                    <p className={`text-xs font-semibold term-num ${dir === 'up' ? 'text-[#12B76A]' : dir === 'down' ? 'text-[#E4002E]' : 'text-slate-400'}`}>
-                      {formatChange(q)}
-                      <span className="text-slate-400 font-medium">
-                        {spread ? ` · spread ${spread}` : ` · ${quoteStatusLabel(q)}`}
-                      </span>
-                    </p>
-                  </div>
+                <p className="hidden text-[11px] font-semibold text-slate-400 lg:col-span-1 lg:block">{spread ? `spread ${spread}` : quoteStatusLabel(q)}</p>
+                <div className="col-span-6 flex justify-end md:col-span-1">
                   <button
                     type="button"
                     onClick={() => { setSelectedSymbol(q.symbol); document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
@@ -1266,7 +1265,7 @@ export default function MarketsView({
           <div className="relative">
             <button 
               onClick={() => setIsSessionMenuOpen(!isSessionMenuOpen)}
-              className="flex items-center gap-2 bg-slate-900 text-white px-3 py-2 rounded-xl text-xs font-black shadow-md cursor-pointer hover:bg-slate-800 transition"
+              className="flex items-center gap-2 bg-[#131316] text-white px-3 py-2 rounded-xl text-xs font-black shadow-md cursor-pointer hover:bg-slate-800 transition"
             >
               Menu
               <svg className={`w-3.5 h-3.5 transition-transform ${isSessionMenuOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
@@ -1295,11 +1294,11 @@ export default function MarketsView({
               onClick={() => setShowSessionsTracker(!showSessionsTracker)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition border cursor-pointer ${
                 showSessionsTracker 
-                  ? 'bg-slate-900 text-brand-yellow border-slate-700 shadow-sm' 
+                  ? 'bg-[#131316] text-white border-[#131316] shadow-sm' 
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
               }`}
             >
-              <Zap className="w-3.5 h-3.5 text-brand-yellow" />
+              <Zap className="w-3.5 h-3.5 text-amber-400" />
               Global Sessions
             </button>
 
@@ -1316,28 +1315,28 @@ export default function MarketsView({
         <div className="terminal-actions flex items-center gap-2 w-full md:w-auto justify-end overflow-x-auto pb-1 md:pb-0">
           <button
             onClick={() => setView('funds')}
-            className="flex items-center gap-1.5 bg-[#E4002E] hover:bg-red-700 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-md transition cursor-pointer whitespace-nowrap"
+            className="flex items-center gap-1.5 bg-[#E4002E] hover:bg-[#B51632] text-white px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-[0_8px_20px_rgba(228,0,46,0.25)] transition cursor-pointer whitespace-nowrap"
           >
             <CreditCard className="w-3.5 h-3.5" /> Deposit
           </button>
 
           <button
             onClick={() => handleTrade('SELL')}
-            className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-red-400 px-3 py-2 rounded-xl text-xs font-extrabold border border-red-500/30 transition cursor-pointer whitespace-nowrap"
+            className="flex items-center gap-1.5 bg-white hover:bg-red-50 text-[#E4002E] px-3 py-2 rounded-xl text-xs font-extrabold ring-1 ring-inset ring-red-200 transition cursor-pointer whitespace-nowrap"
           >
             <TrendingDown className="w-3.5 h-3.5 text-red-500" /> Quick Sell
           </button>
 
           <button
             onClick={() => setIsSendModalOpen(true)}
-            className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-md transition cursor-pointer whitespace-nowrap"
+            className="flex items-center gap-1.5 bg-[#131316] hover:bg-slate-800 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-md transition cursor-pointer whitespace-nowrap"
           >
             <Send className="w-3.5 h-3.5" /> Send
           </button>
 
           <button
             onClick={() => setIsSwapModalOpen(true)}
-            className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-500 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-md transition cursor-pointer whitespace-nowrap"
+            className="flex items-center gap-1.5 bg-white ring-1 ring-inset ring-[#ECE9E1] hover:bg-[#FAF6EE] text-[#131316] px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-md transition cursor-pointer whitespace-nowrap"
           >
             <Repeat className="w-3.5 h-3.5" /> Swap
           </button>
@@ -1368,19 +1367,19 @@ export default function MarketsView({
         {/* LEFT COLUMN: Markets List & Dashboard (mobile full width) */}
         <div className="lg:col-span-4 min-w-0 flex flex-col gap-4">
           {/* Dashboard Cards */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#ECE9E1] bg-[#ECE9E1] shadow-sm">
+            <div className="bg-white px-4 py-2.5">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Open P&L</div>
-              <div className={`text-xl font-black ${openPnL >= 0 ? 'text-emerald-500' : 'text-brand-red'}`}>
+              <div className={`text-lg font-black ${openPnL >= 0 ? 'text-emerald-500' : 'text-brand-red'}`}>
                 {openPnL >= 0 ? '+' : ''}{openPnL.toFixed(2)}
               </div>
               <div className={`text-xs font-bold ${openPnL >= 0 ? 'text-emerald-500' : 'text-brand-red'}`}>
                 {openPnL >= 0 ? '+' : ''}{openPnLPercent.toFixed(2)}%
               </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+            <div className="bg-white px-4 py-2.5">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Margin Used</div>
-              <div className="text-xl font-black text-slate-900">
+              <div className="text-lg font-black text-slate-900">
                 ${marginUsed.toFixed(2)}
               </div>
               <div className="text-xs font-bold text-slate-500">
