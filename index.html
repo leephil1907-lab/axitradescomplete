@@ -26,6 +26,18 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
 
+    <!-- Register the root-scoped PWA worker from the document shell as well as the React entrypoint.
+         This makes worker discovery reliable for installability scanners and browsers before app hydration. -->
+    <script>
+      if ('serviceWorker' in navigator && window.isSecureContext) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function (error) {
+            console.warn('AxiTrades service worker registration failed.', error);
+          });
+        }, { once: true });
+      }
+    </script>
+
     <!-- Open Graph (social previews: Facebook, WhatsApp, LinkedIn, Telegram …) -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Axi" />
