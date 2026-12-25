@@ -144,7 +144,7 @@ export function useTradingEngine(enabled: boolean, mode: TradingMode = 'live') {
     }
   }, [refresh, demo]);
 
-  const closePosition = useCallback(async (id: string): Promise<OpenOrderResult> => {
+  const closePosition = useCallback(async (id: string, volume?: number): Promise<OpenOrderResult> => {
     if (!id) return { ok: false, message: 'That position is no longer open.' };
     setBusy(true);
     try {
@@ -152,7 +152,8 @@ export function useTradingEngine(enabled: boolean, mode: TradingMode = 'live') {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        // Partial close: settle this many lots now, remainder stays open.
+        body: JSON.stringify(volume && volume > 0 ? { volume } : {}),
       });
       const data = await readJson(res);
       if (!res.ok || !data.success) {
@@ -161,7 +162,7 @@ export function useTradingEngine(enabled: boolean, mode: TradingMode = 'live') {
       await refresh();
       window.dispatchEvent(new Event('axi_session_changed'));
       const pnl = Number(data.pnl || 0);
-      return { ok: true, message: `Position closed. Realised P&L ${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}.` };
+      return { ok: true, message: typeof data.message === 'string' && data.message ? data.message : `Position closed. Realised P&L ${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}.` };
     } catch {
       return { ok: false, message: 'The position could not be closed. Check your connection.' };
     } finally {

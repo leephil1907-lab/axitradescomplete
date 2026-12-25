@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useTradingEngine, toOrder } from '../hooks/useTradingEngine';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -7,7 +7,7 @@ import {
   Search, Filter, Plus, X, ChevronDown, ChevronRight, Lock, ExternalLink,
   Layers, BarChart2, Activity, Zap, Check, ArrowRight, Award, Users,
   Maximize2, Play, Sliders, AlertTriangle, Bell, Info, Compass, ShieldAlert,
-  ChevronUp, Settings, Eye, HelpCircle, Terminal, Radio, Sparkles, Bot
+  ChevronUp, Settings, Eye, HelpCircle, Terminal, Radio, Sparkles, Bot, Star, CalendarDays, Minimize2
 } from 'lucide-react';
 import { TradeOrder, ClosedPosition, ViewType, DisplayCurrency, PriceAlert } from '../types';
 import CurrencySelector from './CurrencySelector';
@@ -124,9 +124,31 @@ export default function DashboardView({
   const [selectedSymbol, setSelectedSymbol] = useState<string>('EURUSD');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [favoriteSymbols, setFavoriteSymbols] = useState<string[]>(() => {
+    try { return JSON.parse(window.localStorage.getItem('axi-favorite-symbols') || '[]'); } catch { return []; }
+  });
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  const [watchlistSort, setWatchlistSort] = useState<'default' | 'price-desc' | 'price-asc' | 'change-desc' | 'change-asc'>('default');
+  const toggleFavorite = useCallback((symbol: string) => {
+    setFavoriteSymbols(prev => prev.includes(symbol) ? prev.filter(s => s !== symbol) : [...prev, symbol]);
+  }, []);
+  useEffect(() => {
+    try { window.localStorage.setItem('axi-favorite-symbols', JSON.stringify(favoriteSymbols)); } catch { /* private mode — favorites just won't persist */ }
+  }, [favoriteSymbols]);
+  const chartViewportRef = useRef<HTMLDivElement>(null);
+  const [isChartFullscreen, setIsChartFullscreen] = useState(false);
+  useEffect(() => {
+    const onChange = () => setIsChartFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const toggleChartFullscreen = useCallback(() => {
+    if (document.fullscreenElement) { void document.exitFullscreen().catch(() => undefined); return; }
+    void chartViewportRef.current?.requestFullscreen().catch(() => undefined);
+  }, []);
   
   // Terminal Bottom Tab
-  const [activeTab, setActiveTab] = useState<'positions' | 'pending' | 'history' | 'alerts' | 'copy_trade' | 'equity_chart'>('positions');
+  const [activeTab, setActiveTab] = useState<'positions' | 'pending' | 'history' | 'alerts' | 'copy_trade' | 'equity_chart' | 'calendar'>('positions');
   
   // Chart Configuration
   const [chartType, setChartType] = useState<'tradingview' | 'candlestick'>('tradingview');
@@ -157,6 +179,7 @@ export default function DashboardView({
   const [editingPosition, setEditingPosition] = useState<TradeOrder | null>(null);
   const [editSl, setEditSl] = useState<string>('');
   const [editTp, setEditTp] = useState<string>('');
+  const [partialVolume, setPartialVolume] = useState<string>('');
 
   const engine = useTradingEngine(Boolean(user?.id), accountMode);
   const pendingOrders = useMemo<PendingOrder[]>(() => engine.pendingOrders.map((pos) => ({
@@ -234,16 +257,41 @@ export default function DashboardView({
     return { price: 0, bid: null, ask: null, hasBook: false, spreadPips: null, change: 0, changeAvailable: false, high: null, low: null };
   }, [quotes, selectedSymbol]);
  
-  // Filtered Instruments List
+  // Filtered Instruments List (category + search + favorites, then sort;
+  // symbols with no live quote always sink to the bottom)
   const filteredInstruments = useMemo(() => {
-    return INSTRUMENTS.filter(inst => {
+    const filtered = INSTRUMENTS.filter(inst => {
       const matchCat = categoryFilter === 'All' || inst.cat === categoryFilter;
-      const matchSearch = inst.symbol.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      const matchSearch = inst.symbol.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           inst.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           inst.full.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchCat && matchSearch;
+      const matchFav = !showFavoritesOnly || favoriteSymbols.includes(inst.symbol);
+      return matchCat && matchSearch && matchFav;
     });
-  }, [categoryFilter, searchQuery]);
+    if (watchlistSort === 'default') return filtered;
+    const priceOf = (symbol: string) => {
+      const price = Number(marketQuote(quotes, symbol)?.price);
+      return Number.isFinite(price) && price > 0 ? price : null;
+    };
+    const changeOf = (symbol: string) => {
+      const raw = marketQuote(quotes, symbol);
+      return raw?.changeAvailable === true && typeof raw.change === 'number' && Number.isFinite(raw.change) ? raw.change : null;
+    };
+    return [...filtered].sort((a, b) => {
+      if (watchlistSort === 'price-desc' || watchlistSort === 'price-asc') {
+        const pa = priceOf(a.symbol); const pb = priceOf(b.symbol);
+        if (pa === null && pb === null) return 0;
+        if (pa === null) return 1;
+        if (pb === null) return -1;
+        return watchlistSort === 'price-desc' ? pb - pa : pa - pb;
+      }
+      const ca = changeOf(a.symbol); const cb = changeOf(b.symbol);
+      if (ca === null && cb === null) return 0;
+      if (ca === null) return 1;
+      if (cb === null) return -1;
+      return watchlistSort === 'change-desc' ? cb - ca : ca - cb;
+    });
+  }, [categoryFilter, searchQuery, quotes, favoriteSymbols, showFavoritesOnly, watchlistSort]);
 
   // Calculated Real-Time Metrics
   const currentFloatingProfit = useMemo(() => {
@@ -374,6 +422,17 @@ export default function DashboardView({
 
   const handleClosePosition = (posId: string) => {
     void closePositionNow(posId);
+  };
+
+  /** Partially closes `volume` lots; the remainder stays open at the same entry/SL/TP. */
+  const handlePartialClose = async (posId: string, volume: number) => {
+    if (String(posId).startsWith('DEMO-')) {
+      if (showToast) showToast('Partial close is available on signed-in accounts. Practice tickets close in full.', 'info');
+      return;
+    }
+    const result = await engine.closePosition(posId, volume);
+    if (showToast) showToast(result.message, result.ok ? 'success' : 'error');
+    if (result.ok) setEditingPosition(null);
   };
 
   const handleCloseAllPositions = () => {
@@ -521,7 +580,7 @@ export default function DashboardView({
               </button>
             )}
 
-            <div className="hidden sm:flex items-center text-[11px] text-slate-500 gap-2 pl-2">
+            <div className="flex items-center text-[11px] text-slate-500 gap-2 pl-2">
               <span>Leverage: <strong className="text-slate-700 font-mono">1:100</strong></span>
               <span>•</span>
               <span>Currency: <strong className="text-slate-700 font-mono">{displayCurrency}</strong></span>
@@ -556,21 +615,21 @@ export default function DashboardView({
               </div>
             </div>
 
-            <div className="hidden lg:block bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0">
+            <div className="bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0">
               <div className="text-[10px] uppercase font-bold text-slate-500">Margin</div>
               <div className="font-mono font-black text-slate-700 text-sm">
                 {formatCurrency(usedMargin)}
               </div>
             </div>
 
-            <div className="hidden md:block bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0">
+            <div className="bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0">
               <div className="text-[10px] uppercase font-bold text-slate-500">Free Margin</div>
               <div className="font-mono font-black text-slate-700 text-sm">
                 {formatCurrency(freeMargin)}
               </div>
             </div>
 
-            <div className="hidden lg:block bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0">
+            <div className="bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0">
               <div className="text-[10px] uppercase font-bold text-slate-500">Margin Level</div>
               <div className="font-mono font-black text-emerald-400 text-sm">
                 {marginLevel}%
@@ -668,7 +727,7 @@ export default function DashboardView({
                 <button
                   key={cat}
                   onClick={() => setCategoryFilter(cat)}
-                  className={`px-2.5 py-1 rounded-md font-bold uppercase tracking-wider shrink-0 transition cursor-pointer ${
+                  className={`inline-flex min-h-9 items-center px-2.5 py-1.5 sm:min-h-0 sm:py-1 rounded-md font-bold uppercase tracking-wider shrink-0 transition-all duration-300 cursor-pointer ${
                     categoryFilter === cat
                       ? 'bg-[#E4002E] text-white'
                       : 'bg-slate-50 text-slate-500 hover:text-slate-700 border border-slate-200'
@@ -677,6 +736,32 @@ export default function DashboardView({
                   {cat}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 px-3 pb-2">
+            <button
+              type="button"
+              aria-pressed={showFavoritesOnly}
+              onClick={() => setShowFavoritesOnly(prev => !prev)}
+              className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider transition-all duration-300 cursor-pointer sm:min-h-0 ${showFavoritesOnly ? 'bg-amber-400 text-white shadow-sm' : 'border border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-700'}`}
+            >
+              <Star className={`h-3.5 w-3.5 ${showFavoritesOnly ? 'fill-white' : ''}`} aria-hidden="true" /> Favorites
+            </button>
+            <div className="relative ml-auto">
+              <select
+                value={watchlistSort}
+                onChange={(event) => setWatchlistSort(event.target.value as typeof watchlistSort)}
+                aria-label="Sort watchlist"
+                className="min-h-9 appearance-none rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-2.5 pr-8 text-[10px] font-bold text-slate-600 outline-none transition focus:border-[#E4002E] cursor-pointer sm:min-h-0"
+              >
+                <option value="default">Sort: Default</option>
+                <option value="price-desc">Price: High → Low</option>
+                <option value="price-asc">Price: Low → High</option>
+                <option value="change-desc">Change: Biggest gain</option>
+                <option value="change-asc">Change: Biggest fall</option>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
             </div>
           </div>
 
@@ -703,6 +788,7 @@ export default function DashboardView({
                 ? Number((book.spread / pipSize).toFixed(1))
                 : null;
               const isSelected = selectedSymbol === inst.symbol;
+              const isFavorite = favoriteSymbols.includes(inst.symbol);
 
               return (
                 <div
@@ -723,11 +809,21 @@ export default function DashboardView({
                 >
                   <div className="col-span-5 flex items-center gap-2">
                     <AssetBrandLogo symbol={inst.symbol} size="sm" />
-                    <div>
+                    <div className="min-w-0">
                       <div className="font-extrabold text-slate-700">{inst.symbol}</div>
                       <div className="text-[10px] font-mono font-bold text-slate-600">{raw && Number(raw.price) > 0 ? formatPrice(inst.symbol, raw) : '—'}</div>
                       <div className="text-[9px] text-slate-500 truncate max-w-[90px]">{inst.cat}</div>
                     </div>
+                    <button
+                      type="button"
+                      aria-label={isFavorite ? `Remove ${inst.symbol} from favorites` : `Add ${inst.symbol} to favorites`}
+                      aria-pressed={isFavorite}
+                      title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                      onClick={(event) => { event.stopPropagation(); toggleFavorite(inst.symbol); }}
+                      className="ml-auto shrink-0 rounded-md p-1.5 transition hover:bg-amber-50 cursor-pointer"
+                    >
+                      <Star className={`h-4 w-4 transition ${isFavorite ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`} aria-hidden="true" />
+                    </button>
                   </div>
 
                   <div className="col-span-3 text-right font-mono font-bold text-slate-700">
@@ -788,7 +884,7 @@ export default function DashboardView({
               <button
                 type="button"
                 onClick={() => { if (onOpenBot) onOpenBot(selectedSymbol); else setView('bot'); }}
-                className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-white transition hover:bg-slate-800 cursor-pointer"
+                className="flex min-h-9 items-center gap-1.5 rounded-lg bg-[#131316] px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-white transition-all duration-300 hover:bg-slate-800 cursor-pointer sm:min-h-0"
                 title={`Run a bot strategy on ${selectedSymbol}`}
               >
                 <Bot className="w-3.5 h-3.5" aria-hidden="true" />
@@ -799,7 +895,7 @@ export default function DashboardView({
                   <button
                     key={tf}
                     onClick={() => { setTimeframe(tf); setTradingViewInterval(TIMEFRAME_INTERVALS[tf] ?? 'D'); }}
-                    className={`px-2 py-1 rounded transition cursor-pointer ${
+                    className={`min-h-9 px-2.5 py-1.5 sm:min-h-0 sm:px-2 sm:py-1 rounded transition-all duration-300 cursor-pointer ${
                       timeframe === tf
                         ? 'bg-[#E4002E] text-white font-black'
                         : 'text-slate-500 hover:text-slate-700'
@@ -813,7 +909,7 @@ export default function DashboardView({
               <div className="flex items-center bg-slate-50 rounded-lg p-0.5 border border-slate-200 text-[10px]">
                 <button
                   onClick={() => setChartType('tradingview')}
-                  className={`px-2 py-1 rounded font-bold transition cursor-pointer ${
+                  className={`min-h-9 px-2.5 py-1.5 sm:min-h-0 sm:px-2 sm:py-1 rounded font-bold transition-all duration-300 cursor-pointer ${
                     chartType === 'tradingview' ? 'bg-slate-900 text-white font-black' : 'text-slate-500 hover:text-slate-700'
                   }`}
                 >
@@ -821,19 +917,30 @@ export default function DashboardView({
                 </button>
                 <button
                   onClick={() => setChartType('candlestick')}
-                  className={`px-2 py-1 rounded font-bold transition cursor-pointer ${
+                  className={`min-h-9 px-2.5 py-1.5 sm:min-h-0 sm:px-2 sm:py-1 rounded font-bold transition-all duration-300 cursor-pointer ${
                     chartType === 'candlestick' ? 'bg-slate-900 text-white font-black' : 'text-slate-500 hover:text-slate-700'
                   }`}
                 >
                   Candles
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={toggleChartFullscreen}
+                title={isChartFullscreen ? 'Exit fullscreen' : 'Fullscreen chart'}
+                aria-label={isChartFullscreen ? 'Exit fullscreen chart' : 'Fullscreen chart'}
+                className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-600 transition-all duration-300 hover:border-[#E4002E]/40 hover:text-[#E4002E] cursor-pointer sm:min-h-0"
+              >
+                {isChartFullscreen ? <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" /> : <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                <span className="hidden xl:inline">{isChartFullscreen ? 'Exit' : 'Expand'}</span>
+              </button>
             </div>
 
           </div>
 
           {/* Active Chart Viewport */}
-          <div className="flex-1 w-full relative bg-[#0B0F17]">
+          <div ref={chartViewportRef} className="flex-1 w-full relative bg-[#0B0F17]">
             {chartType === 'tradingview' ? (
               <TradingViewWidget 
                 symbol={selectedSymbol} 
@@ -1013,7 +1120,7 @@ export default function DashboardView({
                 <button
                   type="button"
                   onClick={() => setTradeVolume(prev => Math.max(0.01, Number((prev - 0.05).toFixed(2))))}
-                  className="bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 px-2.5 py-1.5 rounded-lg text-xs font-bold font-mono transition cursor-pointer"
+                  className="min-h-10 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 px-2.5 py-1.5 rounded-lg text-xs font-bold font-mono transition-all duration-300 cursor-pointer"
                 >
                   -0.05
                 </button>
@@ -1029,7 +1136,7 @@ export default function DashboardView({
                 <button
                   type="button"
                   onClick={() => setTradeVolume(prev => Number((prev + 0.05).toFixed(2)))}
-                  className="bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 px-2.5 py-1.5 rounded-lg text-xs font-bold font-mono transition cursor-pointer"
+                  className="min-h-10 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 px-2.5 py-1.5 rounded-lg text-xs font-bold font-mono transition-all duration-300 cursor-pointer"
                 >
                   +0.05
                 </button>
@@ -1042,7 +1149,7 @@ export default function DashboardView({
                     key={v}
                     type="button"
                     onClick={() => setTradeVolume(v)}
-                    className={`flex-1 py-1 rounded bg-slate-50 hover:bg-slate-100 border transition cursor-pointer ${
+                    className={`flex min-h-9 flex-1 items-center justify-center py-1 sm:min-h-0 rounded bg-slate-50 hover:bg-slate-100 border transition-all duration-300 cursor-pointer ${
                       tradeVolume === v ? 'border-[#E4002E] text-[#E4002E] font-black' : 'border-slate-200 text-slate-500'
                     }`}
                   >
@@ -1243,6 +1350,19 @@ export default function DashboardView({
                 <span>Equity Growth</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => setActiveTab('calendar')}
+                className={`pb-2.5 px-3 text-xs font-black uppercase tracking-wider border-b-2 transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                  activeTab === 'calendar'
+                    ? 'border-[#E4002E] text-[#E4002E]'
+                    : 'border-transparent text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                <CalendarDays className="w-3.5 h-3.5" />
+                <span>Calendar</span>
+              </button>
+
             </div>
 
             {/* Action for Positions Tab */}
@@ -1333,15 +1453,16 @@ export default function DashboardView({
                                 setEditingPosition(pos);
                                 setEditSl(pos.sl ? String(pos.sl) : '');
                                 setEditTp(pos.tp ? String(pos.tp) : '');
+                                setPartialVolume('');
                               }}
-                              className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded text-[10px] font-bold transition cursor-pointer"
+                              className="inline-flex min-h-8 items-center bg-slate-100 hover:bg-slate-200 text-slate-600 px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all duration-300 cursor-pointer"
                             >
                               Modify
                             </button>
                             <button
                               type="button"
                               onClick={() => handleClosePosition(pos.id)}
-                              className="bg-[#E4002E]/20 hover:bg-[#E4002E]/30 text-[#E4002E] px-2.5 py-1 rounded text-[10px] font-black uppercase transition cursor-pointer"
+                              className="inline-flex min-h-8 items-center bg-[#E4002E]/20 hover:bg-[#E4002E]/30 text-[#E4002E] px-2.5 py-1 rounded-lg text-[10px] font-black uppercase transition-all duration-300 cursor-pointer"
                             >
                               Close
                             </button>
@@ -1536,6 +1657,23 @@ export default function DashboardView({
             </div>
           )}
 
+          {activeTab === 'calendar' && (
+            <div className="flex-1 overflow-hidden p-3">
+              <iframe
+                title="Economic calendar"
+                src="https://www.tradingview-widget.com/embed-widget/events/?colorTheme=light&isTransparent=true&width=100%25&height=100%25&locale=en"
+                className="h-[420px] w-full rounded-xl border border-slate-200 bg-white"
+                loading="lazy"
+                referrerPolicy="strict-origin-when-cross-origin"
+                sandbox="allow-scripts allow-same-origin allow-popups"
+              />
+              <p className="mt-2 text-[11px] leading-4 text-slate-500">
+                High-impact releases can widen spreads and spike volatility — check the calendar before placing pending orders.{' '}
+                <a className="font-bold text-[#E4002E] underline underline-offset-2 hover:text-[#B51632]" href="https://www.tradingview.com/economic-calendar/" target="_blank" rel="noopener noreferrer">Open the full TradingView calendar</a>
+              </p>
+            </div>
+          )}
+
           {/* Terminal Bottom Status Bar */}
           <div className="bg-slate-50 border-t border-slate-200 px-3 py-1.5 flex items-center justify-between text-[10px] text-slate-500 font-mono shrink-0">
             <div className="flex items-center gap-3">
@@ -1588,6 +1726,35 @@ export default function DashboardView({
                   <span className="text-slate-500">Entry Price:</span>
                   <span className="font-mono text-slate-700">{editingPosition.entryPrice.toFixed(4)}</span>
                 </div>
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-[#E4002E]/25 bg-red-50/60 p-3">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                  <span>Partial close (lots)</span>
+                  <span className="font-mono text-slate-500">Open: {editingPosition.volume}</span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max={editingPosition.volume}
+                    value={partialVolume}
+                    onChange={(e) => setPartialVolume(e.target.value)}
+                    placeholder="e.g. 0.05"
+                    aria-label="Partial close volume in lots"
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-mono text-slate-900 outline-none focus:border-[#E4002E]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!partialVolume || Number(partialVolume) <= 0 || Number(partialVolume) >= editingPosition.volume}
+                    onClick={() => void handlePartialClose(editingPosition.id, Number(partialVolume))}
+                    className="shrink-0 rounded-lg bg-white px-3 py-2 text-[11px] font-black uppercase text-[#E4002E] ring-1 ring-inset ring-[#E4002E]/40 transition hover:bg-[#E4002E] hover:text-white disabled:opacity-50 cursor-pointer"
+                  >
+                    Close partial
+                  </button>
+                </div>
+                <p className="text-[10px] leading-4 text-slate-500">Closes part of the position at the live price and banks that share of P&amp;L; the rest stays open with the same entry, SL and TP.</p>
               </div>
 
               <form onSubmit={handleSavePositionEdit} className="space-y-3">

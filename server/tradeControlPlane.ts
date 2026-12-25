@@ -535,10 +535,23 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
       const isDemoPos = Boolean(position.is_demo);
 
       const contractSize = Number(position.contract_size || contractSizeFor(String(position.symbol)));
-      const grossPnl = positionPnl(String(position.side), Number(position.open_price), price, Number(position.volume), contractSize);
+      // Optional partial close: req.body.volume lots are settled now and the
+      // remainder stays open at the same entry/SL/TP. Absent/invalid volume
+      // (or >= the open volume) is the existing full close, unchanged.
+      const positionVolume = Number(position.volume);
+      const requestedClose = Number(req.body?.volume);
+      const closeVolume = Number.isFinite(requestedClose) && requestedClose > 0 ? Number(requestedClose.toFixed(2)) : positionVolume;
+      if (closeVolume > positionVolume) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ success: false, error: 'Close volume cannot exceed the open position volume.' });
+      }
+      const remainingVolume = Number((positionVolume - closeVolume).toFixed(2));
+      const isPartial = closeVolume < positionVolume && remainingVolume >= 0.01;
+      const effectiveCloseVolume = isPartial ? closeVolume : positionVolume;
+      const grossPnl = positionPnl(String(position.side), Number(position.open_price), price, effectiveCloseVolume, contractSize);
       // Swap is recomputed from the stored open time rather than trusted from a
       // client-supplied figure, then added to the realised result.
-      const swap = swapAccruedFor(String(position.symbol), String(position.side), price * Number(position.volume) * contractSize, new Date(position.opened_at), new Date());
+      const swap = swapAccruedFor(String(position.symbol), String(position.side), price * effectiveCloseVolume * contractSize, new Date(position.opened_at), new Date());
       const pnl = Number((grossPnl + swap).toFixed(2));
       // A demo position settles against the practice balance only. Customer
       // money can never be debited or credited by a demo trade.
@@ -550,6 +563,32 @@ export function registerTradeControlPlane(app: Express, getQuote: QuoteLookup) {
       } else {
         await client.query(`UPDATE axi_users SET balance=$2,updated_at=NOW() WHERE id=$1`, [account.id, after]);
       }
+      if (isPartial) {
+        const priorSwap = Number(position.swap_accrued || 0);
+        const updated = await client.query(
+          `UPDATE axi_trade_positions SET volume=$2,swap_accrued=$3 WHERE id=$1 RETURNING *`,
+          [id, remainingVolume, Number((priorSwap + swap).toFixed(2))]
+        );
+        if (!isDemoPos) {
+          await client.query(
+            `INSERT INTO axi_balance_ledger(user_id,user_email,entry_type,amount,balance_before,balance_after,reason,reference_id,actor)
+           VALUES($1,$2,'TRADE_PNL',$3,$4,$5,$6,$7,$8)`,
+            [account.id, String(account.email || ''), pnl, before, after, `Partially closed ${position.side} ${effectiveCloseVolume} ${position.symbol}`, id, String(account.email || '')]
+          );
+        }
+        await client.query(
+          `INSERT INTO axi_audit_logs(actor,action,target_user_id,target_email,metadata) VALUES($1,'TRADE_PARTIALLY_CLOSED',$2,$3,$4)`,
+          [String(account.email || ''), account.id, String(account.email || ''), JSON.stringify({ positionId: id, symbol: position.symbol, side: position.side, closedVolume: effectiveCloseVolume, remainingVolume, openPrice: Number(position.open_price), closePrice: price, pnl, balanceBefore: before, balanceAfter: after, demo: isDemoPos })]
+        );
+        await client.query('COMMIT');
+        return res.json({
+          success: true, partial: true, position: shape(updated.rows[0]),
+          closedVolume: effectiveCloseVolume, remainingVolume, pnl, balanceBefore: before, balanceAfter: after,
+          // Partial closes settle silently (no email) for both demo and live.
+          message: `${isDemoPos ? '[Demo] ' : ''}Partially closed ${effectiveCloseVolume} of ${positionVolume} lots. Realised P&L ${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}. ${remainingVolume} lots remains open.`,
+        });
+      }
+
       const closed = await client.query(
         `UPDATE axi_trade_positions SET status='CLOSED',close_price=$2,realized_pnl=$3,swap_accrued=$4,closed_at=NOW(),closed_by=$5 WHERE id=$1 RETURNING *`,
         [id, price, pnl, swap, String(account.email || '')]
