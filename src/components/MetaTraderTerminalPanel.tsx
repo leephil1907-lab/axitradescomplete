@@ -4,8 +4,9 @@ import { ExternalLink, Globe, Monitor, ShieldCheck, Smartphone, X } from 'lucide
 /**
  * In-site MetaTrader browser session.
  *
- * Clicking "Open … session" mounts the broker-hosted WebTerminal inside this
- * page (an iframe), so the customer stays on AxiTrades and signs in with
+ * The broker-hosted WebTerminal mounts automatically inside this page (an
+ * iframe) once the runtime config resolves ("Open … session" reopens it
+ * after a manual Close), so the customer stays on AxiTrades and signs in with
  * their MT4/MT5 login and server *inside MetaTrader*. AxiTrades partners with
  * an MT5 broker/white-label provider and issues the MT5 login with the
  * AxiTrades account; AxiTrades never collects or stores MetaTrader passwords
@@ -202,6 +203,18 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
   useEffect(() => {
     onModeChangeRef.current?.(effective.mode);
   }, [effective.mode]);
+
+  // Auto-open once the runtime terminal config resolves: the session page
+  // IS the terminal, so it should be right there (like the MT WebTerminal
+  // in the broker's own screenshots) instead of hidden behind a click.
+  // A manual Close is respected — this never force-reopens.
+  const autoOpenedRef = useRef(false);
+  useEffect(() => {
+    if (runtimeMode !== null && !autoOpenedRef.current) {
+      autoOpenedRef.current = true;
+      setOpen(true);
+    }
+  }, [runtimeMode]);
   const sessionId = `${platform.toLowerCase()}-terminal-session`;
   const serverClause = effectiveServerName
     ? <> and server <strong>“{effectiveServerName}”</strong></>
@@ -301,7 +314,7 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
               <iframe
                 title={`${platform} WebTerminal`}
                 src={effectiveUrl}
-                className="h-[72vh] min-h-[480px] w-full rounded-xl border border-slate-200 bg-white"
+                className="h-[82vh] min-h-[480px] w-full rounded-xl border border-slate-200 bg-white"
                 loading="lazy"
                 allowFullScreen
                 referrerPolicy="strict-origin-when-cross-origin"
