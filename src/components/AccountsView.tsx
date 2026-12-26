@@ -62,6 +62,7 @@ export default function AccountsView({
 }: AccountsViewProps) {
   // Sheet pattern: a tab strip selects which tier card is featured.
   const [highlightTier, setHighlightTier] = useState<string>(ACCOUNT_TYPES[0].name);
+  const [hubAccountTab, setHubAccountTab] = useState<'live' | 'demo'>('live');
 
   // Trading platform catalogue shown on the client account hub (unified page)
   const platformCards = [
@@ -460,44 +461,120 @@ export default function AccountsView({
   // If user is already logged in, show their Axi Account Management Hub
   if (user) {
     const hubFirstName = (user as any)?.displayName ? String((user as any).displayName).trim().split(/\s+/)[0] : '';
+    const hubPlatform = String((user as any)?.tradingPlatform || 'MT5').toUpperCase();
+    const hubAccountType = String((user as any)?.accountType || 'Standard');
+    const hubEmailVerified = Boolean((user as any)?.emailVerified);
+    const hubDemoBalance = typeof (user as any)?.demoBalance === 'number' ? Number((user as any).demoBalance) : null;
+    const hubJoinSelect = (user as any)?.joinAxiSelect === true;
     return (
       <div className="min-h-screen bg-slate-50 text-slate-900 py-10 px-4 sm:px-6 lg:px-8">
         <div className="max-w-6xl mx-auto space-y-8">
           
-          {/* Header Banner */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-[#E3000F] mb-1">
-                <ShieldCheck className="w-4 h-4" />
-                <span>Axi Client Portal</span>
+          {/* Header Banner — Axi portal dashboard parity: red welcome hero */}
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#F40009] via-[#E3000F] to-[#B51632] px-6 py-7 shadow-md">
+            <div className="absolute -right-8 -top-10 h-44 w-44 rounded-full bg-white/10 blur-2xl pointer-events-none" aria-hidden="true" />
+            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-5">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-white/70 mb-1">Axi Client Portal</p>
+                <h1 className="text-2xl md:text-3xl font-medium text-white tracking-tight leading-tight">
+                  Welcome{hubFirstName ? ` to Axi, ${hubFirstName}` : ' to Axi'}
+                </h1>
+                <p className="mt-1.5 text-sm font-semibold text-[#FFCC00] leading-relaxed max-w-md">
+                  Top trading tools at your fingertips. Manage your accounts, funds, and explore the most popular markets.
+                </p>
               </div>
-              <h1 className="text-2xl md:text-3xl font-black text-slate-950 tracking-tight">
-                Welcome to Axi{hubFirstName ? `, ${hubFirstName}` : ''}
-              </h1>
-              <p className="text-xs text-slate-500 font-medium mt-1">
-                Review your account application and platform options. Live trading access requires broker-side account provisioning.
-              </p>
+              <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setView && setView('trading')}
+                  className="bg-[#FFCC00] hover:bg-[#F6CB3C] text-slate-950 font-black text-xs uppercase tracking-wider px-5 py-3 rounded-xl shadow-md transition cursor-pointer flex items-center gap-2"
+                >
+                  <span>Open web terminal</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setView && setView('funds')}
+                  className="bg-white hover:bg-white/90 text-[#B51632] font-black text-xs uppercase tracking-wider px-4 py-3 rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5"
+                >
+                  <Wallet className="w-4 h-4" />
+                  <span>Deposit funds</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Accounts — Axi portal parity: Live/Demo tabs with account cards */}
+          <div>
+            <h2 className="flex items-center gap-2 text-xl font-medium text-slate-950 tracking-tight">
+              <span className="text-[#E3000F] font-black" aria-hidden="true">/</span> Accounts
+            </h2>
+            <div className="mt-3 flex items-center gap-6 border-b border-slate-200" role="tablist" aria-label="Account type">
+              {(['live', 'demo'] as const).map((tab) => (
+                <button key={tab} type="button" role="tab" aria-selected={hubAccountTab === tab} onClick={() => setHubAccountTab(tab)} className={`relative pb-2.5 text-sm font-semibold capitalize transition cursor-pointer ${hubAccountTab === tab ? 'text-slate-950' : 'text-slate-400 hover:text-slate-700'}`}>
+                  {tab}
+                  {hubAccountTab === tab && <span className="absolute inset-x-0 -bottom-px h-[2px] bg-slate-950" aria-hidden="true" />}
+                </button>
+              ))}
             </div>
 
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setView && setView('trading')}
-                className="bg-[#FFCC00] hover:bg-[#E6B800] text-slate-950 font-black text-xs uppercase tracking-wider px-5 py-3 rounded-xl shadow-md transition cursor-pointer flex items-center gap-2"
-              >
-                <span>Open web terminal</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setView && setView('funds')}
-                className="bg-[#E3000F] hover:bg-red-700 text-white font-black text-xs uppercase tracking-wider px-4 py-3 rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5"
-              >
-                <Wallet className="w-4 h-4" />
-                <span>Deposit Funds</span>
-              </button>
-            </div>
+            {hubAccountTab === 'live' ? (
+              <div className="mt-4 flex flex-col gap-4">
+                {hubJoinSelect && (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-md bg-[#0C0C0D] px-2 py-1 text-[10px] font-black tracking-wider text-[#FF5A5A]">AXI SELECT</span>
+                        <span className="rounded-md bg-gradient-to-r from-[#E4002E] to-[#FF7A00] px-2 py-1 text-[10px] font-black tracking-wider text-white">MT5</span>
+                        <span className="text-sm font-bold text-slate-900">Standard</span>
+                        <span className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[9px] font-black tracking-widest text-amber-700">PENDING</span>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Status</p>
+                        <p className="mt-0.5 text-sm font-bold text-slate-900">Application under review</p>
+                      </div>
+                      <button type="button" onClick={() => setView && setView('select')} className="rounded-xl bg-[#FFCC00] px-5 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-950 shadow-sm transition hover:bg-[#F6CB3C] cursor-pointer">View Axi Select</button>
+                    </div>
+                  </div>
+                )}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-md bg-gradient-to-r from-[#E4002E] to-[#FF7A00] px-2 py-1 text-[10px] font-black tracking-wider text-white">{hubPlatform}</span>
+                      <span className="text-sm font-bold text-slate-900">{hubAccountType}</span>
+                      <span className={`rounded-md border px-2 py-1 text-[9px] font-black tracking-widest ${hubEmailVerified ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-300 bg-amber-50 text-amber-700'}`}>{hubEmailVerified ? 'VERIFIED' : 'PENDING'}</span>
+                    </div>
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-700">USD {balance.toFixed(2)} <Info className="w-4 h-4 text-slate-400" aria-hidden="true" /></span>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Status</p>
+                      <p className="mt-0.5 text-sm font-bold text-slate-900">{hubEmailVerified ? 'Verified — sign in to your terminal to trade' : 'Application under review'}</p>
+                    </div>
+                    <button type="button" onClick={() => setView && setView('academy')} className="rounded-xl bg-[#FFCC00] px-5 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-950 shadow-sm transition hover:bg-[#F6CB3C] cursor-pointer">Learn to trade</button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-md bg-slate-900 px-2 py-1 text-[10px] font-black tracking-wider text-white">DEMO</span>
+                    <span className="text-sm font-bold text-slate-900">Practice account</span>
+                  </div>
+                  {hubDemoBalance !== null && <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-700">USD {hubDemoBalance.toFixed(2)} <Info className="w-4 h-4 text-slate-400" aria-hidden="true" /></span>}
+                </div>
+                <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Status</p>
+                    <p className="mt-0.5 text-sm font-bold text-slate-900">Demo — practice with virtual funds</p>
+                  </div>
+                  <button type="button" onClick={() => setView && setView('trading')} className="rounded-xl bg-[#FFCC00] px-5 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-950 shadow-sm transition hover:bg-[#F6CB3C] cursor-pointer">Open demo terminal</button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 100% Deposit Bonus promo */}

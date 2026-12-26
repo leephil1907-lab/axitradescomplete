@@ -83,7 +83,10 @@ describe('GET /api/metatrader/terminal-config', () => {
     process.env.MT5_WEB_TERMINAL_URL = 'https://broker.example/mt5-terminal';
     const res = mockRes();
     await handler()({}, res);
-    expect(res.body.mt5.webTerminalUrl).toBe('https://broker.example/mt5-terminal');
+    const mt5Url = new URL(res.body.mt5.webTerminalUrl);
+    expect(mt5Url.origin + mt5Url.pathname).toBe('https://broker.example/mt5-terminal');
+    expect(mt5Url.searchParams.get('mode')).toBe('connect');
+    expect(mt5Url.searchParams.get('theme')).toBe('neutral');
     expect(res.body.mt5.mode).toBe('custom');
     // No MT4 env override: the deployment-default partner server applies.
     expect(res.body.mt4.webTerminalUrl).toContain('metatraderweb.app/trade');
@@ -136,9 +139,16 @@ describe('MT4 server allow-list parsing', () => {
 });
 
 describe('buildWebTerminalWidget', () => {
-  it('prefers an explicit operator URL unchanged (custom mode)', () => {
+  it('keeps an explicit operator URL host but applies the Axi connect/theme pattern (custom mode)', () => {
     const widget = buildWebTerminalWidget('MT5', { explicitUrl: 'https://broker.example/whitelabel', serverName: 'Ignored-Server' });
-    expect(widget).toEqual({ url: 'https://broker.example/whitelabel', mode: 'custom' });
+    expect(widget.mode).toBe('custom');
+    const parsed = new URL(widget.url);
+    expect(parsed.origin + parsed.pathname).toBe('https://broker.example/whitelabel');
+    expect(parsed.searchParams.get('mode')).toBe('connect');
+    expect(parsed.searchParams.get('theme')).toBe('neutral');
+    expect(parsed.searchParams.get('theme-mode')).toBe('0');
+    expect(parsed.searchParams.get('utm_source')).toBe('www.axitrades.com');
+    expect(parsed.searchParams.has('login')).toBe(true);
   });
 
   it('ignores a generic MetaQuotes entry URL when a live server is configured', () => {

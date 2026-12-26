@@ -20,6 +20,20 @@ type Trader = {
 export default function CopyTradingView({ setView }: { setView?: (view: string) => void }) {
   const [linkedPlatform, setLinkedPlatform] = useState<'MT4' | 'MT5' | null>(null);
   const [selectedTrader, setSelectedTrader] = useState<Trader | null>(null);
+  const [followedTraders, setFollowedTraders] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('axi-followed-copy-traders');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string') : [];
+    } catch { return []; }
+  });
+  const toggleFollow = (id: string) => {
+    setFollowedTraders((prev) => {
+      const next = prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id];
+      try { localStorage.setItem('axi-followed-copy-traders', JSON.stringify(next)); } catch { /* private mode */ }
+      return next;
+    });
+  };
   const [traders, setTraders] = useState<Trader[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -187,18 +201,73 @@ export default function CopyTradingView({ setView }: { setView?: (view: string) 
               <p className="mt-4 text-xs text-white/45">Risk score: {trader.risk}</p>
               {typeof trader.performance === 'number' && <p className="mt-1 text-sm text-white">ROI (year): {trader.performance}%</p>}
               {typeof trader.copiers === 'number' && <p className="mt-1 text-xs text-white/45">{trader.copiers} copier{trader.copiers === 1 ? '' : 's'}</p>}
+              {followedTraders.includes(trader.id) && <p className="mt-1 text-xs font-semibold text-[#FFCC00]">Following</p>}
             </button>
           ))}
         </div>
 
         {selectedTrader && (
           <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-            <div className="flex items-center justify-between gap-4">
-              <p className="font-semibold text-white">{selectedTrader.name}</p>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#E4002E] to-[#FF7A00] text-sm font-black text-white" aria-hidden="true">
+                  {selectedTrader.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?'}
+                </span>
+                <div>
+                  <p className="font-semibold text-white">{selectedTrader.name}</p>
+                  <p className="text-xs text-white/50">{selectedTrader.strategy}</p>
+                </div>
+              </div>
               <button onClick={() => setSelectedTrader(null)} className="rounded-lg border border-white/15 px-4 py-2 text-sm text-white cursor-pointer">Close</button>
             </div>
-            <p className="mt-2 text-sm text-white/60">{selectedTrader.strategy} · Risk {selectedTrader.risk}{typeof selectedTrader.performance === 'number' ? ` · ROI ${selectedTrader.performance}%` : ''}</p>
-            <p className="mt-3 text-sm text-white/60">Review the provider's live risk and performance information in your dashboard before enabling copying.</p>
+
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {typeof selectedTrader.performance === 'number' && (
+                <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">Return (year)</p>
+                  <p className="mt-1 text-base font-black text-white">{selectedTrader.performance}%</p>
+                </div>
+              )}
+              {typeof selectedTrader.copiers === 'number' && (
+                <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">Copiers</p>
+                  <p className="mt-1 text-base font-black text-white">{selectedTrader.copiers}</p>
+                </div>
+              )}
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">Risk score</p>
+                <p className="mt-1 text-base font-black text-white">{selectedTrader.risk}</p>
+              </div>
+              {typeof selectedTrader.rank === 'number' && (
+                <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">Leaderboard rank</p>
+                  <p className="mt-1 text-base font-black text-white">#{selectedTrader.rank}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setView?.(linkedPlatform === 'MT4' ? 'mt4' : 'mt5')}
+                className="rounded-xl bg-[#FFCC00] px-5 py-3 text-[11px] font-black uppercase tracking-wider text-slate-950 shadow-sm transition hover:bg-[#F6CB3C] cursor-pointer"
+              >
+                Copy trades
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleFollow(selectedTrader.id)}
+                aria-pressed={followedTraders.includes(selectedTrader.id)}
+                className={`rounded-xl border px-5 py-3 text-[11px] font-black uppercase tracking-wider transition cursor-pointer ${followedTraders.includes(selectedTrader.id) ? 'border-[#FFCC00]/60 bg-[#FFCC00]/10 text-[#FFCC00]' : 'border-white/20 bg-transparent text-white hover:border-white/40'}`}
+              >
+                {followedTraders.includes(selectedTrader.id) ? 'Following' : 'Follow'}
+              </button>
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-white/50">
+              {linkedPlatform
+                ? `Your ${linkedPlatform} account is linked — open the ${linkedPlatform} session to start copying with your own risk limits.`
+                : 'Connect your MT4 or MT5 account first, then open the session to start copying this trader with your own risk limits.'} Performance is loaded live from the leaderboard service.
+            </p>
           </div>
         )}
       </section>

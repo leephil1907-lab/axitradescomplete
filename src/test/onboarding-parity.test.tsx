@@ -74,8 +74,9 @@ describe('Axi onboarding wizard parity', () => {
 
   it('signed-in hub greets the client like the Axi portal', () => {
     const src = read('src/components/AccountsView.tsx');
-    expect(src).toContain('Welcome to Axi{hubFirstName');
-    expect(src).toContain('<span>Axi Client Portal</span>');
+    expect(src).toContain('Welcome{hubFirstName');
+    expect(src).toContain('Axi Client Portal');
+    expect(src).toContain('Learn to trade');
     expect(src).toContain('Session ready');
     expect(src).toContain('USD {balance.toFixed(2)}');
   });
@@ -114,14 +115,18 @@ describe('Settings tabs: Statements, MCP Management, Passkeys', () => {
   it('Passkeys tab is honest that passkeys are not offered yet', async () => {
     renderSettings();
     fireEvent.click(screen.getByRole('button', { name: /^passkeys/i }));
-    expect(await screen.findByText(/Passkeys are not available/i)).toBeTruthy();
+    expect(await screen.findByText(/Create a passkey for AxiTrades/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /create a passkey/i })).toBeTruthy();
   });
 
-  it('MCP Management tab links to the MCP documentation page', async () => {
+  it('MCP Management tab shows the copyable server URL, Claude connect card and FAQ', async () => {
     renderSettings();
     fireEvent.click(screen.getByRole('button', { name: /mcp management/i }));
-    const link = await screen.findByRole('link', { name: /mcp documentation/i });
-    expect(link.getAttribute('href')).toBe('/trading-platforms/mcp');
+    expect(await screen.findByDisplayValue('https://www.axitrades.com/api/mcp')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /copy mcp server url/i })).toBeTruthy();
+    const connect = await screen.findByRole('link', { name: /^connect$/i });
+    expect(connect.getAttribute('href')).toContain('claude.ai/settings/connectors');
+    expect(await screen.findByText(/What is the AxiTrades MCP connection\?/)).toBeTruthy();
   });
 });
 

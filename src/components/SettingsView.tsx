@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, Moon, Sun, Monitor, Bell, Shield, Key, CheckCircle2, Lock, Smartphone, Copy, Check, QrCode, X, FileText, UploadCloud, Clock, AlertTriangle, ShieldCheck, BadgeCheck, FileCheck, ArrowRight, Upload, Info, RefreshCw, ChevronRight, User as UserIcon, Mail, CreditCard, Plus, Trash2, Landmark, Building2, Fingerprint, ScanFace, Braces, Laptop, Globe, Hash, ShieldAlert } from 'lucide-react';
+import { Settings, Moon, Sun, Monitor, Bell, Shield, Key, CheckCircle2, Lock, Smartphone, Copy, Check, QrCode, X, FileText, UploadCloud, Clock, AlertTriangle, ShieldCheck, BadgeCheck, FileCheck, ArrowRight, Upload, Info, RefreshCw, ChevronRight, User as UserIcon, Mail, CreditCard, Plus, Trash2, Landmark, Building2, Fingerprint, ScanFace, Braces, Laptop, Globe, Hash, ShieldAlert, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import AxiLogo from './AxiLogo';
 import { ViewType, KYCDocument } from '../types';
 
 const authenticatedFetch = (input: RequestInfo | URL, init: RequestInit = {}) => fetch(input, { ...init, credentials: 'include' });
@@ -148,8 +149,30 @@ interface SettingsViewProps {
 }
 
 // ---------------------------------------------------------------------------
+const MCP_FAQS = [
+  {
+    q: 'What is the AxiTrades MCP connection?',
+    a: "It's a secure link between AxiTrades live market data and your AI assistant. Once connected, you can ask your assistant about live prices, instruments and spreads in plain English — no coding or extra software needed. The AxiTrades MCP is read-only: it cannot access your account, place trades, or move funds.",
+  },
+  {
+    q: 'Do I need a paid Claude plan to connect?',
+    a: "You need an AI assistant account that supports custom MCP connectors. Connecting the AxiTrades MCP URL itself is free — your assistant subscription, if you have one, is governed by that provider's own terms.",
+  },
+  {
+    q: 'What can I actually ask?',
+    a: "Live market questions, for example: 'What's the live EURUSD price and spread?', 'Which crypto instruments does AxiTrades offer?', or 'Search for gold and show me its quote'. Answers come from the same live feed shown on this website.",
+  },
+  {
+    q: 'How do I connect?',
+    a: "Copy your MCP server URL above, open your assistant's connector settings, add a custom connector and paste the URL. Your assistant can then call the AxiTrades market-data tools whenever you ask.",
+  },
+];
+
 export default function SettingsView({ user, showToast, setView, isDarkMode = false, toggleDarkMode }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<'profile' | 'payment_accounts' | 'appearance' | 'notifications' | 'security' | 'kyc' | 'api' | 'statements' | 'mcp' | 'passkeys'>('profile');
+  const [mcpFaqOpen, setMcpFaqOpen] = useState(0);
+  const [mcpCopied, setMcpCopied] = useState(false);
+  const [passkeyDismiss, setPasskeyDismiss] = useState(false);
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [smsAlerts, setSmsAlerts] = useState(false);
 
@@ -1755,35 +1778,126 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
           )}
 
           {activeTab === 'passkeys' && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 flex flex-col gap-3">
-              <h3 className="text-lg font-black text-slate-950 flex items-center gap-2"><Fingerprint className="w-5 h-5 text-[#E3000F]" aria-hidden="true" /> Passkeys</h3>
-              <p className="text-sm font-semibold text-slate-600 leading-relaxed">
-                Passkeys are not available on AxiTrades yet. We do not offer passkey sign-in at this time, so there is nothing to set up here.
-              </p>
-              <p className="text-xs font-semibold text-slate-500 leading-relaxed">
-                In the meantime, secure your account with two-factor authentication. You can enable an authenticator app under Security &amp; 2FA.
-              </p>
-              <div>
-                <button type="button" onClick={() => setActiveTab('security')} className="rounded-xl bg-slate-900 px-5 py-3 text-xs font-black uppercase tracking-wider text-white transition hover:bg-slate-800 cursor-pointer">
-                  Go to Security &amp; 2FA
-                </button>
+            <div className="rounded-2xl border border-slate-200 bg-white px-6 py-8 flex flex-col items-center text-center">
+              <AxiLogo variant="red" size="lg" />
+              <h3 className="mt-5 text-xl font-medium text-slate-950 leading-snug max-w-md">
+                Create a passkey for AxiTrades Client Portal on this device
+              </h3>
+
+              <div className="mt-7 flex w-full max-w-md flex-col gap-5 text-left">
+                <div className="flex gap-4">
+                  <Fingerprint className="w-7 h-7 shrink-0 text-slate-400" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-black text-slate-900">Faster sign-in with one tap</p>
+                    <p className="mt-0.5 text-xs font-medium leading-relaxed text-slate-500">Use Face ID, fingerprint, or your device screen lock to sign in to AxiTrades.</p>
+                  </div>
+                </div>
+                <div className="flex gap-4">
+                  <Smartphone className="w-7 h-7 shrink-0 text-slate-400" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-black text-slate-900">Protected against phishing</p>
+                    <p className="mt-0.5 text-xs font-medium leading-relaxed text-slate-500">Your passkey only works on AxiTrades' official site, blocking fake login pages.</p>
+                  </div>
+                </div>
+                <div className="flex gap-4">
+                  <ShieldCheck className="w-7 h-7 shrink-0 text-slate-400" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-black text-slate-900">Your biometrics never leave your device</p>
+                    <p className="mt-0.5 text-xs font-medium leading-relaxed text-slate-500">Your fingerprint or face data stays securely on your device and is never shared.</p>
+                  </div>
+                </div>
               </div>
+
+              <label className="mt-6 flex items-center gap-2.5 cursor-pointer select-none">
+                <input type="checkbox" checked={passkeyDismiss} onChange={(e) => setPasskeyDismiss(e.target.checked)} className="h-4 w-4 rounded accent-[#E3000F] cursor-pointer" />
+                <span className="text-sm font-semibold text-slate-600">Don't show me this again</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => { showToast('Passkey sign-in is not enabled on AxiTrades yet — set up authenticator-app 2FA instead.', 'info'); setActiveTab('security'); }}
+                className="mt-5 w-full max-w-md rounded-xl bg-[#F0B429] px-6 py-3.5 text-sm font-black text-slate-950 shadow-sm transition hover:bg-[#DEA71F] cursor-pointer"
+              >
+                Create a passkey
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (passkeyDismiss) { try { localStorage.setItem('axitrades-passkey-prompt-dismissed', '1'); } catch { /* private mode */ } }
+                  showToast('No problem — you can add two-factor authentication any time under Security & 2FA.', 'info');
+                }}
+                className="mt-3 text-sm font-bold text-[#E3000F] hover:underline cursor-pointer"
+              >
+                Continue without a passkey
+              </button>
+              <p className="mt-4 max-w-md text-[11px] font-medium leading-relaxed text-slate-400">
+                Passkeys are not enabled on AxiTrades yet, so the button above sends you to authenticator-app two-factor authentication, which is available today.
+              </p>
             </div>
           )}
 
           {activeTab === 'mcp' && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 flex flex-col gap-3">
-              <h3 className="text-lg font-black text-slate-950 flex items-center gap-2"><Braces className="w-5 h-5 text-[#E3000F]" aria-hidden="true" /> MCP Management</h3>
-              <p className="text-sm font-semibold text-slate-600 leading-relaxed">
-                Connect AI agents and developer tools to live Axi market data with the Model Context Protocol (MCP). API credentials for programmatic access are issued and managed under API Access.
-              </p>
-              <div className="flex flex-wrap gap-2.5">
-                <a href="/trading-platforms/mcp" className="inline-flex items-center gap-1.5 rounded-xl bg-[#FFCC00] px-5 py-3 text-xs font-black uppercase tracking-wider text-slate-950 shadow-sm transition hover:bg-[#F6CB3C]">
-                  Open MCP documentation <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </a>
-                <button type="button" onClick={() => setActiveTab('api')} className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-xs font-black uppercase tracking-wider text-slate-700 transition hover:border-slate-400 cursor-pointer">
-                  Go to API Access
-                </button>
+            <div className="flex flex-col gap-6">
+              <div>
+                <h3 className="text-lg font-black text-slate-950">Connect MCP Client</h3>
+                <p className="mt-1 text-sm font-semibold text-slate-500">Paste your MCP server URL into your AI assistant's connector settings.</p>
+              </div>
+
+              <div>
+                <label htmlFor="mcp-server-url" className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Your MCP server URL</label>
+                <div className="relative">
+                  <input id="mcp-server-url" type="text" readOnly value="https://www.axitrades.com/api/mcp" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 pr-12 text-sm font-semibold text-slate-800 focus:border-[#E3000F] focus:outline-none" />
+                  <button
+                    type="button"
+                    aria-label="Copy MCP server URL"
+                    onClick={() => {
+                      const done = () => { setMcpCopied(true); showToast('MCP server URL copied.', 'success'); };
+                      if (navigator.clipboard?.writeText) { navigator.clipboard.writeText('https://www.axitrades.com/api/mcp').then(done).catch(() => showToast('Copy failed — select the URL and copy it manually.', 'error')); }
+                      else showToast('Copy is not available in this browser.', 'error');
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+                  >
+                    {mcpCopied ? <Check className="w-4 h-4 text-emerald-600" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+                  </button>
+                </div>
+                <p className="mt-1.5 text-[11px] font-semibold text-slate-400">Read-only market data. No sign-in needed for quotes; the connection cannot access your account or place trades.</p>
+              </div>
+
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Your MCP client</p>
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5">
+                  <span className="flex items-center gap-3">
+                    <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#D97757] text-white"><Sparkles className="w-5 h-5" aria-hidden="true" /></span>
+                    <span className="text-sm font-bold text-slate-900">Claude Anthropic</span>
+                  </span>
+                  <a href="https://claude.ai/settings/connectors" target="_blank" rel="noreferrer" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-black uppercase tracking-wider text-slate-800 transition hover:border-slate-500">
+                    Connect
+                  </a>
+                </div>
+                <p className="mt-1.5 text-[11px] font-semibold text-slate-400">Any MCP-compatible assistant can use the server URL above. Programmatic API keys live under API Access.</p>
+              </div>
+
+              <div>
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 mb-2.5">FAQ</h4>
+                <div className="flex flex-col gap-2.5">
+                  {MCP_FAQS.map((item, index) => {
+                    const open = mcpFaqOpen === index;
+                    return (
+                      <div key={item.q} className="rounded-xl border border-slate-200 bg-slate-50">
+                        <button
+                          type="button"
+                          onClick={() => setMcpFaqOpen(open ? -1 : index)}
+                          aria-expanded={open}
+                          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left cursor-pointer"
+                        >
+                          <span className="text-sm font-bold text-slate-900">{index + 1}. {item.q}</span>
+                          {open ? <X className="w-4 h-4 shrink-0 text-slate-500" aria-hidden="true" /> : <Plus className="w-4 h-4 shrink-0 text-slate-500" aria-hidden="true" />}
+                        </button>
+                        {open && <p className="px-4 pb-4 text-sm font-medium leading-relaxed text-slate-600">{item.a}</p>}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}

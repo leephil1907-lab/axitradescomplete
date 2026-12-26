@@ -71,18 +71,25 @@ export function buildWidgetFallbackUrl(
     startup_version: platform === 'MT4' ? '4' : '5',
     lang: normalizeWidgetLang(lang ?? (typeof navigator !== 'undefined' ? navigator.language : 'en')),
     save_password: 'off',
-    utm_campaign: 'axitrades',
+    utm_source: 'www.axitrades.com',
   });
   if (serverName) {
     params.set('servers', serverName);
     params.set('trade_server', serverName);
-    // No startup_mode: default startup shows the login dialog (server
-    // pre-locked) instead of a signed-out empty shell. save_password=off
-    // above still prevents credential storage.
+    // Axi terminal pattern: mode=connect + theme=neutral + login lands
+    // users on the MetaQuotes connect form (server pre-locked) instead of
+    // a signed-out empty shell. save_password=off still prevents
+    // credential storage.
+    params.set('mode', 'connect');
+    params.set('theme-mode', '0');
+    params.set('theme', 'neutral');
+    params.set('login', '');
     return { url: `${WIDGET_BASE}?${params.toString()}`, mode: 'partner' };
   }
   params.set('demo_all_servers', '1');
   params.set('startup_mode', 'open_demo');
+  params.set('theme-mode', '0');
+  params.set('theme', 'neutral');
   return { url: `${WIDGET_BASE}?${params.toString()}`, mode: 'demo' };
 }
 
