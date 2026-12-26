@@ -1556,8 +1556,10 @@ Use markdown for elegant styling. Keep responses under 220 words. If the user as
 
 // Legacy Stripe *funding* routes (create-payment-intent, create-checkout-session,
 // verify-deposit, status, webhook ping/toggle) were removed, not just disabled: card
-// payments are a standalone RECEIVER only (server/standaloneServicePayments.ts) and must
-// never create funding records or credit trading balances. Any stale client still
+// payments are a standalone RECEIVER only (server/standaloneServicePayments.ts): Stripe
+// holds the money and a one-time payment may queue an 'Awaiting Admin Credit' funding
+// record for manual administrator approval, but it must never credit a trading balance
+// automatically. Any stale client still
 // calling /api/stripe/* is rejected by the 410 guard registered near the top of this file.
 
 app.post('/api/contact', (req, res) => {
