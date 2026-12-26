@@ -1771,12 +1771,12 @@ dialog.reference-signup::backdrop { background: rgba(8, 8, 9, 0.72); backdrop-fi
 /* Account application / auth */
 .account-application { background: var(--color-axi-cream); }
 .auth-primary {
-  background: var(--color-axi-red);
-  color: #fff;
+  background: #FFCC00;
+  color: #16161A;
   border: 0;
   transition: background-color 0.2s ease;
 }
-.auth-primary:hover { background: var(--color-axi-red-hover); }
+.auth-primary:hover { background: #F6CB3C; }
 
 /* Funds workspace */
 .funds-workspace { max-width: 1200px; margin-inline: auto; }

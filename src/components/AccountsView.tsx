@@ -459,6 +459,7 @@ export default function AccountsView({
 
   // If user is already logged in, show their Axi Account Management Hub
   if (user) {
+    const hubFirstName = (user as any)?.displayName ? String((user as any).displayName).trim().split(/\s+/)[0] : '';
     return (
       <div className="min-h-screen bg-slate-50 text-slate-900 py-10 px-4 sm:px-6 lg:px-8">
         <div className="max-w-6xl mx-auto space-y-8">
@@ -468,10 +469,10 @@ export default function AccountsView({
             <div>
               <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-[#E3000F] mb-1">
                 <ShieldCheck className="w-4 h-4" />
-                <span>Verified Client Profile</span>
+                <span>Axi Client Portal</span>
               </div>
               <h1 className="text-2xl md:text-3xl font-black text-slate-950 tracking-tight">
-                Axi Trading Accounts
+                Welcome to Axi{hubFirstName ? `, ${hubFirstName}` : ''}
               </h1>
               <p className="text-xs text-slate-500 font-medium mt-1">
                 Review your account application and platform options. Live trading access requires broker-side account provisioning.
@@ -570,6 +571,13 @@ export default function AccountsView({
                         </li>
                       ))}
                     </ul>
+                    <div className="mt-4 flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5">
+                      <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                        Session ready
+                      </span>
+                      <span className="text-[11px] font-black text-slate-800">USD {balance.toFixed(2)}</span>
+                    </div>
                     <div className="mt-4 border-t border-slate-100 pt-4">
                       <button type="button"
                         onClick={() => setView && setView(p.key === 'MT4' ? 'mt4' : p.key === 'MT5' ? 'mt5' : 'trading')}
@@ -748,20 +756,27 @@ export default function AccountsView({
       )}
 
       {/* Main interactive Wizard Card Container */}
-      <div className="w-full max-w-xl bg-white rounded-2xl border border-neutral-200 shadow-sm relative overflow-hidden flex flex-col">
+      <div className="w-full max-w-[560px] relative flex flex-col">
         
-        {/* Onboarding top branding banner */}
-        <div className="bg-white border-b border-slate-100 py-5 px-6 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="flex items-center gap-2">
-              <span className="inline-flex items-center bg-[#0C0C0D] rounded-lg px-2.5 py-1.5"><AxiLogo variant="white" size="sm" /></span>
-              <span className="text-[10px] uppercase font-bold text-slate-400 border border-slate-200 px-1.5 py-0.5 rounded tracking-widest bg-slate-50">ACCOUNT APPLICATION</span>
-            </span>
+        {/* Onboarding top branding — Axi wizard parity: red word-mark + step dots */}
+        <div className="px-4 sm:px-8 pt-6 pb-2">
+          <div className="flex items-center justify-between gap-4">
+            <AxiLogo variant="red" size="lg" />
+            {wizardStep > 0 && wizardStep < 16 && (
+              <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+                {stepOrdinal > 0 ? `Step ${stepOrdinal} of ${totalSteps}` : `Step ${totalSteps} of ${totalSteps}`}
+              </span>
+            )}
           </div>
           {wizardStep > 0 && wizardStep < 16 && (
-            <span className="text-[11px] font-medium text-slate-500">
-              {stepOrdinal > 0 ? `Step ${stepOrdinal} of ${totalSteps}` : `Step ${totalSteps} of ${totalSteps}`}
-            </span>
+            <div className="mt-4 flex items-center gap-1.5" aria-hidden="true">
+              {WIZARD_STEPS.map((step) => (
+                <span
+                  key={step}
+                  className={`h-1.5 rounded-full transition-all duration-300 ${wizardStep === step ? 'w-7 bg-[#E3000F]' : 'w-1.5 bg-slate-300'}`}
+                />
+              ))}
+            </div>
           )}
         </div>
 
@@ -834,13 +849,13 @@ export default function AccountsView({
                       <div
                         key={key}
                         onClick={() => toggleInterest(key)}
-                        className={`border rounded-xl p-4 flex items-center justify-between cursor-pointer transition shadow-xs ${
+                        className={`border rounded-2xl p-4 flex items-center justify-between cursor-pointer transition bg-white shadow-xs ${
                           isChecked 
-                            ? 'bg-red-50/30 border-[#E3000F] ring-1 ring-[#E3000F]' 
-                            : 'bg-white border-slate-200 hover:border-slate-350'
+                            ? 'bg-white border-[#E3000F] ring-2 ring-[#E3000F]/25' 
+                            : 'bg-white border-slate-300 hover:border-slate-400'
                         }`}
                       >
-                        <span className="text-xs font-black text-slate-800 uppercase tracking-wide">{key}</span>
+                        <span className="text-sm font-semibold text-slate-900">{key}</span>
                         <div className={`w-5 h-5 rounded-md flex items-center justify-center border transition ${
                           isChecked ? 'bg-[#E3000F] border-[#E3000F] text-white' : 'border-slate-300'
                         }`}>
@@ -956,26 +971,48 @@ export default function AccountsView({
                     )}
                   </div>
 
-                  {/* Consents boxes */}
-                  <div className="flex flex-col gap-2.5 mt-2 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
-                    <label className="flex items-start gap-2.5 cursor-pointer font-bold text-[10px] text-slate-500 select-none">
+                  {/* Documents review — Axi wizard parity: agreements listed before agreeing */}
+                  <div className="flex flex-col gap-3 mt-2">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">Review and agree</p>
+                      <p className="text-[11px] font-semibold text-slate-500 mt-0.5 leading-relaxed">
+                        Please review the agreements that apply to your account before continuing.
+                      </p>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      {['Terms & Conditions', 'Privacy Policy'].map((doc) => (
+                        <button
+                          key={doc}
+                          type="button"
+                          onClick={() => setView && setView('legal')}
+                          className="flex items-center justify-between w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-left cursor-pointer transition hover:border-[#E3000F]/40"
+                        >
+                          <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800">
+                            <FileText className="w-4 h-4 text-[#E3000F]" aria-hidden="true" />
+                            {doc}
+                          </span>
+                          <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                    <label className="flex items-start gap-2.5 cursor-pointer font-bold text-[11px] text-slate-600 select-none">
                       <input
                         type="checkbox"
                         name="consentPrivacy"
                         checked={formData.consentPrivacy}
                         onChange={handleInput}
-                        className="mt-0.5 accent-[#E3000F] rounded cursor-pointer w-3.5 h-3.5 shrink-0"
+                        className="mt-0.5 accent-[#E3000F] rounded cursor-pointer w-4 h-4 shrink-0"
                       />
-                      <span>I have read and consent to my data being used in accordance with the <span className="text-[#E3000F] underline">Privacy Policy</span>. *</span>
+                      <span>I agree to the Terms &amp; Conditions and Privacy Policy. *</span>
                     </label>
 
-                    <label className="flex items-start gap-2.5 cursor-pointer font-bold text-[10px] text-slate-500 select-none">
+                    <label className="flex items-start gap-2.5 cursor-pointer font-bold text-[11px] text-slate-600 select-none">
                       <input
                         type="checkbox"
                         name="consentPromo"
                         checked={formData.consentPromo}
                         onChange={handleInput}
-                        className="mt-0.5 accent-[#E3000F] rounded cursor-pointer w-3.5 h-3.5 shrink-0"
+                        className="mt-0.5 accent-[#E3000F] rounded cursor-pointer w-4 h-4 shrink-0"
                       />
                       <span>I would like to receive free market analysis or promotional content from Axi.</span>
                     </label>
@@ -1305,13 +1342,13 @@ export default function AccountsView({
                       <div
                         key={emp}
                         onClick={() => setFormData(prev => ({ ...prev, employment: emp }))}
-                        className={`border rounded-xl p-4 flex items-center justify-between cursor-pointer transition shadow-xs ${
+                        className={`border rounded-2xl p-4 flex items-center justify-between cursor-pointer transition bg-white shadow-xs ${
                           isSelected 
-                            ? 'bg-red-50/30 border-[#E3000F] ring-1 ring-[#E3000F]' 
-                            : 'bg-white border-slate-200 hover:border-slate-300'
+                            ? 'bg-white border-[#E3000F] ring-2 ring-[#E3000F]/25' 
+                            : 'bg-white border-slate-300 hover:border-slate-400'
                         }`}
                       >
-                        <span className="text-xs font-black text-slate-800 uppercase tracking-wide">{emp}</span>
+                        <span className="text-sm font-semibold text-slate-900">{emp}</span>
                         <div className={`w-5 h-5 rounded-full flex items-center justify-center border transition ${
                           isSelected ? 'bg-[#E3000F] border-[#E3000F] text-white' : 'border-slate-300'
                         }`}>
@@ -1439,13 +1476,13 @@ export default function AccountsView({
                       <div
                         key={fund}
                         onClick={() => handleSourceFundsToggle(fund)}
-                        className={`border rounded-xl p-4 flex items-center justify-between cursor-pointer transition shadow-xs ${
+                        className={`border rounded-2xl p-4 flex items-center justify-between cursor-pointer transition bg-white shadow-xs ${
                           isChecked 
-                            ? 'bg-red-50/30 border-[#E3000F] ring-1 ring-[#E3000F]' 
-                            : 'bg-white border-slate-200 hover:border-slate-300'
+                            ? 'bg-white border-[#E3000F] ring-2 ring-[#E3000F]/25' 
+                            : 'bg-white border-slate-300 hover:border-slate-400'
                         }`}
                       >
-                        <span className="text-xs font-black text-slate-800 uppercase tracking-wide">{fund}</span>
+                        <span className="text-sm font-semibold text-slate-900">{fund}</span>
                         <div className={`w-5 h-5 rounded-md flex items-center justify-center border transition ${
                           isChecked ? 'bg-[#E3000F] border-[#E3000F] text-white' : 'border-slate-300'
                         }`}>
@@ -1486,7 +1523,7 @@ export default function AccountsView({
                   <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Set-up your new account
                   </h2>
-                  <p className="text-slate-450 text-[11px] font-semibold mt-1">Configure your terminal and raw liqudity specifications.</p>
+                  <p className="text-slate-450 text-[11px] font-semibold mt-1">Choose your platform and account type.</p>
                 </div>
 
                 <div className="flex flex-col gap-3 font-bold text-xs">
@@ -1513,18 +1550,20 @@ export default function AccountsView({
                         onClick={() => setFormData(prev => ({ ...prev, tradingPlatform: 'MT4' }))}
                         className={`p-3.5 rounded-xl border-2 flex flex-col items-center justify-center gap-1 cursor-pointer transition text-center relative ${
                           formData.tradingPlatform === 'MT4' 
-                            ? 'border-blue-600 bg-blue-50/5' 
+                            ? 'border-[#E3000F] bg-red-50/10' 
                             : 'border-slate-200 bg-white hover:border-slate-350'
                         }`}
                       >
-                        <span className="text-blue-600 text-sm font-black tracking-tighter">MT4</span>
+                        <span className="text-[#E3000F] text-sm font-black tracking-tighter">MT4</span>
                         <span className="text-[9px] text-slate-400 font-bold uppercase">MetaTrader 4</span>
                         {formData.tradingPlatform === 'MT4' && (
-                          <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center text-white text-[9px]">✓</span>
+                          <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-[#E3000F] rounded-full flex items-center justify-center text-white text-[9px]">✓</span>
                         )}
                       </div>
                     </div>
                   </div>
+
+                  <p className="text-[11px] font-semibold text-slate-500">You can open one account per platform.</p>
 
                   {/* Account Type Card */}
                   <div className="flex flex-col gap-1.5 mt-1">
@@ -1556,8 +1595,8 @@ export default function AccountsView({
                             </div>
                             <p className="text-slate-400 text-[9px] font-semibold">Perfect for retail investors. Low spreads without commissions.</p>
                             <div className="grid grid-cols-2 gap-2 mt-1 pt-1.5 border-t border-slate-100 font-mono">
-                              <div>Spread: <span className="font-extrabold text-slate-800">Set by venue</span></div>
-                              <div>Commission: <span className="font-extrabold text-slate-800">Set by venue</span></div>
+                              <div>Spread: <span className="font-extrabold text-slate-800">Variable — see live spreads</span></div>
+                              <div>Commission: <span className="font-extrabold text-slate-800">Per broker terms</span></div>
                               <div>Min Trade: <span className="font-extrabold text-slate-800">0.01 Lot</span></div>
                               <div>Min Deposit: <span className="font-extrabold text-slate-800">No Minimum</span></div>
                             </div>
@@ -1570,8 +1609,8 @@ export default function AccountsView({
                             </div>
                             <p className="text-slate-400 text-[9px] font-semibold">Preferential raw market feeds. Ideal for wholesale scaling.</p>
                             <div className="grid grid-cols-2 gap-2 mt-1 pt-1.5 border-t border-slate-100 font-mono">
-                              <div>Spread: <span className="font-extrabold text-slate-800">Set by venue</span></div>
-                              <div>Commission: <span className="font-extrabold text-slate-800">Set by venue</span></div>
+                              <div>Spread: <span className="font-extrabold text-slate-800">Variable — see live spreads</span></div>
+                              <div>Commission: <span className="font-extrabold text-slate-800">Per broker terms</span></div>
                               <div>Min Trade: <span className="font-extrabold text-slate-800">0.01 Lot</span></div>
                               <div>Min Deposit: <span className="font-extrabold text-slate-800">No Minimum</span></div>
                             </div>
@@ -1584,8 +1623,8 @@ export default function AccountsView({
                             </div>
                             <p className="text-slate-400 text-[9px] font-semibold">Excellent for testing strategies under lower notional limits.</p>
                             <div className="grid grid-cols-2 gap-2 mt-1 pt-1.5 border-t border-slate-100 font-mono">
-                              <div>Spread: <span className="font-extrabold text-slate-800">Set by venue</span></div>
-                              <div>Commission: <span className="font-extrabold text-slate-800">Set by venue</span></div>
+                              <div>Spread: <span className="font-extrabold text-slate-800">Variable — see live spreads</span></div>
+                              <div>Commission: <span className="font-extrabold text-slate-800">Per broker terms</span></div>
                               <div>Min Trade: <span className="font-extrabold text-slate-800">0.01 Cent Lot</span></div>
                               <div>Min Deposit: <span className="font-extrabold text-slate-800">No Minimum</span></div>
                             </div>
@@ -1753,7 +1792,7 @@ export default function AccountsView({
                   <h2 className="text-[1.35rem] font-medium text-slate-900 tracking-tight">
                     Set up your account
                   </h2>
-                  <p className="text-slate-450 text-[11px] font-semibold mt-1">Customise your Metatrader account settings.</p>
+                  <p className="text-slate-450 text-[11px] font-semibold mt-1">Customise your MetaTrader account settings.</p>
                 </div>
 
                 <div className="flex flex-col gap-4 font-bold text-xs my-2">
@@ -1786,9 +1825,11 @@ export default function AccountsView({
                     </select>
                   </div>
 
+                  <p className="text-[11px] font-semibold text-slate-500 leading-relaxed">Higher leverage increases both profit potential and loss risk. Available leverage depends on your account approval.</p>
+
                   {formData.joinAxiSelect && (
-                    <p className="text-slate-400 text-[9px] font-semibold leading-relaxed bg-slate-50 border border-slate-200 p-3 rounded-lg">
-                      (Please note, your Axi Select MT5 account currency is non-configurable and will default to USD)
+                    <p className="text-[11px] font-semibold text-slate-500 leading-relaxed">
+                      Please note, if you join Axi Select, your MT5 account currency will default to USD.
                     </p>
                   )}
                 </div>
