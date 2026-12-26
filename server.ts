@@ -767,6 +767,28 @@ const FINNHUB_MAPPING: Record<string, string> = Object.fromEntries(
     .map(instrument => [instrument.symbol, instrument.providerSymbol]),
 );
 
+// Yahoo fallback tickers for Finnhub-backed instruments. Without a configured
+// Finnhub key (or when a Finnhub print goes stale) the FX pairs, gold/silver
+// and the US shares below previously had no feed at all and rendered with no
+// price. Yahoo publishes reference quotes for the same instruments:
+// OANDA:EUR_USD -> EURUSD=X, XAUUSD -> GC=F, XAGUSD -> SI=F, shares unchanged.
+// XAUEUR/XAUAUD have no direct Yahoo spot ticker, so they are deliberately
+// left Finnhub-only rather than derived from other pairs.
+const FINNHUB_YAHOO_FALLBACK: Record<string, string> = Object.fromEntries(
+  CANONICAL_INSTRUMENTS
+    .filter(instrument => instrument.provider === 'Finnhub')
+    .flatMap(instrument => {
+      if (instrument.symbol === 'XAUUSD') return [[instrument.symbol, 'GC=F']];
+      if (instrument.symbol === 'XAGUSD') return [[instrument.symbol, 'SI=F']];
+      if (instrument.providerSymbol.startsWith('OANDA:')) {
+        if (instrument.symbol.startsWith('XAU') || instrument.symbol.startsWith('XAG')) return [];
+        const pair = instrument.providerSymbol.slice('OANDA:'.length).replace('_', '');
+        return [[instrument.symbol, `${pair}=X`]];
+      }
+      return [[instrument.symbol, instrument.providerSymbol]];
+    }),
+);
+
 let lastFinnhubFetchTime = 0;
 let lastFinnhubFetchIndex = 0;
 let activeMarketProviders: string[] = [];
@@ -1125,6 +1147,17 @@ async function updateLiveMarkets() {
     } catch (e) {}
   }
 
+  // 4b. Yahoo fallback for Finnhub instruments that are unpriced or stale
+  //     (no Finnhub key configured, or a print older than the stale window).
+  //     fetchYahooChartQuote keeps its own 12-second per-symbol cadence.
+  const finnhubFallbacks = Object.entries(FINNHUB_YAHOO_FALLBACK).filter(([symbol]) => {
+    const item = LIVE_MARKETS[symbol];
+    return Boolean(item && (item.price <= 0 || item.stale || item.status === 'unavailable' || item.status === 'stale'));
+  });
+  await Promise.allSettled(
+    finnhubFallbacks.map(([sym, yfTicker]) => fetchYahooChartQuote(sym, yfTicker)),
+  );
+
   // 5. Update stale states. A keyless CoinGecko print can legitimately be
   // almost a minute old; do not label it stale before its next scheduled update.
   const STALE_THRESHOLD_MS = 30000;
@@ -1135,7 +1168,7 @@ async function updateLiveMarkets() {
     const threshold = coingecko ? (item.maxAgeMs || coinGeckoMaxAgeMs()) : STALE_THRESHOLD_MS;
     if (!item.lastUpdated || staleNow - item.lastUpdated > threshold) {
       item.stale = true;
-      item.status = item.price > 0 ? (coingecko ? 'delayed' : 'stale') : 'unavailable';
+      item.status = item.price > 0 ? (item.status === 'closed' ? 'closed' : coingecko ? 'delayed' : 'stale') : 'unavailable';
     }
   }
 

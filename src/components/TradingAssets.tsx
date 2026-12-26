@@ -203,7 +203,7 @@ export default function TradingAssets({
                         <div className="truncate text-xs text-slate-500">{asset.name.replace(/ Share CFD$/, '').replace(/ CFD$/, '')}</div>
                       </div>
                       <div className="text-right">
-                        <div className={`font-mono text-sm font-bold ${priceAvailable ? 'text-slate-900' : 'text-slate-400'}`}>{priceAvailable ? displayPrice(asset, quote) : '—'}</div>
+                        <div className={`font-mono text-sm font-bold ${priceAvailable ? 'text-slate-900' : 'text-slate-400'}`}>{priceAvailable ? displayPrice(asset, quote) : 'Waiting for quote'}</div>
                         <div className={`mt-0.5 text-[11px] font-bold ${!priceAvailable || quote?.changeAvailable === false ? 'text-slate-400' : changePositive ? 'text-emerald-700' : 'text-rose-700'}`}>{change}</div>
                       </div>
                     </div>
@@ -273,7 +273,7 @@ export default function TradingAssets({
                         </td>
                         <td className="px-3 py-3 text-right">
                           <div className={`font-mono text-sm font-bold ${priceAvailable ? 'text-slate-900' : 'text-slate-300'}`}>
-                            {priceAvailable ? displayPrice(asset, quote) : '—'}
+                            {priceAvailable ? displayPrice(asset, quote) : 'Waiting for quote'}
                           </div>
                           {priceAvailable && <div className="mt-0.5 text-[10px] text-slate-400" title={quote?.source || 'Market feed'}>{quote?.source || 'Market feed'}{updatedAt ? ` · ${updatedAt}` : ''}</div>}
                         </td>

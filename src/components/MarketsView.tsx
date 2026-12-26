@@ -10,9 +10,10 @@ import { authHeaders } from '../utils/authHeaders';
 import TradingViewWidget from './TradingViewWidget';
 import DepthOfMarket from './DepthOfMarket';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatPrice, formatChange, changeDirection, formatSpread, quoteStatusLabel, feedState, hasPrice, priceDigits } from '../lib/quoteDisplay';
+import { formatPrice, formatChange, changeDirection, formatSpread, quoteStatusLabel, feedState, hasPrice, priceDigits, quoteBook } from '../lib/quoteDisplay';
+import { liveMarketFeed } from '../services/liveMarketFeed';
 import { contractSizeFor } from '../lib/market';
-import { Search, Bell, AlertTriangle, X, Plus, ShieldAlert, ShieldCheck, CheckCircle2, RefreshCw, Zap, ArrowRight, CreditCard, Lock, Info, AlertOctagon, Send, ArrowLeftRight, Repeat, TrendingUp, TrendingDown, DollarSign, Wallet, PlayCircle, Sparkles, Gem, Building2, Cpu, Bot } from 'lucide-react';
+import { Search, Bell, AlertTriangle, X, Plus, ShieldAlert, ShieldCheck, CheckCircle2, RefreshCw, Zap, ArrowRight, CreditCard, Lock, Info, AlertOctagon, Send, ArrowLeftRight, Repeat, TrendingUp, TrendingDown, DollarSign, Wallet, PlayCircle, Sparkles, Gem, Building2, Cpu, Bot, ArrowLeft, Star, Flame, Coins, ArrowUpDown } from 'lucide-react';
 
 /** Real history sparkline for the marketing overview (uses q.history, not synthetic points). */
 const HistorySpark = ({ history, positive }: { history: number[]; positive: boolean }) => {
@@ -42,6 +43,7 @@ const OVERVIEW_CATEGORIES = [
 ] as const;
 
 const OVERVIEW_SYMBOLS = ['EURUSD', 'GBPUSD', 'USDJPY', 'US500', 'XAUUSD', 'BTCUSD'];
+const POPULAR_SYMBOLS = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'XAUUSD', 'XAGUSD', 'US500', 'US30', 'NAS100', 'BTCUSD', 'ETHUSD', 'AAPL', 'TSLA', 'NVDA'];
 const MARKET_INSTRUMENT_BY_SYMBOL = new Map(CANONICAL_INSTRUMENTS.map(instrument => [instrument.symbol, instrument]));
 const marketDisplaySymbol = (symbol: string) => MARKET_INSTRUMENT_BY_SYMBOL.get(symbol)?.displaySymbol || symbol;
 
@@ -751,7 +753,32 @@ export default function MarketsView({
   onOpenBot
 }: MarketsViewProps) {
   const [selectedSymbol, setSelectedSymbol] = useState<string>(initialSymbol);
-  const [marketFilter, setMarketFilter] = useState<'All' | 'Top Gainers' | 'Top Losers' | 'FX' | 'Crypto' | 'Perps' | 'Commodities' | 'Indices' | 'Shares'>('All');
+  const [marketFilter, setMarketFilter] = useState<'All' | 'Popular' | 'Top Gainers' | 'Top Losers' | 'FX' | 'Crypto' | 'Perps' | 'Commodities' | 'Indices' | 'Shares'>('All');
+  // Axi-style board state: Watchlist / CFDs / 24/7 Perps tabs, header sorting,
+  // watchlist stars (shared localStorage key with the assets directory), the
+  // ticket side toggle and the collapsed TP/SL fields.
+  const [boardTab, setBoardTab] = useState<'watchlist' | 'cfds' | 'perps'>('cfds');
+  const [sortKey, setSortKey] = useState<'none' | 'price' | 'change' | 'symbol'>('none');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const toggleSort = (key: 'price' | 'change' | 'symbol') => {
+    if (sortKey === key) setSortDir(dir => (dir === 'desc' ? 'asc' : 'desc'));
+    else { setSortKey(key); setSortDir('desc'); }
+  };
+  const [favorites, setFavorites] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('axi_market_favorites') || 'null');
+      const list = Array.isArray(saved) ? saved.filter((symbol): symbol is string => typeof symbol === 'string') : [];
+      return list.length ? list : ['EURUSD', 'BTCUSD', 'US500', 'XAUUSD'];
+    } catch { return ['EURUSD', 'BTCUSD', 'US500', 'XAUUSD']; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('axi_market_favorites', JSON.stringify(favorites)); } catch { /* storage may be disabled */ }
+  }, [favorites]);
+  const toggleFavorite = (symbol: string) => {
+    setFavorites(prev => (prev.includes(symbol) ? prev.filter(s => s !== symbol) : [...prev, symbol]));
+  };
+  const [ticketSide, setTicketSide] = useState<'BUY' | 'SELL'>('BUY');
+  const [showSlTp, setShowSlTp] = useState(false);
   const [marketSearch, setMarketSearch] = useState('');
   const [showSessionsTracker, setShowSessionsTracker] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -776,6 +803,9 @@ export default function MarketsView({
   };
   const [stopLoss, setStopLoss] = useState<string>('');
   const [takeProfit, setTakeProfit] = useState<string>('');
+  useEffect(() => {
+    if (stopLoss || takeProfit) setShowSlTp(true);
+  }, [stopLoss, takeProfit]);
   const [isAlertsOpen, setIsAlertsOpen] = useState(false);
   const [pulsingRow, setPulsingRow] = useState<string | null>(null);
   const [tradeSuccess, setTradeSuccess] = useState<'BUY' | 'SELL' | null>(null);
@@ -807,6 +837,18 @@ export default function MarketsView({
   }, []);
 
   const currentQuote = quotes[selectedSymbol];
+  const selectedInstrument = MARKET_INSTRUMENT_BY_SYMBOL.get(selectedSymbol);
+  const selectedLeverageBadge = selectedInstrument
+    ? (selectedInstrument.maxLeverage.startsWith('1:') ? `${selectedInstrument.maxLeverage.slice(2)}:1` : selectedInstrument.maxLeverage)
+    : '';
+  const selectedStatus = marketStatus(selectedSymbol);
+  const selectedBook = quoteBook(currentQuote);
+  const historyValues = (currentQuote?.history || []).filter(value => Number.isFinite(value) && value > 0);
+  const historyMin = historyValues.length > 1 ? Math.min(...historyValues) : null;
+  const historyMax = historyValues.length > 1 ? Math.max(...historyValues) : null;
+  const historyPosPct = historyMin !== null && historyMax !== null && currentQuote && historyMax > historyMin
+    ? Math.min(100, Math.max(0, ((currentQuote.price - historyMin) / (historyMax - historyMin)) * 100))
+    : null;
   const state = feedState(quotes as any, OVERVIEW_SYMBOLS);
   const liveQuoteCount = Object.values(quotes).filter(q => hasPrice(q) && q.status === 'live' && !q.stale).length;
   const hasQuotedPrices = Object.values(quotes).some(q => hasPrice(q));
@@ -1063,7 +1105,10 @@ export default function MarketsView({
       const matchesSearch = !query || [q.symbol, marketDisplaySymbol(q.symbol), q.name, instrument?.exchange || '']
         .some(value => value.toLowerCase().includes(query));
       if (!matchesSearch) return false;
+      if (boardTab === 'watchlist' && !favorites.includes(q.symbol)) return false;
+      if (boardTab === 'perps' && q.category !== 'Crypto') return false;
       if (marketFilter === 'All') return true;
+      if (marketFilter === 'Popular') return POPULAR_SYMBOLS.includes(q.symbol);
       if (marketFilter === 'FX') return q.category === 'Forex';
       if (marketFilter === 'Crypto') return q.category === 'Crypto';
       if (marketFilter === 'Perps') return q.category === 'Crypto';
@@ -1078,6 +1123,20 @@ export default function MarketsView({
       if (marketFilter === 'Top Gainers') return b.change - a.change;
       if (marketFilter === 'Top Losers') return a.change - b.change;
       return 0;
+    })
+    .sort((a, b) => {
+      // Board-header sorting. Rows the feed has not priced yet always sort
+      // last — a missing price must never outrank a real one.
+      if (sortKey === 'none') return 0;
+      if (sortKey === 'symbol') {
+        return sortDir === 'asc' ? a.symbol.localeCompare(b.symbol) : b.symbol.localeCompare(a.symbol);
+      }
+      const aPriced = hasPrice(a);
+      const bPriced = hasPrice(b);
+      if (aPriced !== bPriced) return aPriced ? -1 : 1;
+      const aValue = sortKey === 'price' ? a.price : a.change;
+      const bValue = sortKey === 'price' ? b.price : b.change;
+      return sortDir === 'desc' ? bValue - aValue : aValue - bValue;
     });
 
   if (isLoading) {
@@ -1181,7 +1240,7 @@ export default function MarketsView({
                   key={cat.key}
                   type="button"
                   title={cat.note}
-                  onClick={() => { setMarketFilter(cat.key); document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                  onClick={() => { setMarketFilter(cat.key); setBoardTab(cat.key === 'Crypto' ? 'perps' : 'cfds'); document.getElementById('markets-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
                   className="flex shrink-0 items-center gap-2 rounded-full border border-[#ECE9E1] bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#E4002E]/40 hover:text-[#B51632] cursor-pointer"
                 >
                   <CatIcon className="h-3.5 w-3.5 text-[#E4002E]" aria-hidden="true" />
@@ -1192,70 +1251,6 @@ export default function MarketsView({
             })}
             <span className="hidden shrink-0 text-[11px] font-semibold text-slate-400 lg:inline">Counts reflect instruments available in this terminal</span>
           </div>
-        </div>
-      </section>
-
-      {/* Live quote board */}
-      <section className="home-shell py-10 md:py-12">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-lg md:text-xl font-black uppercase tracking-wide text-slate-950">Market quotes</h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Last traded price from the server's market feed. A spread is shown only when the feed
-              publishes a real bid/ask book; it publishes last price only, so no spread is displayed
-              or implied otherwise.
-            </p>
-          </div>
-          <div className={`term-chip ${state}`}>
-            <span className="dot" aria-hidden="true" />
-            {state === 'live' ? 'Feed live' : state === 'partial' ? 'Feed partial' : state === 'stale' ? 'Feed stale' : 'Feed unavailable'}
-          </div>
-        </div>
-        <MarketDataAttribution quotes={quotes} symbols={filteredMarkets.map(quote => quote.symbol)} className="mt-3" />
-        <div className="mt-4 overflow-hidden rounded-2xl border border-[#ECE9E1] bg-white shadow-sm">
-          <div className="hidden grid-cols-12 bg-slate-50 px-4 py-2 text-[10px] font-black uppercase tracking-wider text-slate-500 md:grid">
-            <div className="col-span-4">Instrument</div>
-            <div className="col-span-2 text-right">Last price</div>
-            <div className="col-span-2">Change</div>
-            <div className="col-span-2">Trend</div>
-            <div className="col-span-1">Status</div>
-            <div className="col-span-1" />
-          </div>
-          {OVERVIEW_SYMBOLS.map(sym => {
-            const q = quotes[sym];
-            const dir = changeDirection(q);
-            const up = dir !== 'down';
-            const spread = formatSpread(sym, q);
-            const priced = formatPrice(sym, q) !== '—';
-            return (
-              <div key={sym} className="grid grid-cols-12 items-center gap-2 border-t border-slate-100 px-4 py-2.5 transition hover:bg-[#FAF6EE]">
-                <div className="col-span-7 flex min-w-0 items-center gap-3 md:col-span-4">
-                  <AssetBrandLogo symbol={sym} size="sm" />
-                  <div className="min-w-0">
-                    <p className="market-quote-name truncate">{q.name}</p>
-                    <p className="market-quote-symbol mt-0.5">{q.symbol}</p>
-                  </div>
-                </div>
-                <p className={`col-span-5 text-right term-num font-bold md:col-span-2 md:text-left ${priced ? 'text-slate-950' : 'text-slate-400'}`}>{formatPrice(sym, q)}</p>
-                <p className={`col-span-6 text-right text-xs font-semibold term-num md:col-span-2 md:text-left ${dir === 'up' ? 'text-[#12B76A]' : dir === 'down' ? 'text-[#E4002E]' : 'text-slate-400'}`}>
-                  {formatChange(q)}
-                </p>
-                <div className="hidden md:col-span-2 md:block">
-                  <HistorySpark history={q.history} positive={up} />
-                </div>
-                <p className="hidden text-[11px] font-semibold text-slate-400 lg:col-span-1 lg:block">{spread ? `spread ${spread}` : quoteStatusLabel(q)}</p>
-                <div className="col-span-6 flex justify-end md:col-span-1">
-                  <button
-                    type="button"
-                    onClick={() => { setSelectedSymbol(q.symbol); document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
-                    className="market-quote-action text-white px-4 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider cursor-pointer"
-                  >
-                    Trade
-                  </button>
-                </div>
-              </div>
-            );
-          })}
         </div>
       </section>
 
@@ -1389,87 +1384,166 @@ export default function MarketsView({
           </div>
 
           {/* Markets List */}
-          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex flex-col h-[320px] lg:h-[calc(100vh-200px)]">
+          <div id="markets-list" className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden flex flex-col scroll-mt-24">
             <div className="flex flex-col gap-2 px-4 py-3 border-b border-slate-100">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="font-bold text-slate-900">Markets ({filteredMarkets.length})</h3>
-                <button onClick={() => setIsAlertsOpen(true)} className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer">
-                  <Bell className="w-3.5 h-3.5" />
-                  Alerts
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <span className="hidden text-[10px] font-bold text-slate-400 sm:inline">{liveQuoteCount} live</span>
+                  <button
+                    type="button"
+                    onClick={() => { void liveMarketFeed.fetchServerQuotes(); }}
+                    aria-label="Refresh live prices"
+                    title="Refresh live prices now"
+                    className="flex items-center justify-center rounded-lg bg-slate-100 p-1.5 text-slate-600 transition hover:bg-slate-200 cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  </button>
+                  <button onClick={() => setIsAlertsOpen(true)} className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer">
+                    <Bell className="w-3.5 h-3.5" />
+                    Alerts
+                  </button>
+                </div>
               </div>
 
               <label className="relative block">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
                 <input
                   type="search"
                   value={marketSearch}
                   onChange={event => setMarketSearch(event.target.value)}
-                  placeholder="Find a ticker or market…"
+                  placeholder="Search for Instruments"
                   aria-label="Search terminal markets"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-10 text-xs font-medium outline-none focus:border-brand-red focus:bg-white"
+                  className="w-full rounded-full border border-slate-200 bg-slate-50 py-2.5 pl-11 pr-10 text-sm font-medium outline-none focus:border-brand-red focus:bg-white"
                 />
-                {marketSearch && <button type="button" onClick={() => setMarketSearch('')} aria-label="Clear market search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"><X className="h-3.5 w-3.5" /></button>}
+                {marketSearch && <button type="button" onClick={() => setMarketSearch('')} aria-label="Clear market search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"><X className="h-3.5 w-3.5" /></button>}
               </label>
-              <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar text-[10px] font-bold py-1">
-                {(['All', 'FX', 'Crypto', 'Perps', 'Commodities', 'Indices', 'Shares', 'Top Gainers', 'Top Losers'] as const).map(filter => (
-                  <button 
-                    key={filter} 
-                    onClick={() => setMarketFilter(filter)}
-                    className={`px-2.5 py-1 rounded-md transition cursor-pointer whitespace-nowrap ${
-                      marketFilter === filter 
-                        ? filter === 'Top Gainers' ? 'bg-emerald-600 text-white' : filter === 'Top Losers' ? 'bg-rose-600 text-white' : 'bg-brand-red text-white' 
-                        : 'text-slate-600 hover:bg-slate-100 bg-slate-50 border border-slate-200'
-                    }`}
+
+              <div className="flex items-center gap-5 border-b border-slate-100 text-sm" aria-label="Market lists">
+                {([['watchlist', 'Watchlist'], ['cfds', 'CFDs'], ['perps', '24/7 Perps']] as const).map(([tab, label]) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    aria-pressed={boardTab === tab}
+                    onClick={() => { setBoardTab(tab); if (tab === 'cfds') setMarketFilter('All'); if (tab === 'perps') setMarketFilter('Perps'); }}
+                    className={`-mb-px border-b-2 pb-2 font-bold transition cursor-pointer ${boardTab === tab ? 'border-[#131316] text-[#131316]' : 'border-transparent text-slate-400 hover:text-slate-700'}`}
                   >
-                    {filter}
+                    {label}
                   </button>
                 ))}
               </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar text-[11px] font-bold py-1">
+                {([
+                  { value: 'Popular', label: 'Popular CFDs', icon: Flame },
+                  { value: 'Crypto', label: 'Crypto', icon: Coins },
+                  { value: 'FX', label: 'Forex', icon: DollarSign },
+                  { value: 'Indices', label: 'Indices', icon: TrendingUp },
+                  { value: 'Commodities', label: 'Commodities', icon: Gem },
+                  { value: 'Shares', label: 'Shares', icon: Building2 },
+                  { value: 'Top Gainers', label: 'Top Gainers', icon: TrendingUp },
+                  { value: 'Top Losers', label: 'Top Losers', icon: TrendingDown },
+                ] as const).map(chip => {
+                  const ChipIcon = chip.icon;
+                  const active = marketFilter === chip.value && boardTab !== 'watchlist';
+                  return (
+                    <button
+                      key={chip.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => { setMarketFilter(chip.value); setBoardTab(chip.value === 'Crypto' ? 'perps' : 'cfds'); }}
+                      className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 transition cursor-pointer whitespace-nowrap ${active ? 'border-[#131316] bg-white text-[#131316] shadow-sm' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
+                    >
+                      <ChipIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-between pt-1 text-[11px] font-bold text-slate-400">
+                <button
+                  type="button"
+                  aria-pressed={sortKey === 'symbol'}
+                  onClick={() => toggleSort('symbol')}
+                  className="flex items-center gap-1 uppercase tracking-wider transition hover:text-slate-700 cursor-pointer"
+                >
+                  Asset <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={sortKey === 'price'}
+                    onClick={() => toggleSort('price')}
+                    className="flex items-center gap-1 uppercase tracking-wider transition hover:text-slate-700 cursor-pointer"
+                  >
+                    Price <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                  <span aria-hidden="true">/</span>
+                  <button
+                    type="button"
+                    aria-pressed={sortKey === 'change'}
+                    onClick={() => toggleSort('change')}
+                    className="flex items-center gap-1 uppercase tracking-wider transition hover:text-slate-700 cursor-pointer"
+                  >
+                    Change <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-[10px] leading-relaxed text-slate-400">
+                Live prices refresh automatically every 2 seconds. An instrument the feed has not priced yet shows “Waiting for live quote” — no price is invented.
+              </p>
             </div>
-            
-            <div className="flex-1 overflow-y-auto">
+            <div className="max-h-[620px] overflow-y-auto">
               {filteredMarkets.map(q => {
                 const isSelected = selectedSymbol === q.symbol;
-                const isPositive = q.change >= 0;
-                const rowSpread = formatSpread(q.symbol, q);
+                const dir = changeDirection(q);
+                const priced = hasPrice(q);
                 const rowStatus = marketStatus(q.symbol);
+                const instrument = MARKET_INSTRUMENT_BY_SYMBOL.get(q.symbol);
+                const isFav = favorites.includes(q.symbol);
+                const levBadge = instrument
+                  ? (instrument.maxLeverage.startsWith('1:') ? `${instrument.maxLeverage.slice(2)}:1` : instrument.maxLeverage)
+                  : '';
                 return (
-                  <motion.button
-                    type="button"
-                    key={q.symbol}
-                    aria-pressed={isSelected}
-                    onClick={() => setSelectedSymbol(q.symbol)}
-                    animate={pulsingRow === q.symbol ? { backgroundColor: ['#10b981', '#f0fdf4', isSelected ? '#fef2f2' : '#ffffff'] } : {}}
-                    transition={{ duration: 0.8 }}
-                    className={`flex w-full items-center justify-between p-3 border-b border-slate-50 text-left cursor-pointer transition ${isSelected && pulsingRow !== q.symbol ? 'bg-brand-red/5' : 'hover:bg-slate-50'}`}
-                  >
-                    <div className="flex items-center gap-3 flex-1 min-w-0 pr-2">
-                      <AssetBrandLogo symbol={q.symbol} size="md" />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5 font-bold text-sm text-slate-900">
+                  <div key={q.symbol} className={`flex items-center gap-1 border-b border-slate-100 px-4 transition ${isSelected && pulsingRow !== q.symbol ? 'bg-brand-red/5' : 'hover:bg-[#FAF6EE]'}`}>
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      aria-label={`Open ${marketDisplaySymbol(q.symbol)} in trading terminal`}
+                      onClick={() => setSelectedSymbol(q.symbol)}
+                      className="flex min-w-0 flex-1 items-center gap-3 py-3.5 text-left cursor-pointer"
+                    >
+                      <AssetBrandLogo symbol={q.symbol} size="lg" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[15px] font-black text-slate-900">{marketDisplaySymbol(q.symbol)}</span>
+                          {levBadge && (
+                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-black text-slate-500" title={instrument ? `Maximum product leverage ${instrument.maxLeverage}` : undefined}>{levBadge}</span>
+                          )}
                           <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: rowStatus.open ? '#218653' : '#B78335' }} title={rowStatus.open ? 'Market open' : 'Market closed'} aria-hidden="true" />
-                          {marketDisplaySymbol(q.symbol)}
-                        </div>
-                        <div className="text-xs text-slate-400 truncate">{q.name}</div>
-                        
-                      </div>
-                    </div>
-
-                    <div className="mx-2 shrink-0 flex items-center justify-center">
-                      <HistorySpark history={q.history || []} positive={isPositive} />
-                    </div>
-
-                    <div className="text-right shrink-0">
-                      <div className="term-num" style={{ fontSize: '0.85rem', color: 'var(--term-ink)' }}>{formatPrice(q.symbol, q)}</div>
-                      <div className="term-delta" style={{ fontSize: '0.72rem', color: isPositive ? 'var(--term-up)' : 'var(--term-down)' }}>
-                        {formatChange(q)}
-                      </div>
-                      <div style={{ fontSize: '0.62rem', color: 'var(--term-muted)' }}>
-                        {rowSpread ? `Spread ${rowSpread}` : 'Spread —'}
-                      </div>
-                    </div>
-                  </motion.button>
+                        </span>
+                        <span className="block truncate text-xs text-slate-400">{q.name}</span>
+                        {!priced && <span className="block text-[10px] font-bold text-amber-600">Waiting for live quote…</span>}
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className={`block text-[15px] font-black term-num ${priced ? 'text-slate-950' : 'text-slate-300'}`}>{formatPrice(q.symbol, q)}</span>
+                        <span className={`mt-0.5 inline-block rounded-md px-1.5 py-0.5 text-[11px] font-bold term-num ${dir === 'up' ? 'bg-emerald-50 text-emerald-600' : dir === 'down' ? 'bg-rose-50 text-rose-600' : 'bg-slate-50 text-slate-400'}`}>
+                          {dir === 'up' ? '▲ ' : dir === 'down' ? '▼ ' : ''}{formatChange(q)}
+                        </span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`${isFav ? 'Remove' : 'Add'} ${marketDisplaySymbol(q.symbol)} ${isFav ? 'from' : 'to'} watchlist`}
+                      aria-pressed={isFav}
+                      onClick={() => toggleFavorite(q.symbol)}
+                      className="shrink-0 rounded-full p-1.5 text-slate-300 transition hover:text-amber-500 cursor-pointer"
+                    >
+                      <Star className={`h-4 w-4 ${isFav ? 'fill-amber-400 text-amber-400' : ''}`} aria-hidden="true" />
+                    </button>
+                  </div>
                 );
               })}
               {filteredMarkets.length === 0 && (
@@ -1482,29 +1556,165 @@ export default function MarketsView({
           
           </div>
 
+          {/* Instrument specs for the selected symbol */}
+          <div className="term-card p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-black text-slate-900">Instrument Specs</h3>
+              <span className="text-xs font-bold text-slate-400">{marketDisplaySymbol(selectedSymbol)}</span>
+            </div>
+            {selectedInstrument ? (
+              <dl className="mt-3 space-y-2 text-sm">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <dt className="text-slate-400">Contract size</dt>
+                  <dd className="font-bold text-slate-800">{selectedInstrument.lotSize.toLocaleString('en-US')} per 1.0 lot</dd>
+                </div>
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <dt className="text-slate-400">Minimum trade size</dt>
+                  <dd className="font-bold text-slate-800">{selectedInstrument.minVolume} lots</dd>
+                </div>
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <dt className="text-slate-400">Maximum leverage</dt>
+                  <dd className="font-bold text-slate-800">{selectedInstrument.maxLeverage}</dd>
+                </div>
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <dt className="text-slate-400">Pip size</dt>
+                  <dd className="font-bold text-slate-800">{selectedInstrument.pipSize}</dd>
+                </div>
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <dt className="text-slate-400">Exchange</dt>
+                  <dd className="font-bold text-slate-800">{selectedInstrument.exchange}</dd>
+                </div>
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <dt className="text-slate-400">Feed source</dt>
+                  <dd className="max-w-[55%] truncate font-bold text-slate-800" title={currentQuote?.source || ''}>{currentQuote?.source || 'Waiting for live quote'}</dd>
+                </div>
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <dt className="text-slate-400">Spread</dt>
+                  <dd className="font-bold text-slate-800">{formatSpread(selectedSymbol, currentQuote) || 'Not published by feed'}</dd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-slate-400">Observed range</dt>
+                  <dd className="font-bold text-slate-800">
+                    {historyMin !== null && historyMax !== null
+                      ? `${formatPrice(selectedSymbol, { price: historyMin })} – ${formatPrice(selectedSymbol, { price: historyMax })}`
+                      : 'Collecting…'}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <p className="mt-2 text-xs text-slate-400">Select an instrument to view its specifications.</p>
+            )}
+            {currentQuote && currentQuote.history.length > 1 && (
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <HistorySpark history={currentQuote.history} positive={changeDirection(currentQuote) !== 'down'} />
+              </div>
+            )}
+          </div>
         </div>
 
         {/* RIGHT COLUMN: Chart & Order Entry */}
         <div className="lg:col-span-8 min-w-0 flex flex-col gap-4">
           
           {/* Chart Section */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-            <div className="terminal-chart-heading flex flex-wrap items-end justify-between gap-2 mb-4">
-              <div>
-                <div className="flex flex-wrap items-baseline gap-x-3">
-                  <h2 className="term-heading" style={{ fontSize: '1.3rem' }}>{marketDisplaySymbol(selectedSymbol)}</h2>
-                  <span className="term-num" style={{ fontSize: '1.3rem', color: 'var(--term-ink)' }}>
-                    {currentQuote ? (currentQuote.price > 1000 ? '$' : '') + formatPrice(currentQuote.symbol, currentQuote) : '—'}
+          <div id="terminal-instrument" className="scroll-mt-24 bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => document.getElementById('markets-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  className="mb-1 flex items-center gap-1 text-xs font-bold text-slate-400 transition hover:text-slate-700 cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> All markets
+                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <AssetBrandLogo symbol={selectedSymbol} size="lg" />
+                  <h2 className="text-2xl font-black tracking-tight text-slate-950">{marketDisplaySymbol(selectedSymbol)}</h2>
+                  {selectedLeverageBadge && (
+                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-black text-slate-500" title={selectedInstrument ? `Maximum product leverage ${selectedInstrument.maxLeverage}` : undefined}>{selectedLeverageBadge}</span>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`${favorites.includes(selectedSymbol) ? 'Remove' : 'Add'} ${marketDisplaySymbol(selectedSymbol)} ${favorites.includes(selectedSymbol) ? 'from' : 'to'} watchlist`}
+                    aria-pressed={favorites.includes(selectedSymbol)}
+                    onClick={() => toggleFavorite(selectedSymbol)}
+                    className="rounded-full p-1 text-slate-300 transition hover:text-amber-500 cursor-pointer"
+                  >
+                    <Star className={`h-5 w-5 ${favorites.includes(selectedSymbol) ? 'fill-amber-400 text-amber-400' : ''}`} aria-hidden="true" />
+                  </button>
+                  <span className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-slate-500">
+                    <span className="h-2 w-2 rounded-full" style={{ background: selectedStatus.open ? '#218653' : '#B78335' }} aria-hidden="true" />
+                    {selectedStatus.open ? 'Market open' : 'Market closed'}
                   </span>
                 </div>
-                {currentQuote ? (
-                  <div className={`term-delta ${changeDirection(currentQuote)}`} style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>
-                    {formatChange(currentQuote)}
-                  </div>
-                ) : (
-                  <div style={{ fontSize: '0.72rem', marginTop: '0.2rem', color: 'var(--term-muted)' }}>Waiting for live feed…</div>
-                )}
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {currentQuote?.name || selectedSymbol} · {quoteStatusLabel(currentQuote)}
+                </p>
               </div>
+              <div className="text-right">
+                <div className="text-2xl font-black term-num text-slate-950">
+                  {currentQuote && hasPrice(currentQuote) ? formatPrice(currentQuote.symbol, currentQuote) : '—'}
+                </div>
+                <div className={`text-sm font-bold term-num ${changeDirection(currentQuote) === 'up' ? 'text-emerald-600' : changeDirection(currentQuote) === 'down' ? 'text-rose-600' : 'text-slate-400'}`}>
+                  {formatChange(currentQuote)}
+                </div>
+              </div>
+            </div>
+
+            {selectedBook.bid !== null && selectedBook.ask !== null ? (
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setTicketSide('SELL'); document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                  className="rounded-2xl bg-[#FFD84D] px-3 py-2.5 text-center transition hover:bg-[#f5cc33] cursor-pointer"
+                >
+                  <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-700">sell</span>
+                  <span className="block text-lg font-black term-num text-slate-950">{formatPrice(selectedSymbol, { price: selectedBook.bid })}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setTicketSide('BUY'); document.getElementById('terminal-order-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                  className="rounded-2xl bg-[#FFD84D] px-3 py-2.5 text-center transition hover:bg-[#f5cc33] cursor-pointer"
+                >
+                  <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-700">buy</span>
+                  <span className="block text-lg font-black term-num text-slate-950">{formatPrice(selectedSymbol, { price: selectedBook.ask })}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <div className="rounded-2xl bg-slate-50 px-3 py-2.5 text-center">
+                  <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Last price</span>
+                  <span className="block text-lg font-black term-num text-slate-950">{currentQuote && hasPrice(currentQuote) ? formatPrice(currentQuote.symbol, currentQuote) : '—'}</span>
+                </div>
+                <div className="rounded-2xl bg-slate-50 px-3 py-2.5 text-center">
+                  <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Spread</span>
+                  <span className="block text-lg font-black term-num text-slate-950">{formatSpread(selectedSymbol, currentQuote) || '—'}</span>
+                </div>
+              </div>
+            )}
+            {selectedBook.bid === null && (
+              <p className="mt-1.5 text-center text-[10px] text-slate-400">This feed publishes last price only — no bid/ask book is shown or implied.</p>
+            )}
+
+            {historyMin !== null && historyMax !== null && currentQuote && (
+              <div className="mt-4">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
+                  <span>Observed range</span>
+                  <span className="term-num">{formatPrice(selectedSymbol, { price: historyMax })}</span>
+                </div>
+                <div className="relative mt-1.5 h-1.5 rounded-full bg-slate-100">
+                  <div className="absolute inset-y-0 left-0 rounded-full bg-teal-400" style={{ width: `${historyPosPct ?? 0}%` }} />
+                  {historyPosPct !== null && (
+                    <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 border-2 border-white bg-slate-800 shadow" style={{ left: `${historyPosPct}%` }} aria-hidden="true" />
+                  )}
+                </div>
+                <div className="mt-1 flex items-center justify-between text-[11px] font-bold text-slate-500">
+                  <span className="term-num">{formatPrice(selectedSymbol, { price: historyMin })}</span>
+                  <span>Today's observed range</span>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
               <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
                 {([['1H', '60'], ['4H', '240'], ['1D', 'D'], ['1W', 'W']] as const).map(([tf, interval]) => (
                   <button type="button" key={tf} aria-pressed={chartInterval === interval} onClick={() => setChartInterval(interval)} className={`px-2 py-1 text-xs font-bold rounded-md cursor-pointer ${chartInterval === interval ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-900'}`}>
@@ -1516,7 +1726,7 @@ export default function MarketsView({
                 <Bot className="w-4 h-4" />
                 Run bot
               </button>
-              <button onClick={() => setIsAlertsOpen(true)} className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ml-4">
+              <button onClick={() => setIsAlertsOpen(true)} className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">
                 <Bell className="w-4 h-4" />
                 Manage Alerts
               </button>
@@ -1538,6 +1748,27 @@ export default function MarketsView({
                 <span className="dot" style={{ background: user ? (accountType === 'live' ? '#0B7A4B' : '#D98324') : '#94A3B8' }} aria-hidden="true" />
                 {user ? (accountType === 'live' ? 'Live account' : 'Demo account') : 'Sign in to trade'}
               </span>
+            </div>
+
+            <div className="flex gap-2 p-3 pb-0" role="group" aria-label="Order side">
+              <button
+                type="button"
+                aria-label="Sell side"
+                aria-pressed={ticketSide === 'SELL'}
+                onClick={() => setTicketSide('SELL')}
+                className={`flex-1 rounded-full py-2.5 text-sm font-black transition cursor-pointer ${ticketSide === 'SELL' ? 'bg-[#E4002E] text-white shadow-sm' : 'bg-slate-100 text-slate-500 hover:text-slate-800'}`}
+              >
+                Sell
+              </button>
+              <button
+                type="button"
+                aria-label="Buy side"
+                aria-pressed={ticketSide === 'BUY'}
+                onClick={() => setTicketSide('BUY')}
+                className={`flex-1 rounded-full py-2.5 text-sm font-black transition cursor-pointer ${ticketSide === 'BUY' ? 'bg-[#1F9D74] text-white shadow-sm' : 'bg-slate-100 text-slate-500 hover:text-slate-800'}`}
+              >
+                Buy
+              </button>
             </div>
 
             <div className="flex w-full border-b border-slate-100 bg-slate-50/60" role="tablist" aria-label="Trading mode">
@@ -1614,7 +1845,7 @@ export default function MarketsView({
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Lot Size</label>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Quantity (lots)</label>
                 <div className="flex items-center bg-slate-50 border border-slate-200 rounded-lg p-1">
                   <button type="button" aria-label="Decrease lot size" onClick={() => setLotSize(prev => Math.max(0.01, Number((prev - 0.01).toFixed(2))))} className="w-10 h-10 flex items-center justify-center bg-white rounded shadow-sm text-slate-600 font-bold cursor-pointer hover:bg-slate-100">-</button>
                   <div className="flex-1 text-center font-black text-slate-900">{lotSize.toFixed(2)}</div>
@@ -1623,6 +1854,13 @@ export default function MarketsView({
                 </div>
               </div>
 
+              <label className="flex items-center gap-2.5 cursor-pointer text-sm font-bold text-slate-700">
+                <input type="checkbox" checked={showSlTp} onChange={event => setShowSlTp(event.target.checked)} className="h-4 w-4 accent-[#E4002E]" />
+                Take-profit / Stop-loss
+              </label>
+
+              {showSlTp && (
+                <>
               <div>
                 <div className="flex items-baseline justify-between" style={{ marginBottom: '0.25rem' }}>
                   <label htmlFor="terminal-stop-loss" className="term-eyebrow" style={{ margin: 0 }}>Stop loss</label>
@@ -1650,6 +1888,18 @@ export default function MarketsView({
                   <input id="terminal-take-profit" type="text" inputMode="decimal" value={takeProfit} placeholder="Optional" onChange={(e) => setTakeProfit(e.target.value)} className="term-num w-full outline-none" style={{ border: 0, fontSize: '0.9rem' }} />
                   <span className="term-quote-sym" style={{ margin: 0 }}>USD</span>
                 </div>
+              </div>
+
+                </>
+              )}
+
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold text-slate-500 uppercase tracking-wider">Exposure</span>
+                <span className="font-mono font-bold text-slate-700">
+                  {currentQuote && hasPrice(currentQuote)
+                    ? `$${(currentQuote.price * lotSize * contractSizeFor(currentQuote.symbol)).toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+                    : '—'}
+                </span>
               </div>
 
               {tradingMode === 'leverage' ? (
@@ -1775,26 +2025,28 @@ export default function MarketsView({
                 </div>
               )}
 
-              <div className="flex gap-3 pt-2">
-                <motion.button 
-                  whileTap={{ scale: 0.95 }}
-                  animate={tradeSuccess === 'BUY' ? { backgroundColor: '#10b981', color: '#ffffff' } : { backgroundColor: '#0f172a', color: '#ffffff' }}
-                  onClick={() => handleTrade('BUY')}
-                  disabled={maintenanceMode?.active && maintenanceMode?.disableTrading !== false}
-                  className="flex-1 font-black py-4 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Buy
-                </motion.button>
-                <motion.button 
-                  whileTap={{ scale: 0.95 }}
-                  animate={tradeSuccess === 'SELL' ? { backgroundColor: '#10b981', color: '#ffffff' } : { backgroundColor: '#ffffff', color: '#0f172a' }}
-                  onClick={() => handleTrade('SELL')}
-                  disabled={maintenanceMode?.active && maintenanceMode?.disableTrading !== false}
-                  className="flex-1 border border-slate-200 font-black py-4 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Sell
-                </motion.button>
-              </div>
+              {currentQuote && hasPrice(currentQuote) && (() => {
+                const reqMargin = (currentQuote.price * lotSize * contractSizeFor(currentQuote.symbol)) / leverage;
+                const avail = Math.max(0, activeBalance - marginUsed);
+                if (reqMargin <= avail) return null;
+                return (
+                  <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700">
+                    <span>Not enough balance to place this trade.</span>
+                    <button type="button" onClick={() => setView('funds')} className="shrink-0 underline underline-offset-2 cursor-pointer">Add Funds</button>
+                  </div>
+                );
+              })()}
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.98 }}
+                animate={tradeSuccess ? { backgroundColor: '#10b981', color: '#ffffff' } : {}}
+                onClick={() => handleTrade(ticketSide)}
+                disabled={Boolean((maintenanceMode?.active && maintenanceMode?.disableTrading !== false) || isPlacingOrder)}
+                className={`mt-3 w-full rounded-2xl py-4 text-base font-black text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${ticketSide === 'BUY' ? 'bg-[#1F9D74] hover:bg-[#178a64]' : 'bg-[#E4002E] hover:bg-[#B51632]'}`}
+              >
+                {isPlacingOrder ? 'Placing order…' : `Place ${ticketSide === 'BUY' ? 'Buy' : 'Sell'} Order`}
+              </motion.button>
 
               {currentQuote && (() => {
                 // The feed publishes last price only, so a spread must be shown
@@ -1819,8 +2071,8 @@ export default function MarketsView({
                       <strong>$0.00</strong>
                     </div>
                     <div className="term-row">
-                      <span>Estimated margin</span>
-                      <strong>{margin === null ? '—' : `$${margin.toFixed(2)}`}</strong>
+                      <span>Available funds</span>
+                      <strong>{`$${Math.max(0, activeBalance - marginUsed).toFixed(2)}`}</strong>
                     </div>
                   </div>
                 );

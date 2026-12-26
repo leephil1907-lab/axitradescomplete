@@ -96,7 +96,7 @@ describe('expanded trading terminal', () => {
   it('filters the watchlist to perpetuals (crypto) only', async () => {
     renderTerminal();
     await waitFor(() => expect(screen.getByText(new RegExp(`Markets \\(${CANONICAL_INSTRUMENTS.length}\\)`))).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: 'Perps' }));
+    fireEvent.click(screen.getByRole('button', { name: /24\/7 Perps/ }));
     const cryptoCount = CANONICAL_INSTRUMENTS.filter(i => i.assetClass === 'Crypto').length;
     expect(screen.getByText(new RegExp(`Markets \\(${cryptoCount}\\)`))).toBeTruthy();
   });
