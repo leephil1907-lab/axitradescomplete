@@ -109,6 +109,18 @@ describe('standalone card payments are receiver-only and disabled by default', (
     expect(checkoutRes.statusCode).toBe(503);
   });
 
+  it('reports enabled when the flag is on and Stripe is fully ready', async () => {
+    process.env.STRIPE_SERVICE_PAYMENTS_ENABLED = 'true';
+    process.env.STRIPE_SECRET_KEY = 'sk_test_example';
+    process.env.STRIPE_WEBHOOK_SECRET = 'whsec_example';
+    process.env.STRIPE_SERVICE_NAME = 'Online trading software platform';
+    process.env.STRIPE_SERVICE_DESCRIPTION = 'Access to the AxiTrades online trading software platform.';
+    const { gets } = collectRoutes();
+    const res = mockRes();
+    await gets.get('/api/service-payments/config')!({ query: {} }, res);
+    expect(res.body).toMatchObject({ enabled: true, minAmountUsd: 10, maxAmountUsd: 5000 });
+  });
+
   it('never credits trading balances; one-time payments only queue manual admin review', () => {
     const source = readFileSync(resolve(process.cwd(), 'server/standaloneServicePayments.ts'), 'utf8');
     // Orders live in their own receiver-side table…
