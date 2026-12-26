@@ -73,6 +73,27 @@ async function ensureTable() {
   return db;
 }
 
+async function ensureFundingQueueTable(db: any) {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS axi_funding_records(
+      id TEXT PRIMARY KEY,
+      user_id TEXT,
+      user_email TEXT NOT NULL DEFAULT '',
+      amount NUMERIC(20,8) NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      method TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'Awaiting Admin Credit',
+      external_reference TEXT,
+      credited_by TEXT,
+      credited_at TIMESTAMPTZ,
+      proof_details JSONB NOT NULL DEFAULT '{}'::jsonb,
+      chain_verification JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+}
+
 export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
   app.post('/api/service-payments/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
     const stripe = getStripe();
@@ -93,6 +114,7 @@ export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
     try {
       const db = await ensureTable();
       let order: any = null;
+      let paidPaymentIntent = '';
       if (isCheckoutPaid) {
         const session = event.data.object as Stripe.Checkout.Session;
         if (session.metadata?.paymentPurpose !== 'standalone_service' || session.payment_status !== 'paid') {
@@ -103,10 +125,11 @@ export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
              SET status='paid', stripe_payment_intent_id=$2, paid_at=COALESCE(paid_at,NOW()), updated_at=NOW()
            WHERE id=$1 AND stripe_session_id=$3 AND status='pending'
                AND amount_minor=$4 AND lower(currency)=lower($5)
-           RETURNING id, service_name, customer_email, amount_minor, currency`,
+           RETURNING id, service_name, customer_email, amount_minor, currency, payment_type`,
           [String(session.metadata.serviceOrderId || ''), String(session.payment_intent || ''), session.id, Number(session.amount_total || 0), String(session.currency || 'usd')]
         );
         order = result.rows[0] || null;
+        paidPaymentIntent = String(session.payment_intent || session.id);
       } else {
         const invoice = event.data.object as any;
         if (invoice.billing_reason !== 'subscription_cycle' || Number(invoice.amount_paid || 0) <= 0) {
@@ -139,6 +162,43 @@ export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
       }
 
       if (order) {
+        // One-time card payments (the Funds card method) queue a funding record
+        // for MANUAL admin credit in Funding Review. This never credits a
+        // balance itself: the record sits in 'Awaiting Admin Credit' until an
+        // administrator approves it, exactly like a declared bank/crypto
+        // transfer. Subscription payments are service fees, not deposits, and
+        // never queue. Stripe holds the money either way; nothing here moves
+        // money into any trading account.
+        if (!isSubscriptionRenewal && String((order as any).payment_type || '') === 'one_time') {
+          try {
+            await ensureFundingQueueTable(db);
+            const account = await db.query(
+              `SELECT id FROM axi_users WHERE lower(email) = lower($1) LIMIT 1`,
+              [String(order.customer_email || '')]
+            );
+            await db.query(
+              `INSERT INTO axi_funding_records(id,user_id,user_email,amount,currency,method,status,external_reference,proof_details)
+               VALUES($1,$2,$3,$4,'USD','Stripe Card Payment','Awaiting Admin Credit',$5,$6::jsonb)
+               ON CONFLICT(id) DO NOTHING`,
+              [
+                `DEP-${order.id}`,
+                account.rows[0]?.id || null,
+                String(order.customer_email || '').toLowerCase(),
+                Number(order.amount_minor || 0) / 100,
+                paidPaymentIntent || null,
+                JSON.stringify({
+                  paymentMethodType: 'card',
+                  source: 'stripe_standalone_receiver',
+                  serviceOrderId: String(order.id),
+                  transactionReference: paidPaymentIntent,
+                  senderName: '',
+                }),
+              ]
+            );
+          } catch (error) {
+            console.error('[Service payments] Funding queue record creation failed:', error);
+          }
+        }
         const token = process.env.TELEGRAM_BOT_TOKEN;
         const chat = process.env.TELEGRAM_CHAT_ID;
         const adminEmail = String(process.env.ADMIN_NOTIFICATION_EMAIL || process.env.ADMIN_EMAIL || String(process.env.ADMIN_EMAILS || '').split(',')[0] || '').trim();
@@ -149,7 +209,8 @@ export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
             + '<p><strong>Amount:</strong> ' + escapeHtml(amountText) + '</p>'
             + '<p><strong>Customer:</strong> ' + escapeHtml(String(order.customer_email)) + '</p>'
             + '<p><strong>Order:</strong> ' + escapeHtml(String(order.id)) + '</p>'
-            + '<p>' + (renewal ? 'Recurring subscription payment' : 'Initial service payment') + ' confirmed in Stripe. No trading balance was changed.</p>';
+            + '<p>' + (renewal ? 'Recurring subscription payment' : 'Initial service payment') + ' confirmed in Stripe. No trading balance was changed.</p>'
+            + (!renewal && String((order as any).payment_type || '') === 'one_time' ? '<p>A funding request has been queued in Funding Review for manual administrator credit.</p>' : '');
           await sendAxiEmail(adminEmail, renewal ? 'AxiTrades subscription payment received' : 'AxiTrades service payment received', 'Standalone service payment received', emailBody)
             .catch((error) => console.error('[Service payments] Email notification failed:', error));
         }
@@ -162,7 +223,8 @@ export function registerStandaloneServiceWebhook(app: AppLike, express: any) {
             `Order: ${order.id}`,
             `Type: ${renewal ? 'Subscription renewal' : 'Initial payment'}`,
             'Status: Paid in Stripe.',
-            'This event does not create or modify any trading account balance.'
+            ...(!renewal && String((order as any).payment_type || '') === 'one_time' ? ['Queued in Funding Review for manual admin credit.'] : []),
+            'This event does not create or modify any trading account balance automatically.'
           ].join('\n');
           await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: 'POST',

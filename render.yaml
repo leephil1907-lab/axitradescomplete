@@ -68,7 +68,7 @@ services:
         sync: false
       # Stripe is used only for standalone service payments, never trading deposits.
       - key: STRIPE_SERVICE_PAYMENTS_ENABLED
-        value: "false"
+        value: "true"
       - key: STRIPE_SERVICE_NAME
         value: Online trading software platform
       - key: STRIPE_SERVICE_DESCRIPTION

@@ -274,17 +274,37 @@ export default function FundsView({
   const [stripeCustomerEmail, setStripeCustomerEmail] = useState<string>(String(user?.email || ''));
   const [stripePaymentError, setStripePaymentError] = useState<string>('');
   const [stripePaymentType, setStripePaymentType] = useState<'one_time' | 'month' | 'year'>('one_time');
-  const [stripePricing, setStripePricing] = useState<{ enabled: boolean; minAmountUsd: number; maxAmountUsd: number; monthlyUsd: number | null; annualUsd: number | null }>({ enabled: false, minAmountUsd: 10, maxAmountUsd: 5000, monthlyUsd: null, annualUsd: null });
+  const [stripePricing, setStripePricing] = useState<{ loaded: boolean; enabled: boolean; minAmountUsd: number; maxAmountUsd: number; monthlyUsd: number | null; annualUsd: number | null }>({ loaded: false, enabled: false, minAmountUsd: 10, maxAmountUsd: 5000, monthlyUsd: null, annualUsd: null });
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/service-payments/config', { credentials: 'include', cache: 'no-store' })
-      .then(async response => response.ok ? response.json() : null)
-      .then(data => {
-        if (!cancelled && data) setStripePricing({ enabled: Boolean(data.enabled), minAmountUsd: Number(data.minAmountUsd || 10), maxAmountUsd: Number(data.maxAmountUsd || 5000), monthlyUsd: Number(data.monthlyUsd) > 0 ? Number(data.monthlyUsd) : null, annualUsd: Number(data.annualUsd) > 0 ? Number(data.annualUsd) : null });
-      }).catch(() => undefined);
-    return () => { cancelled = true; };
+    /*
+     * Polled like the payment-methods list below: a transient failure or an
+     * operator switching card payments on must surface/update the card tile
+     * without forcing the customer to reload. The first successful answer
+     * marks the pricing as loaded, which is what lets the form distinguish
+     * "still checking" from "temporarily unavailable".
+     */
+    const load = async () => {
+      try {
+        const response = await fetch('/api/service-payments/config', { credentials: 'include', cache: 'no-store' });
+        const data = response.ok ? await response.json().catch(() => null) : null;
+        if (!cancelled && data) setStripePricing({ loaded: true, enabled: Boolean(data.enabled), minAmountUsd: Number(data.minAmountUsd || 10), maxAmountUsd: Number(data.maxAmountUsd || 5000), monthlyUsd: Number(data.monthlyUsd) > 0 ? Number(data.monthlyUsd) : null, annualUsd: Number(data.annualUsd) > 0 ? Number(data.annualUsd) : null });
+      } catch { /* keep the last known pricing; the poll retries */ }
+    };
+    void load();
+    const timer = window.setInterval(() => { void load(); }, 7000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void load(); };
+    const onFocus = () => { void load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
   // Transfer Proof Verification State (Real-world transaction requirement)
@@ -584,11 +604,12 @@ export default function FundsView({
   // Keep the selected deposit method valid once the server list arrives.
   useEffect(() => {
     // Card payments are a standalone RECEIVER only (service payments). The
-    // option is shown only while the server reports them enabled; it never
-    // appears as a way to fund a trading account.
+    // tile is always listed so customers can see the card route exists; it
+    // is only submittable while the server reports it enabled. It never
+    // appears as a way to fund a trading account automatically.
     const availableIds = [
       ...(paymentConfig.paymentMethods || []).filter((m: any) => m && m.active).map((m: any) => String(m.id)),
-      ...(stripePricing.enabled ? ['stripe_card'] : []),
+      'stripe_card',
     ];
     if (availableIds.length && !availableIds.includes(String(selectedMethodId))) {
       setSelectedMethodId(availableIds[0]);
@@ -604,10 +625,15 @@ export default function FundsView({
   // No wallet, bank account, processor or fee is fabricated in the client.
   const depositMethods = [
     ...(paymentConfig.paymentMethods || []).filter((method: any) => method && method.active),
-    // Receiver-only card payments, offered only when enabled server-side.
-    ...(stripePricing.enabled
-      ? [{ id: 'stripe_card', name: 'Stripe Card Payment', category: 'card', type: 'card', iconName: 'stripe', catalogIcon: 'stripe', processingTime: 'Secure checkout', feePercent: 0, active: true }]
-      : []),
+    // Receiver-only card payments. The tile is always shown — it is the
+    // operator's chosen card route — but while the server has not enabled
+    // it, the tile and form say so honestly instead of hiding the method
+    // entirely or pretending a checkout can start.
+    {
+      id: 'stripe_card', name: 'Stripe Card Payment', category: 'card', type: 'card', iconName: 'stripe', catalogIcon: 'stripe',
+      processingTime: stripePricing.enabled ? 'Secure checkout' : 'Temporarily unavailable', feePercent: 0, active: true,
+      instructions: 'Pay by card through Stripe. The payment is received separately by AxiTrades and any account credit is made manually by an administrator after confirmation.',
+    },
   ].map((method: any) => {
       const isCrypto = method.category === 'crypto' || method.type === 'crypto';
       /*
@@ -1281,6 +1307,7 @@ export default function FundsView({
                   <form className="space-y-4" onSubmit={async (event) => {
                     event.preventDefault();
                     setStripePaymentError('');
+                    if (!stripePricing.enabled) { setStripePaymentError('Card payments are temporarily unavailable. Please choose another payment method or contact support.'); return; }
                     const email = stripeCustomerEmail.trim().toLowerCase();
                     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setStripePaymentError('Enter a valid email address.'); return; }
                     const isSubscription = stripePaymentType !== 'one_time';
@@ -1316,9 +1343,12 @@ export default function FundsView({
                       <input id="stripe-payment-email" type="email" autoComplete="email" required maxLength={254} value={stripeCustomerEmail} onChange={(event) => setStripeCustomerEmail(event.target.value)} placeholder="you@example.com" className="w-full rounded-[4px] border border-[#DCDCE0] bg-white px-3.5 py-3 text-[0.85rem] text-[#131315] outline-none focus:border-[#131315]" />
                     </div>
                     {stripePaymentError && <p role="alert" className="text-[0.78rem] text-red-600">{stripePaymentError}</p>}
-                    <button type="submit" disabled={isProcessingDeposit} className="w-full rounded-[4px] bg-[#131315] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#2A2A2E] disabled:cursor-not-allowed disabled:opacity-60">
-                      {isProcessingDeposit ? 'Opening Stripe Checkout…' : 'Continue with Stripe Card Payment'}
+                    <button type="submit" disabled={isProcessingDeposit || !stripePricing.enabled} className="w-full rounded-[4px] bg-[#131315] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#2A2A2E] disabled:cursor-not-allowed disabled:opacity-60">
+                      {isProcessingDeposit ? 'Opening Stripe Checkout…' : !stripePricing.loaded ? 'Checking card payment availability…' : !stripePricing.enabled ? 'Card payments temporarily unavailable' : 'Continue with Stripe Card Payment'}
                     </button>
+                    {stripePricing.loaded && !stripePricing.enabled && (
+                      <p role="alert" className="text-[0.78rem] text-red-600">Card payments are not open yet. Please choose another payment method or contact support.</p>
+                    )}
                     <p className="text-[0.72rem] leading-5 text-[#70757A]">Stripe receives this payment directly. AxiTrades does not automatically add it to a trading account; any separate account credit is handled manually after the payment is confirmed.</p>
                   </form>
                 )}

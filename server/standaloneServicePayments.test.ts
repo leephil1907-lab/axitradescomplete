@@ -6,8 +6,9 @@ import { registerStandaloneServiceRoutes } from './standaloneServicePayments';
 /**
  * Standalone card payments are a RECEIVER only: AxiTrades collects a service
  * payment through Stripe, records an order in axi_service_payment_orders and
- * notifies the administrator. They must never create trading-account funding
- * records or change any user/wallet balance.
+ * notifies the administrator. One-time payments may queue a funding record in
+ * 'Awaiting Admin Credit' for manual administrator approval, but nothing here
+ * may change any user/wallet balance automatically.
  */
 
 const ENV_KEYS = [
@@ -108,12 +109,28 @@ describe('standalone card payments are receiver-only and disabled by default', (
     expect(checkoutRes.statusCode).toBe(503);
   });
 
-  it('never writes trading balances or funding records', () => {
+  it('reports enabled when the flag is on and Stripe is fully ready', async () => {
+    process.env.STRIPE_SERVICE_PAYMENTS_ENABLED = 'true';
+    process.env.STRIPE_SECRET_KEY = 'sk_test_example';
+    process.env.STRIPE_WEBHOOK_SECRET = 'whsec_example';
+    process.env.STRIPE_SERVICE_NAME = 'Online trading software platform';
+    process.env.STRIPE_SERVICE_DESCRIPTION = 'Access to the AxiTrades online trading software platform.';
+    const { gets } = collectRoutes();
+    const res = mockRes();
+    await gets.get('/api/service-payments/config')!({ query: {} }, res);
+    expect(res.body).toMatchObject({ enabled: true, minAmountUsd: 10, maxAmountUsd: 5000 });
+  });
+
+  it('never credits trading balances; one-time payments only queue manual admin review', () => {
     const source = readFileSync(resolve(process.cwd(), 'server/standaloneServicePayments.ts'), 'utf8');
     // Orders live in their own receiver-side table…
     expect(source).toContain('axi_service_payment_orders');
     expect(source).toContain('paymentPurpose: \'standalone_service\'');
     // …and nothing in this module can credit a user, a wallet or a funding record.
+    // One-time payments queue a funding record for MANUAL admin credit only…
+    expect(source).toContain('axi_funding_records');
+    expect(source).toContain("'Awaiting Admin Credit'");
+    // …and nothing in this module can itself credit a user or wallet balance.
     expect(source).not.toContain('dbAdjustBalance');
     expect(source).not.toContain('dbCreateFunding');
     expect(source).not.toContain('UPDATE axi_users');
