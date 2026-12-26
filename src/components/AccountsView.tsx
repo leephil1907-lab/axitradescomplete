@@ -157,7 +157,7 @@ export default function AccountsView({
     joinAxiSelect: false,
     tradingPassword: '',
     currency: 'USD',
-    leverage: '1:1000'
+    leverage: '1:500'
   });
 
   // Checklist of interests
@@ -365,6 +365,11 @@ export default function AccountsView({
         savingsValue: formData.savingsValue,
         sourceFunds: formData.sourceFunds,
         authMethod: formData.authMethod,
+        title: formData.title,
+        dateOfBirth: formData.dobYear && formData.dobMonth && formData.dobDay ? `${formData.dobYear}-${formData.dobMonth.padStart(2, '0')}-${formData.dobDay.padStart(2, '0')}` : '',
+        addressLine1: formData.addressLine1,
+        addressLine2: formData.addressLine2,
+        city: formData.city,
       };
       try {
         const response = await fetch('/api/auth/register', {
@@ -430,7 +435,7 @@ export default function AccountsView({
       joinAxiSelect: false,
       tradingPassword: '',
       currency: 'USD',
-      leverage: '1:1000'
+      leverage: '1:500'
     });
     setInterests({
       'Copy Trading': false,
@@ -1057,16 +1062,23 @@ export default function AccountsView({
                       </p>
                     </div>
                     <div className="flex flex-col gap-2">
-                      {['Terms & Conditions', 'Privacy Policy'].map((doc) => (
+                      {[
+                        { label: 'Client Agreement', hash: '#client-agreement' },
+                        { label: 'Product Schedule', hash: '#product-schedule' },
+                        { label: 'Axi Select Terms', hash: '#axi-select-terms' },
+                        { label: 'Cryptoasset Product Information', hash: '#cryptoasset-information' },
+                        { label: 'Privacy Policy', hash: '#privacy-policy' },
+                        { label: 'Terms & Conditions', hash: '#terms-and-conditions' },
+                      ].map((doc) => (
                         <button
-                          key={doc}
+                          key={doc.label}
                           type="button"
-                          onClick={() => setView && setView('legal')}
+                          onClick={() => { window.location.hash = doc.hash; setView && setView('legal'); }}
                           className="flex items-center justify-between w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-left cursor-pointer transition hover:border-[#E3000F]/40"
                         >
                           <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800">
                             <FileText className="w-4 h-4 text-[#E3000F]" aria-hidden="true" />
-                            {doc}
+                            {doc.label}
                           </span>
                           <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
                         </button>
@@ -1080,7 +1092,7 @@ export default function AccountsView({
                         onChange={handleInput}
                         className="mt-0.5 accent-[#E3000F] rounded cursor-pointer w-4 h-4 shrink-0"
                       />
-                      <span>I agree to the Terms &amp; Conditions and Privacy Policy. *</span>
+                      <span>I agree to the Terms &amp; Conditions, Client Agreement, Product Schedule, Axi Select Terms, Cryptoasset Product Information and Privacy Policy. *</span>
                     </label>
 
                     <label className="flex items-start gap-2.5 cursor-pointer font-bold text-[11px] text-slate-600 select-none">
@@ -1898,7 +1910,6 @@ export default function AccountsView({
                     >
                       <option value="1:100">1:100 (Conservative)</option>
                       <option value="1:500">1:500 (STP Standard)</option>
-                      <option value="1:1000">1:1000 (Axi Max ECN)</option>
                     </select>
                   </div>
 

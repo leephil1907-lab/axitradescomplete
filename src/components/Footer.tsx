@@ -50,9 +50,10 @@ const FOOTER_SECTIONS: { title: string; links: { label: string; view?: string; a
     { label: 'Affiliate Programme', view: 'partners' },
   ]},
   { title: 'Legal', links: [
-    { label: 'Legal Documentation', view: 'legal', hash: '#official-axi-documents' },
-    { label: 'Product Schedule', view: 'legal', hash: '#official-axi-documents' },
     { label: 'Client Agreement', view: 'legal', hash: '#client-agreement' },
+    { label: 'Product Schedule', view: 'legal', hash: '#product-schedule' },
+    { label: 'Axi Select Terms', view: 'legal', hash: '#axi-select-terms' },
+    { label: 'Cryptoasset Product Information', view: 'legal', hash: '#cryptoasset-information' },
     { label: 'Complaints Handling', view: 'legal', hash: '#complaints-handling' },
     { label: 'Risk Disclosure', view: 'legal', hash: '#risk-disclosure' },
     { label: 'Privacy Policy', view: 'legal', hash: '#privacy-policy' },

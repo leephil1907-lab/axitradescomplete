@@ -14,7 +14,7 @@ import AccountsView from '../components/AccountsView';
  * tabs, and Tools gains the Autochartist resource card. Honesty rules:
  * statements download the user's real transaction history, passkeys are
  * labelled unavailable until they exist, and no Axi marketing terms
- * (Premium pricing, 1:1000 default leverage) are copied.
+ * (Premium pricing, leverage above the 1:500 account cap) are copied.
  */
 
 const root = path.resolve(__dirname, '..', '..');
@@ -61,15 +61,20 @@ describe('Axi onboarding wizard parity', () => {
   it('documents are listed for review before agreeing, opening the real legal pages', () => {
     const src = read('src/components/AccountsView.tsx');
     expect(src).toContain('Review and agree');
-    expect(src).toContain("['Terms & Conditions', 'Privacy Policy']");
+    expect(src).toContain("{ label: 'Client Agreement', hash: '#client-agreement' }");
+    expect(src).toContain("{ label: 'Product Schedule', hash: '#product-schedule' }");
+    expect(src).toContain("{ label: 'Axi Select Terms', hash: '#axi-select-terms' }");
+    expect(src).toContain("{ label: 'Cryptoasset Product Information', hash: '#cryptoasset-information' }");
+    expect(src).toContain('window.location.hash = doc.hash');
     expect(src).toContain("setView && setView('legal')");
-    expect(src).toContain('I agree to the Terms &amp; Conditions and Privacy Policy.');
+    expect(src).toContain('I agree to the Terms &amp; Conditions, Client Agreement, Product Schedule, Axi Select Terms, Cryptoasset Product Information and Privacy Policy.');
   });
 
   it('currency/leverage step carries the Axi helper lines', () => {
     const src = read('src/components/AccountsView.tsx');
     expect(src).toContain('Higher leverage increases both profit potential and loss risk');
     expect(src).toContain('if you join Axi Select, your MT5 account currency will default to USD');
+    expect(src).not.toContain('1:1000');
   });
 
   it('signed-in hub greets the client like the Axi portal', () => {

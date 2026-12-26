@@ -283,6 +283,11 @@ export function registerCustomerAuthRoutes(
       employment: body.employment || '', avgIncome: body.avgIncome || '',
       savingsValue: body.savingsValue || '', sourceFunds: Array.isArray(body.sourceFunds) ? body.sourceFunds : [],
       authMethod: body.authMethod || 'Authenticator',
+      title: typeof body.title === 'string' ? body.title.slice(0, 20) : '',
+      dateOfBirth: typeof body.dateOfBirth === 'string' ? body.dateOfBirth.slice(0, 20) : '',
+      addressLine1: typeof body.addressLine1 === 'string' ? body.addressLine1.slice(0, 200) : '',
+      addressLine2: typeof body.addressLine2 === 'string' ? body.addressLine2.slice(0, 200) : '',
+      city: typeof body.city === 'string' ? body.city.slice(0, 100) : '',
     };
     const client = await db.connect();
     try {
