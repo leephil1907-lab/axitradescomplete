@@ -1254,13 +1254,15 @@ export default function MarketsView({
         </div>
       </section>
 
-      {/* Trading Session Navigation - Mobile & Desktop */}
-      <div className="flex flex-col md:flex-row border-b border-neutral-300 px-4 py-3 justify-between items-center bg-[#f4f3ef] sticky top-0 z-20 gap-3">
-        <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-start">
+      {/* Trading Session Navigation - Mobile & Desktop. On phones the bar is
+          NOT sticky and its controls wrap to full-width rows with 40px touch
+          targets, instead of being squeezed into one compact sticky strip. */}
+      <div className="flex flex-col md:flex-row border-b border-neutral-300 px-3 py-2.5 sm:px-4 sm:py-3 justify-between items-center bg-[#f4f3ef] md:sticky md:top-0 z-20 gap-2.5 md:gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full md:w-auto md:flex-nowrap md:justify-start">
           <div className="relative">
             <button 
               onClick={() => setIsSessionMenuOpen(!isSessionMenuOpen)}
-              className="flex items-center gap-2 bg-[#131316] text-white px-3 py-2 rounded-xl text-xs font-black shadow-md cursor-pointer hover:bg-slate-800 transition"
+              className="flex min-h-10 items-center gap-2 bg-[#131316] text-white px-3.5 py-2.5 rounded-xl text-[13px] font-black shadow-md cursor-pointer hover:bg-slate-800 transition whitespace-nowrap"
             >
               Menu
               <svg className={`w-3.5 h-3.5 transition-transform ${isSessionMenuOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
@@ -1284,10 +1286,10 @@ export default function MarketsView({
           </div>
 
           {/* Session Mode Indicator & Global Sessions Toggle */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 ml-auto md:ml-0">
             <button
               onClick={() => setShowSessionsTracker(!showSessionsTracker)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition border cursor-pointer ${
+              className={`flex min-h-10 items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-[13px] font-black transition border cursor-pointer whitespace-nowrap ${
                 showSessionsTracker 
                   ? 'bg-[#131316] text-white border-[#131316] shadow-sm' 
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
@@ -1298,8 +1300,8 @@ export default function MarketsView({
             </button>
 
             <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
-              <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-black transition bg-red-600 text-white shadow-md">
-                <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse"></span>
+              <div className="flex min-h-10 items-center gap-1.5 px-3.5 py-2 rounded-lg text-[13px] font-black transition bg-red-600 text-white shadow-md whitespace-nowrap tabular-nums">
+                <span className="w-2 h-2 shrink-0 rounded-full bg-red-400 animate-pulse"></span>
                 Account (${liveBalance.toFixed(2)})
               </div>
             </div>
@@ -1307,38 +1309,38 @@ export default function MarketsView({
         </div>
 
         {/* Action Buttons Bar: Deposit, Sell, Send, Swap */}
-        <div className="terminal-actions flex items-center gap-2 w-full md:w-auto justify-end overflow-x-auto pb-1 md:pb-0">
+        <div className="terminal-actions flex max-w-full items-center gap-2 w-full md:w-auto justify-start md:justify-end overflow-x-auto pb-1 md:pb-0">
           <button
             onClick={() => setView('funds')}
-            className="flex items-center gap-1.5 bg-[#E4002E] hover:bg-[#B51632] text-white px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-[0_8px_20px_rgba(228,0,46,0.25)] transition cursor-pointer whitespace-nowrap"
+            className="flex min-h-10 shrink-0 items-center gap-1.5 bg-[#E4002E] hover:bg-[#B51632] text-white px-4 py-2.5 rounded-xl text-[13px] font-extrabold shadow-[0_8px_20px_rgba(228,0,46,0.25)] transition cursor-pointer whitespace-nowrap"
           >
             <CreditCard className="w-3.5 h-3.5" /> Deposit
           </button>
 
           <button
             onClick={() => handleTrade('SELL')}
-            className="flex items-center gap-1.5 bg-white hover:bg-red-50 text-[#E4002E] px-3 py-2 rounded-xl text-xs font-extrabold ring-1 ring-inset ring-red-200 transition cursor-pointer whitespace-nowrap"
+            className="flex min-h-10 shrink-0 items-center gap-1.5 bg-white hover:bg-red-50 text-[#E4002E] px-4 py-2.5 rounded-xl text-[13px] font-extrabold ring-1 ring-inset ring-red-200 transition cursor-pointer whitespace-nowrap"
           >
             <TrendingDown className="w-3.5 h-3.5 text-red-500" /> Quick Sell
           </button>
 
           <button
             onClick={() => setIsSendModalOpen(true)}
-            className="flex items-center gap-1.5 bg-[#131316] hover:bg-slate-800 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-md transition cursor-pointer whitespace-nowrap"
+            className="flex min-h-10 shrink-0 items-center gap-1.5 bg-[#131316] hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-[13px] font-extrabold shadow-md transition cursor-pointer whitespace-nowrap"
           >
             <Send className="w-3.5 h-3.5" /> Send
           </button>
 
           <button
             onClick={() => setIsSwapModalOpen(true)}
-            className="flex items-center gap-1.5 bg-white ring-1 ring-inset ring-[#ECE9E1] hover:bg-[#FAF6EE] text-[#131316] px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-md transition cursor-pointer whitespace-nowrap"
+            className="flex min-h-10 shrink-0 items-center gap-1.5 bg-white ring-1 ring-inset ring-[#ECE9E1] hover:bg-[#FAF6EE] text-[#131316] px-4 py-2.5 rounded-xl text-[13px] font-extrabold shadow-md transition cursor-pointer whitespace-nowrap"
           >
             <Repeat className="w-3.5 h-3.5" /> Swap
           </button>
         </div>
       </div>
 
-      <div className="max-w-[1400px] mx-auto p-2 sm:p-4 flex flex-col gap-4">
+      <div className="max-w-[1400px] mx-auto p-3 sm:p-4 flex flex-col gap-4">
         
         {/* Global Market Sessions Tracker Bar */}
         <AnimatePresence>
@@ -1495,7 +1497,7 @@ export default function MarketsView({
                 Live prices refresh automatically every 2 seconds. An instrument the feed has not priced yet shows “Waiting for live quote” — no price is invented.
               </p>
             </div>
-            <div className="max-h-[620px] overflow-y-auto">
+            <div className="lg:max-h-[620px] lg:overflow-y-auto">
               {filteredMarkets.map(q => {
                 const isSelected = selectedSymbol === q.symbol;
                 const dir = changeDirection(q);
@@ -1539,7 +1541,7 @@ export default function MarketsView({
                       aria-label={`${isFav ? 'Remove' : 'Add'} ${marketDisplaySymbol(q.symbol)} ${isFav ? 'from' : 'to'} watchlist`}
                       aria-pressed={isFav}
                       onClick={() => toggleFavorite(q.symbol)}
-                      className="shrink-0 rounded-full p-1.5 text-slate-300 transition hover:text-amber-500 cursor-pointer"
+                      className="grid min-h-10 min-w-10 shrink-0 place-items-center rounded-full p-2 text-slate-300 transition hover:text-amber-500 cursor-pointer"
                     >
                       <Star className={`h-4 w-4 ${isFav ? 'fill-amber-400 text-amber-400' : ''}`} aria-hidden="true" />
                     </button>

@@ -2469,6 +2469,37 @@ pre,
 }
 .term-session-state.open { color: var(--term-up); }
 
+/* Small phones: session rows stack instead of squeezing name, window and
+   clock into one cramped line. The clock/state drop under the name at full
+   width so every row stays readable; very narrow screens also drop the
+   timeline segment labels (the rows below carry the same names). */
+@media (max-width: 639px) {
+  .term-session {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.55rem 0.85rem;
+    padding: 1rem 1.1rem;
+    align-items: start;
+  }
+  .term-session-dot { margin-top: 0.5rem; }
+  .term-session-name { font-size: 1rem; }
+  .term-session-offset { font-size: 0.68rem; }
+  .term-session-window { font-size: 0.78rem; }
+  .term-session-time {
+    grid-column: 2;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.6rem;
+    text-align: left;
+  }
+  .term-session-clock { font-size: 0.95rem; }
+  .term-session-state { font-size: 0.72rem; margin: 0; }
+}
+@media (max-width: 420px) {
+  .term-timeline-name { display: none; }
+  .term-timeline-scale { font-size: 0.68rem; }
+}
+
 /* Timeline: a 24h bar with the open windows drawn on it. */
 .term-timeline {
   position: relative;
