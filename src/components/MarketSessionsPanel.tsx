@@ -155,7 +155,7 @@ export default function MarketSessionsPanel({ className = '', quotes, onTrade, o
   useEffect(() => { setPage(0); }, [instrumentClass, instrumentQuery]);
 
   return (
-    <section className={`term-card ${className}`} aria-labelledby="sessions-title" style={{ padding: '1.15rem 1.15rem 0.9rem' }}>
+    <section className={`term-card px-4 py-5 sm:px-6 ${className}`} aria-labelledby="sessions-title">
       <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex items-start gap-3">
           <span
@@ -220,7 +220,7 @@ export default function MarketSessionsPanel({ className = '', quotes, onTrade, o
             ))}
           </div>
         </div>
-        <div className="relative" style={{ height: 40, borderRadius: 8, background: '#F5F2EB', border: '1px solid var(--term-line)', overflow: 'hidden' }}>
+        <div className="relative h-12 sm:h-10" style={{ borderRadius: 8, background: '#F5F2EB', border: '1px solid var(--term-line)', overflow: 'hidden' }}>
           {states.flatMap(s => {
             const wraps = s.closeUtc <= s.openUtc;
             const segments = wraps
@@ -250,7 +250,7 @@ export default function MarketSessionsPanel({ className = '', quotes, onTrade, o
           <div className="absolute inset-y-0 w-px" style={{ left: `${nowPct}%`, background: 'var(--term-ink)' }} aria-hidden="true" />
           <span
             className="absolute bottom-0.5 -translate-x-1/2"
-            style={{ left: `${nowPct}%`, background: 'var(--term-ink)', color: '#fff', fontSize: '0.55rem', fontWeight: 600, padding: '0 3px', borderRadius: 3 }}
+            style={{ left: `${nowPct}%`, background: 'var(--term-ink)', color: '#fff', fontSize: '0.65rem', fontWeight: 600, padding: '1px 5px', borderRadius: 3 }}
           >
             now
           </span>
@@ -276,14 +276,14 @@ export default function MarketSessionsPanel({ className = '', quotes, onTrade, o
           <span className="term-chip">{CANONICAL_INSTRUMENTS.length} instruments</span>
         </div>
 
-        <label className="mt-3 flex items-center gap-2 rounded-lg border px-3 py-2" style={{ borderColor: 'var(--term-line)', background: '#fff' }}>
+        <label className="mt-3 flex min-h-11 items-center gap-2 rounded-lg border px-3.5 py-2.5" style={{ borderColor: 'var(--term-line)', background: '#fff' }}>
           <Search size={15} style={{ color: 'var(--term-muted)', flex: 'none' }} aria-hidden="true" />
           <input
             aria-label="Search trading instruments"
             value={instrumentQuery}
             onChange={event => setInstrumentQuery(event.target.value)}
             placeholder="Search by name or ticker..."
-            className="w-full bg-transparent text-sm outline-none"
+            className="w-full bg-transparent text-base outline-none sm:text-sm"
             style={{ color: 'var(--term-ink)' }}
           />
         </label>
@@ -295,7 +295,7 @@ export default function MarketSessionsPanel({ className = '', quotes, onTrade, o
               type="button"
               onClick={() => setInstrumentClass(category)}
               aria-pressed={instrumentClass === category}
-              className="rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors"
+              className="min-h-9 whitespace-nowrap rounded-full border px-3.5 py-2 text-[13px] font-semibold transition-colors"
               style={{
                 borderColor: instrumentClass === category ? 'var(--term-ink)' : 'var(--term-line)',
                 background: instrumentClass === category ? 'var(--term-ink)' : '#fff',
@@ -325,7 +325,7 @@ export default function MarketSessionsPanel({ className = '', quotes, onTrade, o
                 <li
                   key={instrument.id}
                   onClick={onTrade ? () => onTrade(instrument.symbol) : undefined}
-                  className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t px-3 py-2.5 lg:grid-cols-[minmax(0,1.7fr)_0.9fr_0.8fr_0.8fr_1.1fr_1.3fr_0.8fr_auto] ${onTrade ? 'cursor-pointer transition-colors hover:bg-[#FBFAF7]' : ''}`}
+                  className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t px-3.5 py-3.5 lg:grid-cols-[minmax(0,1.7fr)_0.9fr_0.8fr_0.8fr_1.1fr_1.3fr_0.8fr_auto] lg:px-3 lg:py-2.5 ${onTrade ? 'cursor-pointer transition-colors hover:bg-[#FBFAF7]' : ''}`}
                   style={{ borderColor: 'var(--term-line)' }}
                 >
                   <div className="min-w-0">
@@ -359,12 +359,12 @@ export default function MarketSessionsPanel({ className = '', quotes, onTrade, o
                       {status.open ? 'Open' : 'Closed'}
                     </span>
                     {onTrade && (
-                      <button type="button" onClick={event => { event.stopPropagation(); onTrade(instrument.symbol); }} className="rounded-lg px-2.5 py-1.5 text-[0.68rem] font-bold text-white transition cursor-pointer" style={{ background: 'var(--term-ink)' }}>
+                      <button type="button" onClick={event => { event.stopPropagation(); onTrade(instrument.symbol); }} className="inline-flex min-h-9 items-center rounded-lg px-3 py-2 text-xs font-bold text-white transition cursor-pointer lg:min-h-0 lg:px-2.5 lg:py-1.5 lg:text-[0.68rem]" style={{ background: 'var(--term-ink)' }}>
                         Trade
                       </button>
                     )}
                     {onBot && (
-                      <button type="button" onClick={event => { event.stopPropagation(); onBot(instrument.symbol); }} className="rounded-lg border p-1.5 transition cursor-pointer hover:border-slate-900" style={{ borderColor: 'var(--term-line)', color: 'var(--term-ink)' }} title={`Run bot strategy on ${instrument.displaySymbol}`} aria-label={`Run bot strategy on ${instrument.displaySymbol}`}>
+                      <button type="button" onClick={event => { event.stopPropagation(); onBot(instrument.symbol); }} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg border p-2.5 transition cursor-pointer hover:border-slate-900 lg:min-h-0 lg:min-w-0 lg:p-1.5" style={{ borderColor: 'var(--term-line)', color: 'var(--term-ink)' }} title={`Run bot strategy on ${instrument.displaySymbol}`} aria-label={`Run bot strategy on ${instrument.displaySymbol}`}>
                         <Bot size={14} aria-hidden="true" />
                       </button>
                     )}
@@ -384,11 +384,11 @@ export default function MarketSessionsPanel({ className = '', quotes, onTrade, o
               Showing {safePage * PAGE_SIZE + 1}–{Math.min(filteredInstruments.length, safePage * PAGE_SIZE + PAGE_SIZE)} of {filteredInstruments.length} instruments
             </p>
             <div className="flex items-center gap-1.5">
-              <button type="button" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={safePage === 0} aria-label="Previous page of instruments" className="flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[0.68rem] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer" style={{ borderColor: 'var(--term-line)', color: 'var(--term-ink)', background: '#fff' }}>
+              <button type="button" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={safePage === 0} aria-label="Previous page of instruments" className="flex min-h-9 items-center gap-1 rounded-lg border px-3 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer lg:min-h-0 lg:px-2.5 lg:py-1.5 lg:text-[0.68rem]" style={{ borderColor: 'var(--term-line)', color: 'var(--term-ink)', background: '#fff' }}>
                 <ChevronLeft size={13} aria-hidden="true" /> Prev
               </button>
               <span className="px-1 text-[0.68rem] font-semibold" style={{ color: 'var(--term-muted)' }}>Page {safePage + 1} of {pageCount}</span>
-              <button type="button" onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))} disabled={safePage >= pageCount - 1} aria-label="Next page of instruments" className="flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[0.68rem] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer" style={{ borderColor: 'var(--term-line)', color: 'var(--term-ink)', background: '#fff' }}>
+              <button type="button" onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))} disabled={safePage >= pageCount - 1} aria-label="Next page of instruments" className="flex min-h-9 items-center gap-1 rounded-lg border px-3 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer lg:min-h-0 lg:px-2.5 lg:py-1.5 lg:text-[0.68rem]" style={{ borderColor: 'var(--term-line)', color: 'var(--term-ink)', background: '#fff' }}>
                 Next <ChevronRight size={13} aria-hidden="true" />
               </button>
             </div>
