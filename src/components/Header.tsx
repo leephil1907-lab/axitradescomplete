@@ -58,6 +58,7 @@ const NAV_ITEMS: NavItem[] = [
       { label: 'MetaTrader 5', view: 'mt5', desc: 'Multi-asset powerhouse' },
       { label: 'Web terminal', view: 'trading', desc: 'Trade in your browser — live prices & orders' },
       { label: 'Mobile trading', view: 'platforms', path: '/platforms/mobile', desc: 'iOS & Android apps' },
+      { label: 'MCP for MT5', view: 'platforms', path: '/trading-platforms/mcp', desc: 'Connect Claude to your MT5 account' },
       { label: 'Platform guides', view: 'platforms', path: '/platforms/metatrader-4', desc: 'Everything on each platform' },
     ]},
   { label: 'Accounts', view: 'accounts', kicker: 'ACCOUNTS',
@@ -112,6 +113,7 @@ const NAV_ITEMS: NavItem[] = [
       { label: 'Contact us', view: 'support', path: '/company/contact', desc: 'Reach the team' },
       { label: 'About us', view: 'about', desc: 'The broker behind the edge' },
       { label: 'Careers', view: 'about', path: '/company/careers', desc: 'Join the team' },
+      { label: 'Sponsorship', view: 'about', path: '/company/sponsorship', desc: 'Man City & DP World partnerships' },
       { label: 'Legal', view: 'legal', desc: 'Policies and disclosures' },
     ]},
 ];

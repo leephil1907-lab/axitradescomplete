@@ -595,6 +595,9 @@ export default function FundsView({
     }
   }, [paymentConfig, selectedMethodId, stripePricing.enabled]);
 
+  const depositPlatform = String((user as any)?.tradingPlatform || 'MT5');
+  const depositType = String((user as any)?.accountType || 'Standard');
+
   const quickAmounts = ['100', '250', '500', '1000', '2500', '5000', '10000'];
 
   // Only payment methods explicitly configured by the platform are offered.
@@ -1040,10 +1043,10 @@ export default function FundsView({
           {/* Axi-style tab strip: plain text with a 2px red underline on the active tab. */}
           <div className="mt-7 flex items-center gap-6 overflow-x-auto border-b border-transparent">
             {([
-              { key: 'add_funds', label: 'Deposits' },
-              { key: 'withdraw', label: 'Withdrawals' },
-              { key: 'history', label: `Transaction history (${transactions.length})` },
-              { key: 'my_methods', label: `My payment methods (${userSavedMethods.length})` },
+              { key: 'add_funds', label: 'Deposit' },
+              { key: 'withdraw', label: 'Withdraw' },
+              { key: 'history', label: `Funding History (${transactions.length})` },
+              { key: 'my_methods', label: `Manage (${userSavedMethods.length})` },
             ] as const).map(tab => (
               <button
                 key={tab.key}
@@ -1079,6 +1082,19 @@ export default function FundsView({
             <div>
               <p className="text-[0.9rem] font-medium text-[#131315]">{selectedMethodId === 'stripe_card' ? 'Card payments are received separately through Stripe' : 'Every deposit is verified before it is credited'}</p>
               <p className="mt-1 text-[0.8rem] leading-6 text-[#54595E]">{selectedMethodId === 'stripe_card' ? 'Your card payment goes to AxiTrades’ Stripe balance. It does not automatically fund or credit an MT4/MT5 or AxiTrades trading balance. Any account adjustment is handled separately by an administrator after payment confirmation.' : 'Declaring a transfer does not change your balance. A person checks the payment against the account received and credits it, and only then does your available balance move.'}</p>
+            </div>
+          </div>
+          <div className="mb-6">
+            <h2 className="mb-3 text-[1.15rem] font-medium tracking-[-0.01em] text-[#131315]">Deposit to</h2>
+            <div className="flex items-center justify-between gap-4 rounded-[4px] border border-[#131315] bg-white px-5 py-4 shadow-[inset_0_0_0_1px_#131315]">
+              <div className="flex items-center gap-3">
+                <span className="rounded-[4px] bg-gradient-to-r from-[#E4002E] to-[#FF7A00] px-2.5 py-1.5 text-[0.68rem] font-black tracking-wide text-white">{depositPlatform.toUpperCase()}</span>
+                <span>
+                  <span className="block text-[0.95rem] font-medium text-[#131315]">{depositPlatform} {depositType}</span>
+                  <span className="block text-[0.75rem] text-[#8A8A8E]">AxiTrades trading account</span>
+                </span>
+              </div>
+              <span className="flex items-center gap-1.5 text-[0.95rem] font-medium text-[#131315]">USD {liveBalance.toFixed(2)}<ChevronRight className="w-4 h-4 text-[#8A8A8E]" aria-hidden="true" /></span>
             </div>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -1144,7 +1160,7 @@ export default function FundsView({
               {/* Payment method tiles */}
               <div>
                 <h2 className="mb-3 text-[1.15rem] font-medium tracking-[-0.01em] text-[#131315]">
-                  Pay using other methods
+                  Select payment method
                 </h2>
 
                 {depositMethods.length === 0 ? (
@@ -1157,56 +1173,62 @@ export default function FundsView({
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {depositMethods.map((method) => {
-                      const isSelected = selectedMethodId === method.id;
-                      const badge = processingBadge(method.processingTime);
-                      return (
-                        <button
-                          type="button"
-                          key={method.id}
-                          onClick={() => setSelectedMethodId(method.id)}
-                          aria-pressed={isSelected}
-                          className={`flex flex-col rounded-[4px] border p-4 text-left transition cursor-pointer ${
-                            isSelected
-                              ? 'border-[#E4002E] bg-[#FFF7F8] shadow-[inset_0_0_0_1px_#E4002E]'
-                              : 'border-[#DCDCE0] bg-white hover:border-[#9A9AA0]'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <PaymentMethodBrandIcon id={method.iconId} className="h-8 w-11 shrink-0" />
-                            <span className={`grid h-[1.05rem] w-[1.05rem] shrink-0 place-items-center rounded-full border ${
-                              isSelected ? 'border-[#E4002E]' : 'border-[#C4C8CC]'
-                            }`} aria-hidden="true">
-                              {isSelected && <span className="h-[0.55rem] w-[0.55rem] rounded-full bg-[#E4002E]" />}
-                            </span>
-                          </div>
+                  <>
+                    {([
+                    ['Recommended', depositMethods.filter((m: any) => m.category === 'card' || m.type === 'card' || /card/i.test(`${m.id} ${m.name}`))],
+                    ['Others', depositMethods.filter((m: any) => !(m.category === 'card' || m.type === 'card' || /card/i.test(`${m.id} ${m.name}`)))],
+                  ] as const).filter(([, list]) => list.length > 0).map(([groupTitle, list]) => (
+                    <div key={groupTitle} className="mt-6 first:mt-0">
+                      <h3 className="mb-3 text-[0.82rem] font-semibold text-[#131315]">{groupTitle}</h3>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        {list.map((method: any) => {
+                          const isSelected = selectedMethodId === method.id;
+                          const badge = processingBadge(method.processingTime);
+                          return (
+                            <button
+                              type="button"
+                              key={method.id}
+                              onClick={() => setSelectedMethodId(method.id)}
+                              aria-pressed={isSelected}
+                              className={`flex flex-col rounded-[4px] border p-4 text-left transition cursor-pointer ${
+                                isSelected
+                                  ? 'border-[#E4002E] bg-[#FFF7F8] shadow-[inset_0_0_0_1px_#E4002E]'
+                                  : 'border-[#DCDCE0] bg-white hover:border-[#9A9AA0]'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <PaymentMethodBrandIcon id={method.iconId} className="h-8 w-11 shrink-0" />
+                                <span className={`grid h-[1.05rem] w-[1.05rem] shrink-0 place-items-center rounded-full border ${
+                                  isSelected ? 'border-[#E4002E]' : 'border-[#C4C8CC]'
+                                }`} aria-hidden="true">
+                                  {isSelected && <span className="h-[0.55rem] w-[0.55rem] rounded-full bg-[#E4002E]" />}
+                                </span>
+                              </div>
 
-                          <span className="mt-3 text-[0.9rem] font-medium leading-snug text-[#131315]">
-                            {method.name}
-                          </span>
-                          {method.description && (
-                            <span className="mt-1 line-clamp-2 text-[0.75rem] leading-5 text-[#8A8A8E]">
-                              {method.description}
-                            </span>
-                          )}
-
-                          {(
-                            <span className="mt-3 flex items-center gap-1.5 text-[0.7rem] text-[#54595E]">
-                              <Clock className="h-3 w-3" aria-hidden="true" />
-                              {badge.label}
-                              {Number(method.feePercent || 0) > 0 && (
-                                <>
-                                  <span className="text-[#C4C8CC]">·</span>
-                                  <span className="text-[#0F6B3A]">{method.fee}</span>
-                                </>
+                              <span className="mt-3 text-[0.9rem] font-medium leading-snug text-[#131315]">
+                                {method.name}
+                              </span>
+                              {method.description && (
+                                <span className="mt-1 line-clamp-2 text-[0.75rem] leading-5 text-[#8A8A8E]">
+                                  {method.description}
+                                </span>
                               )}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
+
+                              <span className="mt-3 flex items-center gap-1.5 text-[0.7rem] text-[#54595E]">
+                                <Clock className="h-3 w-3" aria-hidden="true" />
+                                {badge.label}
+                                <span className="text-[#C4C8CC]">·</span>
+                                {Number(method.feePercent || 0) > 0
+                                  ? <span className="text-[#0F6B3A]">{method.fee}</span>
+                                  : <span>0% fee</span>}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                  </>
                 )}
               </div>
             </div>

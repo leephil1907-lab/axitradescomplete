@@ -18,7 +18,7 @@ const products = [
 ];
 
 const platforms = [
-  { icon: Smartphone, name: 'The Axi trading app', text: 'The Axi Trading Platform is a powerful app and web interface that work in perfect harmony. Monitor your positions in real time, access live market analysis and manage your trades all in one place.', image: app, features: ['Live analysis', 'Portfolio view', 'TradingView charts', 'Mobile'], cta: 'Download now', view: 'platforms' as const },
+  { icon: Smartphone, name: 'The Axi trading app', path: '/platforms/mobile', text: 'The Axi Trading Platform is a powerful app and web interface that work in perfect harmony. Monitor your positions in real time, access live market analysis and manage your trades all in one place.', image: app, features: ['Live analysis', 'Portfolio view', 'TradingView charts', 'Mobile'], cta: 'Download now', view: 'platforms' as const },
   { icon: ChartCandlestick, name: 'MetaTrader 4', text: 'Trade with confidence using the classic, reliable features. Take full advantage of the power of Autochartist and access WebTrader directly from your browser.', image: desktop, art: 'Desktop_3_adb20e26be.webp', features: ['Copy trading available', 'Autochartist'], cta: 'Open MetaTrader 4', view: 'mt4' as const },
   { icon: ChartNoAxesCombined, name: 'MetaTrader 5', text: 'Go beyond the standard and elevate your strategy. Unlock advanced multi-asset charting, develop algorithmic trading strategies with Expert Advisors, and use custom indicators for in-depth analysis.', image: desktop, art: 'meta_trader_5_Desktop_8f3e32d1fc.webp', features: ['Copy trading available', 'Autochartist'], cta: 'Open MetaTrader 5', view: 'mt5' as const },
   { icon: Copy, name: 'Axi Copy Trading', text: 'Follow and copy the strategies of experienced traders in real time. Download the Axi Copy Trading app* for iOS and Android and start copying top traders today.', image: copy, features: ['Link MT4', 'Link MT5'], cta: 'Start copy trading', view: 'copy_trading' as const },
@@ -37,7 +37,7 @@ function ReferenceArt({ asset, fallback, alt = '' }: { asset?: string; fallback:
   return <img key={asset ?? fallback} loading="lazy" src={asset ? `https://media.axiglobal.net/media/${asset}` : fallback} alt={alt} onError={event => { if (event.currentTarget.getAttribute('src') !== fallback) event.currentTarget.src = fallback; }} />;
 }
 
-export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }: { setView: (view: ViewType) => void; openSignUp: () => void; signedIn?: boolean }) {
+export function ReferenceHomeSections({ setView, openSignUp, signedIn = false, navigate }: { setView: (view: ViewType) => void; openSignUp: () => void; signedIn?: boolean; navigate?: (path: string) => void }) {
   const [platform, setPlatform] = useState(0);
   const [product, setProduct] = useState(0);
   const active = platforms[platform];
@@ -100,7 +100,7 @@ export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }:
         <motion.div key={active.name} className="reference-platform-panel" initial={reducedMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={reducedMotion ? undefined : { opacity: 0 }} transition={{ duration: reducedMotion ? 0 : .24 }}>
           <ReferenceArt asset={active.art} fallback={active.image} alt={active.name} />
           <div><h3>{active.name}</h3><p>{active.text}</p><ul>{active.features.map(item => <li key={item}>{item}</li>)}</ul>
-            <button type="button" onClick={() => setView(active.view)} className="home-button home-button-primary">{active.cta} <ArrowUpRight size={17} aria-hidden="true" /></button>
+            <button type="button" onClick={() => { const p = (active as { path?: string }).path; if (p && navigate) navigate(p); else setView(active.view); }} className="home-button home-button-primary">{active.cta} <ArrowUpRight size={17} aria-hidden="true" /></button>
           </div>
         </motion.div>
         </AnimatePresence></div>
@@ -154,7 +154,7 @@ export function ReferenceHomeSections({ setView, openSignUp, signedIn = false }:
     </section>
 
     <section className="reference-band reference-ai"><div className="home-shell reference-split">
-      <div><p className="home-kicker">///mcp</p><h2 className="home-heading">Your MT5 account, connected to Claude</h2><p className="reference-lede">Connect your MT5 account directly to Claude through the Axi MCP integration. Check live prices, view your positions, and open or close trades via our AI integration.</p><button type="button" onClick={() => setView('tools')} className="home-button home-button-primary">Learn more <ArrowUpRight size={17} aria-hidden="true" /></button></div>
+      <div><p className="home-kicker">///mcp</p><h2 className="home-heading">Your MT5 account, connected to Claude</h2><p className="reference-lede">Connect your MT5 account directly to Claude through the Axi MCP integration. Check live prices, view your positions, and open or close trades via our AI integration.</p><button type="button" onClick={() => { if (navigate) navigate('/trading-platforms/mcp'); else setView('tools'); }} className="home-button home-button-primary">Learn more <ArrowUpRight size={17} aria-hidden="true" /></button></div>
       <ReferenceArt asset="IMG_Slot_79934c186e.webp" fallback={ai} />
     </div></section>
   </>;

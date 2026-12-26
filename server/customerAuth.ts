@@ -283,6 +283,11 @@ export function registerCustomerAuthRoutes(
       employment: body.employment || '', avgIncome: body.avgIncome || '',
       savingsValue: body.savingsValue || '', sourceFunds: Array.isArray(body.sourceFunds) ? body.sourceFunds : [],
       authMethod: body.authMethod || 'Authenticator',
+      title: typeof body.title === 'string' ? body.title.slice(0, 20) : '',
+      dateOfBirth: typeof body.dateOfBirth === 'string' ? body.dateOfBirth.slice(0, 20) : '',
+      addressLine1: typeof body.addressLine1 === 'string' ? body.addressLine1.slice(0, 200) : '',
+      addressLine2: typeof body.addressLine2 === 'string' ? body.addressLine2.slice(0, 200) : '',
+      city: typeof body.city === 'string' ? body.city.slice(0, 100) : '',
     };
     const client = await db.connect();
     try {
@@ -303,9 +308,9 @@ export function registerCustomerAuthRoutes(
         preheader:'Your account has been created. Confirm your email to continue.',
         intro:'Your AxiTrades account has been created. Confirm your email address, then complete the required account verification before funding or trading can be enabled.',
         firstName,
-        rows:[['Next step','Confirm your email'],['Account status','Pending verification']],
+        rows:[['Next step','Confirm your email'],['Account status','Pending verification'],['MT4 / MT5 login','Issued by our partner broker when your account is activated']],
         cta:{label:'Open your account',path:'/dashboard'},
-        note:'Funding and trading availability depends on account verification and the connected execution venue. No funds are credited automatically.'
+        note:'Funding and trading availability depends on account verification and the connected execution venue. No funds are credited automatically. Your MT4/MT5 trading login is issued separately by our partner broker once your account is activated — you will never be asked for your MetaTrader password on AxiTrades.'
       }).catch(error => console.error('[Axi auth] welcome email delivery failed:',error));
       return res.status(201).json({ success: true, verificationEmailSent, user: { id, email, name, status: 'Pending', kycStatus: 'NOT_STARTED', balance: 0, country } });
     } catch (error: any) {
@@ -748,9 +753,9 @@ export function registerCustomerAuthRoutes(
           preheader:'Your Google sign-in created an AxiTrades account.',
           intro:'Your AxiTrades account has been created with Google sign-in. Complete the required account verification before funding or trading can be enabled.',
           firstName:profile.given_name || String(profile.name || '').trim().split(/\s+/)[0] || null,
-          rows:[['Next step','Complete account verification'],['Account status','Pending verification']],
+          rows:[['Next step','Complete account verification'],['Account status','Pending verification'],['MT4 / MT5 login','Issued by our partner broker when your account is activated']],
           cta:{label:'Open your account',path:'/dashboard'},
-          note:'Funding and trading availability depends on account verification and the connected execution venue.'
+          note:'Funding and trading availability depends on account verification and the connected execution venue. Your MT4/MT5 trading login is issued separately by our partner broker once your account is activated — you will never be asked for your MetaTrader password on AxiTrades.'
         }).catch(error => console.error('[Axi auth] Google welcome email failed:',error));
       }
       void sendAxiBrandedEmail(email,'New Google sign-in to your AxiTrades account',{

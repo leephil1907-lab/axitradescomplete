@@ -36,9 +36,10 @@ interface HomeViewProps {
   setView: (view: ViewType) => void;
   openSignUp: () => void;
   signedIn?: boolean;
+  navigate?: (path: string) => void;
 }
 
-export default function HomeView({ quotes, setView, openSignUp, signedIn = false }: HomeViewProps) {
+export default function HomeView({ quotes, setView, openSignUp, signedIn = false, navigate: navigateSection }: HomeViewProps) {
   const [selectedInsight, setSelectedInsight] = useState<number | null>(null);
   const reducedMotion = useReducedMotion();
   const { cmsContent } = useSiteCMS();
@@ -49,17 +50,18 @@ export default function HomeView({ quotes, setView, openSignUp, signedIn = false
     <div className="axi-home flex flex-col bg-white">
       <HeroSlideshow signedIn={signedIn} onAction={(action) => {
         if (action === 'open-account') openSignUp();
-        else if (action === 'copy') navigate('platforms');
+        else if (action === 'copy') navigate('copy_trading');
+        else if (action === 'mcp' && navigateSection) navigateSection('/trading-platforms/mcp');
         else if (action === 'perpetuals') navigate('perpetuals');
         else if (action === 'markets' || action === 'platforms' || action === 'tools') navigate(action);
       }} />
       <MarketRibbon quotes={quotes} onViewMarkets={() => navigate('markets')} />
-      <ReferenceHomeSections setView={navigate} openSignUp={openSignUp} signedIn={signedIn} />
+      <ReferenceHomeSections setView={navigate} openSignUp={openSignUp} signedIn={signedIn} navigate={navigateSection} />
       <section className="reference-band reference-editorial">
         <div className="home-shell">
           <div className="reference-partnership reference-cut">
             <picture><source media="(max-width: 40rem)" srcSet="https://media.axiglobal.net/media/man_city_banner_mobile_f0c6449896.webp" /><img src="https://media.axiglobal.net/media/man_city_banner_desktop_fc2bbd705c.webp" alt="" loading="lazy" onError={event => { event.currentTarget.parentElement?.querySelector('source')?.removeAttribute('srcset'); if (event.currentTarget.getAttribute('src') !== ManCityImage) event.currentTarget.src = ManCityImage; }} /></picture>
-            <div><h2 className="home-heading">Passion for the edge, passion for football</h2><p>{cmsContent.home.partnershipSubtitle}</p><button type="button" className="home-button reference-outline" onClick={() => { setView('about'); window.scrollTo(0, 0); }}>Read more <ArrowRight size={17} /></button></div>
+            <div><h2 className="home-heading">Passion for the edge, passion for football</h2><p>{cmsContent.home.partnershipSubtitle}</p><button type="button" className="home-button reference-outline" onClick={() => { if (navigateSection) navigateSection('/company/sponsorship'); else { setView('about'); window.scrollTo(0, 0); } }}>Read more <ArrowRight size={17} /></button></div>
           </div>
         </div>
       </section>

@@ -21,7 +21,8 @@ export type SectionKind =
   | 'tool'
   | 'company'
   | 'funding'
-  | 'account';
+  | 'account'
+  | 'mcp';
 
 export interface SectionRoute {
   kind: SectionKind;
@@ -96,6 +97,7 @@ export const COMPANY_PAGES = {
   careers: { path: '/company/careers', title: 'Careers' },
   csr: { path: '/company/csr', title: 'Corporate social responsibility' },
   contact: { path: '/company/contact', title: 'Contact us' },
+  sponsorship: { path: '/company/sponsorship', title: 'Sponsorship' },
 } as const;
 export type CompanySlug = keyof typeof COMPANY_PAGES;
 
@@ -118,6 +120,11 @@ export type FundingRegionSlug = keyof typeof FUNDING_REGION_PAGES;
 export const STANDALONE_PAGES = {
   demo: { path: '/demo-account', kind: 'demo' as const },
   islamic: { path: '/accounts/islamic-account', kind: 'account' as const },
+  mcp: { path: '/trading-platforms/mcp', kind: 'mcp' as const },
+  // Official Axi browser-terminal URLs (axi.com/int/trading-platforms/
+  // mt4-webtrader + mt5-webtrader): these open the live MT sessions directly.
+  'mt4-webtrader': { path: '/trading-platforms/mt4-webtrader', kind: 'platform' as const },
+  'mt5-webtrader': { path: '/trading-platforms/mt5-webtrader', kind: 'platform' as const },
 } as const;
 
 /* ------------------------------------------------------------------ *
@@ -170,7 +177,6 @@ const aliases: Record<string, SectionRoute> = {
   '/learn-to-trade/crypto-glossary': { kind: 'academy', slug: 'crypto-glossary', path: '/academy/crypto-glossary' },
   '/learn-to-trade/webinars': { kind: 'academy', slug: 'webinars', path: '/academy/webinars' },
   '/learn-to-trade/ebooks': { kind: 'academy', slug: 'ebooks', path: '/academy/ebooks' },
-  '/trading-platforms/mcp': { kind: 'platform', slug: 'webtrader', path: '/platforms/webtrader' },
 };
 
 export function sectionFromPath(path: string): SectionRoute | undefined {

@@ -1,9 +1,143 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, Moon, Sun, Monitor, Bell, Shield, Key, CheckCircle2, Lock, Smartphone, Copy, Check, QrCode, X, FileText, UploadCloud, Clock, AlertTriangle, ShieldCheck, BadgeCheck, FileCheck, ArrowRight, Upload, Info, RefreshCw, ChevronRight, User as UserIcon, Mail, CreditCard, Plus, Trash2, Landmark, Building2, Fingerprint, ScanFace, Laptop, Globe, Hash, ShieldAlert } from 'lucide-react';
+import { Settings, Moon, Sun, Monitor, Bell, Shield, Key, CheckCircle2, Lock, Smartphone, Copy, Check, QrCode, X, FileText, UploadCloud, Clock, AlertTriangle, ShieldCheck, BadgeCheck, FileCheck, ArrowRight, Upload, Info, RefreshCw, ChevronRight, User as UserIcon, Mail, CreditCard, Plus, Trash2, Landmark, Building2, Fingerprint, ScanFace, Braces, Laptop, Globe, Hash, ShieldAlert, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import AxiLogo from './AxiLogo';
 import { ViewType, KYCDocument } from '../types';
 
 const authenticatedFetch = (input: RequestInfo | URL, init: RequestInit = {}) => fetch(input, { ...init, credentials: 'include' });
+
+/* ---------------------------------------------------------------------------
+ * Account statements — Axi portal parity ("Download Account Statements").
+ * Generates a real statement from the signed-in user's own transaction
+ * history (GET /api/transactions). Nothing is fabricated: a period with no
+ * activity produces a statement that says so.
+ * ------------------------------------------------------------------------- */
+interface StatementRow { date?: string; type?: string; method?: string; amount?: number; status?: string; account?: string; id?: string; refCode?: string; }
+
+function StatementDownloads({ user, showToast }: { user: any; showToast: (msg: string, type: 'success' | 'error' | 'info') => void }) {
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const monthAgo = new Date(); monthAgo.setMonth(monthAgo.getMonth() - 1);
+  const [timeframe, setTimeframe] = useState<'last-month' | 'last-3-months' | 'last-6-months' | 'last-year' | 'custom'>('last-month');
+  const [startDate, setStartDate] = useState(iso(monthAgo));
+  const [endDate, setEndDate] = useState(iso(new Date()));
+  const [format, setFormat] = useState<'html' | 'csv'>('html');
+  const [rows, setRows] = useState<StatementRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    authenticatedFetch('/api/transactions', { cache: 'no-store' })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data?.error || 'Transactions could not be loaded.');
+        const list: StatementRow[] = Array.isArray(data?.transactions) ? data.transactions : Array.isArray(data) ? data : [];
+        if (active) setRows(list);
+      })
+      .catch((error) => { if (active) showToast(error?.message || 'Transactions could not be loaded.', 'error'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [showToast]);
+
+  const applyTimeframe = (value: typeof timeframe) => {
+    setTimeframe(value);
+    if (value === 'custom') return;
+    const end = new Date(); const start = new Date();
+    if (value === 'last-month') start.setMonth(start.getMonth() - 1);
+    else if (value === 'last-3-months') start.setMonth(start.getMonth() - 3);
+    else if (value === 'last-6-months') start.setMonth(start.getMonth() - 6);
+    else if (value === 'last-year') start.setFullYear(start.getFullYear() - 1);
+    setStartDate(iso(start)); setEndDate(iso(end));
+  };
+
+  const escapeHtml = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const inPeriod = rows.filter((r) => {
+    const t = Date.parse(String(r.date || ''));
+    if (Number.isNaN(t)) return false;
+    return t >= Date.parse(`${startDate}T00:00:00`) && t <= Date.parse(`${endDate}T23:59:59`);
+  });
+
+  const download = () => {
+    setDownloading(true);
+    try {
+      const accountLabel = user?.email || user?.displayName || 'Signed-in Axi account';
+      const fileBase = `axitrades-statement_${startDate}_to_${endDate}`;
+      let blob: Blob; let filename: string;
+      if (format === 'csv') {
+        const lines = ['Date,Type,Method,Amount (USD),Status,Reference'];
+        inPeriod.forEach((r) => lines.push([r.date || '', r.type || '', r.method || '', String(r.amount ?? ''), r.status || '', r.refCode || r.id || ''].map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')));
+        if (!inPeriod.length) lines.push('"No transactions in this period"');
+        blob = new Blob([lines.join('\n')], { type: 'text/csv' }); filename = `${fileBase}.csv`;
+      } else {
+        const bodyRows = inPeriod.length
+          ? inPeriod.map((r) => `<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.type)}</td><td>${escapeHtml(r.method)}</td><td>${r.amount != null ? Number(r.amount).toFixed(2) : ''}</td><td>${escapeHtml(r.status)}</td><td>${escapeHtml(r.refCode || r.id)}</td></tr>`).join('')
+          : '<tr><td colspan="6">No transactions in this period.</td></tr>';
+        const html = `<!doctype html><html><head><meta charset="utf-8"><title>AxiTrades Account Statement</title><style>body{font-family:Arial,sans-serif;color:#131316;padding:24px}h1{font-size:20px}.brand{color:#E4002E;font-weight:800}table{border-collapse:collapse;width:100%;margin-top:16px}th,td{border:1px solid #ddd;padding:8px;font-size:12px;text-align:left}th{background:#FAF6EE}</style></head><body><div class="brand">AxiTrades</div><h1>Account Statement</h1><p>Account: ${escapeHtml(accountLabel)}<br>Period: ${escapeHtml(startDate)} to ${escapeHtml(endDate)}<br>Generated: ${escapeHtml(new Date().toISOString().slice(0, 19).replace('T', ' '))} UTC</p><table><thead><tr><th>Date</th><th>Type</th><th>Method</th><th>Amount (USD)</th><th>Status</th><th>Reference</th></tr></thead><tbody>${bodyRows}</tbody></table><p style="font-size:11px;color:#555">This statement lists funding account transactions recorded in your AxiTrades client account. It is not a MetaTrader trading statement.</p></body></html>`;
+        blob = new Blob([html], { type: 'text/html' }); filename = `${fileBase}.html`;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Statement downloaded (${inPeriod.length} transaction${inPeriod.length === 1 ? '' : 's'}).`, 'success');
+    } catch {
+      showToast('Statement could not be generated. Please try again.', 'error');
+    } finally { setDownloading(false); }
+  };
+
+  const selectClass = 'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm font-semibold text-slate-800 focus:border-[#E3000F] focus:outline-none cursor-pointer';
+  const labelClass = 'block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5';
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-6 flex flex-col gap-5">
+      <div>
+        <h3 className="text-lg font-black text-slate-950 flex items-center gap-2"><FileText className="w-5 h-5 text-[#E3000F]" aria-hidden="true" /> Download Account Statements</h3>
+        <p className="text-xs font-semibold text-slate-500 mt-1 leading-relaxed">Generate a statement of your funding transactions for the period you choose.</p>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label className={labelClass} htmlFor="statement-account">Account</label>
+          <select id="statement-account" className={selectClass} defaultValue="account">
+            <option value="account">{user?.email || user?.displayName || 'My AxiTrades account'}</option>
+          </select>
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="statement-timeframe">Timeframe</label>
+          <select id="statement-timeframe" className={selectClass} value={timeframe} onChange={(e) => applyTimeframe(e.target.value as typeof timeframe)}>
+            <option value="last-month">Last month</option>
+            <option value="last-3-months">Last 3 months</option>
+            <option value="last-6-months">Last 6 months</option>
+            <option value="last-year">Last year</option>
+            <option value="custom">Custom dates</option>
+          </select>
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="statement-start">Start date</label>
+          <input id="statement-start" type="date" className={selectClass} value={startDate} max={endDate} onChange={(e) => { setStartDate(e.target.value); setTimeframe('custom'); }} />
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="statement-end">End date</label>
+          <input id="statement-end" type="date" className={selectClass} value={endDate} min={startDate} onChange={(e) => { setEndDate(e.target.value); setTimeframe('custom'); }} />
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="statement-format">Format</label>
+          <select id="statement-format" className={selectClass} value={format} onChange={(e) => setFormat(e.target.value as 'html' | 'csv')}>
+            <option value="html">HTML</option>
+            <option value="csv">CSV</option>
+          </select>
+        </div>
+      </div>
+      <p className="text-[11px] font-semibold text-slate-500">
+        {loading ? 'Loading your transactions…' : `${inPeriod.length} transaction${inPeriod.length === 1 ? '' : 's'} in this period.`} To download statements older than 2 years or quarterly statements, please contact support.
+      </p>
+      <div>
+        <button type="button" onClick={download} disabled={loading || downloading} className="rounded-xl bg-[#FFCC00] px-6 py-3 text-xs font-black uppercase tracking-wider text-slate-950 shadow-sm transition hover:bg-[#F6CB3C] disabled:opacity-60 cursor-pointer">
+          {downloading ? 'Preparing…' : 'Download statement'}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 interface SettingsViewProps {
   /** Authenticated Axi customer returned by the PostgreSQL session API. */
@@ -15,8 +149,30 @@ interface SettingsViewProps {
 }
 
 // ---------------------------------------------------------------------------
+const MCP_FAQS = [
+  {
+    q: 'What is the AxiTrades MCP connection?',
+    a: "It's a secure link between AxiTrades live market data and your AI assistant. Once connected, you can ask your assistant about live prices, instruments and spreads in plain English — no coding or extra software needed. The AxiTrades MCP is read-only: it cannot access your account, place trades, or move funds.",
+  },
+  {
+    q: 'Do I need a paid Claude plan to connect?',
+    a: "You need an AI assistant account that supports custom MCP connectors. Connecting the AxiTrades MCP URL itself is free — your assistant subscription, if you have one, is governed by that provider's own terms.",
+  },
+  {
+    q: 'What can I actually ask?',
+    a: "Live market questions, for example: 'What's the live EURUSD price and spread?', 'Which crypto instruments does AxiTrades offer?', or 'Search for gold and show me its quote'. Answers come from the same live feed shown on this website.",
+  },
+  {
+    q: 'How do I connect?',
+    a: "Copy your MCP server URL above, open your assistant's connector settings, add a custom connector and paste the URL. Your assistant can then call the AxiTrades market-data tools whenever you ask.",
+  },
+];
+
 export default function SettingsView({ user, showToast, setView, isDarkMode = false, toggleDarkMode }: SettingsViewProps) {
-  const [activeTab, setActiveTab] = useState<'profile' | 'payment_accounts' | 'appearance' | 'notifications' | 'security' | 'kyc' | 'api'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'payment_accounts' | 'appearance' | 'notifications' | 'security' | 'kyc' | 'api' | 'statements' | 'mcp' | 'passkeys'>('profile');
+  const [mcpFaqOpen, setMcpFaqOpen] = useState(0);
+  const [mcpCopied, setMcpCopied] = useState(false);
+  const [passkeyDismiss, setPasskeyDismiss] = useState(false);
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [smsAlerts, setSmsAlerts] = useState(false);
 
@@ -713,6 +869,24 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
             className={`text-left px-4 py-3 rounded-lg font-bold text-sm flex items-center gap-2 transition cursor-pointer ${activeTab === 'api' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
           >
             <Key className="w-4 h-4" /> API Access
+          </button>
+          <button
+            onClick={() => setActiveTab('statements')}
+            className={`text-left px-4 py-3 rounded-lg font-bold text-sm flex items-center gap-2 transition cursor-pointer ${activeTab === 'statements' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
+          >
+            <FileText className="w-4 h-4" /> Statements
+          </button>
+          <button
+            onClick={() => setActiveTab('mcp')}
+            className={`text-left px-4 py-3 rounded-lg font-bold text-sm flex items-center gap-2 transition cursor-pointer ${activeTab === 'mcp' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
+          >
+            <Braces className="w-4 h-4" /> MCP Management
+          </button>
+          <button
+            onClick={() => setActiveTab('passkeys')}
+            className={`text-left px-4 py-3 rounded-lg font-bold text-sm flex items-center gap-2 transition cursor-pointer ${activeTab === 'passkeys' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
+          >
+            <Fingerprint className="w-4 h-4" /> Passkeys
           </button>
         </div>
 
@@ -1596,6 +1770,135 @@ export default function SettingsView({ user, showToast, setView, isDarkMode = fa
                 </div>
               </div>
 
+            </div>
+          )}
+
+          {activeTab === 'statements' && (
+            <StatementDownloads user={user} showToast={showToast} />
+          )}
+
+          {activeTab === 'passkeys' && (
+            <div className="rounded-2xl border border-slate-200 bg-white px-6 py-8 flex flex-col items-center text-center">
+              <AxiLogo variant="red" size="lg" />
+              <h3 className="mt-5 text-xl font-medium text-slate-950 leading-snug max-w-md">
+                Create a passkey for AxiTrades Client Portal on this device
+              </h3>
+
+              <div className="mt-7 flex w-full max-w-md flex-col gap-5 text-left">
+                <div className="flex gap-4">
+                  <Fingerprint className="w-7 h-7 shrink-0 text-slate-400" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-black text-slate-900">Faster sign-in with one tap</p>
+                    <p className="mt-0.5 text-xs font-medium leading-relaxed text-slate-500">Use Face ID, fingerprint, or your device screen lock to sign in to AxiTrades.</p>
+                  </div>
+                </div>
+                <div className="flex gap-4">
+                  <Smartphone className="w-7 h-7 shrink-0 text-slate-400" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-black text-slate-900">Protected against phishing</p>
+                    <p className="mt-0.5 text-xs font-medium leading-relaxed text-slate-500">Your passkey only works on AxiTrades' official site, blocking fake login pages.</p>
+                  </div>
+                </div>
+                <div className="flex gap-4">
+                  <ShieldCheck className="w-7 h-7 shrink-0 text-slate-400" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-black text-slate-900">Your biometrics never leave your device</p>
+                    <p className="mt-0.5 text-xs font-medium leading-relaxed text-slate-500">Your fingerprint or face data stays securely on your device and is never shared.</p>
+                  </div>
+                </div>
+              </div>
+
+              <label className="mt-6 flex items-center gap-2.5 cursor-pointer select-none">
+                <input type="checkbox" checked={passkeyDismiss} onChange={(e) => setPasskeyDismiss(e.target.checked)} className="h-4 w-4 rounded accent-[#E3000F] cursor-pointer" />
+                <span className="text-sm font-semibold text-slate-600">Don't show me this again</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => { showToast('Passkey sign-in is not enabled on AxiTrades yet — set up authenticator-app 2FA instead.', 'info'); setActiveTab('security'); }}
+                className="mt-5 w-full max-w-md rounded-xl bg-[#F0B429] px-6 py-3.5 text-sm font-black text-slate-950 shadow-sm transition hover:bg-[#DEA71F] cursor-pointer"
+              >
+                Create a passkey
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (passkeyDismiss) { try { localStorage.setItem('axitrades-passkey-prompt-dismissed', '1'); } catch { /* private mode */ } }
+                  showToast('No problem — you can add two-factor authentication any time under Security & 2FA.', 'info');
+                }}
+                className="mt-3 text-sm font-bold text-[#E3000F] hover:underline cursor-pointer"
+              >
+                Continue without a passkey
+              </button>
+              <p className="mt-4 max-w-md text-[11px] font-medium leading-relaxed text-slate-400">
+                Passkeys are not enabled on AxiTrades yet, so the button above sends you to authenticator-app two-factor authentication, which is available today.
+              </p>
+            </div>
+          )}
+
+          {activeTab === 'mcp' && (
+            <div className="flex flex-col gap-6">
+              <div>
+                <h3 className="text-lg font-black text-slate-950">Connect MCP Client</h3>
+                <p className="mt-1 text-sm font-semibold text-slate-500">Paste your MCP server URL into your AI assistant's connector settings.</p>
+              </div>
+
+              <div>
+                <label htmlFor="mcp-server-url" className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Your MCP server URL</label>
+                <div className="relative">
+                  <input id="mcp-server-url" type="text" readOnly value="https://www.axitrades.com/api/mcp" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 pr-12 text-sm font-semibold text-slate-800 focus:border-[#E3000F] focus:outline-none" />
+                  <button
+                    type="button"
+                    aria-label="Copy MCP server URL"
+                    onClick={() => {
+                      const done = () => { setMcpCopied(true); showToast('MCP server URL copied.', 'success'); };
+                      if (navigator.clipboard?.writeText) { navigator.clipboard.writeText('https://www.axitrades.com/api/mcp').then(done).catch(() => showToast('Copy failed — select the URL and copy it manually.', 'error')); }
+                      else showToast('Copy is not available in this browser.', 'error');
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+                  >
+                    {mcpCopied ? <Check className="w-4 h-4 text-emerald-600" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+                  </button>
+                </div>
+                <p className="mt-1.5 text-[11px] font-semibold text-slate-400">Read-only market data. No sign-in needed for quotes; the connection cannot access your account or place trades.</p>
+              </div>
+
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Your MCP client</p>
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5">
+                  <span className="flex items-center gap-3">
+                    <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#D97757] text-white"><Sparkles className="w-5 h-5" aria-hidden="true" /></span>
+                    <span className="text-sm font-bold text-slate-900">Claude Anthropic</span>
+                  </span>
+                  <a href="https://claude.ai/settings/connectors" target="_blank" rel="noreferrer" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-black uppercase tracking-wider text-slate-800 transition hover:border-slate-500">
+                    Connect
+                  </a>
+                </div>
+                <p className="mt-1.5 text-[11px] font-semibold text-slate-400">Any MCP-compatible assistant can use the server URL above. Programmatic API keys live under API Access.</p>
+              </div>
+
+              <div>
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 mb-2.5">FAQ</h4>
+                <div className="flex flex-col gap-2.5">
+                  {MCP_FAQS.map((item, index) => {
+                    const open = mcpFaqOpen === index;
+                    return (
+                      <div key={item.q} className="rounded-xl border border-slate-200 bg-slate-50">
+                        <button
+                          type="button"
+                          onClick={() => setMcpFaqOpen(open ? -1 : index)}
+                          aria-expanded={open}
+                          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left cursor-pointer"
+                        >
+                          <span className="text-sm font-bold text-slate-900">{index + 1}. {item.q}</span>
+                          {open ? <X className="w-4 h-4 shrink-0 text-slate-500" aria-hidden="true" /> : <Plus className="w-4 h-4 shrink-0 text-slate-500" aria-hidden="true" />}
+                        </button>
+                        {open && <p className="px-4 pb-4 text-sm font-medium leading-relaxed text-slate-600">{item.a}</p>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
 

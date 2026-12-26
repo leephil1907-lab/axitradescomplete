@@ -159,6 +159,7 @@ export default function DashboardView({
   const [pendingType, setPendingType] = useState<'BUY_LIMIT' | 'SELL_LIMIT' | 'BUY_STOP' | 'SELL_STOP'>('BUY_LIMIT');
   const [pendingPrice, setPendingPrice] = useState<string>('');
   const [tradeVolume, setTradeVolume] = useState<number>(0.10);
+  const [orderLeverage, setOrderLeverage] = useState<number>(100);
   const [oneClickTrading, setOneClickTrading] = useState<boolean>(false);
   const [lastSide, setLastSide] = useState<'BUY' | 'SELL'>('BUY');
   const [tradingViewInterval, setTradingViewInterval] = useState<string>('D');
@@ -315,15 +316,22 @@ export default function DashboardView({
   const freeMargin = Math.max(0, activeEquity - usedMargin);
   const marginLevel = usedMargin > 0 ? ((activeEquity / usedMargin) * 100).toFixed(1) : '999.9';
 
+  // Per-order leverage — mirrors the trading-page pills and the server's
+  // allow-list. The margin estimate and the submitted order use the same
+  // value (previously the estimate used instrument-max leverage while the
+  // order silently went out at 1:100).
+  const ORDER_LEVERAGE_OPTIONS = [1, 5, 10, 100, 500];
+  const effectiveLeverage = ORDER_LEVERAGE_OPTIONS.includes(orderLeverage) ? orderLeverage : 100;
+
   // Contract Value & Margin Calculator for current order ticket
   const calculatedMarginRequired = useMemo(() => {
     const instrument = marketInstrument(selectedSymbol);
     const price = availableQuotePrice(quotes, selectedSymbol);
     const conversion = instrument ? usdConversionRate(quotes, instrument.currency) : null;
-    if (!instrument || price === null || conversion === null || tradeVolume < 0 || activeInstrument.leverage <= 0) return null;
-    const margin = price * tradeVolume * instrument.lotSize * conversion / activeInstrument.leverage;
+    if (!instrument || price === null || conversion === null || tradeVolume < 0 || effectiveLeverage <= 0) return null;
+    const margin = price * tradeVolume * instrument.lotSize * conversion / effectiveLeverage;
     return Number.isFinite(margin) ? margin : null;
-  }, [quotes, tradeVolume, selectedSymbol, activeInstrument.leverage]);
+  }, [quotes, tradeVolume, selectedSymbol, effectiveLeverage]);
 
   const pipValueEst = useMemo(() => {
     const instrument = marketInstrument(selectedSymbol);
@@ -384,7 +392,7 @@ export default function DashboardView({
       symbol: orderSymbol,
       side: type,
       volume: Number(tradeVolume) || 0,
-      leverage: 100,
+      leverage: effectiveLeverage,
       orderType: options.orderType,
       limitPrice: options.limitPrice,
       stopPrice: options.stopPrice,
@@ -581,7 +589,7 @@ export default function DashboardView({
             )}
 
             <div className="flex items-center text-[11px] text-slate-500 gap-2 pl-2">
-              <span>Leverage: <strong className="text-slate-700 font-mono">1:100</strong></span>
+              <span>Leverage: <strong className="text-slate-700 font-mono">1:{effectiveLeverage}</strong></span>
               <span>•</span>
               <span>Currency: <strong className="text-slate-700 font-mono">{displayCurrency}</strong></span>
             </div>
@@ -810,7 +818,10 @@ export default function DashboardView({
                   <div className="col-span-5 flex items-center gap-2">
                     <AssetBrandLogo symbol={inst.symbol} size="sm" />
                     <div className="min-w-0">
-                      <div className="font-extrabold text-slate-700">{inst.symbol}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-extrabold text-slate-700">{inst.symbol}</span>
+                        <span className="rounded bg-slate-100 px-1 py-px text-[9px] font-black text-slate-500">1:{inst.leverage}</span>
+                      </div>
                       <div className="text-[10px] font-mono font-bold text-slate-600">{raw && Number(raw.price) > 0 ? formatPrice(inst.symbol, raw) : '—'}</div>
                       <div className="text-[9px] text-slate-500 truncate max-w-[90px]">{inst.cat}</div>
                     </div>
@@ -1157,6 +1168,25 @@ export default function DashboardView({
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* LEVERAGE — sent with the order; Req. Margin below uses it */}
+            <div className="mt-3">
+              <span className="text-[11px] font-bold text-slate-700">Leverage</span>
+              <div className="mt-1.5 flex gap-1" role="group" aria-label="Order leverage">
+                {[1, 5, 10, 100, 500].map(lev => (
+                  <button
+                    key={lev}
+                    type="button"
+                    aria-pressed={effectiveLeverage === lev}
+                    onClick={() => setOrderLeverage(lev)}
+                    className={`min-h-9 flex-1 rounded border px-1 py-1.5 text-[11px] font-bold transition-all duration-300 cursor-pointer sm:min-h-0 ${effectiveLeverage === lev ? 'border-[#E4002E] bg-[#E4002E] text-white' : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'}`}
+                  >
+                    {lev}x
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-[10px] leading-4 text-slate-400">Sent with your order — required margin updates instantly. Higher leverage magnifies both gains and losses.</p>
             </div>
 
             {/* STOP LOSS & TAKE PROFIT TOGGLES */}

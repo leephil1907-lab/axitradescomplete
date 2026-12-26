@@ -71,16 +71,25 @@ export function buildWidgetFallbackUrl(
     startup_version: platform === 'MT4' ? '4' : '5',
     lang: normalizeWidgetLang(lang ?? (typeof navigator !== 'undefined' ? navigator.language : 'en')),
     save_password: 'off',
-    utm_campaign: 'axitrades',
+    utm_source: 'www.axitrades.com',
   });
   if (serverName) {
     params.set('servers', serverName);
     params.set('trade_server', serverName);
-    params.set('startup_mode', 'no_autologin');
+    // Axi terminal pattern: mode=connect + theme=neutral + login lands
+    // users on the MetaQuotes connect form (server pre-locked) instead of
+    // a signed-out empty shell. save_password=off still prevents
+    // credential storage.
+    params.set('mode', 'connect');
+    params.set('theme-mode', '0');
+    params.set('theme', 'neutral');
+    params.set('login', '');
     return { url: `${WIDGET_BASE}?${params.toString()}`, mode: 'partner' };
   }
   params.set('demo_all_servers', '1');
   params.set('startup_mode', 'open_demo');
+  params.set('theme-mode', '0');
+  params.set('theme', 'neutral');
   return { url: `${WIDGET_BASE}?${params.toString()}`, mode: 'demo' };
 }
 
@@ -304,16 +313,25 @@ export default function MetaTraderTerminalPanel({ platform, terminalUrl, serverN
                   </span>
                 </p>
               ) : (
-                <p className="mb-3 flex items-start gap-2 text-xs leading-5 text-slate-500">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                  <span>
-                    Sign in inside the terminal below with your {platform} login
-                    {serverClause} and trading password. No login yet? Your live login is issued by our
-                    partner broker when your AxiTrades account is activated — this terminal does not
-                    open demo accounts on the live server. If this area stays blank, use “Open in new
+                <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+                  <p className="flex items-start gap-2 text-xs leading-5 text-emerald-900">
+                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>
+                      <strong>Sign in inside the terminal below</strong> — it opens signed out (Market
+                      Watch stays empty) until you log in with your broker-issued {platform} credentials:
+                    </span>
+                  </p>
+                  <ol className="mt-2 list-decimal space-y-1 pl-9 text-xs leading-5 text-slate-700">
+                    <li>If no login box is showing, open <strong>File → Login to Trade Account</strong> at the top-left inside the terminal.</li>
+                    <li>Enter your {platform} <strong>login number</strong> and <strong>trading password</strong>{serverClause}.</li>
+                    <li>Once signed in, live symbols fill Market Watch and charts load. No login yet? Your live login is issued by our partner broker when your AxiTrades account is activated — this terminal does not open demo accounts on the live server.</li>
+                  </ol>
+                  <p className="mt-2 text-xs leading-5 text-slate-500">
+                    On a phone this browser terminal is cramped — the official {platform} app (links below) is
+                    much easier, or use “Open in new tab”. If the terminal area stays blank, use “Open in new
                     tab” instead.
-                  </span>
-                </p>
+                  </p>
+                </div>
               )}
               <div className="fade-in overflow-hidden rounded-2xl border border-[#ECE9E1] shadow-inner">
                 <iframe

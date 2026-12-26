@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react';
 import PageHero from './axi/PageHero';
-import { FileText, ShieldCheck, ChevronRight, Mail, Globe2 } from 'lucide-react';
+import { FileText, ShieldCheck, ChevronRight, Mail, Globe2, ScrollText, BookOpen, Award, Coins } from 'lucide-react';
+import { EXTRA_DOCUMENTS, type LegalDocument } from './legalDocumentsExtra';
 
-type DocumentKey = 'privacy' | 'terms';
+type DocumentKey = 'privacy' | 'terms' | keyof typeof EXTRA_DOCUMENTS;
 
-const DOCUMENTS: Record<DocumentKey, {
-  title: string;
-  intro: string;
-  sections: { heading: string; paragraphs: string[]; bullets?: string[] }[];
-}> = {
+const DOCUMENTS: Record<DocumentKey, LegalDocument> = {
   privacy: {
     title: 'Privacy Policy',
     intro: 'This policy explains how AXI Trades collects, uses, stores and shares personal information when visitors and clients use our website, create an account or access services. It is intended for an international audience. The precise rights and obligations that apply to an individual depend on their location, the AXI contracting entity (if applicable), and the services available to them.',
@@ -177,31 +174,79 @@ const DOCUMENTS: Record<DocumentKey, {
         'For questions about these Terms, contact AXI Trades at support@axitrades.com.'
       ]}
     ]
-  }
+  },
+  ...EXTRA_DOCUMENTS,
 };
+
+const DOC_ORDER: DocumentKey[] = [
+  'clientAgreement', 'productSchedule', 'axiSelectTerms', 'cryptoassetInformation', 'privacy', 'terms',
+];
+
+const DOC_ICONS: Record<DocumentKey, typeof FileText> = {
+  privacy: ShieldCheck,
+  terms: FileText,
+  clientAgreement: ScrollText,
+  productSchedule: BookOpen,
+  axiSelectTerms: Award,
+  cryptoassetInformation: Coins,
+};
+
+const DOC_HASHES: Record<DocumentKey, string> = {
+  privacy: '#privacy-policy',
+  terms: '#terms-and-conditions',
+  clientAgreement: '#client-agreement',
+  productSchedule: '#product-schedule',
+  axiSelectTerms: '#axi-select-terms',
+  cryptoassetInformation: '#cryptoasset-information',
+};
+
+const HASH_TO_DOC: Record<string, DocumentKey> = Object.fromEntries(
+  (Object.entries(DOC_HASHES) as [DocumentKey, string][]).map(([key, hash]) => [hash, key]),
+);
+
+const docFromHash = (): DocumentKey => HASH_TO_DOC[window.location.hash] ?? 'terms';
 
 interface LegalProps {
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
 }
 
 export default function LegalView({ showToast }: LegalProps) {
-  const [activeDoc, setActiveDoc] = useState<DocumentKey>(() =>
-    window.location.hash.startsWith('#privacy-polic') ? 'privacy' : 'terms'
-  );
+  const [activeDoc, setActiveDoc] = useState<DocumentKey>(() => docFromHash());
 
   useEffect(() => {
-    const syncHash = () => setActiveDoc(window.location.hash === '#privacy-policy' ? 'privacy' : 'terms');
+    // Footer topic links (#complaints-handling, #risk-disclosure, …) land on
+    // the terms document and scroll to the matching section heading.
+    const scrollToHash = () => {
+      const hash = window.location.hash;
+      const keywords: Record<string, string> = {
+        '#complaints-handling': 'complaint',
+        '#risk-disclosure': 'risk',
+      };
+      const keyword = keywords[hash];
+      if (!keyword) return;
+      window.setTimeout(() => {
+        const headings = Array.from(window.document.querySelectorAll<HTMLElement>('h3'));
+        const match = headings.find(h => h.textContent?.toLowerCase().includes(keyword));
+        match?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    };
+    const syncHash = () => {
+      setActiveDoc(docFromHash());
+      scrollToHash();
+    };
+    syncHash();
     window.addEventListener('hashchange', syncHash);
     return () => window.removeEventListener('hashchange', syncHash);
   }, []);
 
   const selectDoc = (doc: DocumentKey) => {
     setActiveDoc(doc);
-    const hash = doc === 'privacy' ? '#privacy-policy' : '#terms-and-conditions';
+    const hash = DOC_HASHES[doc];
     if (window.location.hash !== hash) window.history.replaceState({}, '', window.location.pathname + hash);
   };
 
   const document = DOCUMENTS[activeDoc];
+  const ActiveDocIcon = DOC_ICONS[activeDoc];
 
   return (
     <div className="site-editorial-page">
@@ -220,26 +265,22 @@ export default function LegalView({ showToast }: LegalProps) {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-8 items-start">
           <aside className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
             <p className="px-3 py-2 text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Legal documents</p>
-            <button
-              type="button"
-              onClick={() => selectDoc('privacy')}
-              aria-current={activeDoc === 'privacy' ? 'page' : undefined}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold transition-colors ${activeDoc === 'privacy' ? 'bg-brand-red text-white' : 'text-slate-700 hover:bg-slate-50'}`}
-            >
-              <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span className="flex-1">Privacy Policy</span>
-              <ChevronRight className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => selectDoc('terms')}
-              aria-current={activeDoc === 'terms' ? 'page' : undefined}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold transition-colors ${activeDoc === 'terms' ? 'bg-brand-red text-white' : 'text-slate-700 hover:bg-slate-50'}`}
-            >
-              <FileText className="h-4 w-4 shrink-0" />
-              <span className="flex-1">Terms & Conditions</span>
-              <ChevronRight className="h-4 w-4" />
-            </button>
+            {DOC_ORDER.map((docKey) => {
+              const DocIcon = DOC_ICONS[docKey];
+              return (
+                <button
+                  key={docKey}
+                  type="button"
+                  onClick={() => selectDoc(docKey)}
+                  aria-current={activeDoc === docKey ? 'page' : undefined}
+                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold transition-colors ${activeDoc === docKey ? 'bg-brand-red text-white' : 'text-slate-700 hover:bg-slate-50'}`}
+                >
+                  <DocIcon className="h-4 w-4 shrink-0" />
+                  <span className="flex-1">{DOCUMENTS[docKey].title}</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              );
+            })}
             <div className="mt-4 border-t border-slate-100 px-3 pt-4">
               <p className="text-xs leading-5 text-slate-500">The rules that apply to a financial product may also appear in a separate customer agreement and product disclosure for your location.</p>
             </div>
@@ -248,7 +289,7 @@ export default function LegalView({ showToast }: LegalProps) {
           <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
             <div className="border-b border-slate-100 pb-6">
               <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-slate-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">
-                {activeDoc === 'privacy' ? <ShieldCheck className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
+                <ActiveDocIcon className="h-3.5 w-3.5" />
                 AXI Trades · Legal
               </div>
               <h2 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">{document.title}</h2>

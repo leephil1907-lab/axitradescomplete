@@ -27,6 +27,7 @@ import { registerDepositDetails } from './server/depositDetails';
 import { registerSupportControlPlane } from './server/supportControlPlane';
 import { initTradeControlPlane, placeTradeOrder, registerTradeControlPlane } from './server/tradeControlPlane';
 import { registerMetaTraderControlPlane } from './server/metatrader/controlPlane';
+import { registerMcpEndpoint } from './server/mcpEndpoint';
 import { initTradingBotControlPlane, observePriceSample, registerTradingBotControlPlane } from './server/tradingBotControlPlane';
 import { registerAiTraderControlPlane } from './server/aiTraderControlPlane';
 import { observeAiTraderSample } from './server/aiTrader/sampleStore';
@@ -1164,6 +1165,33 @@ if (!isServerless) {
 }
 
 // Endpoint for live real market rates
+// AxiTrades MCP endpoint (read-only market data for AI assistants).
+// Settings > MCP Management hands this URL to users; the provider serves
+// the same live feed as /api/markets/quotes, with bid/ask derived from
+// price ± diffs exactly as the client does.
+registerMcpEndpoint(app, {
+  listInstruments: () => CANONICAL_INSTRUMENTS.map((instrument) => ({
+    symbol: instrument.symbol,
+    name: instrument.name,
+    category: instrument.assetClass,
+  })),
+  getQuote: (symbol: string) => {
+    const state = LIVE_MARKETS[symbol];
+    if (!state) return null;
+    return {
+      symbol,
+      bid: Number((state.price + state.bidDiff).toFixed(6)),
+      ask: Number((state.price + state.askDiff).toFixed(6)),
+      price: state.price,
+      ...(state.changeAvailable ? { change: state.change } : {}),
+      spread: state.spread,
+      status: state.status,
+      stale: state.stale,
+      updatedAt: new Date(state.lastUpdated).toISOString(),
+    };
+  },
+});
+
 app.get('/api/markets/quotes', async (req, res) => {
   // Serverless has no startup interval; refresh on demand with a shared
   // 15-second gate so quotes and observed-quote history both stay current.

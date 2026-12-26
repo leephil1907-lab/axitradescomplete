@@ -328,11 +328,12 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
 
       {/* Sheet pattern: quick grid of the real tools this site ships */}
       <div className="home-shell pt-10">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {[
             { icon: Calculator, title: 'Trading Calculators', note: 'Margin, pip value and position size', action: () => document.getElementById('tool-calculators')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
             { icon: Calendar, title: 'Economic Calendar', note: 'High-impact events and forecasts', action: () => setView?.('economic_calendar') },
             { icon: Globe, title: 'Forex VPS', note: 'Hosting for automated strategies', action: () => setView?.('forex_vps') },
+            { icon: TrendingUp, title: 'Autochartist', note: 'Chart pattern recognition and key levels', action: () => document.getElementById('tool-autochartist')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
             { icon: BookOpen, title: 'Trading Glossary', note: 'Plain-language trading terms', action: () => document.getElementById('tool-glossary')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
           ].map(tool => {
             const ToolIcon = tool.icon;
@@ -351,6 +352,35 @@ export default function ToolsView({ quotes, showToast, setView, navigate }: Tool
             );
           })}
         </div>
+      </div>
+
+      {/* Autochartist — Axi resources parity: pattern recognition on live charts */}
+      <div className="home-shell pt-10">
+        <section id="tool-autochartist" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm scroll-mt-28">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-sm font-black text-brand-dark flex items-center gap-2 uppercase tracking-wider">
+              <TrendingUp className="w-5 h-5 text-brand-red" aria-hidden="true" /> Autochartist
+            </h3>
+            <span className="rounded-full bg-red-50 border border-red-100 px-2.5 py-1 text-[9px] font-black tracking-widest text-[#E3000F]">LIVE CHARTS</span>
+          </div>
+          <p className="mt-3 text-sm font-semibold text-slate-600 leading-relaxed max-w-3xl">
+            Autochartist scans live charts for classic chart patterns and key support and resistance levels, so you can spot setups and invalidations as they form. Open any symbol chart in the terminal to review patterns on real-time prices.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2" aria-label="Pattern types">
+            {['Head & shoulders', 'Triangles', 'Rectangles', 'Wedges', 'Double tops & bottoms', 'Trendlines'].map((pattern) => (
+              <span key={pattern} className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700">{pattern}</span>
+            ))}
+          </div>
+          <div className="mt-5 flex flex-wrap gap-2.5">
+            <button type="button" onClick={() => setView?.('trading')} className="rounded-xl bg-[#E3000F] px-5 py-3 text-[11px] font-black uppercase tracking-wider text-white shadow-sm transition hover:bg-red-700 cursor-pointer">
+              Open live terminal
+            </button>
+            <button type="button" onClick={() => setView?.('economic_calendar')} className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-[11px] font-black uppercase tracking-wider text-slate-700 transition hover:border-slate-400 cursor-pointer">
+              Economic calendar
+            </button>
+          </div>
+          <p className="mt-4 text-[11px] font-semibold text-slate-400">Pattern recognition is an educational aid, not trading advice. Always confirm signals with your own analysis and risk management.</p>
+        </section>
       </div>
 
       <div className="home-shell flex flex-col gap-12 py-12 md:py-16">

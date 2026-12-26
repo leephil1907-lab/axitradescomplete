@@ -43,7 +43,7 @@ describe('MetaTraderTerminalPanel (in-site MT session)', () => {
   });
 
   it('restricts the widget to the partner server when the runtime config selects partner mode', async () => {
-    const partnerUrl = 'https://metatraderweb.app/trade?servers=AxiTrades-MT5-Live&trade_server=AxiTrades-MT5-Live&startup_version=5&startup_mode=no_autologin&save_password=off&utm_campaign=axitrades&lang=en';
+    const partnerUrl = 'https://metatraderweb.app/trade?servers=AxiTrades-MT5-Live&trade_server=AxiTrades-MT5-Live&startup_version=5&save_password=off&utm_campaign=axitrades&lang=en';
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true,
       json: async () => ({ mt4: { webTerminalUrl: null }, mt5: { webTerminalUrl: partnerUrl, serverName: 'AxiTrades-MT5-Live', mode: 'partner' } }),
@@ -131,7 +131,8 @@ describe('buildWidgetFallbackUrl', () => {
     const parsed = new URL(widget.url);
     expect(parsed.searchParams.get('trade_server')).toBe('AxiTrades-MT5-Live');
     expect(parsed.searchParams.get('lang')).toBe('zt');
-    expect(parsed.searchParams.get('startup_mode')).toBe('no_autologin');
+    // No startup_mode: default startup opens the login dialog (server pre-locked).
+    expect(parsed.searchParams.get('startup_mode')).toBeNull();
   });
 });
 

@@ -65,8 +65,8 @@ describe('section route parsing', () => {
       expect(isSectionPath(p), `${p} parser`).toBe(true);
       expect(isKnownPath(p), `${p} known`).toBe(true);
     }
-    // 4 platforms + 4 live + 4 academy + 4 tools + 3 company + 6 funding + 2 standalone = 27
-    expect(paths.length).toBe(27);
+    // 4 platforms + 4 live + 4 academy + 4 tools + 4 company + 6 funding + 5 standalone = 31
+    expect(paths.length).toBe(31);
   });
 });
 
@@ -92,6 +92,10 @@ describe('every section page renders', () => {
     { path: '/company/careers', text: 'Careers' },
     { path: '/company/csr', text: 'social responsibility' },
     { path: '/company/contact', text: 'Contact us' },
+    { path: '/company/sponsorship', text: 'Sponsorship' },
+    { path: '/trading-platforms/mcp', text: 'Claude' },
+    { path: '/trading-platforms/mt4-webtrader', text: 'Choose how to open MT4' },
+    { path: '/trading-platforms/mt5-webtrader', text: 'MetaTrader 5' },
     { path: '/about', text: 'From Sydney to an international group' },
     { path: '/legal', text: 'privacy policy' },
     { path: '/accounts/islamic-account', text: 'Islamic' },

@@ -122,6 +122,18 @@ export function buildWebTerminalWidget(
     const isGenericEntry = (parsed.hostname === 'web.metatrader.app' || parsed.hostname === 'metatraderweb.app')
       && !parsed.searchParams.has('servers');
     if (!isGenericEntry || !resolveServerName(opts.serverName)) {
+      // Broker-hosted terminal with a live partner server configured: apply
+      // the same Axi connect/theme pattern and strip any embedded login
+      // value (a copied URL must never pre-fill someone else's account).
+      if (!isGenericEntry && resolveServerName(opts.serverName)) {
+        const custom = new URL(explicit);
+        if (!custom.searchParams.has('utm_source')) custom.searchParams.set('utm_source', 'www.axitrades.com');
+        if (!custom.searchParams.has('mode')) custom.searchParams.set('mode', 'connect');
+        if (!custom.searchParams.has('theme')) custom.searchParams.set('theme', 'neutral');
+        if (!custom.searchParams.has('theme-mode')) custom.searchParams.set('theme-mode', '0');
+        custom.searchParams.set('login', '');
+        return { url: custom.toString(), mode: 'custom' };
+      }
       return { url: explicit, mode: 'custom' };
     }
   }
@@ -129,17 +141,28 @@ export function buildWebTerminalWidget(
     startup_version: platform === 'MT4' ? '4' : '5',
     lang: normalizeWidgetLang(opts.lang),
     save_password: 'off',
-    utm_campaign: 'axitrades',
+    utm_source: 'www.axitrades.com',
   });
   const serverName = resolveServerName(opts.serverName);
   if (serverName) {
     params.set('servers', serverName);
     params.set('trade_server', serverName);
-    params.set('startup_mode', 'no_autologin');
+    // Axi terminal pattern: land directly on the MetaQuotes connect/login
+    // form in the neutral theme (mode=connect + theme=neutral + login),
+    // with the partner server pre-locked — the same shape as the broker
+    // terminal URL …/terminal?utm_source=www.axitrades.com&mode=connect&…
+    // (`no_autologin` hid the dialog and left a signed-out empty shell.)
+    // save_password=off still prevents any credential storage.
+    params.set('mode', 'connect');
+    params.set('theme-mode', '0');
+    params.set('theme', 'neutral');
+    params.set('login', '');
     return { url: `${WEB_TERMINAL_WIDGET_BASE}?${params.toString()}`, mode: 'partner' };
   }
   params.set('demo_all_servers', '1');
   params.set('startup_mode', 'open_demo');
+  params.set('theme-mode', '0');
+  params.set('theme', 'neutral');
   return { url: `${WEB_TERMINAL_WIDGET_BASE}?${params.toString()}`, mode: 'demo' };
 }
 

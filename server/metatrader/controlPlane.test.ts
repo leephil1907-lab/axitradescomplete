@@ -69,12 +69,12 @@ describe('GET /api/metatrader/terminal-config', () => {
     expect(res.body.mt4.webTerminalUrl).toContain('metatraderweb.app/trade');
     expect(res.body.mt4.webTerminalUrl).toContain('startup_version=4');
     expect(res.body.mt4.webTerminalUrl).toContain('servers=Axi-UK50-Live');
-    expect(res.body.mt4.webTerminalUrl).toContain('startup_mode=no_autologin');
+    expect(res.body.mt4.webTerminalUrl).not.toContain('no_autologin');
     expect(res.body.mt4.webTerminalUrl).not.toContain('demo_all_servers');
     expect(res.body.mt5.webTerminalUrl).toContain('metatraderweb.app/trade');
     expect(res.body.mt5.webTerminalUrl).toContain('startup_version=5');
     expect(res.body.mt5.webTerminalUrl).toContain('servers=Axi-UK55-Live');
-    expect(res.body.mt5.webTerminalUrl).toContain('startup_mode=no_autologin');
+    expect(res.body.mt5.webTerminalUrl).not.toContain('no_autologin');
     // No allow-list configured: the dropdown list falls back to the primary server.
     expect(res.body.mt4.serverNames).toEqual(['Axi-UK50-Live']);
   });
@@ -83,7 +83,10 @@ describe('GET /api/metatrader/terminal-config', () => {
     process.env.MT5_WEB_TERMINAL_URL = 'https://broker.example/mt5-terminal';
     const res = mockRes();
     await handler()({}, res);
-    expect(res.body.mt5.webTerminalUrl).toBe('https://broker.example/mt5-terminal');
+    const mt5Url = new URL(res.body.mt5.webTerminalUrl);
+    expect(mt5Url.origin + mt5Url.pathname).toBe('https://broker.example/mt5-terminal');
+    expect(mt5Url.searchParams.get('mode')).toBe('connect');
+    expect(mt5Url.searchParams.get('theme')).toBe('neutral');
     expect(res.body.mt5.mode).toBe('custom');
     // No MT4 env override: the deployment-default partner server applies.
     expect(res.body.mt4.webTerminalUrl).toContain('metatraderweb.app/trade');
@@ -136,9 +139,16 @@ describe('MT4 server allow-list parsing', () => {
 });
 
 describe('buildWebTerminalWidget', () => {
-  it('prefers an explicit operator URL unchanged (custom mode)', () => {
+  it('keeps an explicit operator URL host but applies the Axi connect/theme pattern (custom mode)', () => {
     const widget = buildWebTerminalWidget('MT5', { explicitUrl: 'https://broker.example/whitelabel', serverName: 'Ignored-Server' });
-    expect(widget).toEqual({ url: 'https://broker.example/whitelabel', mode: 'custom' });
+    expect(widget.mode).toBe('custom');
+    const parsed = new URL(widget.url);
+    expect(parsed.origin + parsed.pathname).toBe('https://broker.example/whitelabel');
+    expect(parsed.searchParams.get('mode')).toBe('connect');
+    expect(parsed.searchParams.get('theme')).toBe('neutral');
+    expect(parsed.searchParams.get('theme-mode')).toBe('0');
+    expect(parsed.searchParams.get('utm_source')).toBe('www.axitrades.com');
+    expect(parsed.searchParams.has('login')).toBe(true);
   });
 
   it('ignores a generic MetaQuotes entry URL when a live server is configured', () => {
@@ -170,7 +180,7 @@ describe('buildWebTerminalWidget', () => {
     expect(parsed.searchParams.get('servers')).toBe('AxiTrades-MT5 Live');
     expect(parsed.searchParams.get('trade_server')).toBe('AxiTrades-MT5 Live');
     expect(widget.url).toContain('startup_version=5');
-    expect(widget.url).toContain('startup_mode=no_autologin');
+    expect(widget.url).not.toContain('no_autologin');
     expect(widget.url).toContain('save_password=off');
     expect(widget.url).not.toContain('demo_all_servers');
   });

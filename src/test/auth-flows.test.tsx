@@ -98,8 +98,9 @@ describe('Email action links', () => {
     await screen.findByText('Password recovery');
 
     setPath('/signup');
-    // Back in the app chrome: the account application page for /signup.
-    await screen.findByText('ACCOUNT APPLICATION');
+    // Back in the app chrome: the account application wizard for /signup
+    // (Axi-style welcome screen, step 0 of the onboarding flow).
+    await screen.findByText('Welcome to Axi!');
     expect(screen.queryByText('Password recovery')).toBeNull();
   });
 

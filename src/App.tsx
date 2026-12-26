@@ -35,8 +35,9 @@ import ProductLanding from './components/axi/ProductLanding';
 import { MarketCategoryPage, MarketInstrumentPage, MarketDirectory } from './components/axi/MarketPages';
 import InsightArticle from './components/axi/InsightArticle';
 import PlatformPage, { DemoAccountPage } from './components/axi/sections/PlatformPage';
+import McpPage from './components/axi/sections/McpPage';
 import { GlossaryPage, WebinarsPage, EbooksPage, SimulatorPage, HolidaysPage, DividendsPage, RolloversPage } from './components/axi/sections/LearningPages';
-import { CareersPage, CsrPage, ContactPage, FundingRegionPage, IslamicAccountPage } from './components/axi/sections/CompanyPages';
+import { CareersPage, CsrPage, ContactPage, FundingRegionPage, IslamicAccountPage, SponsorshipPage } from './components/axi/sections/CompanyPages';
 import LivePricePage from './components/axi/sections/LivePricePages';
 import { sectionFromPath } from './config/sectionRoutes';
 import OpenAccountDialog from './components/axi/OpenAccountDialog';
@@ -331,6 +332,54 @@ function App() {
     window.setTimeout(() => setToasts(prev => prev.filter(toast => toast.id !== id)), 4200);
   }, []);
 
+  // Per-page document titles — the reference site gives every page its own
+  // title for search and sharing; a single SPA title would flatten them all.
+  useEffect(() => {
+    const prettify = (s: string) => s.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const viewTitles: Partial<Record<ViewType, string>> = {
+      markets: 'Markets & Live Prices | AxiTrades',
+      trading: 'Trading Terminal | AxiTrades',
+      webtrade: 'Trading Terminal | AxiTrades',
+      dashboard: 'Trading Terminal | AxiTrades',
+      platforms: 'Trading Platforms — MT4, MT5 & WebTrader | AxiTrades',
+      accounts: 'Account Types | AxiTrades',
+      mt4: 'MetaTrader 4 (MT4) | AxiTrades',
+      mt5: 'MetaTrader 5 (MT5) | AxiTrades',
+      bot: 'AI Trader & Trading Bot | AxiTrades',
+      select: 'Axi Select Funded Trader Program | AxiTrades',
+      copy_trading: 'Copy Trading | AxiTrades',
+      fees: 'Trading Fees & Spreads | AxiTrades',
+      tools: 'Trading Tools & Calculators | AxiTrades',
+      academy: 'Axi Academy | AxiTrades',
+      blog: 'Insights & Market Analysis | AxiTrades',
+      about: 'About Axi | AxiTrades',
+      legal: 'Legal & Policies | AxiTrades',
+      support: 'Support & Help Centre | AxiTrades',
+      partners: 'Partner & IB Program | AxiTrades',
+      promotions: 'Promotions | AxiTrades',
+      funds: 'Funds — Deposits & Withdrawals | AxiTrades',
+      deposit: 'Deposit Funds | AxiTrades',
+      quick_deposit: 'Deposit Funds | AxiTrades',
+      funding_history: 'Transaction History | AxiTrades',
+      login: 'Log in | AxiTrades',
+      assets: 'Market Explorer | AxiTrades',
+      cfds: 'Trade CFDs | AxiTrades',
+      perpetuals: 'Perpetual Futures — 24/7, No Expiry | AxiTrades',
+      spot: 'Spot Crypto | AxiTrades',
+      economic_calendar: 'Economic Calendar | AxiTrades',
+      getting_started: 'Getting Started | AxiTrades',
+      forex_vps: 'Forex VPS Hosting | AxiTrades',
+      settings: 'Settings | AxiTrades',
+      profile: 'Your Profile | AxiTrades',
+    };
+    let title = 'Axi | Trade Your Edge | Global Online CFD & Forex Broker';
+    if (insightPathState?.slug) title = `${prettify(insightPathState.slug)} | AxiTrades`;
+    else if (sectionState) title = sectionState.slug === 'mcp' ? 'Connect MT5 to Claude (MCP) | AxiTrades' : sectionState.slug === 'mt4-webtrader' ? 'MT4 WebTrader | AxiTrades' : sectionState.slug === 'mt5-webtrader' ? 'MT5 WebTrader | AxiTrades' : `${prettify(sectionState.slug)} | AxiTrades`;
+    else if (marketPath) title = marketPath.symbol ? `${marketPath.symbol} Live Price & Chart | AxiTrades` : `${prettify(marketPath.category)} Prices | AxiTrades`;
+    else if (viewTitles[activeTab]) title = viewTitles[activeTab] as string;
+    document.title = title;
+  }, [activeTab, sectionState, marketPath, insightPathState]);
+
   const productView = activeTab === 'cfds' || activeTab === 'perpetuals' || activeTab === 'spot'
     ? (activeTab as ProductView)
     : undefined;
@@ -365,11 +414,13 @@ function App() {
     if (sectionState) {
       switch (sectionState.kind) {
         case 'platform':
+          if (sectionState.slug === 'mt4-webtrader') return <MT4Session showToast={showToast} setView={setView} />;
+          if (sectionState.slug === 'mt5-webtrader') return <MT5Session showToast={showToast} setView={setView} />;
           return <PlatformPage slug={sectionState.slug as never} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} navigate={navigateSection} />;
         case 'demo':
           return <DemoAccountPage setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
         case 'live':
-          return <LivePricePage slug={sectionState.slug as never} quotes={quotes} navigate={navigateSection} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
+          return <LivePricePage slug={sectionState.slug as never} quotes={quotes} navigate={navigateSection} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} onTradeSymbol={(sym) => { setMarketEntrySymbol(sym); setView('trading'); }} />;
         case 'academy':
           if (sectionState.slug === 'glossary') return <GlossaryPage kind="glossary" navigate={navigateSection} setView={setView} />;
           if (sectionState.slug === 'crypto-glossary') return <GlossaryPage kind="crypto-glossary" navigate={navigateSection} setView={setView} />;
@@ -383,7 +434,10 @@ function App() {
         case 'company':
           if (sectionState.slug === 'careers') return <CareersPage setView={setView} showToast={showToast} />;
           if (sectionState.slug === 'csr') return <CsrPage setView={setView} />;
+          if (sectionState.slug === 'sponsorship') return <SponsorshipPage setView={setView} />;
           return <ContactPage setView={setView} showToast={showToast} />;
+        case 'mcp':
+          return <McpPage setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
         case 'funding':
           return <FundingRegionPage slug={sectionState.slug} navigate={navigateSection} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
         case 'account':
@@ -393,7 +447,7 @@ function App() {
 
     if (marketPath) {
       return marketPath.symbol
-        ? <MarketInstrumentPage category={marketPath.category} symbol={marketPath.symbol} quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} navigate={navigateMarket} />
+        ? <MarketInstrumentPage category={marketPath.category} symbol={marketPath.symbol} quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} navigate={navigateMarket} onTradeSymbol={(sym) => { setMarketEntrySymbol(sym); setView('trading'); }} />
         : <MarketCategoryPage category={marketPath.category} quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} navigate={navigateMarket} />;
     }
 
@@ -466,7 +520,7 @@ function App() {
         if (productView) {
           return <ProductLanding product={productView as ProductView} quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
         }
-        return <HomeView quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} />;
+        return <HomeView quotes={quotes} setView={setView} openSignUp={openSignUp} signedIn={Boolean(user)} navigate={navigateSection} />;
     }
   };
 
